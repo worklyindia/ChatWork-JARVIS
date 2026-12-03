@@ -80,8 +80,10 @@ internal object JarvisUiStyle {
                         val accent = if (dark) 0xFFFF7043.toInt() else 0xFFE4572E.toInt()
                         val inactiveTrack = if (dark) 0xFF48515D.toInt() else 0xFFB8BEC7.toInt()
                         child.buttonTintList = ColorStateList.valueOf(if (dark) 0xFFECEEF2.toInt() else 0xFF252A31.toInt())
-                        child.thumbTintList = ColorStateList.valueOf(accent)
-                        child.trackTintList = ColorStateList.valueOf(inactiveTrack)
+                        if (child is android.widget.Switch) {
+                            child.thumbTintList = ColorStateList.valueOf(accent)
+                            child.trackTintList = ColorStateList.valueOf(inactiveTrack)
+                        }
                         child.minWidth = maxOf(child.minWidth, dp(activity, 52))
                         child.minHeight = maxOf(child.minHeight, dp(activity, 44))
                     }
