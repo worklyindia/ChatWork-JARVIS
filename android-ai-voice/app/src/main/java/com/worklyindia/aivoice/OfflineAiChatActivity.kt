@@ -1140,6 +1140,69 @@ class OfflineAiChatActivity : ComponentActivity() {
 
 
     /** Compact website-matched timestamp and working actions below every completed AI reply. */
+    /** Draws the same compact 14px Lucide-style outline glyphs used by the website. */
+    private inner class AssistantActionIconView(
+        private val kind: String,
+        private var iconTint: Int
+    ) : View(this@OfflineAiChatActivity) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 1.9f
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private val path = android.graphics.Path()
+        fun setIconTint(color: Int) { iconTint = color; invalidate() }
+        fun setSelectedBackground(selected: Boolean) {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (selected) 0x223D9BFF else android.graphics.Color.TRANSPARENT)
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val save = canvas.save()
+            val unit = dp(14) / 24f
+            canvas.translate((width - dp(14)) / 2f, (height - dp(14)) / 2f)
+            canvas.scale(unit, unit)
+            paint.color = iconTint
+            paint.style = android.graphics.Paint.Style.STROKE
+            when (kind) {
+                "copy" -> {
+                    canvas.drawRoundRect(8f, 8f, 20f, 20f, 2f, 2f, paint)
+                    canvas.drawPath(path.apply { reset(); moveTo(16f, 8f); lineTo(16f, 4f); quadTo(16f, 3f, 15f, 3f); lineTo(5f, 3f); quadTo(4f, 3f, 4f, 4f); lineTo(4f, 16f); quadTo(4f, 17f, 5f, 17f); lineTo(8f, 17f) }, paint)
+                }
+                "like" -> {
+                    path.reset(); path.moveTo(7f, 10f); path.lineTo(10f, 10f); path.lineTo(13f, 4f)
+                    path.quadTo(14f, 2f, 15f, 4f); path.lineTo(14f, 9f); path.lineTo(19f, 9f)
+                    path.quadTo(21f, 9f, 20f, 12f); path.lineTo(18f, 19f); path.quadTo(18f, 21f, 16f, 21f)
+                    path.lineTo(7f, 21f); path.close(); canvas.drawPath(path, paint)
+                    canvas.drawRoundRect(3f, 10f, 7f, 21f, 1f, 1f, paint)
+                }
+                "dislike" -> {
+                    canvas.save(); canvas.rotate(180f, 12f, 12f)
+                    path.reset(); path.moveTo(7f, 10f); path.lineTo(10f, 10f); path.lineTo(13f, 4f)
+                    path.quadTo(14f, 2f, 15f, 4f); path.lineTo(14f, 9f); path.lineTo(19f, 9f)
+                    path.quadTo(21f, 9f, 20f, 12f); path.lineTo(18f, 19f); path.quadTo(18f, 21f, 16f, 21f)
+                    path.lineTo(7f, 21f); path.close(); canvas.drawPath(path, paint)
+                    canvas.drawRoundRect(3f, 10f, 7f, 21f, 1f, 1f, paint); canvas.restore()
+                }
+                "volume" -> {
+                    path.reset(); path.moveTo(3f, 9f); path.lineTo(7f, 9f); path.lineTo(12f, 5f)
+                    path.lineTo(12f, 19f); path.lineTo(7f, 15f); path.lineTo(3f, 15f); path.close()
+                    canvas.drawPath(path, paint)
+                    path.reset(); path.moveTo(16f, 9f); path.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(path, paint)
+                    path.reset(); path.moveTo(18f, 5f); path.quadTo(24f, 12f, 18f, 19f); canvas.drawPath(path, paint)
+                }
+                "share" -> {
+                    path.reset(); path.moveTo(7f, 12f); path.lineTo(17f, 6f); path.moveTo(7f, 12f); path.lineTo(17f, 18f); canvas.drawPath(path, paint)
+                    canvas.drawCircle(5f, 12f, 2.5f, paint); canvas.drawCircle(19f, 5f, 2.5f, paint); canvas.drawCircle(19f, 19f, 2.5f, paint)
+                }
+            }
+            canvas.restoreToCount(save)
+        }
+    }
+
     private fun addAssistantActions(row: LinearLayout, answer: String) {
         if (answer.isBlank() || answer == "Thinking") return
         val stamp = TextView(this).apply {
@@ -1157,55 +1220,41 @@ class OfflineAiChatActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val normalTint = if (isNightMode()) 0xFF9BA3AF.toInt() else 0xFF777B84.toInt()
-        fun action(glyph: String, label: String, onClick: (TextView) -> Unit): TextView {
-            val button = TextView(this).apply {
-                text = glyph
-                textSize = 14f
-                gravity = Gravity.CENTER
+        fun action(kind: String, label: String, onClick: (AssistantActionIconView) -> Unit): AssistantActionIconView {
+            val button = AssistantActionIconView(kind, normalTint).apply {
                 contentDescription = label
-                setTextColor(normalTint)
+                isClickable = true
+                isFocusable = true
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(android.graphics.Color.TRANSPARENT)
-                    cornerRadius = dp(7).toFloat()
+                    cornerRadius = dp(14).toFloat()
                 }
                 setOnClickListener { onClick(this) }
             }
-            actions.addView(button, LinearLayout.LayoutParams(dp(28), dp(27)).apply { marginEnd = dp(3) })
+            actions.addView(button, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(2) })
             return button
         }
-        action("▢", "Copy reply") { copyAssistantText(answer) }
+        action("copy", "Copy reply") { copyAssistantText(answer) }
         var feedback = ""
-        lateinit var like: TextView
-        lateinit var dislike: TextView
-        like = action("♡", "Helpful") {
+        lateinit var like: AssistantActionIconView
+        lateinit var dislike: AssistantActionIconView
+        like = action("like", "Helpful") {
             feedback = if (feedback == "like") "" else "like"
-            like.setTextColor(if (feedback == "like") 0xFFE4572E.toInt() else normalTint)
-            dislike.setTextColor(normalTint)
-            like.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (feedback == "like") 0x223D9BFF else android.graphics.Color.TRANSPARENT)
-                cornerRadius = dp(7).toFloat()
-            }
-            dislike.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.TRANSPARENT)
-                cornerRadius = dp(7).toFloat()
-            }
+            like.setIconTint(if (feedback == "like") 0xFFE4572E.toInt() else normalTint)
+            dislike.setIconTint(normalTint)
+            like.setSelectedBackground(feedback == "like")
+            dislike.setSelectedBackground(false)
             status.text = if (feedback == "like") "Thanks for your feedback." else "Feedback cleared."
         }
-        dislike = action("☹", "Not helpful") {
+        dislike = action("dislike", "Not helpful") {
             feedback = if (feedback == "dislike") "" else "dislike"
-            dislike.setTextColor(if (feedback == "dislike") 0xFFE4572E.toInt() else normalTint)
-            like.setTextColor(normalTint)
-            dislike.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (feedback == "dislike") 0x223D9BFF else android.graphics.Color.TRANSPARENT)
-                cornerRadius = dp(7).toFloat()
-            }
-            like.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.TRANSPARENT)
-                cornerRadius = dp(7).toFloat()
-            }
+            dislike.setIconTint(if (feedback == "dislike") 0xFFE4572E.toInt() else normalTint)
+            like.setIconTint(normalTint)
+            dislike.setSelectedBackground(feedback == "dislike")
+            like.setSelectedBackground(false)
             status.text = if (feedback == "dislike") "Feedback noted." else "Feedback cleared."
         }
-        action("◖))", "Read aloud") {
+        action("volume", "Read aloud") {
             replyTts?.stop()
             if (replyTts == null) {
                 replyTts = TextToSpeech(this) { result ->
@@ -1213,7 +1262,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
             } else replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
         }
-        action("↗", "Share reply") { shareAssistantText(answer) }
+        action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
     }
 
