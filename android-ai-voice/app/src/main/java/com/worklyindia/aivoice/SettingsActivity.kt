@@ -169,13 +169,15 @@ class SettingsActivity : Activity() {
             val child = parent.getChildAt(index)
             if (child is Button) {
                 child.isAllCaps = false
-                child.minHeight = dp(46)
+                child.minHeight = dp(48)
+                child.minWidth = 0
+                child.setPadding(dp(16), dp(10), dp(16), dp(10))
                 child.background = GradientDrawable().apply {
-                    setColor(primary)
+                    setColor(0xFFE4572E.toInt())
                     cornerRadius = dp(14).toFloat()
                 }
-                child.setTextColor(if (dark) 0xFF0E1013.toInt() else 0xFFFFFFFF.toInt())
-                child.backgroundTintList = ColorStateList.valueOf(primary)
+                child.setTextColor(0xFFFFFFFF.toInt())
+                child.backgroundTintList = ColorStateList.valueOf(0xFFE4572E.toInt())
             } else if (child is ViewGroup) {
                 applyReferenceStyle(child)
             }
