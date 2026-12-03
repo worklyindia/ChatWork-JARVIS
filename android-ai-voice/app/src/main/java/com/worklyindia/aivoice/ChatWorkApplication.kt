@@ -37,6 +37,9 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) {
         ChatWorkTheme.applyContentInsets(activity)
+        // Re-apply shared controls after each screen has inflated its native views.
+        // Compose-first Home/Chat and separately polished Settings/API screens are excluded.
+        activity.window.decorView.post { JarvisUiStyle.applyReferenceControls(activity) }
         // When Android/ an OEM reclaims the process, report the last durable
         // JARVIS stage and make one rate-limited restart attempt while the app
         // is visibly foregrounded (the safe window for a microphone FGS start).
