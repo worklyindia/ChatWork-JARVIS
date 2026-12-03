@@ -44,7 +44,7 @@ internal object ChatWorkIcons {
         }
         return builder.build()
     }
-    private fun circle(cx: Int, cy: Int, r: Int) = "M${cx-r} $cya$r $r 0 1 0 ${2*r} 0a$r $r 0 1 0 ${-2*r} 0Z"
+    private fun circle(cx: Int, cy: Int, r: Int) = "M${cx-r} ${cy}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0Z"
     val Menu by lazy { line("menu", "M4 7h16M4 12h16M4 17h10") }
     val Settings by lazy { line("settings", circle(12,12,3), "M19 13.5a7.5 7.5 0 0 0 0-3l2-1.2-2-3.4-2.2 1a7.5 7.5 0 0 0-2.6-1.5L14 3h-4l-.3 2.4A7.5 7.5 0 0 0 7 6.9l-2.2-1-2 3.4 2 1.2a7.5 7.5 0 0 0 0 3l-2 1.2 2 3.4 2.2-1a7.5 7.5 0 0 0 2.7 1.5L10 21h4l.3-2.4a7.5 7.5 0 0 0 2.6-1.5l2.2 1 2-3.4z") }
     val Chat by lazy { line("chat", "M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.5a2.5 2.5 0 0 1-1-2z", "M8 8h8M8 12h5") }
