@@ -13,6 +13,13 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.View
+import android.widget.FrameLayout
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -34,6 +41,10 @@ class JarvisCallActivity : ComponentActivity() {
     private var player: MediaPlayer? = null
     @Volatile private var micMuted = false
     @Volatile private var speakerEnabled = true
+    @Volatile private var cameraEnabled = true
+    private var cameraPreview: PreviewView? = null
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var cameraToggleLabel: TextView? = null
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
@@ -66,11 +77,13 @@ class JarvisCallActivity : ComponentActivity() {
         }
         status.text = "Preparing selected speech models…"
         if (offerInterruptedTaskRecovery(cfg)) return
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
-        } else {
+        val needed = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.RECORD_AUDIO
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.CAMERA
+        if (needed.isEmpty()) {
             startListening()
-        }
+            startFrontCamera()
+        } else requestPermissions(needed.toTypedArray(), REQUEST_MIC)
     }
 
     /** Recover a task interrupted by process death before reopening the microphone. */
@@ -235,26 +248,76 @@ class JarvisCallActivity : ComponentActivity() {
                 (button.getChildAt(1) as? TextView)?.text = if (micMuted) "Mic Off" else "Mic On"
             }
         }
+        callButton("📷", "Camera On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
+            cameraEnabled = !cameraEnabled
+            if (cameraEnabled) {
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
+                else requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            } else stopFrontCamera()
+            cameraToggleLabel?.text = if (cameraEnabled) "Camera On" else "Camera Off"
+            status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
+        }
         callButton("🔊", "Speaker On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
             speakerEnabled = !speakerEnabled
             val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             @Suppress("DEPRECATION")
             runCatching { audio.isSpeakerphoneOn = speakerEnabled }
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
-            (actions.getChildAt(1) as? LinearLayout)?.let { button ->
+            (actions.getChildAt(2) as? LinearLayout)?.let { button ->
                 (button.getChildAt(1) as? TextView)?.text = if (speakerEnabled) "Speaker On" else "Speaker Off"
             }
         }
+        cameraToggleLabel = (actions.getChildAt(1) as? LinearLayout)?.getChildAt(1) as? TextView
         callButton("✕", "End Call", 0xFFB42335.toInt(), 0xFFFF6575.toInt()) {
             finishCall()
         }
         root.addView(actions, LinearLayout.LayoutParams(-1, dp(76)).apply {
             topMargin = dp(8)
         })
-        setContentView(root)
+        val callRoot = FrameLayout(this)
+        callRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
+        cameraPreview = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            background = callPanel(0xFF101B2B.toInt(), 0xFF45DDF5.toInt())
+            contentDescription = "Your live front camera preview"
+            visibility = View.GONE
+        }
+        callRoot.addView(cameraPreview, FrameLayout.LayoutParams(dp(112), dp(158), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(74)
+            marginEnd = dp(14)
+        })
+        setContentView(callRoot)
         // Keep the existing conversation pipeline, but never render spoken text or AI replies.
         transcript = TextView(this)
         reply = TextView(this)
+    }
+
+    private fun startFrontCamera() {
+        if (!cameraEnabled || isFinishing || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+        val view = cameraPreview ?: return
+        view.visibility = View.VISIBLE
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            if (!cameraEnabled || isFinishing) return@addListener
+            runCatching {
+                val provider = future.get()
+                cameraProvider = provider
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+            }.onFailure {
+                status.text = "Front camera unavailable: ${it.message ?: "camera error"}"
+                view.visibility = View.GONE
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun stopFrontCamera() {
+        cameraEnabled = false
+        runCatching { cameraProvider?.unbindAll() }
+        cameraProvider = null
+        cameraPreview?.visibility = View.GONE
     }
 
     private fun callPanel(fill: Int, stroke: Int): android.graphics.drawable.Drawable =
@@ -684,8 +747,18 @@ class JarvisCallActivity : ComponentActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_MIC) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
-            else status.text = "Microphone permission is required for a hands-free call."
+            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val cam = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (mic) startListening() else status.text = "Microphone permission is required for the voice call."
+            if (cam && cameraEnabled) startFrontCamera()
+            else if (!cam) status.text = "Allow camera permission to show your live video."
+        } else if (requestCode == REQUEST_CAMERA) {
+            cameraEnabled = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            if (cameraEnabled) startFrontCamera() else {
+                stopFrontCamera()
+                cameraToggleLabel?.text = "Camera Off"
+                status.text = "Camera permission denied; voice call can continue."
+            }
         }
     }
 
@@ -693,6 +766,7 @@ class JarvisCallActivity : ComponentActivity() {
         if (!ended.compareAndSet(false, true)) return
         runCatching { activeRecorder?.stop() }
         stopBargeInMonitoring()
+        stopFrontCamera()
         JarvisInterruptionSignal.clear()
         MobileSpeechBridge.stopAll()
         player?.release()
@@ -720,6 +794,7 @@ class JarvisCallActivity : ComponentActivity() {
     companion object {
         const val EXTRA_VISION_CONTEXT = "com.worklyindia.aivoice.EXTRA_VISION_CONTEXT"
         private const val REQUEST_MIC = 4401
+        private const val REQUEST_CAMERA = 4402
         private const val VOICE_RMS_THRESHOLD = 550.0
         private const val SILENCE_SECONDS = 1.1
         private const val MAX_UTTERANCE_SECONDS = 18
