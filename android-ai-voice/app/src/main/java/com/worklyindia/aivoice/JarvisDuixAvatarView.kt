@@ -506,6 +506,62 @@ private class TalkingPortraitView(context: Context) : View(context) {
             floatArrayOf(0f,0.43f,0.78f,1f),Shader.TileMode.CLAMP)
         canvas.drawPath(faceShape,paint)
         paint.shader = null
+
+        // Port of the supplied HTML holographic surface mesh.
+        // The Android version keeps the same face silhouette and uses a compact
+        // parametric wireframe so it remains suitable for 6 GB devices.
+        canvas.save()
+        canvas.clipPath(faceShape)
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = p(0.62f)
+        for (row in 0..18) {
+            val ny = -0.94f + row * 0.104f
+            val y = cy + ny * p(132f)
+            val taper = kotlin.math.sqrt((1f - ny * ny).coerceAtLeast(0.04f))
+            val half = p(77f) * taper
+            val points = Path()
+            for (col in 0..24) {
+                val u = -1f + col * (2f / 24f)
+                val x = cx + u * half
+                val depth = kotlin.math.cos(u * 1.35f) * (0.35f + 0.65f * taper)
+                val yy = y + kotlin.math.abs(u) * p(2.2f) - depth * p(1.2f)
+                if (col == 0) points.moveTo(x, yy) else points.lineTo(x, yy)
+            }
+            val alpha = (38f + 62f * taper).toInt().coerceIn(0, 100)
+            paint.color = (alpha shl 24) or 0x005CEBFF
+            canvas.drawPath(points, paint)
+        }
+        for (col in 0..20) {
+            val u = -0.96f + col * 0.096f
+            val points = Path()
+            for (row in 0..22) {
+                val ny = -0.96f + row * (1.92f / 22f)
+                val taper = kotlin.math.sqrt((1f - ny * ny).coerceAtLeast(0.035f))
+                val x = cx + u * p(77f) * taper
+                val y = cy + ny * p(132f) + kotlin.math.abs(u) * p(1.8f)
+                if (row == 0) points.moveTo(x, y) else points.lineTo(x, y)
+            }
+            paint.color = 0x335CEBFF
+            canvas.drawPath(points, paint)
+        }
+        // Sparse luminous vertices make the surface read as a live projection.
+        paint.style = Paint.Style.FILL
+        for (row in 1..17 step 2) {
+            val ny = -0.94f + row * 0.104f
+            val taper = kotlin.math.sqrt((1f - ny * ny).coerceAtLeast(0.04f))
+            for (col in 0..12) {
+                val u = -1f + col * (2f / 12f)
+                val x = cx + u * p(77f) * taper
+                val y = cy + ny * p(132f) + kotlin.math.abs(u) * p(2f)
+                paint.color = if ((row + col) % 3 == 0) 0x8868F2FF.toInt() else 0x445CEBFF
+                canvas.drawCircle(x, y, p(0.75f), paint)
+            }
+        }
+        canvas.restore()
+        paint.style = Paint.Style.FILL
+
         // Natural cheek and jaw modelling, kept translucent rather than cartoon blush.
         paint.shader = LinearGradient(cx-p(67f),cy+p(17f),cx-p(28f),cy+p(78f),
             0x3347D9F5,0x0047D9F5,Shader.TileMode.CLAMP)
