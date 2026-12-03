@@ -208,65 +208,64 @@ internal fun ChatWorkComposer(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
-        val textWidth = with(density) { (maxWidth - 14.dp - 104.dp).coerceAtLeast(40.dp).roundToPx() }
-        val expanded = value.contains('\n') || textMeasurer.measure(
+        val textWidth = with(density) { (maxWidth - 44.dp - 44.dp - 40.dp - 48.dp).coerceAtLeast(40.dp).roundToPx() }
+        val expanded = value.contains('\\n') || textMeasurer.measure(
             text = AnnotatedString(value),
             style = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
             constraints = Constraints(maxWidth = textWidth),
         ).lineCount > 1
 
-        // Keep ONE BasicTextField in the composition for both one-line and
-        // multiline states. Re-parenting the field when it wrapped caused
-        // Android to detach its InputConnection and dismiss the keyboard.
-        Box(
+        // A single horizontal composer keeps the + button beside the first line.
+        // When text wraps, the composer grows upward and all three controls settle
+        // at the bottom edge, leaving the complete text visible above them.
+        Row(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(if (expanded) 24.dp else 30.dp))
                 .background(surface)
                 .border(1.dp, border, RoundedCornerShape(if (expanded) 24.dp else 30.dp))
-                .padding(horizontal = 7.dp, vertical = 5.dp)
+                .padding(horizontal = 7.dp, vertical = 6.dp)
+                .animateContentSize(),
+            verticalAlignment = if (expanded) Alignment.Bottom else Alignment.CenterVertically,
         ) {
-            if (isRecording) {
-                ChatWorkVoiceWaveform(dark = dark, modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = 92.dp, top = 5.dp, bottom = 5.dp).height(42.dp).align(Alignment.CenterStart))
-            } else BasicTextField(
-                value = fieldValue,
-                onValueChange = { fieldValue = it; onValueChange(it.text) },
-                modifier = Modifier.fillMaxWidth()
-                    .padding(start = 48.dp, end = 88.dp, top = 6.dp, bottom = 6.dp)
-                    .heightIn(min = 40.dp, max = 132.dp)
-                    .align(Alignment.TopStart),
-                textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
-                cursorBrush = SolidColor(ink),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
-                maxLines = 6,
-            )
-            if (value.isEmpty() && !isRecording) {
-                Text(
-                    "Message JARVIS…",
-                    color = muted,
-                    fontSize = 16.sp,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 55.dp, end = 92.dp),
-                )
-            }
             Box(
-                Modifier.size(44.dp).align(if (expanded) Alignment.TopStart else Alignment.CenterStart)
-                    .clickable(role = Role.Button, onClick = { if (isRecording) onCancelMic() else onAttach() }),
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (isRecording) ChatWorkIcons.Close else ChatWorkIcons.Plus, if (isRecording) "Cancel voice recording" else "Photo, video, file and audio attachments", tint = ink, modifier = Modifier.size(27.dp)) }
-
-            val actionAlignment = if (expanded) Alignment.BottomEnd else Alignment.CenterEnd
-            Box(
-                Modifier.size(40.dp).align(actionAlignment).padding(end = 43.dp)
-                    .clip(CircleShape)
-                    .background(if (isRecording) Color(0xFFE5484D) else Color.Transparent)
-                    .clickable(role = Role.Button, onClick = { if (isRecording) onStopMic() else onMic(insertVoiceText) }),
+                Modifier.size(44.dp).clickable(role = Role.Button, onClick = { if (isRecording) onCancelMic() else onAttach() }),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isRecording) Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
-                else Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(24.dp))
+                Icon(if (isRecording) ChatWorkIcons.Close else ChatWorkIcons.Plus,
+                    if (isRecording) "Cancel voice recording" else "Photo, video, file and audio attachments",
+                    tint = ink, modifier = Modifier.size(27.dp))
             }
+
+            Box(Modifier.weight(1f).padding(horizontal = 4.dp).padding(vertical = 5.dp)) {
+                if (isRecording) {
+                    ChatWorkVoiceWaveform(dark = dark, modifier = Modifier.fillMaxWidth().height(42.dp))
+                } else {
+                    BasicTextField(
+                        value = fieldValue,
+                        onValueChange = { fieldValue = it; onValueChange(it.text) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 132.dp),
+                        textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
+                        cursorBrush = SolidColor(ink),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
+                        maxLines = 6,
+                    )
+                    if (value.isEmpty()) {
+                        Text("Message JARVIS…", color = muted, fontSize = 16.sp)
+                    }
+                }
+            }
+
+            Box(
+                Modifier.size(40.dp).clickable(role = Role.Button, onClick = { if (isRecording) onStopMic() else onMic(insertVoiceText) }),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isRecording) Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5484D)))
+                else Icon(ChatWorkIcons.Voice, "Start voice typing", tint = ink, modifier = Modifier.size(25.dp))
+            }
+
             val emptyComposer = value.isBlank() && !isRecording
             Box(
-                Modifier.size(44.dp).align(actionAlignment).clip(CircleShape)
+                Modifier.size(44.dp).clip(CircleShape)
                     .background(if (emptyComposer) Color(0xFF0A84FF) else sendTint)
                     .clickable(role = Role.Button, onClick = {
                         when {
@@ -281,7 +280,7 @@ internal fun ChatWorkComposer(
                     if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
                     if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recording" else "Send message",
                     tint = Color.White,
-                    modifier = Modifier.size(if (emptyComposer) 23.dp else 23.dp),
+                    modifier = Modifier.size(23.dp),
                 )
             }
         }
