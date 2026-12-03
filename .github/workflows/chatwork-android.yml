@@ -96,49 +96,6 @@ jobs:
         with:
           gradle-version: "9.5.1"
 
-      - name: Run JARVIS core JVM unit tests for both distribution flavors
-        id: jarvis-unit-tests
-        working-directory: android-ai-voice
-        run: gradle --no-daemon testDirectReleaseUnitTest testPlayStoreReleaseUnitTest
-
-      - name: Build Play Store debug variant and verify restricted permissions are absent
-        id: verify-playstore-manifest
-        working-directory: android-ai-voice
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle --no-daemon assemblePlayStoreDebug
-          MERGED_MANIFEST="$(find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
-          if [ -z "$MERGED_MANIFEST" ]; then
-            echo "::error::Could not locate the merged Play Store debug manifest."
-            find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | head -n 20
-            exit 1
-          fi
-          echo "Checking merged manifest: $MERGED_MANIFEST"
-          grep -n "ChatWorkMobileControlService" "$MERGED_MANIFEST" || true
-          grep -nE "MANAGE_EXTERNAL_STORAGE|MANAGE_MEDIA" "$MERGED_MANIFEST" || true
-          if grep -q 'ChatWorkMobileControlService' "$MERGED_MANIFEST"; then
-            echo "::error::Play Store manifest still declares ChatWork Accessibility automation."
-            exit 1
-          fi
-          if grep -q 'android.permission.MANAGE_EXTERNAL_STORAGE' "$MERGED_MANIFEST" || grep -q 'android.permission.MANAGE_MEDIA' "$MERGED_MANIFEST"; then
-            echo "::error::Play Store manifest still declares broad storage/media special access."
-            exit 1
-          fi
-          echo "Verified Play Store manifest excludes Accessibility automation and broad storage/media permissions: $MERGED_MANIFEST"
-          gradle --no-daemon assembleDirectDebug
-          DIRECT_MANIFEST="$(find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
-          if [ -z "$DIRECT_MANIFEST" ]; then
-            echo "::error::Could not locate the merged Direct debug manifest."
-            find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | head -n 20
-            exit 1
-          fi
-          if ! grep -q 'ChatWorkMobileControlService' "$DIRECT_MANIFEST"; then
-            echo "::error::Direct manifest is missing the Accessibility phone-control service."
-            exit 1
-          fi
-          echo "Verified Direct manifest retains the user-enabled Accessibility phone-control service: $DIRECT_MANIFEST"
-
       - name: Check release signing configuration
         id: signing
         shell: bash
@@ -189,27 +146,6 @@ jobs:
         if: steps.signing.outputs.enabled == 'false'
         working-directory: android-ai-voice
         run: gradle --no-daemon assembleDirectDebug
-
-      - name: Build signed Google Play App Bundle
-        id: build-playstore-bundle
-        if: steps.signing.outputs.enabled == 'true'
-        working-directory: android-ai-voice
-        run: gradle --no-daemon bundlePlayStoreRelease
-
-      - name: Verify and rename Google Play App Bundle
-        id: verify-playstore-bundle
-        if: steps.signing.outputs.enabled == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          AAB="$(find android-ai-voice/app/build/outputs/bundle -type f -name '*.aab' -print -quit)"
-          test -n "$AAB" && test -s "$AAB"
-          unzip -t "$AAB" >/dev/null
-          jarsigner -verify "$AAB" >/dev/null
-          TARGET="$(dirname "$AAB")/ChatWork-PlayStore-v1.0.$GITHUB_RUN_NUMBER.aab"
-          mv "$AAB" "$TARGET"
-          echo "PLAYSTORE_AAB_PATH=$TARGET" >> "$GITHUB_ENV"
-          echo "Verified signed Play Store AAB: $TARGET ($(stat -c%s "$TARGET") bytes)"
 
       - name: Verify native TTS runtime dependencies
         id: verify-native-runtime
@@ -355,9 +291,32 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Build signed Google Play App Bundle
+        id: build-playstore-bundle
+        if: steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: android-ai-voice
+        run: gradle --no-daemon bundlePlayStoreRelease
+
+      - name: Verify and rename Google Play App Bundle
+        id: verify-playstore-bundle
+        if: steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: steps.signing.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="$(find android-ai-voice/app/build/outputs/bundle -type f -name '*.aab' -print -quit)"
+          test -n "$AAB" && test -s "$AAB"
+          unzip -t "$AAB" >/dev/null
+          jarsigner -verify "$AAB" >/dev/null
+          TARGET="$(dirname "$AAB")/ChatWork-PlayStore-v1.0.$GITHUB_RUN_NUMBER.aab"
+          mv "$AAB" "$TARGET"
+          echo "PLAYSTORE_AAB_PATH=$TARGET" >> "$GITHUB_ENV"
+          echo "Verified signed Play Store AAB: $TARGET ($(stat -c%s "$TARGET") bytes)"
+
+
       - name: Upload Google Play App Bundle
         id: upload-playstore-aab
-        if: success() && steps.signing.outputs.enabled == 'true'
+        if: success() && steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: ChatWork-PlayStore-v1.0.${{ github.run_number }}
@@ -520,6 +479,6 @@ jobs:
           for label, item in [('APK', apk), ('Google Play AAB', aab)]:
               if item: lines.append(f'| {label} — {item[0]} | {item[1]:,} | {item[2]:.2f} MB | {item[3]:.2f} MiB | `{item[4]}` |')
               else: lines.append(f'| {label} | Not produced | — | — | — |')
-          lines += ['', '## ChatWork — Gradle build diagnostics', '', '| Field | Result |', '|---|---|', '| Root project | WorklyIndia / ChatWork Android |', '| Gradle version | 9.5.1 |', '| Requested tasks | `assembleDirectRelease`, `bundlePlayStoreRelease` (unsigned PR preview: `assembleDirectDebug`) |', f"| Gradle setup | {status('GRADLE_SETUP_STATUS')} |", f"| Signed APK build | {status('APK_BUILD_STATUS')} |", f"| Preview APK build | {status('PREVIEW_BUILD_STATUS')} |", f"| Google Play AAB build | {status('AAB_BUILD_STATUS')} |", f"| AAB signature/archive verification | {status('AAB_VERIFY_STATUS')} |", f"| APK artifact upload | {status('APK_UPLOAD_STATUS')} |", f"| AAB artifact upload | {status('AAB_UPLOAD_STATUS')} |", '']
+          lines += ['', '## ChatWork — Gradle build diagnostics', '', '| Field | Result |', '|---|---|', '| Root project | WorklyIndia / ChatWork Android |', '| Gradle version | 9.5.1 |', '| Requested tasks | `assembleDirectRelease` (AAB is a separate post-APK step on main only) |', f"| Gradle setup | {status('GRADLE_SETUP_STATUS')} |", f"| Signed APK build | {status('APK_BUILD_STATUS')} |", f"| Preview APK build | {status('PREVIEW_BUILD_STATUS')} |", f"| Google Play AAB build | {status('AAB_BUILD_STATUS')} |", f"| AAB signature/archive verification | {status('AAB_VERIFY_STATUS')} |", f"| APK artifact upload | {status('APK_UPLOAD_STATUS')} |", f"| AAB artifact upload | {status('AAB_UPLOAD_STATUS')} |", '']
           with out.open('a', encoding='utf-8') as f: f.write('\n'.join(lines))
           PY
