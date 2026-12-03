@@ -1,7 +1,20 @@
 package com.worklyindia.aivoice
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
 import android.app.AlertDialog
 import android.app.ActivityManager
 import android.content.Intent
@@ -34,7 +47,7 @@ import android.widget.TextView
 import java.util.Locale
 import java.util.concurrent.Executors
 
-class OfflineAiChatActivity : Activity() {
+class OfflineAiChatActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val modelManager by lazy { QwenModelManager(this) }
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
@@ -93,39 +106,6 @@ class OfflineAiChatActivity : Activity() {
 
     private fun buildUi() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
-            setPadding(dp(14), dp(4), dp(14), dp(8))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(Button(this).apply {
-            text = "☰"
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(primaryText)
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-            contentDescription = "Open chat menu"
-            setOnClickListener { showChatOptions(this) }
-        }, LinearLayout.LayoutParams(dp(52), dp(54)))
-        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(Button(this).apply {
-            text = "⚙"
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(primaryText)
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-            contentDescription = "JARVIS settings"
-            setOnClickListener {
-                startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(dp(52), dp(54)))
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
-
         status = TextView(this).apply {
             text = "Connecting to your JARVIS setup…"
             textSize = 11f
@@ -134,7 +114,6 @@ class OfflineAiChatActivity : Activity() {
             maxLines = 2
             visibility = View.GONE
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2))
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
@@ -147,7 +126,6 @@ class OfflineAiChatActivity : Activity() {
             }
             addView(chatMessages, ViewGroup.LayoutParams(-1, -2))
         }
-        root.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val welcomePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -240,9 +218,10 @@ class OfflineAiChatActivity : Activity() {
             contentDescription = "Voice input"
             setOnClickListener { if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput() }
         }
+        micButton.visibility = View.GONE
         composerRow.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
         sendButton = Button(this).apply {
-            text = "▥"
+            text = "↑"
             textSize = 25f
             isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt())
@@ -265,13 +244,25 @@ class OfflineAiChatActivity : Activity() {
             visibility = View.GONE
         }
         composer.addView(composerHint, LinearLayout.LayoutParams(-1, -2))
-        root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(2)
-            rightMargin = dp(2)
-            topMargin = dp(6)
-            bottomMargin = dp(3)
-        })
-        setContentView(root)
+        setContent {
+            val pageBg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
+            val foreground = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+            Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("☰", modifier = Modifier.clickable { showChatOptions(promptInput) }.padding(12.dp), color = foreground, fontSize = 22.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("ChatWork", color = foreground, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text("⚙", modifier = Modifier.clickable { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }.padding(12.dp), color = foreground, fontSize = 21.sp)
+                }
+                AndroidView(factory = { status }, modifier = Modifier.fillMaxWidth())
+                AndroidView(factory = { chatScroll }, modifier = Modifier.weight(1f).fillMaxWidth())
+                AndroidView(factory = { composer }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp))
+            }
+        }
     }
 
     private fun greetingForTime(): String {
