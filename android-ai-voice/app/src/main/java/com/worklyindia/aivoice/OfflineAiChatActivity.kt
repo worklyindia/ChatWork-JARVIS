@@ -337,7 +337,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ChatWorkComposer(
                         value = composeDraft,
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
-                        onAttach = { showChatOptions(chatScroll) },
+                        onAttach = { showComposerAttachmentOptions() },
                         onSend = { promptInput.setText(composeDraft); sendPrompt() },
                         onMic = { insertVoiceText ->
                             voiceTranscriptHandler = insertVoiceText
@@ -351,6 +351,32 @@ class OfflineAiChatActivity : ComponentActivity() {
 
 
         }
+    }
+
+    private fun showComposerAttachmentOptions() {
+        val choices = arrayOf("Photo", "Video", "File", "Audio")
+        AlertDialog.Builder(this@OfflineAiChatActivity)
+            .setTitle("Add to chat")
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> openChatMediaPicker("image/*")
+                    1 -> openChatMediaPicker("video/*")
+                    2 -> openDocumentPicker()
+                    3 -> openChatMediaPicker("audio/*")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openChatMediaPicker(mimeType: String) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        runCatching { startActivityForResult(intent, REQUEST_CHAT_MEDIA) }
+            .onFailure { status.text = "Could not open the media picker: ${it.message ?: "unknown error"}" }
     }
 
     private fun showChatOptions(anchor: View) {
@@ -444,6 +470,15 @@ class OfflineAiChatActivity : ComponentActivity() {
             if (resultCode != RESULT_OK) return
             val uri = data?.data ?: return
             importChatDocument(uri)
+            return
+        }
+        if (requestCode == REQUEST_CHAT_MEDIA) {
+            if (resultCode != RESULT_OK) return
+            val uri = data?.data ?: return
+            val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "Selected media"
+            status.text = "Selected $displayName. The current Android chat request pipeline still needs image/video/audio payload support before this media can be sent to the AI."
             return
         }
         if (requestCode != REQUEST_EXPORT_CONVERSATION || resultCode != RESULT_OK) return
@@ -1214,6 +1249,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         private const val REQUEST_WAKE_ASSISTANT = 5103
         private const val REQUEST_EXPORT_CONVERSATION = 5105
         private const val REQUEST_ATTACH_DOCUMENT = 5106
+        private const val REQUEST_CHAT_MEDIA = 5109
         private const val REQUEST_CALENDAR = 5107
         private const val REQUEST_NOTIFICATION_TEST = 5108
     }
