@@ -382,6 +382,12 @@ private class TalkingPortraitView(context: Context) : View(context) {
         canvas.drawOval(cx-p(190f), cy-p(230f), cx+p(190f), h+p(100f), paint)
         paint.shader = null
 
+        // Subtle head sway; keep the movement restrained so it feels human, not robotic.
+        val headTilt = if (speaking) kotlin.math.sin(phase.toDouble() * 0.42).toFloat() * 1.35f
+                       else kotlin.math.sin(frame * 0.018).toFloat() * 0.65f
+        canvas.save()
+        canvas.rotate(headTilt, cx, cy)
+
         // Shoulders, clothing and neck.
         fill(Color.rgb(18, 42, 60))
         val shoulders = Path().apply {
@@ -525,6 +531,32 @@ private class TalkingPortraitView(context: Context) : View(context) {
             moveTo(cx+p(13f),cy-p(145f)); quadTo(cx+p(65f),cy-p(128f),cx+p(67f),cy-p(83f))
         },paint)
         paint.style = Paint.Style.FILL
+
+        // Fine hair strands add depth without expensive bitmap/model assets.
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = p(1.1f)
+        paint.color = 0x557E5554
+        canvas.drawPath(Path().apply {
+            moveTo(cx-p(96f),cy-p(48f)); quadTo(cx-p(120f),cy+p(42f),cx-p(88f),cy+p(124f))
+            moveTo(cx+p(96f),cy-p(45f)); quadTo(cx+p(120f),cy+p(40f),cx+p(88f),cy+p(124f))
+            moveTo(cx-p(42f),cy-p(174f)); quadTo(cx+p(3f),cy-p(191f),cx+p(43f),cy-p(165f))
+        },paint)
+        paint.style = Paint.Style.FILL
+
+        // Small warm-metal earrings move with the head and catch a little light.
+        for (side in listOf(-1f, 1f)) {
+            val ex = cx + side*p(88f)
+            fill(Color.rgb(190,151,103))
+            canvas.drawCircle(ex,cy+p(37f),p(3.2f),paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = p(1.5f)
+            paint.color = Color.rgb(218,190,145)
+            canvas.drawCircle(ex,cy+p(51f),p(5.5f),paint)
+            paint.style = Paint.Style.FILL
+            oval(canvas,ex-p(3f),cy+p(57f),ex+p(3f),cy+p(63f),Color.rgb(231,211,174))
+        }
+        canvas.restore()
 
         frame++
         phase += if (speaking) 0.34f else 0.045f
