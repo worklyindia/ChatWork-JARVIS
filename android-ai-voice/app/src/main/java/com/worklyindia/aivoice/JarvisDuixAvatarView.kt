@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.RadialGradient
 import android.graphics.LinearGradient
 import android.graphics.Shader
 import android.widget.FrameLayout
@@ -380,6 +381,14 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.shader = LinearGradient(cx, h * 0.18f, cx, h,
             0x0039D8F5, 0x4439D8F5, Shader.TileMode.CLAMP)
         canvas.drawOval(cx-p(190f), cy-p(230f), cx+p(190f), h+p(100f), paint)
+        // Soft radial projector bloom behind the subject; no bitmap or GPU model.
+        val bloom = 0.78f + 0.22f*kotlin.math.sin(phase.toDouble()*0.55).toFloat()
+        paint.shader = RadialGradient(cx, cy-p(28f), p(210f),
+            intArrayOf(0x4436DFFF,0x1B20B8E8,0x0010A9D8),
+            floatArrayOf(0f,0.58f,1f), Shader.TileMode.CLAMP)
+        paint.alpha = (190*bloom).toInt()
+        canvas.drawCircle(cx,cy-p(28f),p(210f),paint)
+        paint.alpha = 255
         paint.shader = null
 
         // Subtle head sway; keep the movement restrained so it feels human, not robotic.
@@ -622,8 +631,19 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.strokeWidth = p(2.0f)
         paint.color = 0xAA56E9FF.toInt()
         canvas.drawPath(faceShape, paint)
+        // Fine luminous hairline accents and temple highlights.
+        paint.strokeWidth = p(1.05f)
+        paint.color = 0x8873EFFF.toInt()
+        canvas.drawPath(Path().apply {
+            moveTo(cx-p(82f),cy-p(62f))
+            quadTo(cx-p(99f),cy+p(18f),cx-p(82f),cy+p(111f))
+            moveTo(cx+p(82f),cy-p(62f))
+            quadTo(cx+p(99f),cy+p(18f),cx+p(82f),cy+p(111f))
+            moveTo(cx-p(48f),cy-p(120f))
+            quadTo(cx,cy-p(145f),cx+p(48f),cy-p(120f))
+        },paint)
         paint.strokeWidth = p(0.8f)
-        paint.color = 0x5568E8FF
+        paint.color = 0x5568E8FF.toInt()
         canvas.save()
         canvas.clipPath(faceShape)
         var scanY = cy-p(112f)
@@ -633,7 +653,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         }
         canvas.restore()
         paint.style = Paint.Style.FILL
-        // Small animated projection glints, deliberately sparse for low CPU use.
+        // Sparse particles drift slowly around the silhouette, not across facial features.
         val shimmer = (0.55f + 0.45f*kotlin.math.sin(phase.toDouble()*0.7).toFloat())
         val glints = arrayOf(
             floatArrayOf(-96f,-72f), floatArrayOf(94f,-54f),
@@ -642,9 +662,18 @@ private class TalkingPortraitView(context: Context) : View(context) {
         )
         for (i in glints.indices) {
             val g = glints[i]
-            paint.color = if (i % 2 == 0) 0xAA63EDFF.toInt() else 0x7766DFFF
-            canvas.drawCircle(cx+p(g[0]), cy+p(g[1]), p((1.2f+shimmer)*if(i%2==0) 1f else 0.75f), paint)
+            val drift = kotlin.math.sin(phase.toDouble()*0.22+i*1.7).toFloat()*p(4f)
+            paint.color = if (i % 2 == 0) 0xAA63EDFF.toInt() else 0x7766DFFF.toInt()
+            canvas.drawCircle(cx+p(g[0])+drift, cy+p(g[1])-drift*0.45f,
+                p((1.2f+shimmer)*if(i%2==0) 1f else 0.75f), paint)
         }
+        // A moving luminous scan band gives the projection a premium hologram feel.
+        val scanProgress = ((phase*0.035f) % 1f)
+        val scanBandY = h*0.19f + (h*0.61f)*scanProgress
+        paint.shader = LinearGradient(0f,scanBandY-p(13f),0f,scanBandY+p(13f),
+            0x003CEBFF,0x443CEBFF,Shader.TileMode.CLAMP)
+        canvas.drawRect(cx-p(148f),scanBandY-p(13f),cx+p(148f),scanBandY+p(13f),paint)
+        paint.shader = null
         paint.color = 0x3370EFFF
         paint.strokeWidth = p(5f)
         paint.style = Paint.Style.STROKE
