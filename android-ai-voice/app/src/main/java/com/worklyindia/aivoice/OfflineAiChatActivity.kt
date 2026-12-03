@@ -237,8 +237,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
-            var modelSheetOpen by remember { mutableStateOf(false) }
-            var providers by remember { mutableStateOf(JarvisApiStore.entries(this@OfflineAiChatActivity)) }
 
             ModalNavigationDrawer(
                 drawerState = drawerState,
@@ -299,25 +297,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
             }
 
-            if (modelSheetOpen) {
-                ChatWorkModelSheet(
-                    entries = providers,
-                    selectedId = providers.firstOrNull()?.id,
-                    dark = dark,
-                    onSelect = { selected ->
-                        val current = JarvisApiStore.entries(this@OfflineAiChatActivity)
-                        val index = current.indexOfFirst { it.id == selected.id }
-                        if (index > 0) JarvisApiStore.move(this@OfflineAiChatActivity, selected.id, -index)
-                        providers = JarvisApiStore.entries(this@OfflineAiChatActivity)
-                        modelSheetOpen = false
-                    },
-                    onManage = {
-                        modelSheetOpen = false
-                        startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java))
-                    },
-                    onDismiss = { modelSheetOpen = false },
-                )
-            }
+
         }
     }
 
