@@ -1218,6 +1218,10 @@ class OfflineAiChatActivity : ComponentActivity() {
         val bubble = thinkingBubble
         if (bubble != null) {
             bubble.text = formatAssistantMarkdown(answer)
+            bubble.textSize = 15f
+            bubble.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            bubble.letterSpacing = 0f
+            bubble.translationY = 0f
             bubble.alpha = 0.72f
             bubble.animate().alpha(1f).setDuration(160L).start()
         } else addMessage(answer, false)
