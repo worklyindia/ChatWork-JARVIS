@@ -44,7 +44,6 @@ class JarvisCallActivity : ComponentActivity() {
     @Volatile private var cameraEnabled = true
     private var cameraPreview: PreviewView? = null
     private var cameraProvider: ProcessCameraProvider? = null
-    private var cameraToggleLabel: TextView? = null
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
@@ -249,11 +248,11 @@ class JarvisCallActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun callButton(symbol: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
+        fun callButton(icon: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
             val button = TextView(this).apply {
-                text = symbol
-                textSize = 24f
+                text = ""
                 gravity = Gravity.CENTER
+                setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
                 setTextColor(0xFFFFFFFF.toInt())
                 isClickable = true
                 isFocusable = true
@@ -274,7 +273,7 @@ class JarvisCallActivity : ComponentActivity() {
                 marginEnd = dp(10)
             })
         }
-        callButton("🎙", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("mic", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             micMuted = !micMuted
             if (micMuted) {
                 runCatching { activeRecorder?.stop() }
@@ -284,29 +283,26 @@ class JarvisCallActivity : ComponentActivity() {
                 status.text = "Microphone on · Listening…"
                 if (!turnRunning.get()) startListening()
             }
-            (actions.getChildAt(0) as? TextView)?.text = if (micMuted) "🔇" else "🎙"
+            (actions.getChildAt(0) as? TextView)?.setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, if (micMuted) "mic_off" else "mic"), null, null)
         }
-        callButton("📹", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("camera", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             cameraEnabled = !cameraEnabled
             if (cameraEnabled) {
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
                 else requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
             } else stopFrontCamera()
             status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
-            (actions.getChildAt(1) as? TextView)?.text = if (cameraEnabled) "📹" else "🚫"
+            (actions.getChildAt(1) as? TextView)?.setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, if (cameraEnabled) "camera" else "camera_off"), null, null)
         }
-        callButton("🔊", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("speaker", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             speakerEnabled = !speakerEnabled
             val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             @Suppress("DEPRECATION")
             runCatching { audio.isSpeakerphoneOn = speakerEnabled }
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
-            (actions.getChildAt(2) as? TextView)?.text = if (speakerEnabled) "🔊" else "🔈"
+            (actions.getChildAt(2) as? TextView)?.setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, if (speakerEnabled) "speaker" else "speaker_off"), null, null)
         }
-        callButton("📞", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
-            finishCall()
-        }
-        callButton("✕", "End Call", 0xFFB42335.toInt(), 0xFFFF6575.toInt()) {
+        callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
         }
         root.addView(actions, LinearLayout.LayoutParams(-1, dp(66)).apply {
@@ -794,7 +790,6 @@ class JarvisCallActivity : ComponentActivity() {
             cameraEnabled = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             if (cameraEnabled) startFrontCamera() else {
                 stopFrontCamera()
-                cameraToggleLabel?.text = "Camera Off"
                 status.text = "Camera permission denied; voice call can continue."
             }
         }
@@ -842,5 +837,65 @@ class JarvisCallActivity : ComponentActivity() {
         private const val SILENCE_SECONDS = 1.1
         private const val MAX_UTTERANCE_SECONDS = 18
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
+    }
+}
+
+
+/** WhatsApp-style monochrome line icons for the live-call controls. */
+private class CallControlDrawable(context: android.content.Context, private val kind: String) : android.graphics.drawable.Drawable() {
+    private val density = context.resources.displayMetrics.density
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2.1f
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    override fun getIntrinsicWidth() = (26 * density).toInt()
+    override fun getIntrinsicHeight() = (26 * density).toInt()
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Deprecated by Android")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    override fun draw(canvas: android.graphics.Canvas) {
+        val save = canvas.save()
+        val b = bounds
+        canvas.translate(b.left.toFloat(), b.top.toFloat())
+        canvas.scale(b.width() / 24f, b.height() / 24f)
+        val p = android.graphics.Path()
+        fun line(vararg xy: Float) {
+            p.reset(); p.moveTo(xy[0], xy[1])
+            var i = 2
+            while (i < xy.size) { p.lineTo(xy[i], xy[i + 1]); i += 2 }
+            canvas.drawPath(p, paint)
+        }
+        when (kind) {
+            "mic", "mic_off" -> {
+                canvas.drawRoundRect(9f, 3f, 15f, 14f, 3f, 3f, paint)
+                line(6f, 11f, 6f, 13f, 7f, 17f, 12f, 19f, 17f, 17f, 18f, 13f, 18f, 11f)
+                line(12f, 19f, 12f, 22f); line(9f, 22f, 15f, 22f)
+                if (kind == "mic_off") line(4f, 4f, 20f, 20f)
+            }
+            "camera", "camera_off" -> {
+                canvas.drawRoundRect(2.5f, 6f, 15.5f, 18f, 2f, 2f, paint)
+                line(15.5f, 10f, 21.5f, 6.5f, 21.5f, 17.5f, 15.5f, 14f)
+                if (kind == "camera_off") line(4f, 4f, 20f, 20f)
+            }
+            "speaker", "speaker_off" -> {
+                line(3f, 9f, 7f, 9f, 12f, 5f, 12f, 19f, 7f, 15f, 3f, 15f, 3f, 9f)
+                if (kind == "speaker") {
+                    p.reset(); p.moveTo(16f, 9f); p.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(p, paint)
+                    p.reset(); p.moveTo(18f, 6f); p.quadTo(24f, 12f, 18f, 18f); canvas.drawPath(p, paint)
+                } else line(16f, 9f, 21f, 15f)
+                if (kind == "speaker_off") line(21f, 9f, 16f, 15f)
+            }
+            "end" -> {
+                // Handset rotated into the familiar hang-up orientation.
+                p.reset(); p.moveTo(4f, 9f); p.quadTo(12f, 2f, 20f, 9f)
+                line(4f, 9f, 6f, 13f, 9f, 12f, 10f, 10f, 14f, 10f, 15f, 12f, 18f, 13f, 20f, 9f)
+                canvas.drawPath(p, paint)
+            }
+        }
+        canvas.restoreToCount(save)
     }
 }
