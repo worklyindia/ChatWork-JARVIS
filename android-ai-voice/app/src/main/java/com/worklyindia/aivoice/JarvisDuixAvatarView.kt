@@ -327,71 +327,208 @@ internal class JarvisDuixAvatarView(
 
 
 /**
- * Lightweight local animated female portrait. Mouth movement follows TTS speaking
- * state. No model download, network, neural inference or dedicated GPU is needed.
- * This is a stylized 2D fallback, not a photorealistic avatar or VRM renderer.
+ * Lightweight locally rendered female talking portrait for lower-memory devices.
+ * Adds layered skin/hair shading, eye highlights, blinking, subtle gaze/head motion,
+ * and speech-synchronised mouth shapes. No model files, network, neural inference,
+ * or dedicated GPU are required. This remains a stylised 2D portrait, not photorealistic 3D.
  */
 private class TalkingPortraitView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     @Volatile private var speaking = false
+    private var frame = 0
     private var phase = 0f
 
-    fun setSpeaking(value: Boolean) { speaking = value; invalidate() }
+    fun setSpeaking(value: Boolean) {
+        if (speaking != value) {
+            speaking = value
+            invalidate()
+        }
+    }
+
+    private fun fill(color: Int) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = color
+        paint.strokeWidth = 1f
+    }
+
+    private fun oval(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, color: Int) {
+        fill(color)
+        canvas.drawOval(l, t, r, b, paint)
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        canvas.drawColor(Color.rgb(5, 11, 22))
+
+        val s = minOf(w / 390f, h / 560f).coerceAtLeast(0.48f)
+        fun p(v: Float) = v * s
         val cx = w * 0.5f
-        val cy = h * 0.43f
-        val scale = minOf(w / 390f, h / 560f).coerceAtLeast(0.55f)
-        fun p(v: Float) = v * scale
+        val bob = if (speaking) kotlin.math.sin(phase.toDouble()).toFloat() * p(2.2f)
+                  else kotlin.math.sin(frame * 0.035).toFloat() * p(1.2f)
+        val cy = h * 0.405f + bob
 
-        paint.shader = LinearGradient(0f, cy-p(210f), w, cy+p(250f),
-            intArrayOf(Color.rgb(20,72,100), Color.rgb(7,18,34)), null, Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(158f),cy-p(218f),cx+p(158f),cy+p(230f),paint)
+        // Deep, softly lit video-call background.
+        fill(Color.rgb(5, 10, 20))
+        paint.shader = LinearGradient(0f, 0f, w, h,
+            intArrayOf(Color.rgb(15, 55, 76), Color.rgb(7, 20, 37), Color.rgb(4, 9, 18)),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
-        paint.color = Color.rgb(30,61,83)
-        canvas.drawOval(cx-p(142f),cy+p(145f),cx+p(142f),cy+p(355f),paint)
-        paint.color = Color.rgb(9,19,34)
-        canvas.drawRoundRect(RectF(cx-p(48f),cy+p(120f),cx+p(48f),cy+p(220f)),p(18f),p(18f),paint)
+        paint.shader = LinearGradient(cx, h * 0.18f, cx, h,
+            0x0039D8F5, 0x4439D8F5, Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(190f), cy-p(230f), cx+p(190f), h+p(100f), paint)
+        paint.shader = null
 
-        paint.color = Color.rgb(37,27,38)
-        canvas.drawOval(cx-p(112f),cy-p(158f),cx+p(112f),cy+p(160f),paint)
-        paint.shader = LinearGradient(cx-p(70f),cy-p(120f),cx+p(80f),cy+p(135f),
-            Color.rgb(255,220,198),Color.rgb(210,151,137),Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(82f),cy-p(126f),cx+p(82f),cy+p(132f),paint)
-        paint.shader = null
-        paint.color = Color.rgb(42,29,40)
-        val fringe = Path().apply {
-            moveTo(cx-p(82f),cy-p(64f))
-            quadTo(cx-p(60f),cy-p(170f),cx+p(8f),cy-p(146f))
-            quadTo(cx+p(72f),cy-p(150f),cx+p(84f),cy-p(58f))
-            quadTo(cx+p(32f),cy-p(93f),cx-p(10f),cy-p(80f))
-            quadTo(cx-p(48f),cy-p(56f),cx-p(82f),cy-p(64f))
+        // Shoulders, clothing and neck.
+        fill(Color.rgb(18, 42, 60))
+        val shoulders = Path().apply {
+            moveTo(cx-p(155f), h+p(45f))
+            quadTo(cx-p(148f), cy+p(210f), cx-p(65f), cy+p(185f))
+            lineTo(cx+p(65f), cy+p(185f))
+            quadTo(cx+p(148f), cy+p(210f), cx+p(155f), h+p(45f))
             close()
         }
-        canvas.drawPath(fringe,paint)
-        canvas.drawOval(cx-p(106f),cy-p(80f),cx-p(75f),cy+p(145f),paint)
-        canvas.drawOval(cx+p(75f),cy-p(80f),cx+p(106f),cy+p(145f),paint)
+        canvas.drawPath(shoulders, paint)
+        paint.shader = LinearGradient(cx-p(110f), cy+p(170f), cx+p(100f), h,
+            Color.rgb(39, 81, 103), Color.rgb(9, 23, 39), Shader.TileMode.CLAMP)
+        canvas.drawPath(shoulders, paint)
+        paint.shader = null
+        fill(Color.rgb(194, 132, 119))
+        canvas.drawRoundRect(RectF(cx-p(34f),cy+p(103f),cx+p(34f),cy+p(218f)),p(22f),p(22f),paint)
+        paint.shader = LinearGradient(cx-p(30f),cy+p(110f),cx+p(35f),cy+p(205f),
+            Color.rgb(238,190,165),Color.rgb(165,103,96),Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(cx-p(31f),cy+p(105f),cx+p(31f),cy+p(218f)),p(20f),p(20f),paint)
+        paint.shader = null
 
-        paint.color = Color.rgb(64,42,43)
-        paint.strokeWidth = p(4f)
+        // Hair silhouette behind the face.
+        fill(Color.rgb(34, 22, 31))
+        canvas.drawOval(cx-p(119f),cy-p(183f),cx+p(119f),cy+p(177f),paint)
+        paint.shader = LinearGradient(cx-p(110f),cy-p(170f),cx+p(115f),cy+p(175f),
+            Color.rgb(91, 57, 58),Color.rgb(19, 17, 29),Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(114f),cy-p(178f),cx+p(114f),cy+p(174f),paint)
+        paint.shader = null
+
+        // Ears and face with warm multi-stop skin shading.
+        oval(canvas,cx-p(91f),cy-p(10f),cx-p(67f),cy+p(43f),Color.rgb(202,139,124))
+        oval(canvas,cx+p(67f),cy-p(10f),cx+p(91f),cy+p(43f),Color.rgb(202,139,124))
+        paint.shader = LinearGradient(cx-p(82f),cy-p(118f),cx+p(84f),cy+p(142f),
+            intArrayOf(Color.rgb(255,224,204),Color.rgb(244,194,173),Color.rgb(205,139,127)),
+            floatArrayOf(0f,0.58f,1f),Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(82f),cy-p(133f),cx+p(82f),cy+p(137f),paint)
+        paint.shader = null
+        // Soft cheek warmth and forehead highlight.
+        oval(canvas,cx-p(70f),cy+p(28f),cx-p(38f),cy+p(57f),0x22E97878)
+        oval(canvas,cx+p(38f),cy+p(28f),cx+p(70f),cy+p(57f),0x22E97878)
+        paint.shader = LinearGradient(cx-p(28f),cy-p(120f),cx+p(26f),cy-p(35f),
+            0x44FFFFFF,0x00FFFFFF,Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(38f),cy-p(119f),cx+p(27f),cy-p(36f),paint)
+        paint.shader = null
+
+        // Side locks frame the face.
+        paint.shader = LinearGradient(cx-p(105f),cy-p(90f),cx-p(72f),cy+p(145f),
+            Color.rgb(79,48,52),Color.rgb(23,18,29),Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(cx-p(105f),cy-p(91f),cx-p(76f),cy+p(151f)),p(23f),p(23f),paint)
+        paint.shader = LinearGradient(cx+p(76f),cy-p(90f),cx+p(105f),cy+p(145f),
+            Color.rgb(75,45,51),Color.rgb(20,17,28),Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(cx+p(76f),cy-p(91f),cx+p(105f),cy+p(151f)),p(23f),p(23f),paint)
+        paint.shader = null
+
+        // Brows.
         paint.style = Paint.Style.STROKE
-        canvas.drawLine(cx-p(58f),cy-p(43f),cx-p(22f),cy-p(47f),paint)
-        canvas.drawLine(cx+p(22f),cy-p(47f),cx+p(58f),cy-p(43f),paint)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = p(4.2f)
+        paint.color = Color.rgb(75,48,48)
+        canvas.drawPath(Path().apply {
+            moveTo(cx-p(58f),cy-p(49f)); quadTo(cx-p(40f),cy-p(59f),cx-p(22f),cy-p(49f))
+        },paint)
+        canvas.drawPath(Path().apply {
+            moveTo(cx+p(22f),cy-p(49f)); quadTo(cx+p(40f),cy-p(59f),cx+p(58f),cy-p(49f))
+        },paint)
         paint.style = Paint.Style.FILL
-        paint.color = Color.rgb(53,39,42)
-        canvas.drawOval(cx-p(49f),cy-p(25f),cx-p(27f),cy-p(12f),paint)
-        canvas.drawOval(cx+p(27f),cy-p(25f),cx+p(49f),cy-p(12f),paint)
-        paint.color = Color.rgb(190,119,111)
-        canvas.drawLine(cx,cy-p(4f),cx-p(5f),cy+p(29f),paint)
-        val open = if (speaking) (0.5f+0.5f*kotlin.math.sin(phase.toDouble()*2.4).toFloat()) else 0.08f
-        val mouthHeight = p(5f+open*23f)
-        paint.color = Color.rgb(111,43,54)
-        canvas.drawOval(RectF(cx-p(19f),cy+p(62f)-mouthHeight/2f,cx+p(19f),cy+p(62f)+mouthHeight/2f),paint)
-        if (speaking) { phase += 0.42f; postInvalidateDelayed(70L) }
+
+        // Eyes: blink every few seconds, with a gentle gaze shift.
+        val blinkCycle = frame % 58
+        val blink = when (blinkCycle) { 0, 1 -> 0.18f; 2 -> 0.55f; else -> 1f }
+        val gaze = if (speaking) kotlin.math.sin(phase.toDouble()*0.55).toFloat()*p(2f)
+                   else kotlin.math.sin(frame*0.025).toFloat()*p(1.8f)
+        for (side in listOf(-1f,1f)) {
+            val ex = cx + side*p(40f)
+            val eyeTop = cy-p(35f)
+            val eyeBottom = eyeTop + p(23f*blink)
+            fill(Color.rgb(255,250,244))
+            canvas.drawOval(ex-p(17f),eyeTop,ex+p(17f),eyeBottom,paint)
+            if (blink > 0.35f) {
+                oval(canvas,ex-p(7.5f)+gaze,eyeTop+p(2f),ex+p(7.5f)+gaze,eyeTop+p(20f*blink),Color.rgb(91,60,49))
+                oval(canvas,ex-p(4.3f)+gaze,eyeTop+p(4f),ex+p(4.3f)+gaze,eyeTop+p(17f*blink),Color.rgb(25,35,42))
+                oval(canvas,ex-p(2.8f)+gaze,eyeTop+p(5f),ex+p(0.8f)+gaze,eyeTop+p(9f),Color.WHITE)
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = p(2.2f)
+            paint.color = Color.rgb(85,54,51)
+            canvas.drawOval(ex-p(17f),eyeTop-p(1f),ex+p(17f),eyeTop+p(24f*blink),paint)
+            paint.style = Paint.Style.FILL
+        }
+
+        // Nose bridge and soft nostril definition.
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = p(2.4f)
+        paint.color = 0x668D5A55
+        canvas.drawPath(Path().apply {
+            moveTo(cx+p(1f),cy-p(14f)); quadTo(cx-p(2f),cy+p(14f),cx-p(7f),cy+p(29f))
+            quadTo(cx,cy+p(36f),cx+p(9f),cy+p(29f))
+        },paint)
+        paint.style = Paint.Style.FILL
+
+        // Lips and speech-synchronised mouth.
+        val mouthOpen = if (speaking)
+            (0.5f + 0.5f*kotlin.math.sin(phase.toDouble()*2.8).toFloat())
+        else 0.05f
+        val mouthY = cy+p(70f)
+        fill(Color.rgb(145,72,78))
+        canvas.drawOval(RectF(cx-p(20f),mouthY-p(4f+mouthOpen*13f),cx+p(20f),mouthY+p(4f+mouthOpen*13f)),paint)
+        if (mouthOpen < 0.45f) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = p(1.8f)
+            paint.color = Color.rgb(235,157,151)
+            canvas.drawLine(cx-p(13f),mouthY,cx+p(13f),mouthY,paint)
+            paint.style = Paint.Style.FILL
+        } else {
+            oval(canvas,cx-p(12f),mouthY-p(1f),cx+p(12f),mouthY+p(4f),0xFFEBD4CA.toInt())
+        }
+
+        // Front fringe with layered locks and subtle highlights.
+        fill(Color.rgb(38,25,34))
+        val fringe = Path().apply {
+            moveTo(cx-p(82f),cy-p(64f))
+            quadTo(cx-p(78f),cy-p(180f),cx-p(7f),cy-p(163f))
+            quadTo(cx+p(61f),cy-p(164f),cx+p(84f),cy-p(55f))
+            quadTo(cx+p(54f),cy-p(91f),cx+p(22f),cy-p(91f))
+            quadTo(cx-p(2f),cy-p(86f),cx-p(24f),cy-p(67f))
+            quadTo(cx-p(50f),cy-p(49f),cx-p(82f),cy-p(64f))
+            close()
+        }
+        paint.shader = LinearGradient(cx-p(65f),cy-p(170f),cx+p(75f),cy-p(48f),
+            intArrayOf(Color.rgb(111,72,70),Color.rgb(49,31,39),Color.rgb(22,18,29)),
+            null,Shader.TileMode.CLAMP)
+        canvas.drawPath(fringe,paint)
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = p(1.4f)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.color = 0x557E5554
+        canvas.drawPath(Path().apply {
+            moveTo(cx-p(53f),cy-p(126f)); quadTo(cx-p(21f),cy-p(151f),cx-p(9f),cy-p(103f))
+            moveTo(cx+p(13f),cy-p(145f)); quadTo(cx+p(65f),cy-p(128f),cx+p(67f),cy-p(83f))
+        },paint)
+        paint.style = Paint.Style.FILL
+
+        frame++
+        phase += if (speaking) 0.34f else 0.045f
+        // 11 fps is enough for blink/lip movement while keeping CPU and battery modest.
+        postInvalidateDelayed(90L)
     }
 }
