@@ -180,13 +180,11 @@ class JarvisCallActivity : ComponentActivity() {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, dp(54), 1f))
         header.addView(TextView(this).apply {
-            text = "●  LIVE CALL"
-            textSize = 11f
-            letterSpacing = 0.08f
+            text = "● LIVE CALL"
+            textSize = 12f
+            letterSpacing = 0.04f
             setTextColor(0xFF69F2B0.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            background = callPanel(0xFF0C2530.toInt(), 0xFF176A83.toInt())
+            gravity = Gravity.CENTER_VERTICAL
         })
         root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
 
@@ -252,33 +250,31 @@ class JarvisCallActivity : ComponentActivity() {
             gravity = Gravity.CENTER
         }
         fun callButton(symbol: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
-            val button = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+            val button = TextView(this).apply {
+                text = symbol
+                textSize = 24f
                 gravity = Gravity.CENTER
+                setTextColor(0xFFFFFFFF.toInt())
                 isClickable = true
                 isFocusable = true
-                background = callPanel(fill, stroke)
-                setPadding(dp(8), dp(7), dp(8), dp(7))
+                contentDescription = label
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(fill)
+                    setStroke(dp(1), stroke)
+                }
                 setOnClickListener { onClick() }
-                addView(TextView(this@JarvisCallActivity).apply {
-                    text = symbol
-                    textSize = 23f
-                    gravity = Gravity.CENTER
-                    setTextColor(0xFFFFFFFF.toInt())
-                })
-                addView(TextView(this@JarvisCallActivity).apply {
-                    text = label
-                    textSize = 10f
-                    gravity = Gravity.CENTER
-                    setTextColor(0xFFE4EDF8.toInt())
-                })
+                val ripple = android.util.TypedValue()
+                if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
+                    foreground = ContextCompat.getDrawable(this@JarvisCallActivity, ripple.resourceId)
+                }
             }
-            actions.addView(button, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
-                marginStart = dp(6)
-                marginEnd = dp(6)
+            actions.addView(button, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                marginStart = dp(10)
+                marginEnd = dp(10)
             })
         }
-        callButton("🎙", "Mic On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
+        callButton("🎙", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             micMuted = !micMuted
             if (micMuted) {
                 runCatching { activeRecorder?.stop() }
@@ -288,34 +284,32 @@ class JarvisCallActivity : ComponentActivity() {
                 status.text = "Microphone on · Listening…"
                 if (!turnRunning.get()) startListening()
             }
-            (actions.getChildAt(0) as? LinearLayout)?.let { button ->
-                (button.getChildAt(1) as? TextView)?.text = if (micMuted) "Mic Off" else "Mic On"
-            }
+            (actions.getChildAt(0) as? TextView)?.text = if (micMuted) "🔇" else "🎙"
         }
-        callButton("📷", "Camera On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
+        callButton("📹", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             cameraEnabled = !cameraEnabled
             if (cameraEnabled) {
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
                 else requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
             } else stopFrontCamera()
-            cameraToggleLabel?.text = if (cameraEnabled) "Camera On" else "Camera Off"
             status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
+            (actions.getChildAt(1) as? TextView)?.text = if (cameraEnabled) "📹" else "🚫"
         }
-        callButton("🔊", "Speaker On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
+        callButton("🔊", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             speakerEnabled = !speakerEnabled
             val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             @Suppress("DEPRECATION")
             runCatching { audio.isSpeakerphoneOn = speakerEnabled }
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
-            (actions.getChildAt(2) as? LinearLayout)?.let { button ->
-                (button.getChildAt(1) as? TextView)?.text = if (speakerEnabled) "Speaker On" else "Speaker Off"
-            }
+            (actions.getChildAt(2) as? TextView)?.text = if (speakerEnabled) "🔊" else "🔈"
         }
-        cameraToggleLabel = (actions.getChildAt(1) as? LinearLayout)?.getChildAt(1) as? TextView
+        callButton("📞", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
+            finishCall()
+        }
         callButton("✕", "End Call", 0xFFB42335.toInt(), 0xFFFF6575.toInt()) {
             finishCall()
         }
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(76)).apply {
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(66)).apply {
             topMargin = dp(8)
         })
         val callRoot = FrameLayout(this)
