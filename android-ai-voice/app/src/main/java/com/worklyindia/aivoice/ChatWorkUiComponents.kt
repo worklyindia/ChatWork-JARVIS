@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -177,4 +179,52 @@ internal fun ChatWorkDrawerRow(
         modifier = Modifier.padding(horizontal = 10.dp),
         colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatWorkHistorySheet(
+    turns: List<JarvisConversationMemory.Turn>,
+    dark: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val surface = if (dark) Color(0xFF171A1F) else Color.White
+    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+    val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF5F605A)
+    val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = surface,
+        dragHandle = { Box(Modifier.padding(vertical = 10.dp).size(36.dp, 4.dp).clip(CircleShape).background(line)) },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+            Text("Conversation history", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Recent saved turns on this device", color = muted, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp, bottom = 14.dp))
+            if (turns.isEmpty()) {
+                Text("No saved conversations yet. Completed replies appear here when Conversation Memory is enabled.", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 22.dp))
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 540.dp),
+                    contentPadding = PaddingValues(bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(turns.asReversed()) { turn ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
+                                .background(if (dark) Color(0xFF20252D) else Color(0xFFF2F2EF))
+                                .border(1.dp, line, RoundedCornerShape(15.dp))
+                                .padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Text("YOU", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                            Text(turn.user, color = ink, fontSize = 14.sp, maxLines = 3)
+                            HorizontalDivider(color = line)
+                            Text("JARVIS", color = Color(0xFFE4572E), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                            Text(turn.assistant, color = ink, fontSize = 13.sp, maxLines = 5)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

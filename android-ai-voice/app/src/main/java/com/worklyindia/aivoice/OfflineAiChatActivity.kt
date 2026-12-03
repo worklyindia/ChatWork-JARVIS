@@ -261,6 +261,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
             var modelSheetOpen by remember { mutableStateOf(false) }
+            var historyOpen by remember { mutableStateOf(false) }
+            var historyTurns by remember { mutableStateOf(JarvisConversationMemory.recentTurns(this@OfflineAiChatActivity)) }
             var providers by remember { mutableStateOf(JarvisApiStore.entries(this@OfflineAiChatActivity)) }
 
             ModalNavigationDrawer(
@@ -279,6 +281,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = line)
                         ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("Conversation history", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; historyTurns = JarvisConversationMemory.recentTurns(this@OfflineAiChatActivity); historyOpen = true }
                         ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("Settings", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
@@ -315,6 +318,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.weight(1f))
+                        IconButton(onClick = {
+                            historyTurns = JarvisConversationMemory.recentTurns(this@OfflineAiChatActivity)
+                            historyOpen = true
+                        }) {
+                            Icon(ChatWorkIcons.History, "Conversation history", tint = foreground)
+                        }
                         IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
                             Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
                         }
@@ -330,6 +339,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
                 }
+            }
+
+            if (historyOpen) {
+                ChatWorkHistorySheet(turns = historyTurns, dark = dark, onDismiss = { historyOpen = false })
             }
 
             if (modelSheetOpen) {

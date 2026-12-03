@@ -49,6 +49,12 @@ object JarvisConversationMemory {
         }
     }
 
+    fun recentTurns(context: Context, limit: Int = 30): List<Turn> {
+        if (!isEnabled(context)) return emptyList()
+        require(limit in 1..MAX_TURNS)
+        return read(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)).takeLast(limit)
+    }
+
     fun context(context: Context, limit: Int = 8): String {
         if (!isEnabled(context)) return ""
         require(limit in 1..MAX_TURNS)
