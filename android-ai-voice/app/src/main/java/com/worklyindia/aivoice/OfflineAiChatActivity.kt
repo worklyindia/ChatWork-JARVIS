@@ -480,6 +480,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             .setPositiveButton("Clear") { _, _ ->
                 conversationHistory.clear()
                 composeDraft = ""
+                chatHasMessages = false
                 JarvisConversationMemory.clear(this@OfflineAiChatActivity)
                 chatMessages.removeAllViews()
                 thinkingBubble = null
