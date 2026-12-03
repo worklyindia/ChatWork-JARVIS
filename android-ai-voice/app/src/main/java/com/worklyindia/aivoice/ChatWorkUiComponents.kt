@@ -76,6 +76,7 @@ internal fun ChatWorkComposer(
     onValueChange: (String) -> Unit,
     onAttach: () -> Unit,
     onSend: () -> Unit,
+    onMic: () -> Unit,
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -85,32 +86,38 @@ internal fun ChatWorkComposer(
     val border = if (dark) Color(0xFF303640) else Color(0xFFDADAD4)
     val sendTint by animateColorAsState(if (value.isBlank()) muted.copy(alpha = 0.42f) else Color(0xFFE4572E), label = "composer-send")
     Row(
-        modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(26.dp)).background(surface)
-            .border(1.dp, border, RoundedCornerShape(26.dp)).padding(5.dp),
-        verticalAlignment = Alignment.Bottom,
+        modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(30.dp))
+            .background(surface).border(1.dp, border, RoundedCornerShape(30.dp)).padding(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF)).border(1.dp, border, CircleShape).clickable(role = Role.Button, onClick = onAttach),
+            Modifier.size(44.dp).clip(CircleShape)
+                .background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF))
+                .border(1.dp, border, CircleShape).clickable(role = Role.Button, onClick = onAttach),
             contentAlignment = Alignment.Center,
-        ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(22.dp)) }
-        Box(Modifier.weight(1f).heightIn(min = 44.dp).animateContentSize().padding(horizontal = 7.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 15.sp)
+        ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(23.dp)) }
+        Box(Modifier.weight(1f).heightIn(min = 44.dp).animateContentSize().padding(horizontal = 7.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 16.sp)
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(color = ink, fontSize = 15.sp, lineHeight = 21.sp),
+                value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
                 cursorBrush = SolidColor(if (dark) Color(0xFFECEEF2) else Color(0xFF171816)),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
-                maxLines = 5,
+                keyboardActions = KeyboardActions(onSend = { onSend() }), maxLines = 5,
             )
         }
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(sendTint).clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
+            Modifier.size(44.dp).clip(CircleShape)
+                .background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF))
+                .border(1.dp, border, CircleShape).clickable(role = Role.Button, onClick = onMic),
             contentAlignment = Alignment.Center,
-        ) { Icon(ChatWorkIcons.Send, "Send message", tint = Color.White, modifier = Modifier.size(21.dp)) }
+        ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(22.dp)) }
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(sendTint)
+                .clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
+            contentAlignment = Alignment.Center,
+        ) { Icon(ChatWorkIcons.Send, "Send message", tint = Color.White, modifier = Modifier.size(23.dp)) }
     }
 }
 
