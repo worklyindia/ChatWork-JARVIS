@@ -24,6 +24,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.os.SystemClock
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
 import kotlin.math.roundToInt
 
 /** Duix-backed local avatar view using the smallest bundled female model (Sophie). */
@@ -333,472 +340,459 @@ internal class JarvisDuixAvatarView(
  * and speech-synchronised mouth shapes. No model files, network, neural inference,
  * or dedicated GPU are required. This remains a stylised 2D portrait, not photorealistic 3D.
  */
+/**
+ * Offline semi-realistic female portrait with a restrained holographic projection layer.
+ * The face, skin grain and hair are pre-rendered to bitmaps; only eyes, lips and holographic
+ * accents animate. This is a lightweight 2D Canvas portrait, not a 3D model.
+ */
 private class TalkingPortraitView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     @Volatile private var speaking = false
+    private var base: Bitmap? = null
+    private var frontHair: Bitmap? = null
+    private var mouthOpen = 0f
+    private var nextBlink = SystemClock.uptimeMillis() + 2200L
+    private var blinkUntil = 0L
+    private var nextGaze = 0L
+    private var gaze = 0f
+    private var gazeTarget = 0f
     private var frame = 0
-    private var phase = 0f
+    private val facePath = Path().apply {
+        moveTo(200f, 92f)
+        cubicTo(144f, 92f, 112f, 135f, 112f, 205f)
+        cubicTo(112f, 252f, 120f, 290f, 141f, 320f)
+        cubicTo(160f, 346f, 181f, 364f, 200f, 364f)
+        cubicTo(219f, 364f, 240f, 346f, 259f, 320f)
+        cubicTo(280f, 290f, 288f, 252f, 288f, 205f)
+        cubicTo(288f, 135f, 256f, 92f, 200f, 92f)
+        close()
+    }
 
     fun setSpeaking(value: Boolean) {
         if (speaking != value) {
             speaking = value
-            invalidate()
+            postInvalidateOnAnimation()
         }
     }
 
-    private fun fill(color: Int) {
+    private fun color(hex: Long) = (hex or 0xFF000000L).toInt()
+
+    private fun fill(c: Canvas, path: Path, value: Int) {
         paint.shader = null
         paint.style = Paint.Style.FILL
-        paint.color = color
-        paint.strokeWidth = 1f
+        paint.color = value
+        paint.alpha = 255
+        c.drawPath(path, paint)
     }
 
-    private fun oval(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, color: Int) {
-        fill(color)
-        canvas.drawOval(l, t, r, b, paint)
+    private fun gradient(c: Canvas, path: Path, top: Float, bottom: Float, colors: IntArray) {
+        paint.style = Paint.Style.FILL
+        paint.shader = LinearGradient(0f, top, 0f, bottom, colors, null, Shader.TileMode.CLAMP)
+        c.drawPath(path, paint)
+        paint.shader = null
+    }
+
+    private fun oval(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, value: Int) {
+        paint.shader = null
+        paint.style = Paint.Style.FILL
+        paint.color = value
+        paint.alpha = 255
+        c.drawOval(x-rx, y-ry, x+rx, y+ry, paint)
+    }
+
+    private fun stroke(c: Canvas, path: Path, value: Int, width: Float, alpha: Int = 255) {
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = width
+        paint.color = value
+        paint.alpha = alpha
+        c.drawPath(path, paint)
+        paint.alpha = 255
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun soft(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, value: Int, alpha: Int) {
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(0f, 0f, 1f,
+            intArrayOf((alpha shl 24) or (value and 0x00FFFFFF),
+                ((alpha * 0.48f).toInt() shl 24) or (value and 0x00FFFFFF), 0x00000000),
+            floatArrayOf(0f, 0.58f, 1f), Shader.TileMode.CLAMP)
+        c.save()
+        c.translate(x, y)
+        c.scale(rx, ry)
+        c.drawCircle(0f, 0f, 1f, paint)
+        c.restore()
+        paint.shader = null
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) buildLayers()
+    }
+
+    private fun buildLayers() {
+        base?.recycle()
+        frontHair?.recycle()
+        base = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val c = Canvas(bitmap)
+            paint.shader = LinearGradient(0f, 0f, 400f, 560f,
+                intArrayOf(color(0xFF07111F), color(0xFF101B2B), color(0xFF050A13)),
+                null, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, 400f, 560f, paint)
+            paint.shader = null
+
+            // Back hair mass.
+            val backHair = Path().apply {
+                moveTo(200f, 55f)
+                cubicTo(105f, 55f, 76f, 135f, 82f, 220f)
+                cubicTo(87f, 300f, 55f, 350f, 62f, 430f)
+                cubicTo(68f, 490f, 100f, 520f, 140f, 505f)
+                lineTo(260f, 505f)
+                cubicTo(300f, 520f, 334f, 488f, 338f, 430f)
+                cubicTo(345f, 350f, 313f, 300f, 318f, 220f)
+                cubicTo(324f, 135f, 295f, 55f, 200f, 55f)
+                close()
+            }
+            gradient(c, backHair, 55f, 510f,
+                intArrayOf(color(0xFF4A2B20), color(0xFF291810), color(0xFF100A09)))
+
+            // Upper body, neck and clothing; intentionally no arms or hands.
+            fill(c, Path().apply {
+                moveTo(20f,560f); cubicTo(28f,468f,78f,436f,160f,415f)
+                lineTo(240f,415f); cubicTo(322f,436f,372f,468f,380f,560f); close()
+            }, color(0xFFE7B79C))
+            val neck = Path().apply {
+                moveTo(169f,300f); lineTo(167f,390f); cubicTo(165f,412f,150f,420f,118f,436f)
+                quadTo(200f,480f,282f,436f); cubicTo(250f,420f,235f,412f,233f,390f)
+                lineTo(231f,300f); close()
+            }
+            gradient(c, neck, 300f, 465f,
+                intArrayOf(color(0xFF9E6553), color(0xFFD19A80), color(0xFFE9B99D)))
+            val top = Path().apply {
+                moveTo(20f,560f); cubicTo(28f,475f,70f,445f,126f,430f)
+                cubicTo(140f,490f,168f,512f,200f,512f)
+                cubicTo(232f,512f,260f,490f,274f,430f)
+                cubicTo(330f,445f,372f,475f,380f,560f); close()
+            }
+            gradient(c, top, 430f, 560f,
+                intArrayOf(color(0xFF772F48), color(0xFF321522)))
+            soft(c, 200f, 366f, 52f, 34f, color(0xFF8F5646), 95)
+
+            // Ears and face.
+            for (side in listOf(-1f, 1f)) {
+                oval(c, 200f + side*85f, 232f, 11f, 24f, color(0xFFDFA68B))
+                oval(c, 202f + side*85f, 266f, 3.5f, 3.5f, color(0xFFF4D58A))
+            }
+            gradient(c, facePath, 92f, 364f,
+                intArrayOf(color(0xFFF1C8AD), color(0xFFE8B89B), color(0xFFD79D82)))
+            c.save()
+            c.clipPath(facePath)
+            soft(c, 110f,220f,45f,150f,color(0xFF8E4E3D),80)
+            soft(c, 295f,215f,70f,170f,color(0xFF7A3F30),92)
+            soft(c, 200f,375f,95f,38f,color(0xFF8E4E3D),72)
+            soft(c, 200f,140f,70f,45f,color(0xFFFFE6D4),100)
+            soft(c, 148f,250f,34f,24f,color(0xFFFFE6D4),65)
+            soft(c, 143f,264f,38f,28f,color(0xFFCF6A5E),62)
+            soft(c, 257f,264f,38f,28f,color(0xFFCF6A5E),62)
+            soft(c, 200f,347f,28f,17f,color(0xFFFFE6D4),75)
+
+            // Fine skin grain and a light scatter of freckles.
+            val random = Random(7)
+            repeat(650) {
+                val px = 112f + random.nextFloat()*176f
+                val py = 92f + random.nextFloat()*272f
+                val shade = if (random.nextBoolean()) color(0xFF8F4F3A) else color(0xFFFFE9DA)
+                oval(c, px, py, 0.42f, 0.42f, (shade and 0x00FFFFFF) or
+                    ((18 + random.nextInt(28)) shl 24))
+            }
+            c.restore()
+
+            // Soft hair shadow around the face.
+            stroke(c, Path().apply {
+                moveTo(212f,80f); cubicTo(175f,108f,128f,135f,121f,215f)
+                cubicTo(118f,260f,112f,290f,104f,315f)
+            }, color(0xFF5A2C20), 16f, 38)
+            stroke(c, Path().apply {
+                moveTo(212f,80f); cubicTo(250f,108f,276f,138f,279f,215f)
+                cubicTo(281f,262f,288f,292f,298f,318f)
+            }, color(0xFF5A2C20), 16f, 38)
+
+            // Eye sockets, brows and nose shading.
+            for (x in listOf(161f,239f)) {
+                soft(c,x,202f,31f,15f,color(0xFF8D4F41),80)
+                soft(c,x,230f,24f,6f,color(0xFFA0604E),55)
+                stroke(c,Path().apply {
+                    moveTo(x-21f,190f); quadTo(x,175f,x+27f,187f)
+                },color(0xFF5A3828),4f,95)
+            }
+            soft(c,188f,238f,7f,36f,color(0xFFB0735C),75)
+            soft(c,204f,232f,4f,36f,color(0xFFFFF1E4),100)
+            soft(c,201f,263f,10f,8f,color(0xFFFFE6D4),110)
+            soft(c,201f,278f,21f,7f,color(0xFFA86852),85)
+            stroke(c,Path().apply { moveTo(185f,262f); quadTo(178f,275f,190f,274f) },
+                color(0xFFA96750),1.4f,170)
+            stroke(c,Path().apply { moveTo(215f,262f); quadTo(222f,275f,210f,274f) },
+                color(0xFFA96750),1.4f,170)
+        }
+
+        frontHair = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val c = Canvas(bitmap)
+            val left = Path().apply {
+                moveTo(214f,68f); cubicTo(150f,62f,98f,105f,98f,195f)
+                cubicTo(98f,250f,92f,300f,78f,345f)
+                cubicTo(112f,320f,120f,270f,119f,225f)
+                cubicTo(122f,175f,135f,150f,160f,132f)
+                cubicTo(185f,114f,205f,95f,214f,68f); close()
+            }
+            val right = Path().apply {
+                moveTo(208f,68f); cubicTo(275f,66f,306f,118f,303f,200f)
+                cubicTo(301f,262f,312f,305f,326f,348f)
+                cubicTo(290f,325f,280f,270f,280f,220f)
+                cubicTo(278f,180f,270f,152f,250f,134f)
+                cubicTo(228f,115f,212f,95f,208f,68f); close()
+            }
+            gradient(c,left,62f,345f,intArrayOf(color(0xFF43291E),color(0xFF1D110D)))
+            gradient(c,right,62f,348f,intArrayOf(color(0xFF43291E),color(0xFF1D110D)))
+            val random = Random(11)
+            val shades = intArrayOf(color(0xFF2A1710),color(0xFF3A2116),
+                color(0xFF4D2E1E),color(0xFF1A0E09),color(0xFF6A432B))
+            repeat(420) {
+                val side = if (it%2==0) -1f else 1f
+                val k = random.nextFloat()
+                val strand = Path().apply {
+                    moveTo(211f + random.nextFloat()*18f-9f,66f+random.nextFloat()*16f)
+                    cubicTo(200f+side*(50f+k*55f),75f+random.nextFloat()*50f,
+                        200f+side*(88f+k*36f),165f+random.nextFloat()*85f,
+                        200f+side*(90f+k*44f),330f+random.nextFloat()*175f)
+                }
+                stroke(c,strand,shades[random.nextInt(shades.size)],
+                    0.35f+random.nextFloat()*0.6f,90+random.nextInt(90))
+            }
+            for (side in listOf(-1f,1f)) {
+                val shine = Path().apply {
+                    moveTo(208f+side*8f,78f)
+                    cubicTo(200f+side*55f,92f,200f+side*88f,130f,200f+side*96f,190f)
+                }
+                stroke(c,shine,color(0xFFC08A62),7f,18)
+                stroke(c,shine,color(0xFFC08A62),3f,18)
+            }
+        }
+    }
+
+    private fun drawEyes(c: Canvas, now: Long) {
+        val closed = now < blinkUntil
+        for (x in listOf(161f,239f)) {
+            val left = x-23f
+            val right = x+23f
+            if (closed) {
+                stroke(c,Path().apply { moveTo(left,214f); quadTo(x,224f,right,210f) },
+                    color(0xFF2A1510),2.4f)
+                continue
+            }
+            val eye = Path().apply {
+                moveTo(left,214f); cubicTo(x-13f,201f,x+10f,199f,right,209f)
+                cubicTo(x+12f,222f,x-11f,224f,left,214f); close()
+            }
+            fill(c,eye,color(0xFFDDD0CC))
+            c.save()
+            c.clipPath(eye)
+            val ix=x+gaze
+            paint.shader=RadialGradient(ix,211f,11f,
+                intArrayOf(color(0xFF2A140A),color(0xFF7A4A26),color(0xFF5A331A),color(0xFF22110A)),
+                floatArrayOf(0.25f,0.6f,0.88f,1f),Shader.TileMode.CLAMP)
+            c.drawCircle(ix,211f,11f,paint)
+            paint.shader=null
+            oval(c,ix,211f,4.6f,4.6f,color(0xFF0D0604))
+            oval(c,ix-4f,207f,2.5f,2.5f,Color.WHITE)
+            oval(c,ix+4f,215f,1.1f,1.1f,color(0xFFB3FFFFFF))
+            c.restore()
+            stroke(c,Path().apply {
+                moveTo(left,214f); cubicTo(x-13f,201f,x+10f,199f,right,209f)
+            },color(0xFF241410),1.9f,235)
+            for (i in 0..10) {
+                val t=i/10f
+                val px=x-13f+26f*t
+                val py=205f-5f*(1f-(2f*t-1f)*(2f*t-1f))
+                stroke(c,Path().apply {
+                    moveTo(px,py); quadTo(px+1.5f,py-3f,px+3f,py-5f)
+                },color(0xFF1D0F0B),0.65f,180)
+            }
+        }
+    }
+
+    private fun drawMouth(c: Canvas) {
+        val opening = mouthOpen
+        val d=opening*13f
+        fill(c,Path().apply {
+            moveTo(172f,305f); quadTo(200f,303f-d*0.2f,228f,305f)
+            quadTo(200f,309f+d*1.5f,172f,305f); close()
+        },color(0xFF4A171B))
+        if (opening>0.2f) {
+            fill(c,Path().apply {
+                moveTo(183f,305f); quadTo(200f,304f,217f,305f)
+                quadTo(200f,305f+d*0.75f,183f,305f); close()
+            },color(0xFFEFE4DD))
+        }
+        val upper=Path().apply {
+            moveTo(172f,305f); quadTo(186f,300f,192f,296f)
+            quadTo(196f,294f,200f,298f); quadTo(204f,294f,208f,296f)
+            quadTo(214f,300f,228f,305f)
+            quadTo(214f,306f-opening*2f,200f,306f-opening*2f)
+            quadTo(186f,306f-opening*2f,172f,305f); close()
+        }
+        gradient(c,upper,294f,307f,intArrayOf(color(0xFFA8484F),color(0xFFBD5B61)))
+        val lower=Path().apply {
+            moveTo(172f,305f); quadTo(186f,306f+d,200f,306f+d)
+            quadTo(214f,306f+d,228f,305f)
+            quadTo(217f,322f+d,200f,323f+d)
+            quadTo(183f,322f+d,172f,305f); close()
+        }
+        gradient(c,lower,306f+d,323f+d,
+            intArrayOf(color(0xFFBC555C),color(0xFFD4777A),color(0xFFB95A5F)))
+        if (opening<0.12f) stroke(c,Path().apply {
+            moveTo(172f,305f); quadTo(200f,308f,228f,305f)
+        },color(0xFF74292F),1.3f,230)
+        soft(c,204f,314f+d,13f,4f,color(0xFFFFD9D4),100)
+        soft(c,200f,331f+d,23f,5f,color(0xFFA4624E),65)
+    }
+
+    private fun drawHologram(c: Canvas, now: Long) {
+        // Face-clipped cyan wireframe, matching the supplied holographic HTML concept.
+        c.save()
+        c.clipPath(facePath)
+        paint.style=Paint.Style.STROKE
+        paint.strokeCap=Paint.Cap.ROUND
+        paint.strokeWidth=0.62f
+        for (row in 0..18) {
+            val ny=-0.94f+row*0.104f
+            val y=228f+ny*136f
+            val taper=kotlin.math.sqrt((1f-ny*ny).coerceAtLeast(0.04f))
+            val path=Path()
+            for (col in 0..24) {
+                val u=-1f+col*(2f/24f)
+                val x=200f+u*77f*taper
+                val yy=y+abs(u)*2.2f-kotlin.math.cos(u*1.35f)*(0.35f+0.65f*taper)*1.2f
+                if(col==0) path.moveTo(x,yy) else path.lineTo(x,yy)
+            }
+            paint.color=(38+(62f*taper).toInt()).coerceIn(0,100) shl 24 or 0x005CEBFF
+            c.drawPath(path,paint)
+        }
+        for (col in 0..20) {
+            val u=-0.96f+col*0.096f
+            val path=Path()
+            for (row in 0..22) {
+                val ny=-0.96f+row*(1.92f/22f)
+                val taper=kotlin.math.sqrt((1f-ny*ny).coerceAtLeast(0.035f))
+                val x=200f+u*77f*taper
+                val y=228f+ny*136f+abs(u)*1.8f
+                if(row==0) path.moveTo(x,y) else path.lineTo(x,y)
+            }
+            paint.color=0x335CEBFF
+            c.drawPath(path,paint)
+        }
+        paint.style=Paint.Style.FILL
+        for(row in 1..17 step 2) {
+            val ny=-0.94f+row*0.104f
+            val taper=kotlin.math.sqrt((1f-ny*ny).coerceAtLeast(0.04f))
+            for(col in 0..12) {
+                val u=-1f+col*(2f/12f)
+                paint.color=if((row+col)%3==0) 0x8868F2FF.toInt() else 0x445CEBFF
+                c.drawCircle(200f+u*77f*taper,228f+ny*136f+abs(u)*2f,0.75f,paint)
+            }
+        }
+        c.restore()
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=1.7f
+        paint.color=0xAA56E9FF.toInt()
+        c.drawPath(facePath,paint)
+        paint.strokeWidth=0.7f
+        paint.color=0x5568E8FF
+        var y=116f
+        while(y<347f) { c.drawLine(124f,y,276f,y,paint); y+=11f }
+        paint.style=Paint.Style.FILL
+
+        val shimmer=0.55f+0.45f*sin(now/700.0).toFloat()
+        val glints=arrayOf(floatArrayOf(96f,150f),floatArrayOf(304f,174f),
+            floatArrayOf(99f,252f),floatArrayOf(301f,293f),floatArrayOf(133f,367f),floatArrayOf(269f,379f))
+        for(i in glints.indices) {
+            paint.color=if(i%2==0) 0xAA63EDFF.toInt() else 0x7766DFFF
+            c.drawCircle(glints[i][0],glints[i][1],(1.2f+shimmer)*(if(i%2==0) 1f else 0.75f),paint)
+        }
+        val progress=(now%4200L)/4200f
+        val scanY=106f+progress*330f
+        paint.shader=LinearGradient(0f,scanY-13f,0f,scanY+13f,
+            0x003CEBFF,0x443CEBFF,Shader.TileMode.CLAMP)
+        c.drawRect(50f,scanY-13f,350f,scanY+13f,paint)
+        paint.shader=null
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=1f
+        paint.color=0x554CEBFF
+        c.drawArc(RectF(58f,26f,342f,520f),198f,54f,false,paint)
+        c.drawArc(RectF(58f,26f,342f,520f),288f,54f,false,paint)
+        paint.color=0x7765EFFF
+        paint.strokeWidth=1.1f
+        c.drawOval(RectF(72f,516f,328f,545f),paint)
+        if(speaking) {
+            val pulse=0.5f+0.5f*sin(now/180.0).toFloat()
+            paint.color=0x8871EFFF.toInt()
+            paint.strokeWidth=1.4f
+            c.drawArc(RectF(46f-pulse*4f,44f,354f+pulse*4f,510f),210f,42f,false,paint)
+            c.drawArc(RectF(46f-pulse*4f,44f,354f+pulse*4f,510f),288f,42f,false,paint)
+            paint.strokeWidth=2f
+            for(i in 0 until 15) {
+                val energy=abs(sin(now/150.0+i*0.72)).toFloat()
+                val bar=4f+energy*(if(i%3==0) 15f else 9f)
+                paint.color=if(i%3==0) 0xBB65EFFF.toInt() else 0x7765DFFF
+                c.drawLine(144f+i*8f,538f,144f+i*8f,538f-bar,paint)
+            }
+        }
+        paint.style=Paint.Style.FILL
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        val under=base ?: return
+        val over=frontHair ?: return
+        val now=SystemClock.uptimeMillis()
+        val target=if(speaking) abs(sin(now/95.0)*sin(now/260.0)).toFloat() else 0f
+        mouthOpen+=(target-mouthOpen)*0.35f
+        if(now>=nextBlink && blinkUntil==0L) {
+            blinkUntil=now+145L
+            nextBlink=now+2400L+Random.nextLong(2600L)
+        }
+        if(blinkUntil!=0L && now>=blinkUntil) blinkUntil=0L
+        if(now>=nextGaze) {
+            gazeTarget=if(Random.nextFloat()<0.65f) 0f else Random.nextFloat()*4f-2f
+            nextGaze=now+1200L+Random.nextLong(2000L)
+        }
+        gaze+=(gazeTarget-gaze)*0.15f
 
-        val s = minOf(w / 390f, h / 560f).coerceAtLeast(0.48f)
-        fun p(v: Float) = v * s
-        val cx = w * 0.5f
-        val bob = if (speaking) kotlin.math.sin(phase.toDouble()).toFloat() * p(2.2f)
-                  else kotlin.math.sin(frame * 0.035).toFloat() * p(1.2f)
-        val breath = kotlin.math.sin(frame * 0.028).toFloat() * p(1.8f)
-        val hairSway = kotlin.math.sin(frame * 0.022).toFloat() * p(1.6f)
-        val cy = h * 0.405f + bob
-
-        // Deep, softly lit video-call background.
-        fill(Color.rgb(5, 10, 20))
-        paint.shader = LinearGradient(0f, 0f, w, h,
-            intArrayOf(Color.rgb(15, 55, 76), Color.rgb(7, 20, 37), Color.rgb(4, 9, 18)),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, 0f, w, h, paint)
-        paint.shader = null
-        paint.shader = LinearGradient(cx, h * 0.18f, cx, h,
-            0x0039D8F5, 0x4439D8F5, Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(190f), cy-p(230f), cx+p(190f), h+p(100f), paint)
-        // Soft radial projector bloom behind the subject; no bitmap or GPU model.
-        val bloom = 0.78f + 0.22f*kotlin.math.sin(phase.toDouble()*0.55).toFloat()
-        paint.shader = RadialGradient(cx, cy-p(28f), p(210f),
-            intArrayOf(0x4436DFFF,0x1B20B8E8,0x0010A9D8),
-            floatArrayOf(0f,0.58f,1f), Shader.TileMode.CLAMP)
-        paint.alpha = (190*bloom).toInt()
-        canvas.drawCircle(cx,cy-p(28f),p(210f),paint)
-        paint.alpha = 255
-        paint.shader = null
-
-        // Subtle head sway; keep the movement restrained so it feels human, not robotic.
-        val headTilt = if (speaking) kotlin.math.sin(phase.toDouble() * 0.42).toFloat() * 1.35f
-                       else kotlin.math.sin(frame * 0.018).toFloat() * 0.65f
+        val scale=min(width/400f,height/560f)
+        val dx=(width-400f*scale)/2f
+        val dy=height-560f*scale
         canvas.save()
-        canvas.rotate(headTilt, cx, cy)
-
-        // Shoulders, clothing and neck.
-        fill(Color.rgb(8, 48, 72))
-        val shoulders = Path().apply {
-            moveTo(cx-p(155f), h+p(45f))
-            quadTo(cx-p(148f), cy+p(210f)+breath, cx-p(65f), cy+p(185f)+breath)
-            lineTo(cx+p(65f), cy+p(185f)+breath)
-            quadTo(cx+p(148f), cy+p(210f)+breath, cx+p(155f), h+p(45f))
-            close()
-        }
-        canvas.drawPath(shoulders, paint)
-        paint.shader = LinearGradient(cx-p(110f), cy+p(170f), cx+p(100f), h,
-            Color.rgb(25, 139, 174), Color.rgb(5, 27, 55), Shader.TileMode.CLAMP)
-        canvas.drawPath(shoulders, paint)
-        paint.shader = null
-        fill(Color.rgb(68, 151, 174))
-        canvas.drawRoundRect(RectF(cx-p(34f),cy+p(103f),cx+p(34f),cy+p(218f)),p(22f),p(22f),paint)
-        paint.shader = LinearGradient(cx-p(30f),cy+p(110f),cx+p(35f),cy+p(205f),
-            Color.rgb(174,239,245),Color.rgb(34,104,145),Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(cx-p(31f),cy+p(105f)+breath*0.45f,cx+p(31f),cy+p(218f)+breath),p(20f),p(20f),paint)
-        paint.shader = null
-
-        // SOPHIE avatar is intentionally upper-body only: no arms or hands.
-
-        // Hair silhouette behind the face.
-        fill(Color.rgb(5, 30, 56))
-        canvas.drawOval(cx-p(119f),cy-p(183f),cx+p(119f),cy+p(177f),paint)
-        paint.shader = LinearGradient(cx-p(110f),cy-p(170f),cx+p(115f),cy+p(175f),
-            Color.rgb(72, 205, 231),Color.rgb(4, 24, 58),Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(114f),cy-p(178f),cx+p(114f),cy+p(174f),paint)
-        paint.shader = null
-
-        // Ears and face with warm multi-stop skin shading.
-        oval(canvas,cx-p(91f),cy-p(10f),cx-p(67f),cy+p(43f),Color.rgb(87, 177, 194))
-        oval(canvas,cx+p(67f),cy-p(10f),cx+p(91f),cy+p(43f),Color.rgb(87, 177, 194))
-        // Sculpted face contour: narrower temples, soft cheek volume and a tapered jaw.
-        val faceShape = Path().apply {
-            moveTo(cx, cy-p(133f))
-            cubicTo(cx-p(47f),cy-p(137f),cx-p(81f),cy-p(99f),cx-p(79f),cy-p(42f))
-            cubicTo(cx-p(78f),cy+p(28f),cx-p(54f),cy+p(91f),cx-p(19f),cy+p(126f))
-            cubicTo(cx-p(8f),cy+p(137f),cx+p(8f),cy+p(137f),cx+p(19f),cy+p(126f))
-            cubicTo(cx+p(54f),cy+p(91f),cx+p(78f),cy+p(28f),cx+p(79f),cy-p(42f))
-            cubicTo(cx+p(81f),cy-p(99f),cx+p(47f),cy-p(137f),cx,cy-p(133f)
-            close()
-        }
-        paint.shader = LinearGradient(cx-p(75f),cy-p(116f),cx+p(68f),cy+p(132f),
-            intArrayOf(Color.rgb(229,255,255),Color.rgb(158,226,239),Color.rgb(94,166,199),Color.rgb(39,91,137)),
-            floatArrayOf(0f,0.43f,0.78f,1f),Shader.TileMode.CLAMP)
-        canvas.drawPath(faceShape,paint)
-        paint.shader = null
-
-        // Port of the supplied HTML holographic surface mesh.
-        // The Android version keeps the same face silhouette and uses a compact
-        // parametric wireframe so it remains suitable for 6 GB devices.
+        canvas.translate(dx,dy)
+        canvas.scale(scale,scale)
+        val breath=1f+sin(now/660.0).toFloat()*0.003f
         canvas.save()
-        canvas.clipPath(faceShape)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = p(0.62f)
-        for (row in 0..18) {
-            val ny = -0.94f + row * 0.104f
-            val y = cy + ny * p(132f)
-            val taper = kotlin.math.sqrt((1f - ny * ny).coerceAtLeast(0.04f))
-            val half = p(77f) * taper
-            val points = Path()
-            for (col in 0..24) {
-                val u = -1f + col * (2f / 24f)
-                val x = cx + u * half
-                val depth = kotlin.math.cos(u * 1.35f) * (0.35f + 0.65f * taper)
-                val yy = y + kotlin.math.abs(u) * p(2.2f) - depth * p(1.2f)
-                if (col == 0) points.moveTo(x, yy) else points.lineTo(x, yy)
-            }
-            val alpha = (38f + 62f * taper).toInt().coerceIn(0, 100)
-            paint.color = (alpha shl 24) or 0x005CEBFF
-            canvas.drawPath(points, paint)
-        }
-        for (col in 0..20) {
-            val u = -0.96f + col * 0.096f
-            val points = Path()
-            for (row in 0..22) {
-                val ny = -0.96f + row * (1.92f / 22f)
-                val taper = kotlin.math.sqrt((1f - ny * ny).coerceAtLeast(0.035f))
-                val x = cx + u * p(77f) * taper
-                val y = cy + ny * p(132f) + kotlin.math.abs(u) * p(1.8f)
-                if (row == 0) points.moveTo(x, y) else points.lineTo(x, y)
-            }
-            paint.color = 0x335CEBFF
-            canvas.drawPath(points, paint)
-        }
-        // Sparse luminous vertices make the surface read as a live projection.
-        paint.style = Paint.Style.FILL
-        for (row in 1..17 step 2) {
-            val ny = -0.94f + row * 0.104f
-            val taper = kotlin.math.sqrt((1f - ny * ny).coerceAtLeast(0.04f))
-            for (col in 0..12) {
-                val u = -1f + col * (2f / 12f)
-                val x = cx + u * p(77f) * taper
-                val y = cy + ny * p(132f) + kotlin.math.abs(u) * p(2f)
-                paint.color = if ((row + col) % 3 == 0) 0x8868F2FF.toInt() else 0x445CEBFF
-                canvas.drawCircle(x, y, p(0.75f), paint)
-            }
-        }
+        canvas.scale(breath,breath,200f,560f)
+        canvas.drawBitmap(under,0f,0f,bitmapPaint)
+        drawEyes(canvas,now)
+        drawMouth(canvas)
+        canvas.drawBitmap(over,0f,0f,bitmapPaint)
         canvas.restore()
-        paint.style = Paint.Style.FILL
-
-        // Natural cheek and jaw modelling, kept translucent rather than cartoon blush.
-        paint.shader = LinearGradient(cx-p(67f),cy+p(17f),cx-p(28f),cy+p(78f),
-            0x3347D9F5,0x0047D9F5,Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(76f),cy+p(12f),cx-p(24f),cy+p(83f),paint)
-        paint.shader = LinearGradient(cx+p(67f),cy+p(17f),cx+p(28f),cy+p(78f),
-            0x3347D9F5,0x0047D9F5,Shader.TileMode.CLAMP)
-        canvas.drawOval(cx+p(24f),cy+p(12f),cx+p(76f),cy+p(83f),paint)
-        paint.shader = LinearGradient(cx-p(28f),cy-p(120f),cx+p(26f),cy-p(35f),
-            0x66E8FFFF,0x00E8FFFF,Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(38f),cy-p(119f),cx+p(27f),cy-p(36f),paint)
-        paint.shader = null
-
-        // Side locks frame the face.
-        paint.shader = LinearGradient(cx-p(105f),cy-p(90f),cx-p(72f),cy+p(145f),
-            Color.rgb(20,105,143),Color.rgb(3,25,55),Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(cx-p(105f),cy-p(91f),cx-p(76f),cy+p(151f)),p(23f),p(23f),paint)
-        paint.shader = LinearGradient(cx+p(76f),cy-p(90f),cx+p(105f),cy+p(145f),
-            Color.rgb(14,83,129),Color.rgb(2,22,49),Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(cx+p(76f),cy-p(91f),cx+p(105f),cy+p(151f)),p(23f),p(23f),paint)
-        paint.shader = null
-
-        // Brows.
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = p(4.2f)
-        paint.color = Color.rgb(17,67,100)
-        canvas.drawPath(Path().apply {
-            moveTo(cx-p(58f),cy-p(49f)); quadTo(cx-p(40f),cy-p(59f),cx-p(22f),cy-p(49f))
-        },paint)
-        canvas.drawPath(Path().apply {
-            moveTo(cx+p(22f),cy-p(49f)); quadTo(cx+p(40f),cy-p(59f),cx+p(58f),cy-p(49f))
-        },paint)
-        paint.style = Paint.Style.FILL
-
-        // Eyes: blink every few seconds, with a gentle gaze shift.
-        val blinkCycle=frame%83
-        val blink=when(blinkCycle) { 0 -> 0.78f; 1 -> 0.34f; 2 -> 0.72f; else -> 1f }
-        val gaze = if (speaking) kotlin.math.sin(phase.toDouble()*0.55).toFloat()*p(2f)
-                   else kotlin.math.sin(frame*0.025).toFloat()*p(1.8f)
-        for (side in listOf(-1f,1f)) {
-            val ex = cx + side*p(40f)
-            val eyeTop = cy-p(35f)
-            val eyeBottom = eyeTop + p(23f*blink)
-            // Soft socket shadow and almond-shaped eye.
-            paint.shader = LinearGradient(ex,eyeTop-p(5f),ex,eyeTop+p(29f),
-                0x557A4544,0x007A4544,Shader.TileMode.CLAMP)
-            canvas.drawOval(ex-p(21f),eyeTop-p(5f),ex+p(21f),eyeTop+p(31f),paint)
-            paint.shader = null
-            fill(Color.rgb(255,250,245))
-            canvas.drawOval(ex-p(17f),eyeTop,ex+p(17f),eyeBottom,paint)
-            if (blink > 0.35f) {
-                val irisTop=eyeTop+p(2f)
-                val irisBottom=eyeTop+p(21f*blink)
-                paint.shader=LinearGradient(ex,irisTop,ex,irisBottom,
-                    intArrayOf(Color.rgb(92,226,244),Color.rgb(21,115,164),Color.rgb(8,39,76)),
-                    null,Shader.TileMode.CLAMP)
-                canvas.drawOval(ex-p(8f)+gaze,irisTop,ex+p(8f)+gaze,irisBottom,paint)
-                paint.shader=null
-                oval(canvas,ex-p(4.4f)+gaze,eyeTop+p(5f),ex+p(4.4f)+gaze,eyeTop+p(18f*blink),Color.rgb(4,35,66))
-                oval(canvas,ex-p(3.1f)+gaze,eyeTop+p(5f),ex+p(0.4f)+gaze,eyeTop+p(9f),Color.WHITE)
-                oval(canvas,ex+p(2f)+gaze,eyeTop+p(12f),ex+p(4f)+gaze,eyeTop+p(15f),0x99FFFFFF.toInt())
-            }
-            // Fine upper lashes give the eyes more definition at call-screen size.
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeWidth = p(0.8f)
-            paint.color = 0xAA49343A.toInt()
-            for (lashIndex in 0..2) {
-                val lx = ex + p(10f + lashIndex*3.2f)
-                canvas.drawLine(lx,eyeTop+p(2f),lx+p(2.5f),eyeTop-p(3f+lashIndex),paint)
-            }
-            // Upper eyeliner, tapered outer corner and lower waterline.
-            paint.style=Paint.Style.STROKE
-            paint.strokeCap=Paint.Cap.ROUND
-            paint.strokeWidth=p(2.5f)
-            paint.color=Color.rgb(12,64,94)
-            canvas.drawPath(Path().apply {
-                moveTo(ex-p(18f),eyeTop+p(5f))
-                quadTo(ex,eyeTop-p(5f),ex+p(19f),eyeTop+p(5f))
-                moveTo(ex+p(15f),eyeTop+p(4f)); lineTo(ex+p(21f),eyeTop-p(1f))
-            },paint)
-            paint.strokeWidth=p(1.1f)
-            paint.color=0x8871D9E8.toInt()
-            canvas.drawPath(Path().apply {
-                moveTo(ex-p(14f),eyeTop+p(19f*blink))
-                quadTo(ex,eyeTop+p(27f*blink),ex+p(14f),eyeTop+p(19f*blink))
-            },paint)
-            paint.style=Paint.Style.FILL
-        }
-
-        // Softly sculpted nose: bridge highlight, alar shadows and subtle nostrils.
-        paint.shader=LinearGradient(cx-p(13f),cy-p(18f),cx+p(12f),cy+p(39f),
-            intArrayOf(0x00FFFFFF,0x22FFFFFF,0x338A514B,0x008A514B),
-            floatArrayOf(0f,0.42f,0.82f,1f),Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(12f),cy-p(16f),cx+p(12f),cy+p(39f),paint)
-        paint.shader=null
-        paint.style=Paint.Style.STROKE
-        paint.strokeCap=Paint.Cap.ROUND
-        paint.strokeWidth=p(1.5f)
-        paint.color=0x668D5A55
-        canvas.drawPath(Path().apply {
-            moveTo(cx+p(1f),cy-p(12f)); quadTo(cx-p(1f),cy+p(15f),cx-p(8f),cy+p(29f))
-            quadTo(cx-p(5f),cy+p(36f),cx,cy+p(36f))
-            quadTo(cx+p(6f),cy+p(36f),cx+p(10f),cy+p(29f))
-        },paint)
-        paint.strokeWidth=p(1.15f)
-        paint.color=0x77834F4A
-        canvas.drawPath(Path().apply {
-            moveTo(cx-p(10f),cy+p(29f)); quadTo(cx-p(6f),cy+p(34f),cx-p(3f),cy+p(30f))
-            moveTo(cx+p(4f),cy+p(30f)); quadTo(cx+p(8f),cy+p(34f),cx+p(11f),cy+p(29f))
-        },paint)
-        paint.strokeWidth=p(1.0f)
-        paint.color=0x55FFFFFF
-        canvas.drawLine(cx-p(1f),cy-p(8f),cx-p(3f),cy+p(16f),paint)
-        paint.style=Paint.Style.FILL
-
-        // Defined cupid's-bow lips with speech-driven opening.
-        val mouthOpen=if(speaking) (0.5f+0.5f*kotlin.math.sin(phase.toDouble()*2.8).toFloat()) else 0.035f
-        val mouthY=cy+p(70f)
-        val lipPath=Path().apply {
-            moveTo(cx-p(21f),mouthY)
-            cubicTo(cx-p(13f),mouthY-p(7f),cx-p(7f),mouthY-p(8f),cx,mouthY-p(3.5f))
-            cubicTo(cx+p(7f),mouthY-p(8f),cx+p(13f),mouthY-p(7f),cx+p(21f),mouthY)
-            cubicTo(cx+p(13f),mouthY+p(7f+mouthOpen*7f),cx-p(13f),mouthY+p(7f+mouthOpen*7f),cx-p(21f),mouthY)
-            close()
-        }
-        paint.shader=LinearGradient(cx,mouthY-p(8f),cx,mouthY+p(15f),
-            intArrayOf(Color.rgb(151,231,239),Color.rgb(27,104,150)),null,Shader.TileMode.CLAMP)
-        canvas.drawPath(lipPath,paint)
-        paint.shader=null
-        if(mouthOpen>0.28f) {
-            fill(Color.rgb(4,34,61))
-            canvas.drawOval(RectF(cx-p(13f),mouthY-p(1f),cx+p(13f),mouthY+p(4f+mouthOpen*7f)),paint)
-            oval(canvas,cx-p(10f),mouthY+p(1f),cx+p(10f),mouthY+p(4f),0xFFEBD9D0.toInt())
-        } else {
-            paint.style=Paint.Style.STROKE
-            paint.strokeWidth=p(1.1f)
-            paint.color=0x99D8FFFF.toInt()
-            canvas.drawLine(cx-p(10f),mouthY+p(1f),cx+p(10f),mouthY+p(1f),paint)
-            paint.style=Paint.Style.FILL
-        }
-        paint.style=Paint.Style.STROKE
-        paint.strokeWidth=p(0.9f)
-        paint.color=0x66C8FFFF
-        canvas.drawPath(Path().apply {
-            moveTo(cx-p(14f),mouthY-p(3f)); quadTo(cx-p(5f),mouthY-p(7f),cx,mouthY-p(3.5f))
-            quadTo(cx+p(8f),mouthY-p(7f),cx+p(14f),mouthY-p(3f))
-        },paint)
-        paint.style=Paint.Style.FILL
-
-        // Front fringe with layered locks and subtle highlights.
-        fill(Color.rgb(4,35,63))
-        val fringe = Path().apply {
-            moveTo(cx-p(82f),cy-p(64f))
-            quadTo(cx-p(78f),cy-p(180f),cx-p(7f),cy-p(163f))
-            quadTo(cx+p(61f),cy-p(164f),cx+p(84f),cy-p(55f))
-            quadTo(cx+p(54f),cy-p(91f),cx+p(22f),cy-p(91f))
-            quadTo(cx-p(2f),cy-p(86f),cx-p(24f),cy-p(67f))
-            quadTo(cx-p(50f),cy-p(49f),cx-p(82f),cy-p(64f))
-            close()
-        }
-        paint.shader = LinearGradient(cx-p(65f),cy-p(170f),cx+p(75f),cy-p(48f),
-            intArrayOf(Color.rgb(136,244,255),Color.rgb(28,126,177),Color.rgb(3,24,57)),
-            null,Shader.TileMode.CLAMP)
-        canvas.drawPath(fringe,paint)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = p(1.4f)
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0x66A7F7FF
-        canvas.drawPath(Path().apply {
-            moveTo(cx-p(53f),cy-p(126f)); quadTo(cx-p(21f),cy-p(151f),cx-p(9f),cy-p(103f))
-            moveTo(cx+p(13f),cy-p(145f)); quadTo(cx+p(65f),cy-p(128f),cx+p(67f),cy-p(83f))
-        },paint)
-        paint.style = Paint.Style.FILL
-
-        // Fine hair strands add depth without expensive bitmap/model assets.
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = p(1.1f)
-        paint.color = 0x66A7F7FF
-        canvas.drawPath(Path().apply {
-            moveTo(cx-p(96f)+hairSway,cy-p(48f)); quadTo(cx-p(120f)+hairSway,cy+p(42f),cx-p(88f)+hairSway,cy+p(124f))
-            moveTo(cx+p(96f)+hairSway,cy-p(45f)); quadTo(cx+p(120f)+hairSway,cy+p(40f),cx+p(88f)+hairSway,cy+p(124f))
-            moveTo(cx-p(42f),cy-p(174f)); quadTo(cx+p(3f),cy-p(191f),cx+p(43f),cy-p(165f))
-        },paint)
-        paint.style = Paint.Style.FILL
-
-        // Holographic finishing: restrained cyan rim light keeps the face human,
-        // while scan lines and a few floating points create a live AI projection.
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = p(2.0f)
-        paint.color = 0xAA56E9FF.toInt()
-        canvas.drawPath(faceShape, paint)
-        // Fine luminous hairline accents and temple highlights.
-        paint.strokeWidth = p(1.05f)
-        paint.color = 0x8873EFFF.toInt()
-        canvas.drawPath(Path().apply {
-            moveTo(cx-p(82f),cy-p(62f))
-            quadTo(cx-p(99f),cy+p(18f),cx-p(82f),cy+p(111f))
-            moveTo(cx+p(82f),cy-p(62f))
-            quadTo(cx+p(99f),cy+p(18f),cx+p(82f),cy+p(111f))
-            moveTo(cx-p(48f),cy-p(120f))
-            quadTo(cx,cy-p(145f),cx+p(48f),cy-p(120f))
-        },paint)
-        paint.strokeWidth = p(0.8f)
-        paint.color = 0x5568E8FF.toInt()
-        canvas.save()
-        canvas.clipPath(faceShape)
-        var scanY = cy-p(112f)
-        while (scanY < cy+p(119f)) {
-            canvas.drawLine(cx-p(76f), scanY, cx+p(76f), scanY, paint)
-            scanY += p(11f)
-        }
+        drawHologram(canvas,now)
         canvas.restore()
-        paint.style = Paint.Style.FILL
-        // Sparse particles drift slowly around the silhouette, not across facial features.
-        val shimmer = (0.55f + 0.45f*kotlin.math.sin(phase.toDouble()*0.7).toFloat())
-        val glints = arrayOf(
-            floatArrayOf(-96f,-72f), floatArrayOf(94f,-54f),
-            floatArrayOf(-101f,24f), floatArrayOf(102f,67f),
-            floatArrayOf(-67f,139f), floatArrayOf(72f,151f)
-        )
-        for (i in glints.indices) {
-            val g = glints[i]
-            val drift = kotlin.math.sin(phase.toDouble()*0.22+i*1.7).toFloat()*p(4f)
-            paint.color = if (i % 2 == 0) 0xAA63EDFF.toInt() else 0x7766DFFF.toInt()
-            canvas.drawCircle(cx+p(g[0])+drift, cy+p(g[1])-drift*0.45f,
-                p((1.2f+shimmer)*if(i%2==0) 1f else 0.75f), paint)
-        }
-        // A moving luminous scan band gives the projection a premium hologram feel.
-        val scanProgress = ((phase*0.035f) % 1f)
-        val scanBandY = h*0.19f + (h*0.61f)*scanProgress
-        paint.shader = LinearGradient(0f,scanBandY-p(13f),0f,scanBandY+p(13f),
-            0x003CEBFF,0x443CEBFF,Shader.TileMode.CLAMP)
-        canvas.drawRect(cx-p(148f),scanBandY-p(13f),cx+p(148f),scanBandY+p(13f),paint)
-        paint.shader = null
-        // Thin holographic floor/grid lines anchor the projected bust in the call view.
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = p(0.7f)
-        paint.color = 0x223CDFFF
-        for (grid in 0..3) {
-            val gy = h-p(18f+grid*8f)
-            canvas.drawLine(cx-p(115f-grid*8f),gy,cx+p(115f-grid*8f),gy,paint)
-        }
-        paint.style = Paint.Style.FILL
-        paint.color = 0x3370EFFF
-        paint.strokeWidth = p(5f)
-        paint.style = Paint.Style.STROKE
-        canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),205f,42f,false,paint)
-        canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),293f,42f,false,paint)
-        // Wider projection rings echo the premium holographic video-call mockup.
-        paint.strokeWidth = p(1.0f)
-        paint.color = 0x554CEBFF
-        canvas.drawArc(RectF(cx-p(142f),cy-p(202f),cx+p(142f),cy+p(238f)),198f,54f,false,paint)
-        canvas.drawArc(RectF(cx-p(142f),cy-p(202f),cx+p(142f),cy+p(238f)),288f,54f,false,paint)
-        // Small luminous floor ellipse anchors the bust like a projected avatar.
-        paint.strokeWidth = p(1.1f)
-        paint.color = 0x7765EFFF
-        canvas.drawOval(RectF(cx-p(128f),h-p(42f),cx+p(128f),h-p(13f)),paint)
-        paint.style = Paint.Style.FILL
-
-        // Voice-reactive holographic equalizer halo, enabled only while speaking.
-        if (speaking) {
-            val pulse = 0.5f + 0.5f*kotlin.math.sin(phase.toDouble()*1.8).toFloat()
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeWidth = p(1.4f + pulse*0.8f)
-            paint.color = 0x6671EFFF
-            val ring = RectF(cx-p(153f-pulse*5f),cy-p(178f-pulse*4f),cx+p(153f-pulse*5f),cy+p(205f-pulse*4f))
-            canvas.drawArc(ring,210f,42f,false,paint)
-            canvas.drawArc(ring,288f,42f,false,paint)
-            paint.strokeWidth = p(2f)
-            for (i in 0 until 15) {
-                val x = cx + (i-7)*p(8f)
-                val energy = kotlin.math.abs(kotlin.math.sin(phase.toDouble()*1.25+i*0.72)).toFloat()
-                val bar = p(4f + energy*(if (i%3==0) 15f else 9f))
-                paint.color = if (i%3==0) 0xBB65EFFF.toInt() else 0x7765DFFF
-                canvas.drawLine(x,h-p(25f),x,h-p(25f)-bar,paint)
-            }
-            paint.style = Paint.Style.FILL
-        }
-
-        // Soft collarbone light follows the breathing motion.
-        paint.shader = LinearGradient(cx-p(72f),cy+p(171f)+breath,cx+p(72f),cy+p(171f)+breath,
-            0x007BEFFF,0x447BEFFF,Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(cx-p(70f),cy+p(166f)+breath,cx+p(70f),cy+p(170f)+breath),p(3f),p(3f),paint)
-        paint.shader = null
-        canvas.restore()
-
-        frame++
-        phase += if (speaking) 0.34f else 0.045f
-        // 11 fps is enough for blink/lip movement while keeping CPU and battery modest.
         postInvalidateDelayed(90L)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        base?.recycle()
+        frontHair?.recycle()
+        base=null
+        frontHair=null
     }
 }
