@@ -998,41 +998,26 @@ class OfflineAiChatActivity : ComponentActivity() {
         return bubble
     }
 
-    /** Render Markdown emphasis cleanly without exposing literal formatting markers. */
+    /** Render common Markdown emphasis without showing raw formatting markers. */
     private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
+        val normalized = raw.replace(Regex("(?m)^#{1,3}\\s+"), "")
         val output = SpannableStringBuilder()
         val bold = Regex("\\*\\*(.+?)\\*\\*")
         var cursor = 0
-        bold.findAll(raw).forEach { match ->
-            output.append(raw.substring(cursor, match.range.first))
+        bold.findAll(normalized).forEach { match ->
+            output.append(normalized.substring(cursor, match.range.first))
             val start = output.length
             output.append(match.groupValues[1])
             output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             cursor = match.range.last + 1
         }
-        output.append(raw.substring(cursor))
+        output.append(normalized.substring(cursor))
         val code = Regex("`([^`]+)`")
         code.findAll(output.toString()).toList().asReversed().forEach { match ->
             val start = match.range.first
             val content = match.groupValues[1]
             output.replace(start, match.range.last + 1, content)
             output.setSpan(TypefaceSpan("monospace"), start, start + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        val lines = output.toString().split("\\n")
-        var offset = 0
-        lines.forEach { line ->
-            val heading = Regex("^#{1,3}\\s+(.+)$").find(line)
-            if (heading != null) {
-                val prefixLength = heading.groupValues[0].length - heading.groupValues[1].length
-                val start = offset + prefixLength
-                val end = offset + line.length
-                output.delete(offset, start)
-                if (start < end) {
-                    output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), offset, end - prefixLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    output.setSpan(RelativeSizeSpan(1.08f), offset, end - prefixLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-            }
-            offset += line.length + 1
         }
         return output
     }
