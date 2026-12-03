@@ -31,7 +31,7 @@ class JarvisApiManagerActivity:Activity(){
  private fun render(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
   val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(16),dp(8))}
-  header.addView(TextView(this).apply{text="‹";textSize=34f;gravity=Gravity.CENTER;setTextColor(ink);setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(48),dp(48)))
+  header.addView(TextView(this).apply{text="‹";textSize=30f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Back";background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL};setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(44),dp(44)))
   header.addView(TextView(this).apply{text="AI API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
   root.addView(header)
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
@@ -59,7 +59,7 @@ class JarvisApiManagerActivity:Activity(){
     card.addView(TextView(this).apply{text=if(localUsable)"Downloaded · Offline inference · No API key" else "Model file missing or incomplete · Re-download required";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
     val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
     fun icon(label:String,description:String,enabled:Boolean=true,run:()->Unit){
-     val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=20f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;setOnClickListener{run()};background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),null,null)}
+     val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=19f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;minHeight=dp(44);minWidth=dp(44);setOnClickListener{run()};background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}}
      actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
     }
     // The selected local model is intentionally fixed as the final fallback.
@@ -71,7 +71,7 @@ class JarvisApiManagerActivity:Activity(){
     card.addView(TextView(this).apply{text="Model: "+item.model+"\\nAPI key: ••••••••••••";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
     val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
     fun icon(label:String,description:String,enabled:Boolean=true,run:()->Unit){
-     val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=19f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;setOnClickListener{run()};background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),null,null)}
+     val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=18f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;minHeight=dp(44);minWidth=dp(44);setOnClickListener{run()};background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}}
      actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
     }
     icon("↑","Move up",position>0){moveFallbackRow(rows,position,-1)}
@@ -102,14 +102,16 @@ class JarvisApiManagerActivity:Activity(){
  }
  private fun applyReferenceStyle(parent:ViewGroup){
   val dark=(resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES
-  val fill=if(dark)0xFFECEEF2.toInt() else 0xFF171816.toInt()
-  val onFill=if(dark)0xFF0E1013.toInt() else 0xFFFFFFFF.toInt()
+  val fill=0xFFE4572E.toInt()
+  val onFill=0xFFFFFFFF.toInt()
   for(i in 0 until parent.childCount){
    val child=parent.getChildAt(i)
    if(child is Button){
     child.isAllCaps=false
-    child.minHeight=dp(44)
-    child.background=GradientDrawable().apply{setColor(fill);cornerRadius=dp(13).toFloat()}
+    child.minHeight=dp(48)
+    child.minWidth=0
+    child.setPadding(dp(16),dp(10),dp(16),dp(10))
+    child.background=GradientDrawable().apply{setColor(fill);cornerRadius=dp(14).toFloat()}
     child.backgroundTintList=ColorStateList.valueOf(fill)
     child.setTextColor(onFill)
    }else if(child is ViewGroup)applyReferenceStyle(child)
