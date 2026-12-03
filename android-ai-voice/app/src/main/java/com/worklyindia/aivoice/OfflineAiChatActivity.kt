@@ -1040,9 +1040,14 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         val bubble = TextView(this).apply {
             text = if (fromUser) value else formatAssistantMarkdown(value)
-            textSize = 15f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            val isThinkingLabel = !fromUser && value == "Thinking"
+            textSize = if (isThinkingLabel) 18f else 15f
+            typeface = android.graphics.Typeface.create(
+                if (isThinkingLabel) "sans-serif-medium" else "sans-serif",
+                if (isThinkingLabel) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+            )
             setTextColor(if (fromUser) android.graphics.Color.WHITE else primaryText)
+            if (isThinkingLabel) letterSpacing = 0.015f
             setPadding(if (fromUser) dp(14) else dp(3), dp(11), if (fromUser) dp(14) else dp(3), dp(11))
             maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.985f).toInt()
             setLineSpacing(dp(3).toFloat(), 1.0f)
@@ -1148,29 +1153,54 @@ class OfflineAiChatActivity : ComponentActivity() {
         thinkingAnimator?.cancel()
         val bubble = thinkingBubble ?: return
         val label = "Thinking..."
-        val base = bubble.currentTextColor
-        val red = android.graphics.Color.red(base)
-        val green = android.graphics.Color.green(base)
-        val blue = android.graphics.Color.blue(base)
         thinkingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1350L
+            duration = 1850L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             addUpdateListener { animator ->
                 if (thinkingBubble === bubble && !isFinishing) {
                     val phase = animator.animatedValue as Float
                     val styled = SpannableStringBuilder(label)
+
+                    // A moving cool-to-warm spectrum travels across the label;
+                    // the three dots pulse in sequence for a more expressive wait state.
+                    for (index in 0 until 8) {
+                        val hue = (190f + phase * 250f + index * 17f) % 360f
+                        val tint = android.graphics.Color.HSVToColor(255, floatArrayOf(hue, 0.72f, 1f))
+                        styled.setSpan(
+                            ForegroundColorSpan(tint),
+                            index,
+                            index + 1,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
                     for (dot in 0..2) {
                         val center = dot / 3f
                         val distance = kotlin.math.abs(phase - center)
                         val wrappedDistance = minOf(distance, 1f - distance)
-                        val intensity = (1f - (wrappedDistance * 3f)).coerceIn(0f, 1f)
-                        val alpha = (85 + intensity * 170).toInt()
-                        val tint = android.graphics.Color.argb(alpha, red, green, blue)
-                        styled.setSpan(ForegroundColorSpan(tint), 8 + dot, 9 + dot, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        val intensity = (1f - wrappedDistance * 3f).coerceIn(0f, 1f)
+                        val hue = (185f + dot * 48f + phase * 90f) % 360f
+                        val tint = android.graphics.Color.HSVToColor(
+                            (150 + intensity * 105).toInt(),
+                            floatArrayOf(hue, 0.88f, 1f)
+                        )
+                        styled.setSpan(
+                            ForegroundColorSpan(tint),
+                            8 + dot,
+                            9 + dot,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                        styled.setSpan(
+                            android.text.style.RelativeSizeSpan(1f + intensity * 0.24f),
+                            8 + dot,
+                            9 + dot,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
                     }
                     bubble.text = styled
-                    bubble.alpha = 0.96f + (0.04f * kotlin.math.sin(phase * Math.PI).toFloat())
+                    val breathe = kotlin.math.sin(phase * 2.0 * Math.PI).toFloat()
+                    bubble.alpha = 0.92f + 0.08f * ((breathe + 1f) / 2f)
+                    bubble.translationY = -dp(7).toFloat() + breathe * dp(1).toFloat()
                 }
             }
             start()
