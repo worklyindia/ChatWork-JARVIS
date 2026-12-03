@@ -1,0 +1,80 @@
+name: ChatWork Android Checks
+
+on:
+  push:
+    branches:
+      - main
+      - fix/restore-jarvis-home-ui
+      - feature/workly-ai-voice-server-app
+      - feat/voice-settings-connection-call-history
+      - feat/jarvis-completion-code-pass
+      - feat/openphoneuse-ui-port
+    paths:
+      - "android-ai-voice/**"
+      - ".github/workflows/chatwork-android-checks.yml"
+  pull_request:
+    paths:
+      - "android-ai-voice/**"
+      - ".github/workflows/chatwork-android-checks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ChatWork tests and Android manifest checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Run JARVIS core JVM unit tests for both distribution flavors
+        id: jarvis-unit-tests
+        working-directory: android-ai-voice
+        run: gradle --no-daemon testDirectReleaseUnitTest testPlayStoreReleaseUnitTest
+
+      - name: Build Play Store debug variant and verify restricted permissions are absent
+        id: verify-playstore-manifest
+        working-directory: android-ai-voice
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon assemblePlayStoreDebug
+          MERGED_MANIFEST="$(find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
+          if [ -z "$MERGED_MANIFEST" ]; then
+            echo "::error::Could not locate the merged Play Store debug manifest."
+            find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | head -n 20
+            exit 1
+          fi
+          echo "Checking merged manifest: $MERGED_MANIFEST"
+          grep -n "ChatWorkMobileControlService" "$MERGED_MANIFEST" || true
+          grep -nE "MANAGE_EXTERNAL_STORAGE|MANAGE_MEDIA" "$MERGED_MANIFEST" || true
+          if grep -q 'ChatWorkMobileControlService' "$MERGED_MANIFEST"; then
+            echo "::error::Play Store manifest still declares ChatWork Accessibility automation."
+            exit 1
+          fi
+          if grep -q 'android.permission.MANAGE_EXTERNAL_STORAGE' "$MERGED_MANIFEST" || grep -q 'android.permission.MANAGE_MEDIA' "$MERGED_MANIFEST"; then
+            echo "::error::Play Store manifest still declares broad storage/media special access."
+            exit 1
+          fi
+          echo "Verified Play Store manifest excludes Accessibility automation and broad storage/media permissions: $MERGED_MANIFEST"
+          gradle --no-daemon assembleDirectDebug
+          DIRECT_MANIFEST="$(find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
+          if [ -z "$DIRECT_MANIFEST" ]; then
+            echo "::error::Could not locate the merged Direct debug manifest."
+            find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | head -n 20
+            exit 1
+          fi
+          if ! grep -q 'ChatWorkMobileControlService' "$DIRECT_MANIFEST"; then
+            echo "::error::Direct manifest is missing the Accessibility phone-control service."
+            exit 1
+          fi
+          echo "Verified Direct manifest retains the user-enabled Accessibility phone-control service: $DIRECT_MANIFEST"
+
