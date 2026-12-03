@@ -109,10 +109,16 @@ class AvatarModelDownloadsActivity : Activity() {
                 .getOrNull()?.let{bitmap->runOnUiThread{preview.setImageBitmap(bitmap)}}
         }.start()
     }
+    private fun avatarFile(id:String)=File(getExternalFilesDir("avatar_models"),id+".zip")
+    private fun isAvatarDownloaded(id:String):Boolean {
+        val file=avatarFile(id)
+        return file.isFile && file.length() > 10_000L
+    }
     private fun onAvatarAction(a:Avatar){
         val installed=prefs.getString("downloaded_id","")
         val active=prefs.getString("active_id","")
-        if(installed==a.id){
+        if(isAvatarDownloaded(a.id)) prefs.edit().putString("downloaded_id",a.id).apply()
+        if(isAvatarDownloaded(a.id) || installed==a.id){
             if(active==a.id){Toast.makeText(this,a.name+" is already selected.",Toast.LENGTH_SHORT).show();return}
             prefs.edit().putString("active_id",a.id).apply();refreshCards()
             Toast.makeText(this,a.name+" saved as selected avatar.",Toast.LENGTH_LONG).show();return
@@ -123,6 +129,12 @@ class AvatarModelDownloadsActivity : Activity() {
             .setNegativeButton("Cancel",null).setPositiveButton("Download"){_,_->startDownload(a,installed)}.show()
     }
     private fun startDownload(a:Avatar,oldId:String?){
+        if(isAvatarDownloaded(a.id)){
+            prefs.edit().putString("downloaded_id",a.id).putString("pending_id","").apply()
+            refreshCards()
+            Toast.makeText(this,a.name+" is already downloaded. No need to download again.",Toast.LENGTH_LONG).show()
+            return
+        }
         if(downloadId!=-1L && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING)manager.remove(downloadId)
         if(!oldId.isNullOrBlank() && oldId!=a.id)prefs.edit().putString("replace_id",oldId).apply()
         val request=DownloadManager.Request(Uri.parse(a.modelUrl)).apply{
@@ -138,7 +150,18 @@ class AvatarModelDownloadsActivity : Activity() {
     private fun finishDownload(){
         val id=prefs.getString("pending_id","").orEmpty();if(id.isBlank())return
         when(queryStatus(downloadId)){
-            DownloadManager.STATUS_SUCCESSFUL->{val a=avatars.firstOrNull{it.id==id}?:return;val previous=prefs.getString("replace_id","").orEmpty();if(previous.isNotBlank() && previous!=id)deleteAvatarFiles(previous);prefs.edit().putString("downloaded_id",id).putString("pending_id","").remove("replace_id").apply();Toast.makeText(this,a.name+" downloaded. Tap Set Active Avatar.",Toast.LENGTH_LONG).show()}
+            DownloadManager.STATUS_SUCCESSFUL->{
+                val a=avatars.firstOrNull{it.id==id}?:return
+                if(!isAvatarDownloaded(id)){
+                    prefs.edit().putString("pending_id","").apply()
+                    Toast.makeText(this,"Download finished but avatar file is missing or incomplete. Please retry.",Toast.LENGTH_LONG).show()
+                    refreshCards();return
+                }
+                val previous=prefs.getString("replace_id","").orEmpty()
+                if(previous.isNotBlank() && previous!=id)deleteAvatarFiles(previous)
+                prefs.edit().putString("downloaded_id",id).putString("pending_id","").remove("replace_id").apply()
+                Toast.makeText(this,a.name+" downloaded successfully. Tap Set Active Avatar.",Toast.LENGTH_LONG).show()
+            }
             DownloadManager.STATUS_FAILED->{prefs.edit().putString("pending_id","").apply();Toast.makeText(this,"Avatar download failed. Check connection and retry.",Toast.LENGTH_LONG).show()}
         }
         refreshCards()
@@ -148,19 +171,23 @@ class AvatarModelDownloadsActivity : Activity() {
         return runCatching{manager.query(DownloadManager.Query().setFilterById(id)).use{c->if(c.moveToFirst())c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else -1}}.getOrDefault(-1)
     }
     private fun refreshCards(){
-        val installed=prefs.getString("downloaded_id","");val active=prefs.getString("active_id","");val pending=prefs.getString("pending_id","")
+        val savedInstalled=prefs.getString("downloaded_id","")
+        val installed=if(!savedInstalled.isNullOrBlank() && isAvatarDownloaded(savedInstalled)) savedInstalled else ""
+        if(savedInstalled!=installed) prefs.edit().remove("downloaded_id").remove("active_id").apply()
+        val active=prefs.getString("active_id","");val pending=prefs.getString("pending_id","")
         avatars.forEach{a->
+            val downloaded=isAvatarDownloaded(a.id) || installed==a.id
             val state=states[a.id]?:return@forEach;val button=buttons[a.id]?:return@forEach;val progress=bars[a.id]?:return@forEach
             val running=pending==a.id && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING
             val percent=if(running)runCatching{manager.query(DownloadManager.Query().setFilterById(downloadId)).use{c->if(c.moveToFirst()){val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));val got=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));if(total>0)(got*100/total).toInt() else 0}else 0}}.getOrDefault(0) else 0
             progress.visibility=if(running)View.VISIBLE else View.GONE;progress.progress=percent
-            state.text=when{running->"Downloading · "+percent+"%";installed==a.id && active==a.id->"Downloaded · Active avatar";installed==a.id->"Downloaded · Ready to select";else->"Not downloaded"}
-            button.text=when{running->"Downloading…";installed==a.id && active==a.id->"Active Avatar ✓";installed==a.id->"Set Active Avatar";else->"Download · "+a.sizeMb+" MB"}
+            state.text=when{running->"Downloading · "+percent+"%";downloaded && active==a.id->"Downloaded · Active avatar";downloaded->"Downloaded · Ready to select";else->"Not downloaded"}
+            button.text=when{running->"Downloading…";downloaded && active==a.id->"Active Avatar ✓";downloaded->"Set Active Avatar";else->"Download · "+a.sizeMb+" MB"}
             button.isEnabled=!running
         }
     }
     private fun deleteAvatarFiles(id:String){
-        runCatching{File(getExternalFilesDir("avatar_models"),id+".zip").delete()}
+        runCatching{avatarFile(id).delete()}
         runCatching{File(filesDir,"avatar_models/"+id).deleteRecursively()}
         prefs.edit().remove("downloaded_id").remove("active_id").apply()
     }
