@@ -69,13 +69,8 @@ internal class JarvisDuixAvatarView(
         } else {
             showTalkingPortrait()
         }
-        statusLabel.text = if (avatarModelUrl.isBlank()) "AVATAR OFF" else if (supportedOnDevice) "${avatarName.uppercase()} · PREPARING" else "TALKING PORTRAIT · READY"
-        statusLabel.textSize = 10f
-        statusLabel.letterSpacing = 0.12f
-        statusLabel.setTextColor(0xFF72E8F8.toInt())
-        statusLabel.gravity = Gravity.CENTER
-        statusLabel.setPadding(dp(10), dp(8), dp(10), dp(8))
-        addView(statusLabel, LayoutParams(LayoutParams.MATCH_PARENT, dp(38), Gravity.BOTTOM))
+        // Keep the avatar video clean: no Sophie/Standby status overlay on the call screen.
+        statusLabel.visibility = View.GONE
     }
 
     fun prepare() {
@@ -183,12 +178,8 @@ internal class JarvisDuixAvatarView(
 
     fun setMode(mode: Mode) {
         portraitView?.setSpeaking(mode == Mode.SPEAKING)
-        statusLabel.text = when (mode) {
-            Mode.IDLE -> "${avatarName.uppercase()} · STANDBY"
-            Mode.LISTENING -> "${avatarName.uppercase()} · LISTENING"
-            Mode.THINKING -> "${avatarName.uppercase()} · THINKING"
-            Mode.SPEAKING -> "${avatarName.uppercase()} · SPEAKING"
-        }
+        // Avatar state is intentionally not printed over the live video.
+        statusLabel.visibility = View.GONE
     }
 
     fun setEmotion(@Suppress("UNUSED_PARAMETER") emotion: JarvisEmotionEngine.Emotion) = Unit
