@@ -40,7 +40,8 @@ internal class JarvisDuixAvatarView(
     private val avatarName: String,
     private val onAudioStart: () -> Unit,
     private val onAudioEnd: () -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val portraitGender: String = "female"
 ) : FrameLayout(context) {
 
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
@@ -63,7 +64,7 @@ internal class JarvisDuixAvatarView(
 
     init {
         setBackgroundColor(0xFF050B16.toInt())
-        if (supportedOnDevice) {
+        if (supportedOnDevice && portraitGender != "male") {
             val surface = DUIXTextureView(context)
             surface.setEGLContextClientVersion(2)
             surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
@@ -84,6 +85,10 @@ internal class JarvisDuixAvatarView(
     fun prepare() {
         if (avatarModelUrl.isBlank()) {
             statusLabel.text = "AVATAR OFF"
+            return
+        }
+        if (portraitGender == "male") {
+            statusLabel.text = "MALE TALKING PORTRAIT · LIGHTWEIGHT MODE"
             return
         }
         if (!supportedOnDevice) {
@@ -179,7 +184,7 @@ internal class JarvisDuixAvatarView(
 
     private fun showTalkingPortrait() {
         if (portraitView != null) return
-        val portrait = TalkingPortraitView(context)
+        val portrait = TalkingPortraitView(context, portraitGender == "male")
         portraitView = portrait
         addView(portrait, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
@@ -345,7 +350,7 @@ internal class JarvisDuixAvatarView(
  * The face, skin grain and hair are pre-rendered to bitmaps; only eyes, lips and holographic
  * accents animate. This is a lightweight 2D Canvas portrait, not a 3D model.
  */
-private class TalkingPortraitView(context: Context) : View(context) {
+private class TalkingPortraitView(context: Context, private val male: Boolean = false) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     @Volatile private var speaking = false
@@ -432,9 +437,102 @@ private class TalkingPortraitView(context: Context) : View(context) {
         if (w > 0 && h > 0) buildLayers()
     }
 
+
+    /** Procedural male portrait: no external PNG assets or model download required. */
+    private fun buildMaleLayers() {
+        base = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val c = Canvas(bitmap)
+            paint.shader = LinearGradient(0f, 0f, 400f, 560f,
+                intArrayOf(color(0xFF07111F), color(0xFF101B2B), color(0xFF050A13)),
+                null, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, 400f, 560f, paint)
+            paint.shader = null
+            val backHair = Path().apply {
+                moveTo(116f,205f); cubicTo(100f,120f,118f,54f,200f,52f)
+                cubicTo(282f,54f,300f,120f,284f,205f)
+                lineTo(270f,285f); lineTo(130f,285f); close()
+            }
+            gradient(c,backHair,52f,290f,intArrayOf(color(0xFF30251F),color(0xFF120D0B)))
+            fill(c,Path().apply {
+                moveTo(12f,560f); cubicTo(24f,462f,78f,430f,145f,416f)
+                lineTo(255f,416f); cubicTo(322f,430f,376f,462f,388f,560f); close()
+            },color(0xFFB77E65))
+            gradient(c,Path().apply {
+                moveTo(10f,560f); cubicTo(24f,470f,70f,438f,132f,426f)
+                lineTo(200f,505f); lineTo(268f,426f)
+                cubicTo(330f,438f,376f,470f,390f,560f); close()
+            },426f,560f,intArrayOf(color(0xFF314A68),color(0xFF101B2C)))
+            fill(c,Path().apply {
+                moveTo(164f,394f); lineTo(236f,394f); lineTo(252f,450f)
+                lineTo(200f,510f); lineTo(148f,450f); close()
+            },color(0xFFE4E8EE))
+            stroke(c,Path().apply { moveTo(164f,402f); lineTo(200f,510f); lineTo(236f,402f) },
+                color(0xFF91A8C2),2f,150)
+            val neck=Path().apply {
+                moveTo(169f,320f); lineTo(167f,405f); cubicTo(165f,425f,150f,430f,135f,438f)
+                quadTo(200f,480f,265f,438f); cubicTo(250f,430f,235f,425f,233f,405f)
+                lineTo(231f,320f); close()
+            }
+            gradient(c,neck,320f,452f,intArrayOf(color(0xFF87533F),color(0xFFCA9679),color(0xFFB77D64)))
+            for(side in listOf(-1f,1f)) {
+                oval(c,200f+side*86f,234f,12f,25f,color(0xFFB77E65))
+                soft(c,200f+side*88f,235f,6f,15f,color(0xFF70402F),115)
+            }
+            gradient(c,facePath,92f,366f,intArrayOf(color(0xFFE2B394),color(0xFFD3A082),color(0xFFB97F65)))
+            c.save(); c.clipPath(facePath)
+            soft(c,116f,224f,42f,150f,color(0xFF70402F),75)
+            soft(c,285f,224f,48f,150f,color(0xFF70402F),75)
+            soft(c,200f,140f,70f,42f,color(0xFFFFE3CE),95)
+            soft(c,200f,354f,82f,28f,color(0xFF754533),60)
+            val random=Random(29)
+            repeat(1050) {
+                val x=128f+random.nextFloat()*144f; val y=286f+random.nextFloat()*78f
+                val dx=(x-200f)/70f; val dy=(y-320f)/45f
+                if(dx*dx+dy*dy<1.15f) {
+                    val hair=Path().apply { moveTo(x,y); rLineTo(random.nextFloat()*1.1f-0.55f,1f+random.nextFloat()*2.2f) }
+                    stroke(c,hair,color(0xFF38251D),0.65f,95)
+                }
+            }
+            c.restore()
+            for(x in listOf(161f,239f)) stroke(c,Path().apply {
+                moveTo(x-25f,190f); quadTo(x,178f,x+25f,190f)
+            },color(0xFF493027),4f,225)
+            soft(c,188f,238f,7f,34f,color(0xFF9A624B),75)
+            soft(c,204f,232f,4f,34f,color(0xFFFFE7D5),90)
+            soft(c,200f,276f,22f,7f,color(0xFF87513D),75)
+            stroke(c,Path().apply { moveTo(185f,264f); quadTo(178f,275f,191f,275f) },color(0xFF87513D),1.5f,180)
+            stroke(c,Path().apply { moveTo(215f,264f); quadTo(222f,275f,209f,275f) },color(0xFF87513D),1.5f,180)
+        }
+        frontHair = Bitmap.createBitmap(400,560,Bitmap.Config.ARGB_8888).also { bitmap ->
+            val c=Canvas(bitmap)
+            val cap=Path().apply {
+                moveTo(112f,205f); cubicTo(103f,128f,122f,64f,180f,58f)
+                cubicTo(225f,45f,278f,70f,290f,133f)
+                lineTo(284f,188f); cubicTo(260f,154f,236f,139f,204f,142f)
+                cubicTo(168f,140f,137f,157f,112f,205f); close()
+            }
+            gradient(c,cap,52f,208f,intArrayOf(color(0xFF39291F),color(0xFF120C09)))
+            val random=Random(31)
+            val shades=intArrayOf(color(0xFF1B120E),color(0xFF493326),color(0xFF725039),color(0xFF0D0907))
+            repeat(850) {
+                val x=118f+random.nextFloat()*164f; val y=66f+random.nextFloat()*112f
+                val strand=Path().apply { moveTo(x,y); quadTo(x+random.nextFloat()*10f-5f,y-9f,x+random.nextFloat()*18f-9f,y-16f) }
+                stroke(c,strand,shades[random.nextInt(shades.size)],0.55f,100+random.nextInt(100))
+            }
+            for(side in listOf(-1f,1f)) {
+                val lock=Path().apply { moveTo(120f,145f); quadTo(108f,190f,120f,244f) }
+                stroke(c,lock,color(0xFF241711),10f,220)
+            }
+        }
+    }
+
     private fun buildLayers() {
         base?.recycle()
         frontHair?.recycle()
+        if (male) {
+            buildMaleLayers()
+            return
+        }
         base = Bitmap.createBitmap(400, 560, Bitmap.Config.ARGB_8888).also { bitmap ->
             val c = Canvas(bitmap)
             paint.shader = LinearGradient(0f, 0f, 400f, 560f,
@@ -642,7 +740,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
             quadTo(214f,306f-opening*2f,200f,306f-opening*2f)
             quadTo(186f,306f-opening*2f,172f,305f); close()
         }
-        gradient(c,upper,294f,307f,intArrayOf(color(0xFFA8484F),color(0xFFBD5B61)))
+        gradient(c,upper,294f,307f,if(male) intArrayOf(color(0xFF874D45),color(0xFF985C52)) else intArrayOf(color(0xFFA8484F),color(0xFFBD5B61)))
         val lower=Path().apply {
             moveTo(172f,305f); quadTo(186f,306f+d,200f,306f+d)
             quadTo(214f,306f+d,228f,305f)
@@ -650,10 +748,10 @@ private class TalkingPortraitView(context: Context) : View(context) {
             quadTo(183f,322f+d,172f,305f); close()
         }
         gradient(c,lower,306f+d,323f+d,
-            intArrayOf(color(0xFFBC555C),color(0xFFD4777A),color(0xFFB95A5F)))
+            if(male) intArrayOf(color(0xFF9C6258),color(0xFFB8796D),color(0xFF92584F)) else intArrayOf(color(0xFFBC555C),color(0xFFD4777A),color(0xFFB95A5F)))
         if (opening<0.12f) stroke(c,Path().apply {
             moveTo(172f,305f); quadTo(200f,308f,228f,305f)
-        },color(0xFF74292F),1.3f,230)
+        },if(male) color(0xFF633A32) else color(0xFF74292F),1.3f,230)
         soft(c,204f,314f+d,13f,4f,color(0xFFFFD9D4),100)
         soft(c,200f,331f+d,23f,5f,color(0xFFA4624E),65)
     }
