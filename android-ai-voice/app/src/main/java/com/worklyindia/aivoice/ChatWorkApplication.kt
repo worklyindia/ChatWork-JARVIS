@@ -6,12 +6,14 @@ import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import java.util.WeakHashMap
 
 /**
  * Applies the same visible status/navigation bars and safe content insets to
  * every ChatWork Activity, including screens added in future updates.
  */
 class ChatWorkApplication : Application(), Application.ActivityLifecycleCallbacks {
+    private val animatedActivities = WeakHashMap<Activity, Boolean>()
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
@@ -39,7 +41,17 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
         ChatWorkTheme.applyContentInsets(activity)
         // Re-apply shared controls after each screen has inflated its native views.
         // Compose-first Home/Chat and separately polished Settings/API screens are excluded.
-        activity.window.decorView.post { JarvisUiStyle.applyReferenceControls(activity) }
+        activity.window.decorView.post {
+            JarvisUiStyle.applyReferenceControls(activity)
+            val root = activity.window.decorView
+            if (activity.javaClass.simpleName !in setOf("MainActivity", "OfflineAiChatActivity") &&
+                animatedActivities.put(activity, true) == null
+            ) {
+                root.alpha = 0f
+                root.translationY = 8f * activity.resources.displayMetrics.density
+                root.animate().alpha(1f).translationY(0f).setDuration(170L).start()
+            }
+        }
         // When Android/ an OEM reclaims the process, report the last durable
         // JARVIS stage and make one rate-limited restart attempt while the app
         // is visibly foregrounded (the safe window for a microphone FGS start).
