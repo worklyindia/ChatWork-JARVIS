@@ -209,7 +209,7 @@ internal fun ChatWorkComposer(
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
         val textWidth = with(density) { (maxWidth - 44.dp - 44.dp - 40.dp - 48.dp).coerceAtLeast(40.dp).roundToPx() }
-        val expanded = value.contains('\\n') || textMeasurer.measure(
+        val expanded = value.contains('\n') || textMeasurer.measure(
             text = AnnotatedString(value),
             style = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
             constraints = Constraints(maxWidth = textWidth),
