@@ -27,8 +27,16 @@ internal class JarvisDuixAvatarView(
 
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
 
-    private val glView = DUIXTextureView(context)
-    private val renderer: DUIXRenderer
+    private val supportedOnDevice: Boolean = run {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager?.getMemoryInfo(memory)
+        // Duix/PocketCompanion upstream requires at least 8 GB RAM. Keep lower-memory
+        // phones on the normal voice-call path instead of risking an app-wide OOM.
+        manager != null && memory.totalMem >= 8L * 1024L * 1024L * 1024L
+    }
+    private var glView: DUIXTextureView? = null
+    private var renderer: DUIXRenderer? = null
     private val statusLabel = TextView(context)
     @Volatile private var duix: DUIX? = null
     @Volatile var isSpeaking: Boolean = false
@@ -36,13 +44,20 @@ internal class JarvisDuixAvatarView(
 
     init {
         setBackgroundColor(0xFF050B16.toInt())
-        glView.setEGLContextClientVersion(2)
-        glView.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-        glView.isOpaque = false
-        renderer = DUIXRenderer(context, glView)
-        glView.setRenderer(renderer)
-        glView.renderMode = DUIXTextureView.RENDERMODE_WHEN_DIRTY
-        addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        if (supportedOnDevice) {
+            val surface = DUIXTextureView(context)
+            surface.setEGLContextClientVersion(2)
+            surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+            surface.isOpaque = false
+            val duixRenderer = DUIXRenderer(context, surface)
+            surface.setRenderer(duixRenderer)
+            surface.renderMode = DUIXTextureView.RENDERMODE_WHEN_DIRTY
+            glView = surface
+            renderer = duixRenderer
+            addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        } else {
+            statusLabel.text = "VOICE CALL · LIGHTWEIGHT MODE"
+        }
         statusLabel.text = "SOPHIE · PREPARING"
         statusLabel.textSize = 10f
         statusLabel.letterSpacing = 0.12f
@@ -53,6 +68,11 @@ internal class JarvisDuixAvatarView(
     }
 
     fun prepare() {
+        if (!supportedOnDevice) {
+            statusLabel.text = "VOICE CALL · LIGHTWEIGHT MODE"
+            onError("Duix avatar needs 8 GB RAM. ChatWork voice call will continue without the 3D avatar.")
+            return
+        }
         Thread({
             try {
                 if (!VirtualModelUtil.checkBaseConfig(context)) {
@@ -69,7 +89,7 @@ internal class JarvisDuixAvatarView(
                 var failure: String? = null
                 post {
                     try {
-                        val instance = DUIX(context, SOPHIE_MODEL_URL, renderer) { event, message, _ ->
+                        val instance = DUIX(context, SOPHIE_MODEL_URL, renderer ?: error("Duix renderer is unavailable")) { event, message, _ ->
                             when (event) {
                                 Constant.CALLBACK_EVENT_INIT_READY -> {
                                     statusLabel.text = "SOPHIE · READY"
@@ -175,15 +195,15 @@ internal class JarvisDuixAvatarView(
         runCatching { duix?.stopPush() }
     }
 
-    fun onHostResume() = glView.onResume()
-    fun onHostPause() = glView.onPause()
+    fun onHostResume() { glView?.onResume() }
+    fun onHostPause() { glView?.onPause() }
 
     fun release() {
         isSpeaking = false
         runCatching { duix?.stopAudio() }
         runCatching { duix?.release() }
         duix = null
-        runCatching { glView.onPause() }
+        runCatching { glView?.onPause() }
     }
 
     private data class PcmWav(val samples: ShortArray, val sampleRate: Int)
