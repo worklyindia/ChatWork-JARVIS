@@ -7,6 +7,9 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -37,7 +40,7 @@ class JarvisApiManagerActivity:Activity(){
   content.addView(TextView(this).apply{text="Your AI provider APIs are tried in the order shown. API keys and fallback order are saved only on this phone using Android Keystore encryption. A selected, tested local model stays as the final offline fallback.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
   content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
-  refreshList();setContentView(root)
+  refreshList();setContentView(root);applyReferenceStyle(root)
  }
  private fun refreshList(){
   list.removeAllViews()
@@ -50,7 +53,7 @@ class JarvisApiManagerActivity:Activity(){
   if(localId!=null) rows.add(items.size,"local")
   if(rows.isEmpty()) list.addView(TextView(this).apply{text="No API or local model selected. Add an API or download a local AI model.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
   rows.forEachIndexed{position,row->
-   val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
+   val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES)0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(17).toFloat()}}
    if(row=="local"){
     card.addView(TextView(this).apply{text="${position+1}. LOCAL · "+(localModel?.title ?: localId.orEmpty());textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
     card.addView(TextView(this).apply{text=if(localUsable)"Downloaded · Offline inference · No API key" else "Model file missing or incomplete · Re-download required";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
@@ -96,6 +99,21 @@ class JarvisApiManagerActivity:Activity(){
   val byId=JarvisApiStore.entries(this).associateBy{it.id}
   JarvisApiStore.replaceAll(this,apiIds.mapNotNull{byId[it]})
   refreshList()
+ }
+ private fun applyReferenceStyle(parent:ViewGroup){
+  val dark=(resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES
+  val fill=if(dark)0xFFECEEF2.toInt() else 0xFF171816.toInt()
+  val onFill=if(dark)0xFF0E1013.toInt() else 0xFFFFFFFF.toInt()
+  for(i in 0 until parent.childCount){
+   val child=parent.getChildAt(i)
+   if(child is Button){
+    child.isAllCaps=false
+    child.minHeight=dp(44)
+    child.background=GradientDrawable().apply{setColor(fill);cornerRadius=dp(13).toFloat()}
+    child.backgroundTintList=ColorStateList.valueOf(fill)
+    child.setTextColor(onFill)
+   }else if(child is ViewGroup)applyReferenceStyle(child)
+  }
  }
  private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null){
   val providers=JarvisApiStore.catalog
