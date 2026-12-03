@@ -44,6 +44,10 @@ internal fun ChatWorkHomeScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
+    MaterialTheme(
+        colorScheme = if (dark) darkColorScheme(primary = accent, background = bg, surface = surface, onSurface = text)
+        else lightColorScheme(primary = accent, background = bg, surface = surface, onSurface = text)
+    ) {
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -145,6 +149,7 @@ internal fun ChatWorkHomeScreen(
                 }
             }
         }
+    }
     }
 }
 
