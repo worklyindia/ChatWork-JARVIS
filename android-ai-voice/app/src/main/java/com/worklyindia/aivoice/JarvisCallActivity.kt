@@ -402,7 +402,7 @@ class JarvisCallActivity : ComponentActivity() {
                         transcript.text = "You: $spoken"
                         status.text = "ChatWork is thinking…"
                         hologram.setEmotion(userEmotion)
-                        hologram.setMode(Jarvis3DAvatarView.Mode.THINKING)
+                        hologram.setMode(JarvisDuixAvatarView.Mode.THINKING)
                     }
                 }
 
@@ -433,7 +433,7 @@ class JarvisCallActivity : ComponentActivity() {
                     runOnUiThread {
                         if (!ended.get()) {
                             status.text = "I heard you. Finish your new instruction now…"
-                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.postDelayed({ startListening() }, 180L)
                         }
                     }
@@ -452,7 +452,7 @@ class JarvisCallActivity : ComponentActivity() {
                         reply.text = "JARVIS: $cleanAnswer"
                         status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
                         hologram.setEmotion(assistantEmotion)
-                        hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
+                        hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
@@ -463,7 +463,7 @@ class JarvisCallActivity : ComponentActivity() {
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.text = if (interruptedDuringSpeech) "I heard you. Finish your new instruction now…" else "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
@@ -484,7 +484,7 @@ class JarvisCallActivity : ComponentActivity() {
                 turnRunning.set(false)
                 runOnUiThread {
                     if (!ended.get()) {
-                        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
+                        hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
                         status.text = "Voice error: ${error.message ?: error.javaClass.simpleName}"
                     }
                 }
@@ -613,7 +613,7 @@ class JarvisCallActivity : ComponentActivity() {
                             runCatching { currentPlayer.release() }
                             if (player === currentPlayer) player = null
                             hologram.stopSpeech()
-                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.text = "I heard you. Capturing your instruction…"
                         }
                         // If the wake phrase is not followed by a command, resume normal
@@ -757,7 +757,7 @@ class JarvisCallActivity : ComponentActivity() {
         MobileSpeechBridge.stopAll()
         player?.release()
         player = null
-        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
+        hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
         finish()
     }
 
@@ -769,7 +769,7 @@ class JarvisCallActivity : ComponentActivity() {
         MobileSpeechBridge.stopAll()
         player?.release()
         player = null
-        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
+        hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
         executor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
