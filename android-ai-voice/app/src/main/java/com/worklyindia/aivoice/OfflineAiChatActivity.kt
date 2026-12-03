@@ -997,6 +997,11 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
             thinkingAvatar = miniAnimation
             thinkingLine.addView(miniAnimation)
+            // The Lottie artwork has transparent space inside its canvas. Lift only
+            // the visible "Thinking…" label slightly so its optical center aligns
+            // with the animated atom; keep the GIF's position and size unchanged.
+            bubble.gravity = Gravity.CENTER_VERTICAL
+            bubble.translationY = -dp(7).toFloat()
             thinkingLine.addView(bubble, params)
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
