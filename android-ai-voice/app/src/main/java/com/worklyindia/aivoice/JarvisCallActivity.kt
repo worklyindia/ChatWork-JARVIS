@@ -50,7 +50,7 @@ class JarvisCallActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
-    private lateinit var hologram: Jarvis3DAvatarView
+    private lateinit var hologram: JarvisDuixAvatarView
     private val history = StringBuilder(
         "System: You are JARVIS, a warm and natural mobile AI companion. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
@@ -75,7 +75,8 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = "JARVIS Setup incomplete. Save an AI provider in AI API Manager or select a downloaded Local Qwen model first."
             return
         }
-        status.text = "Preparing selected speech models…"
+        status.text = "Preparing local Duix female avatar and speech models…"
+        hologram.prepare()
         if (offerInterruptedTaskRecovery(cfg)) return
         val needed = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.RECORD_AUDIO
@@ -123,6 +124,7 @@ class JarvisCallActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::hologram.isInitialized) hologram.onHostResume()
         if (waitingForManualStep && !ended.get()) {
             waitingForManualStep = false
             status.postDelayed({ startListening() }, 450L)
@@ -188,9 +190,32 @@ class JarvisCallActivity : ComponentActivity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
 
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
-        hologram = Jarvis3DAvatarView(this).apply {
+        hologram = JarvisDuixAvatarView(
+            this,
+            onAudioStart = {
+                runOnUiThread {
+                    if (!ended.get()) {
+                        hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+                        status.text = "ChatWork is speaking…"
+                        startBargeInMonitoring()
+                    }
+                }
+            },
+            onAudioEnd = {
+                runOnUiThread {
+                    stopBargeInMonitoring()
+                    val interrupted = JarvisInterruptionSignal.consume()
+                    if (!ended.get()) {
+                        hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                        status.text = if (interrupted) "I heard you. Finish your new instruction now…" else "Listening automatically…"
+                        status.postDelayed({ startListening() }, 350L)
+                    }
+                }
+            },
+            onError = { message -> runOnUiThread { if (!ended.get()) status.text = "Duix avatar: " + message } }
+        ).apply {
             contentDescription = "Live JARVIS video-call avatar"
-            setMode(Jarvis3DAvatarView.Mode.IDLE)
+            setMode(JarvisDuixAvatarView.Mode.IDLE)
         }
         root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -341,7 +366,7 @@ class JarvisCallActivity : ComponentActivity() {
         if (ended.get() || isFinishing || micMuted || !turnRunning.compareAndSet(false, true)) return
         val cfg = JarvisSettingsStore.read(this)
         status.text = "Listening automatically · Speak now"
-        hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+        hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
         executor.execute {
             try {
                 val queuedBargeIn = pendingBargeInSamples.also { pendingBargeInSamples = null }
@@ -553,60 +578,16 @@ class JarvisCallActivity : ComponentActivity() {
 
     private fun playReply(
         file: File,
-        lipSyncTimeline: JarvisSpeechTimeline?,
-        emotion: JarvisEmotionEngine.Emotion
+        @Suppress("UNUSED_PARAMETER") lipSyncTimeline: JarvisSpeechTimeline?,
+        @Suppress("UNUSED_PARAMETER") emotion: JarvisEmotionEngine.Emotion
     ) {
         if (ended.get()) return
-        status.text = "Speaking with your selected offline voice model…"
+        status.text = "Sending selected offline voice to the Duix avatar…"
         player?.release()
-        player = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            setDataSource(file.absolutePath)
-            setOnPreparedListener { mp ->
-                if (ended.get()) {
-                    mp.release()
-                } else {
-                    runCatching { mp.setPlaybackParams(voicePlaybackParams(emotion)) }
-                    if (lipSyncTimeline != null) hologram.startSpeech(lipSyncTimeline)
-                    else hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
-                    mp.start()
-                    startBargeInMonitoring()
-                    status.text = "ChatWork is speaking…"
-                }
-            }
-            setOnCompletionListener { mp ->
-                mp.release()
-                if (player === mp) player = null
-                hologram.stopSpeech()
-                stopBargeInMonitoring()
-                val interrupted = JarvisInterruptionSignal.consume()
-                if (!ended.get()) {
-                    hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                    status.text = if (interrupted) "I heard you. Finish your new instruction now…" else "Listening automatically…"
-                    status.postDelayed({ startListening() }, 350L)
-                }
-            }
-            setOnErrorListener { mp, what, extra ->
-                mp.release()
-                if (player === mp) player = null
-                hologram.stopSpeech()
-                stopBargeInMonitoring()
-                JarvisInterruptionSignal.consume()
-                if (!ended.get()) {
-                    status.text = "Audio playback failed ($what/$extra). Listening again…"
-                    status.postDelayed({ startListening() }, 500L)
-                }
-                true
-            }
-            prepareAsync()
-        }
+        player = null
+        hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+        hologram.speakWav(file)
     }
-
     private fun startBargeInMonitoring() {
         stopBargeInMonitoring()
         if (ended.get() || micMuted || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
@@ -760,6 +741,11 @@ class JarvisCallActivity : ComponentActivity() {
                 status.text = "Camera permission denied; voice call can continue."
             }
         }
+    }
+
+    override fun onPause() {
+        if (::hologram.isInitialized) hologram.onHostPause()
+        super.onPause()
     }
 
     private fun finishCall() {
