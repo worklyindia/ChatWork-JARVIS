@@ -164,7 +164,7 @@ class JarvisCallActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(18), dp(8), dp(18), dp(14))
+            setPadding(dp(18), dp(2), dp(18), dp(14))
             setBackgroundColor(bg)
         }
         val header = LinearLayout(this).apply {
@@ -180,12 +180,16 @@ class JarvisCallActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(0, dp(54), 1f))
         header.addView(TextView(this).apply {
             text = "● LIVE CALL"
-            textSize = 12f
-            letterSpacing = 0.04f
+            textSize = 11f
+            letterSpacing = 0.05f
             setTextColor(0xFF69F2B0.toInt())
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(5), 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.TOP
+            topMargin = dp(1)
         })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(46)))
 
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
         val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
@@ -252,7 +256,7 @@ class JarvisCallActivity : ComponentActivity() {
             val button = TextView(this).apply {
                 text = ""
                 gravity = Gravity.CENTER
-                setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
+                setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
                 setTextColor(0xFFFFFFFF.toInt())
                 isClickable = true
                 isFocusable = true
@@ -283,7 +287,7 @@ class JarvisCallActivity : ComponentActivity() {
                 status.text = "Microphone on · Listening…"
                 if (!turnRunning.get()) startListening()
             }
-            (actions.getChildAt(0) as? TextView)?.setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, if (micMuted) "mic_off" else "mic"), null, null)
+            (actions.getChildAt(0) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (micMuted) "mic_off" else "mic"), null, null)
         }
         callButton("camera", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             cameraEnabled = !cameraEnabled
@@ -292,7 +296,7 @@ class JarvisCallActivity : ComponentActivity() {
                 else requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
             } else stopFrontCamera()
             status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
-            (actions.getChildAt(1) as? TextView)?.setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, if (cameraEnabled) "camera" else "camera_off"), null, null)
+            (actions.getChildAt(1) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (cameraEnabled) "camera" else "camera_off"), null, null)
         }
         callButton("speaker", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             speakerEnabled = !speakerEnabled
@@ -300,7 +304,7 @@ class JarvisCallActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             runCatching { audio.isSpeakerphoneOn = speakerEnabled }
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
-            (actions.getChildAt(2) as? TextView)?.setCompoundDrawables(null, CallControlDrawable(this@JarvisCallActivity, if (speakerEnabled) "speaker" else "speaker_off"), null, null)
+            (actions.getChildAt(2) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (speakerEnabled) "speaker" else "speaker_off"), null, null)
         }
         callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
