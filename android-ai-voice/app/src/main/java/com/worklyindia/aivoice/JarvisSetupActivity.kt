@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("as","Assamese"),Language("bn","Bengali"),Language("brx","Bodo"),Language("doi","Dogri"),Language("gu","Gujarati"),Language("hi","Hindi"),Language("kn","Kannada"),Language("kok","Konkani"),Language("ks","Kashmiri"),Language("mai","Maithili"),Language("ml","Malayalam"),Language("mni","Manipuri"),Language("mr","Marathi"),Language("ne","Nepali"),Language("or","Odia"),Language("pa","Punjabi"),Language("sa","Sanskrit"),Language("sat","Santali"),Language("sd","Sindhi"),Language("ta","Tamil"),Language("te","Telugu"),Language("ur","Urdu"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var voiceGender:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -92,6 +92,9 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
+  c.addView(hint("Match the live portrait to the selected speaking voice. For Kokoro, this also selects a male or female voice; other TTS packs use their bundled speaker voice."))
+  voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
+  c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
   c.addView(hint("Select AI4Bharat IndicConformer INT8 or Mobile Google Mic · Android Speech Recognition from the model list below."))
   sttModel=Spinner(this);c.addView(sttModel,match())
@@ -129,6 +132,7 @@ class JarvisSetupActivity:Activity(){
   }
   primaryLanguage.onItemSelectedListener=listener
   typingLanguage.onItemSelectedListener=listener
+  voiceGender.onItemSelectedListener=listener
  }
  private fun addToggle(parent:LinearLayout,title:String,description:String,initial:Boolean,onChange:(Boolean,android.widget.Switch)->Unit){
   val dark=ChatWorkTheme.isDark(this)
@@ -237,7 +241,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" })
+   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },voiceGender.selectedItem?.let { if (it.toString().startsWith("Male")) "male" else "female" } ?: "female")
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    true
   }.getOrElse{status.text=it.message?: "Save failed";false}
