@@ -8,6 +8,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.View
 
 /**
@@ -30,7 +33,19 @@ internal object JarvisUiStyle {
         button.minWidth = 0
         button.gravity = Gravity.CENTER
         button.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
-        button.layoutParams = buttonParams(context)
+        val accent = 0xFFE4572E.toInt()
+        val shape = GradientDrawable().apply {
+            setColor(accent)
+            cornerRadius = dp(context, 14).toFloat()
+        }
+        button.backgroundTintList = null
+        button.background = RippleDrawable(
+            ColorStateList.valueOf(0x33FFFFFF),
+            shape,
+            null
+        )
+        button.setTextColor(android.graphics.Color.WHITE)
+        button.alpha = if (button.isEnabled) 1f else 0.55f
         return button
     }
 
@@ -42,6 +57,32 @@ internal object JarvisUiStyle {
             topMargin = dp(context, 4)
             bottomMargin = dp(context, 4)
         }
+
+    /** Apply a consistent touch target and accent treatment to legacy native screens. */
+    fun applyReferenceControls(activity: android.app.Activity) {
+        val excluded = setOf(
+            "MainActivity",
+            "OfflineAiChatActivity",
+            "SettingsActivity",
+            "JarvisApiManagerActivity"
+        )
+        if (activity.javaClass.simpleName in excluded) return
+        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        fun visit(parent: ViewGroup) {
+            for (index in 0 until parent.childCount) {
+                val child = parent.getChildAt(index)
+                when (child) {
+                    is Button -> styleButton(activity, child)
+                    is android.widget.EditText -> {
+                        child.backgroundTintList = ColorStateList.valueOf(0xFFE4572E.toInt())
+                        child.minHeight = maxOf(child.minHeight, dp(activity, 48))
+                    }
+                }
+                if (child is ViewGroup) visit(child)
+            }
+        }
+        visit(root)
+    }
 
     fun styleBody(context: Context, view: TextView): TextView {
         view.textSize = 14f
