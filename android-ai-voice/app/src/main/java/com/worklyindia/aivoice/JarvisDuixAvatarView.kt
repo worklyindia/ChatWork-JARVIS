@@ -614,18 +614,43 @@ private class TalkingPortraitView(context: Context) : View(context) {
         },paint)
         paint.style = Paint.Style.FILL
 
-        // Small warm-metal earrings move with the head and catch a little light.
-        for (side in listOf(-1f, 1f)) {
-            val ex = cx + side*p(88f)
-            fill(Color.rgb(190,151,103))
-            canvas.drawCircle(ex,cy+p(37f),p(3.2f),paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = p(1.5f)
-            paint.color = Color.rgb(218,190,145)
-            canvas.drawCircle(ex,cy+p(51f),p(5.5f),paint)
-            paint.style = Paint.Style.FILL
-            oval(canvas,ex-p(3f),cy+p(57f),ex+p(3f),cy+p(63f),Color.rgb(231,211,174))
+        // Holographic finishing: restrained cyan rim light keeps the face human,
+        // while scan lines and a few floating points create a live AI projection.
+        paint.shader = null
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = p(2.0f)
+        paint.color = 0xAA56E9FF.toInt()
+        canvas.drawPath(faceShape, paint)
+        paint.strokeWidth = p(0.8f)
+        paint.color = 0x5568E8FF
+        canvas.save()
+        canvas.clipPath(faceShape)
+        var scanY = cy-p(112f)
+        while (scanY < cy+p(119f)) {
+            canvas.drawLine(cx-p(76f), scanY, cx+p(76f), scanY, paint)
+            scanY += p(11f)
         }
+        canvas.restore()
+        paint.style = Paint.Style.FILL
+        // Small animated projection glints, deliberately sparse for low CPU use.
+        val shimmer = (0.55f + 0.45f*kotlin.math.sin(phase.toDouble()*0.7).toFloat())
+        val glints = arrayOf(
+            floatArrayOf(-96f,-72f), floatArrayOf(94f,-54f),
+            floatArrayOf(-101f,24f), floatArrayOf(102f,67f),
+            floatArrayOf(-67f,139f), floatArrayOf(72f,151f)
+        )
+        for (i in glints.indices) {
+            val g = glints[i]
+            paint.color = if (i % 2 == 0) 0xAA63EDFF.toInt() else 0x7766DFFF
+            canvas.drawCircle(cx+p(g[0]), cy+p(g[1]), p((1.2f+shimmer)*if(i%2==0) 1f else 0.75f), paint)
+        }
+        paint.color = 0x3370EFFF
+        paint.strokeWidth = p(5f)
+        paint.style = Paint.Style.STROKE
+        canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),205f,42f,false,paint)
+        canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),293f,42f,false,paint)
+        paint.style = Paint.Style.FILL
         canvas.restore()
 
         frame++
