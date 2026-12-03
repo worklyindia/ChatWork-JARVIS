@@ -340,6 +340,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
                         onAttach = { showComposerAttachmentOptions() },
                         onSend = { promptInput.setText(composeDraft); sendPrompt() },
+                        onCall = { startActivity(Intent(this@OfflineAiChatActivity, JarvisCallActivity::class.java)) },
                         onMic = { insertVoiceText ->
                             voiceTranscriptHandler = insertVoiceText
                             startDownloadedVoiceInput()
