@@ -471,7 +471,7 @@ class JarvisCallActivity : ComponentActivity() {
                 }
                 if (cfg.ttsEngine == "mobile") {
                     startBargeInMonitoring()
-                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage, assistantEmotion)
+                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage, assistantEmotion, voiceGender = cfg.voiceGender)
                     stopBargeInMonitoring()
                     val interruptedDuringSpeech = JarvisInterruptionSignal.consume()
                     turnRunning.set(false)
