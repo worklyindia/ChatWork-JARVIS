@@ -134,10 +134,11 @@ class JarvisSetupActivity:Activity(){
   typingLanguage.onItemSelectedListener=listener
  }
  private fun addToggle(parent:LinearLayout,title:String,description:String,initial:Boolean,onChange:(Boolean,android.widget.Switch)->Unit){
-  val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(surface)}
+  val dark=ChatWorkTheme.isDark(this)
+  val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(14),dp(14),dp(14));background=android.graphics.drawable.GradientDrawable().apply{setColor(if(dark)0xFF191C21.toInt() else 0xFFFFFFFF.toInt());setStroke(dp(1),if(dark)0xFF303640.toInt() else 0xFFE1E4E8.toInt());cornerRadius=dp(18).toFloat()}}
   val labels=LinearLayout(this).apply{orientation=1}
-  labels.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  labels.addView(TextView(this).apply{text=description;textSize=12f;setTextColor(muted);setPadding(0,dp(3),dp(8),0)})
+  labels.addView(TextView(this).apply{text=title;textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  labels.addView(TextView(this).apply{text=description;textSize=13f;setTextColor(muted);setLineSpacing(dp(2).toFloat(),1f);setPadding(0,dp(5),dp(8),0)})
   row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
   val toggle=android.widget.Switch(this).apply{
    isChecked=initial
@@ -151,7 +152,7 @@ class JarvisSetupActivity:Activity(){
   }
   toggle.setOnCheckedChangeListener{_,enabled->onChange(enabled,toggle)}
   row.addView(toggle)
-  val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(row,lp)
+  val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);parent.addView(row,lp)
  }
  private fun sttEngineValue()=selectedSttEngine
  private fun ttsEngineValue()=selectedTtsEngine
