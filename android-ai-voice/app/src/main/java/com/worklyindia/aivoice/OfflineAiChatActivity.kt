@@ -139,8 +139,11 @@ class OfflineAiChatActivity : ComponentActivity() {
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
-            clipToPadding = false
+            clipToPadding = true
+            clipChildren = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setBackgroundColor(bg)
+            elevation = 0f
             setPadding(0, dp(4), 0, dp(8))
             chatMessages = LinearLayout(this@OfflineAiChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -289,7 +292,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 },
             ) {
                 Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(56.dp).zIndex(2f).background(pageBg), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
@@ -305,6 +308,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
                         onAttach = { showChatOptions(chatScroll) },
                         onSend = { promptInput.setText(composeDraft); sendPrompt() },
+                        onMic = { if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput() },
                         dark = dark,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
@@ -934,27 +938,19 @@ class OfflineAiChatActivity : ComponentActivity() {
             textSize = 15f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
             setTextColor(if (fromUser) android.graphics.Color.WHITE else primaryText)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.94f).toInt()
+            setPadding(if (fromUser) dp(14) else dp(3), dp(11), if (fromUser) dp(14) else dp(3), dp(11))
+            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.985f).toInt()
             setLineSpacing(dp(3).toFloat(), 1.0f)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(
-                    if (fromUser) 0xFFE4572E.toInt()
-                    else if (dark) 0xFF20242B.toInt() else 0xFFFFFFFF.toInt()
-                )
-                cornerRadii = if (fromUser) floatArrayOf(
+            background = if (fromUser) android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE4572E.toInt())
+                cornerRadii = floatArrayOf(
                     dp(18).toFloat(), dp(18).toFloat(),
                     dp(18).toFloat(), dp(18).toFloat(),
                     dp(5).toFloat(), dp(5).toFloat(),
                     dp(18).toFloat(), dp(18).toFloat()
-                ) else floatArrayOf(
-                    dp(17).toFloat(), dp(17).toFloat(),
-                    dp(17).toFloat(), dp(17).toFloat(),
-                    dp(17).toFloat(), dp(17).toFloat(),
-                    dp(5).toFloat(), dp(5).toFloat()
                 )
-            }
-            elevation = dp(1).toFloat()
+            } else null
+            elevation = if (fromUser) dp(1).toFloat() else 0f
             setTextIsSelectable(true)
         }
         val params = LinearLayout.LayoutParams(-2, -2).apply {
@@ -963,8 +959,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                 marginStart = dp(42)
                 marginEnd = dp(2)
             } else {
-                marginStart = dp(2)
-                marginEnd = dp(34)
+                marginStart = 0
+                marginEnd = 0
             }
         }
         if (!fromUser && value == "Thinking") {
@@ -992,44 +988,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         } else {
             row.addView(bubble, params)
         }
-        if (!fromUser) {
-            val actions = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setPadding(dp(5), dp(1), 0, 0)
-            }
-            actions.addView(Button(this).apply {
-                text = "Copy"
-                textSize = 11f
-                isAllCaps = false
-                minHeight = dp(32)
-                minWidth = dp(52)
-                setPadding(dp(9), 0, dp(9), 0)
-                setTextColor(secondaryText)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (dark) 0xFF20242B.toInt() else 0xFFF2F2EF.toInt())
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), if (dark) 0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
-                }
-                setOnClickListener { copyAssistantText(bubble.text.toString()) }
-            }, LinearLayout.LayoutParams(-2, dp(34)))
-            actions.addView(Button(this).apply {
-                text = "Share"
-                textSize = 11f
-                isAllCaps = false
-                minHeight = dp(32)
-                minWidth = dp(52)
-                setPadding(dp(9), 0, dp(9), 0)
-                setTextColor(secondaryText)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (dark) 0xFF20242B.toInt() else 0xFFF2F2EF.toInt())
-                    cornerRadius = dp(16).toFloat()
-                    setStroke(dp(1), if (dark) 0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
-                }
-                setOnClickListener { shareAssistantText(bubble.text.toString()) }
-            }, LinearLayout.LayoutParams(-2, dp(34)))
-            row.addView(actions)
-        }
+        // AI replies are full-width text without Copy/Share action buttons.
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
         row.alpha = 0f
         row.translationY = dp(7).toFloat()
@@ -1038,32 +997,44 @@ class OfflineAiChatActivity : ComponentActivity() {
         return bubble
     }
 
-    /** Lightweight native Markdown styling for headings, bold text and inline code. */
+    /** Render Markdown emphasis cleanly without exposing literal formatting markers. */
     private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
-        val result = SpannableStringBuilder(raw)
-        val lines = raw.split("\n")
+        val output = SpannableStringBuilder()
+        val bold = Regex("\\*\\*(.+?)\\*\\*")
+        var cursor = 0
+        bold.findAll(raw).forEach { match ->
+            output.append(raw.substring(cursor, match.range.first))
+            val start = output.length
+            output.append(match.groupValues[1])
+            output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            cursor = match.range.last + 1
+        }
+        output.append(raw.substring(cursor))
+        val code = Regex("`([^`]+)`")
+        code.findAll(output.toString()).toList().asReversed().forEach { match ->
+            val start = match.range.first
+            val content = match.groupValues[1]
+            output.replace(start, match.range.last + 1, content)
+            output.setSpan(TypefaceSpan("monospace"), start, start + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        val lines = output.toString().split("\\n")
         var offset = 0
         lines.forEach { line ->
             val heading = Regex("^#{1,3}\\s+(.+)$").find(line)
             if (heading != null) {
-                val start = offset + heading.range.first
+                val prefixLength = heading.groupValues[0].length - heading.groupValues[1].length
+                val start = offset + prefixLength
                 val end = offset + line.length
+                output.delete(offset, start)
                 if (start < end) {
-                    result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    result.setSpan(RelativeSizeSpan(1.12f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), offset, end - prefixLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    output.setSpan(RelativeSizeSpan(1.08f), offset, end - prefixLength, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
             }
             offset += line.length + 1
         }
-        Regex("\\*\\*(.+?)\\*\\*").findAll(raw).forEach { match ->
-            result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        Regex("`([^`]+)`").findAll(raw).forEach { match ->
-            result.setSpan(TypefaceSpan("monospace"), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        return result
+        return output
     }
-
     private fun copyAssistantText(value: String) {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("ChatWork AI reply", value))
