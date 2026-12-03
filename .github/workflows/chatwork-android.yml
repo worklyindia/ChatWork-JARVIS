@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -322,6 +322,27 @@ jobs:
           path: ${{ env.PLAYSTORE_AAB_PATH }}
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish direct APK and AAB files as GitHub Release assets
+        id: publish-direct-files
+        if: success() && steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chatwork-v1.0.${{ github.run_number }}
+          name: ChatWork v1.0.${{ github.run_number }}
+          draft: false
+          prerelease: false
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            ChatWork Android release v1.0.${{ github.run_number }}.
+
+            Download the APK to install/update the Android app.
+            The AAB is for Google Play Console publishing.
+          files: |
+            ${{ env.APK_PATH }}
+            ${{ env.PLAYSTORE_AAB_PATH }}
+          fail_on_unmatched_files: true
 
       - name: Publish complete ChatWork workflow summary
         if: always()
