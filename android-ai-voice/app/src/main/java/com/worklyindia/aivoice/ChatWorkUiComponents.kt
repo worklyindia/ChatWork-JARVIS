@@ -1,5 +1,7 @@
 package com.worklyindia.aivoice
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,8 +82,9 @@ internal fun ChatWorkComposer(
     val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
     val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
     val border = if (dark) Color(0xFF303640) else Color(0xFFDADAD4)
+    val sendTint by animateColorAsState(if (value.isBlank()) muted.copy(alpha = 0.55f) else ink, label = "composer-send")
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(surface)
+        modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(26.dp)).background(surface)
             .border(1.dp, border, RoundedCornerShape(26.dp)).padding(5.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -90,7 +93,7 @@ internal fun ChatWorkComposer(
             Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onAttach),
             contentAlignment = Alignment.Center,
         ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(22.dp)) }
-        Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 7.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).heightIn(min = 44.dp).animateContentSize().padding(horizontal = 7.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 15.sp)
             BasicTextField(
                 value = value,
@@ -104,9 +107,9 @@ internal fun ChatWorkComposer(
             )
         }
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(ink).clickable(role = Role.Button, onClick = onSend),
+            Modifier.size(44.dp).clip(CircleShape).background(sendTint).clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
             contentAlignment = Alignment.Center,
-        ) { Icon(ChatWorkIcons.Send, "Send message", tint = if (dark) Color(0xFF0E1013) else Color.White, modifier = Modifier.size(21.dp)) }
+        ) { Icon(ChatWorkIcons.Send, "Send message", tint = if (value.isBlank()) surface else if (dark) Color(0xFF0E1013) else Color.White, modifier = Modifier.size(21.dp)) }
     }
 }
 
