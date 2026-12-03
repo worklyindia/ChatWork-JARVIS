@@ -141,35 +141,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             addView(chatMessages, ViewGroup.LayoutParams(-1, -2))
         }
 
-        val welcomePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(12), dp(10), dp(12))
-        }
-        val visual = com.airbnb.lottie.LottieAnimationView(this).apply {
-            setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-            repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            contentDescription = "JARVIS animated voice waveform"
-        }
-        welcomePanel.addView(visual, LinearLayout.LayoutParams(dp(210), dp(130)))
-        visual.playAnimation()
-        welcomePanel.addView(TextView(this).apply {
-            text = greetingForTime()
-            textSize = 31f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
-            gravity = Gravity.CENTER
-            setTextColor(primaryText)
-            setPadding(0, dp(10), 0, dp(6))
-        }, LinearLayout.LayoutParams(-1, -2))
-        welcomePanel.addView(TextView(this).apply {
-            text = "I'm JARVIS. How can I help?"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(secondaryText)
-        }, LinearLayout.LayoutParams(-1, -2))
-        chatMessages.addView(welcomePanel, LinearLayout.LayoutParams(-1, -1))
-
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -267,8 +238,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
             var modelSheetOpen by remember { mutableStateOf(false) }
-            var historyOpen by remember { mutableStateOf(false) }
-            var historyTurns by remember { mutableStateOf(JarvisConversationMemory.recentTurns(this@OfflineAiChatActivity)) }
             var providers by remember { mutableStateOf(JarvisApiStore.entries(this@OfflineAiChatActivity)) }
 
             ModalNavigationDrawer(
@@ -276,7 +245,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 scrimColor = Color.Black.copy(alpha = 0.48f),
                 drawerContent = {
                     ModalDrawerSheet(drawerContainerColor = surfaceColor) {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 24.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(40.dp).background(Color(0xFFE4572E).copy(alpha = .14f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                                 Icon(ChatWorkIcons.Sparkles, null, tint = Color(0xFFE4572E), modifier = Modifier.size(22.dp))
                             }
@@ -287,7 +256,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = line)
                         ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Conversation history", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; historyTurns = JarvisConversationMemory.recentTurns(this@OfflineAiChatActivity); historyOpen = true }
                         ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("Settings", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
@@ -308,28 +276,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 },
             ) {
-                Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp)) {
+                Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
                     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = {
-                            providers = JarvisApiStore.entries(this@OfflineAiChatActivity)
-                            modelSheetOpen = true
-                        }) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("ChatWork", color = foreground, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Text(providers.firstOrNull()?.let { "${it.provider.label} · ${it.model}" } ?: "Choose AI model", color = muted, fontSize = 10.sp, maxLines = 1)
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = {
-                            historyTurns = JarvisConversationMemory.recentTurns(this@OfflineAiChatActivity)
-                            historyOpen = true
-                        }) {
-                            Icon(ChatWorkIcons.History, "Conversation history", tint = foreground)
-                        }
                         IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
                             Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
                         }
@@ -345,10 +297,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
                 }
-            }
-
-            if (historyOpen) {
-                ChatWorkHistorySheet(turns = historyTurns, dark = dark, onDismiss = { historyOpen = false })
             }
 
             if (modelSheetOpen) {
@@ -370,16 +318,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                     onDismiss = { modelSheetOpen = false },
                 )
             }
-        }
-    }
-
-    private fun greetingForTime(): String {
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        return when (hour) {
-            in 5..11 -> "Good morning, You."
-            in 12..16 -> "Good afternoon, You."
-            in 17..20 -> "Good evening, You."
-            else -> "Hello, You."
         }
     }
 
