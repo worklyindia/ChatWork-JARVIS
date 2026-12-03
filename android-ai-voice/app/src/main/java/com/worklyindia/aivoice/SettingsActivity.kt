@@ -63,10 +63,16 @@ class SettingsActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
-        content.addView(Button(this).apply {
-            text = "‹  Back"; isAllCaps = false; setTextColor(primary); setBackgroundColor(bg)
+        content.addView(TextView(this).apply {
+            text = "‹"; textSize = 30f; gravity = android.view.Gravity.CENTER; setTextColor(primary)
+            contentDescription = "Back"
+            background = GradientDrawable().apply {
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt())
+                shape = GradientDrawable.OVAL
+            }
             setOnClickListener { finish() }
-        })
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         content.addView(label("Settings", 30, primary, true))
         content.addView(label("ChatWork connection & diagnostics", 14, secondary, false))
 
