@@ -102,8 +102,9 @@ class JarvisApiManagerActivity:Activity(){
  }
  private fun applyReferenceStyle(parent:ViewGroup){
   val dark=(resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES
-  val fill=0xFFE4572E.toInt()
-  val onFill=0xFFFFFFFF.toInt()
+  val fill=if(dark)0xFFFF7043.toInt() else 0xFFE4572E.toInt()
+  val disabledFill=if(dark)0xFF493027.toInt() else 0xFFF2D8D0.toInt()
+  val onFill=if(dark)0xFFFFFFFF.toInt() else 0xFFFFFFFF.toInt()
   for(i in 0 until parent.childCount){
    val child=parent.getChildAt(i)
    if(child is Button){
@@ -111,9 +112,10 @@ class JarvisApiManagerActivity:Activity(){
     child.minHeight=dp(48)
     child.minWidth=0
     child.setPadding(dp(16),dp(10),dp(16),dp(10))
-    child.background=GradientDrawable().apply{setColor(fill);cornerRadius=dp(14).toFloat()}
-    child.backgroundTintList=ColorStateList.valueOf(fill)
-    child.setTextColor(onFill)
+    val buttonFill=if(child.isEnabled)fill else disabledFill
+    child.background=GradientDrawable().apply{setColor(buttonFill);cornerRadius=dp(14).toFloat()}
+    child.backgroundTintList=null
+    child.setTextColor(if(child.isEnabled)onFill else if(dark)0xFFB9A39C.toInt() else 0xFF80645C.toInt())
    }else if(child is ViewGroup)applyReferenceStyle(child)
   }
  }
