@@ -98,6 +98,14 @@ class OfflineAiChatActivity : ComponentActivity() {
         continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         thinkMode = getSharedPreferences("jarvis_chat_preferences", MODE_PRIVATE).getBoolean("think_mode", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
+        // Restore the saved on-device conversation into the visible chat before the user types.
+        JarvisConversationMemory.recentTurns(this, 100).forEach { turn ->
+            addMessage(turn.user, true)
+            addMessage(turn.assistant, false)
+        }
+        if (chatMessages.childCount > 0) {
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
             promptInput.setText(initial)
             composeDraft = initial
@@ -726,9 +734,10 @@ class OfflineAiChatActivity : ComponentActivity() {
             val elapsedSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
             if (conversationHistory.length > 9000) conversationHistory.delete(0, conversationHistory.length - 9000)
+            // Save every completed exchange locally, including a visible error response, so the chat is not lost on reopen.
+            JarvisConversationMemory.remember(this, prompt, answer)
             if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
                 JarvisPersonalIntelligence.noteAssistantAnswer(this, answer)
-                JarvisConversationMemory.remember(this, prompt, answer)
             }
             runOnUiThread {
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:") && chosenFile.isNotBlank()) {
