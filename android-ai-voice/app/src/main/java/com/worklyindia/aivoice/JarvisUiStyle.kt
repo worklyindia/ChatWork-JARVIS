@@ -80,9 +80,17 @@ internal object JarvisUiStyle {
                     is TextView -> if (child.text?.toString()?.trim() in setOf("‹", "←")) {
                         val dark = ChatWorkTheme.isDark(activity)
                         child.gravity = Gravity.CENTER
-                        child.textSize = 25f
+                        child.textSize = 24f
+                        child.includeFontPadding = false
                         child.minWidth = dp(activity, 44)
                         child.minHeight = dp(activity, 44)
+                        child.setPadding(0, 0, 0, 0)
+                        (child.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+                            params.width = dp(activity, 44)
+                            params.height = dp(activity, 44)
+                            params.marginEnd = dp(activity, 8)
+                            child.layoutParams = params
+                        }
                         child.setTextColor(if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt())
                         child.contentDescription = child.contentDescription ?: "Back"
                         child.background = GradientDrawable().apply {
