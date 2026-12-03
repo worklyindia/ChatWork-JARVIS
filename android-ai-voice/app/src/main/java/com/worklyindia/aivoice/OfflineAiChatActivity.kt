@@ -298,6 +298,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("Assistant Tools", ChatWorkIcons.Tools, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
+                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
                         ChatWorkDrawerRow("Attach a document", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openDocumentPicker() }
                         ChatWorkDrawerRow("Create / Edit Image", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, ChatWorkImageActivity::class.java)) }
                         ChatWorkDrawerRow("Export conversation", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; exportConversation() }
