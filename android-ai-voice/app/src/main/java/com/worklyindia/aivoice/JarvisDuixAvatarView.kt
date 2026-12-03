@@ -456,55 +456,103 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.style = Paint.Style.FILL
 
         // Eyes: blink every few seconds, with a gentle gaze shift.
-        val blinkCycle = frame % 58
-        val blink = when (blinkCycle) { 0, 1 -> 0.18f; 2 -> 0.55f; else -> 1f }
+        val blinkCycle=frame%83
+        val blink=when(blinkCycle) { 0 -> 0.78f; 1 -> 0.34f; 2 -> 0.72f; else -> 1f }
         val gaze = if (speaking) kotlin.math.sin(phase.toDouble()*0.55).toFloat()*p(2f)
                    else kotlin.math.sin(frame*0.025).toFloat()*p(1.8f)
         for (side in listOf(-1f,1f)) {
             val ex = cx + side*p(40f)
             val eyeTop = cy-p(35f)
             val eyeBottom = eyeTop + p(23f*blink)
-            fill(Color.rgb(255,250,244))
+            // Soft socket shadow and almond-shaped eye.
+            paint.shader = LinearGradient(ex,eyeTop-p(5f),ex,eyeTop+p(29f),
+                0x557A4544,0x007A4544,Shader.TileMode.CLAMP)
+            canvas.drawOval(ex-p(21f),eyeTop-p(5f),ex+p(21f),eyeTop+p(31f),paint)
+            paint.shader = null
+            fill(Color.rgb(255,250,245))
             canvas.drawOval(ex-p(17f),eyeTop,ex+p(17f),eyeBottom,paint)
             if (blink > 0.35f) {
-                oval(canvas,ex-p(7.5f)+gaze,eyeTop+p(2f),ex+p(7.5f)+gaze,eyeTop+p(20f*blink),Color.rgb(91,60,49))
-                oval(canvas,ex-p(4.3f)+gaze,eyeTop+p(4f),ex+p(4.3f)+gaze,eyeTop+p(17f*blink),Color.rgb(25,35,42))
-                oval(canvas,ex-p(2.8f)+gaze,eyeTop+p(5f),ex+p(0.8f)+gaze,eyeTop+p(9f),Color.WHITE)
+                val irisTop=eyeTop+p(2f)
+                val irisBottom=eyeTop+p(21f*blink)
+                paint.shader=LinearGradient(ex,irisTop,ex,irisBottom,
+                    intArrayOf(Color.rgb(150,105,75),Color.rgb(75,48,39),Color.rgb(29,31,35)),
+                    null,Shader.TileMode.CLAMP)
+                canvas.drawOval(ex-p(8f)+gaze,irisTop,ex+p(8f)+gaze,irisBottom,paint)
+                paint.shader=null
+                oval(canvas,ex-p(4.4f)+gaze,eyeTop+p(5f),ex+p(4.4f)+gaze,eyeTop+p(18f*blink),Color.rgb(20,25,29))
+                oval(canvas,ex-p(3.1f)+gaze,eyeTop+p(5f),ex+p(0.4f)+gaze,eyeTop+p(9f),Color.WHITE)
+                oval(canvas,ex+p(2f)+gaze,eyeTop+p(12f),ex+p(4f)+gaze,eyeTop+p(15f),0x99FFFFFF.toInt())
             }
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = p(2.2f)
-            paint.color = Color.rgb(85,54,51)
-            canvas.drawOval(ex-p(17f),eyeTop-p(1f),ex+p(17f),eyeTop+p(24f*blink),paint)
-            paint.style = Paint.Style.FILL
+            // Upper eyeliner, tapered outer corner and lower waterline.
+            paint.style=Paint.Style.STROKE
+            paint.strokeCap=Paint.Cap.ROUND
+            paint.strokeWidth=p(2.5f)
+            paint.color=Color.rgb(66,43,42)
+            canvas.drawPath(Path().apply {
+                moveTo(ex-p(18f),eyeTop+p(5f))
+                quadTo(ex,eyeTop-p(5f),ex+p(19f),eyeTop+p(5f))
+                moveTo(ex+p(15f),eyeTop+p(4f)); lineTo(ex+p(21f),eyeTop-p(1f))
+            },paint)
+            paint.strokeWidth=p(1.1f)
+            paint.color=0x887B5550.toInt()
+            canvas.drawPath(Path().apply {
+                moveTo(ex-p(14f),eyeTop+p(19f*blink))
+                quadTo(ex,eyeTop+p(27f*blink),ex+p(14f),eyeTop+p(19f*blink))
+            },paint)
+            paint.style=Paint.Style.FILL
         }
 
-        // Nose bridge and soft nostril definition.
-        paint.style = Paint.Style.STROKE
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.strokeWidth = p(2.4f)
-        paint.color = 0x668D5A55
+        // Nose bridge, soft side shadow and a tiny reflected highlight.
+        paint.shader=LinearGradient(cx-p(11f),cy-p(10f),cx+p(10f),cy+p(34f),
+            0x22FFFFFF,0x008D5A55,Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(8f),cy-p(9f),cx+p(9f),cy+p(34f),paint)
+        paint.shader=null
+        paint.style=Paint.Style.STROKE
+        paint.strokeCap=Paint.Cap.ROUND
+        paint.strokeWidth=p(1.8f)
+        paint.color=0x668D5A55
         canvas.drawPath(Path().apply {
             moveTo(cx+p(1f),cy-p(14f)); quadTo(cx-p(2f),cy+p(14f),cx-p(7f),cy+p(29f))
             quadTo(cx,cy+p(36f),cx+p(9f),cy+p(29f))
         },paint)
-        paint.style = Paint.Style.FILL
+        paint.strokeWidth=p(1.1f)
+        paint.color=0x55FFFFFF
+        canvas.drawLine(cx-p(1f),cy-p(8f),cx-p(3f),cy+p(16f),paint)
+        paint.style=Paint.Style.FILL
 
-        // Lips and speech-synchronised mouth.
-        val mouthOpen = if (speaking)
-            (0.5f + 0.5f*kotlin.math.sin(phase.toDouble()*2.8).toFloat())
-        else 0.05f
-        val mouthY = cy+p(70f)
-        fill(Color.rgb(145,72,78))
-        canvas.drawOval(RectF(cx-p(20f),mouthY-p(4f+mouthOpen*13f),cx+p(20f),mouthY+p(4f+mouthOpen*13f)),paint)
-        if (mouthOpen < 0.45f) {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = p(1.8f)
-            paint.color = Color.rgb(235,157,151)
-            canvas.drawLine(cx-p(13f),mouthY,cx+p(13f),mouthY,paint)
-            paint.style = Paint.Style.FILL
-        } else {
-            oval(canvas,cx-p(12f),mouthY-p(1f),cx+p(12f),mouthY+p(4f),0xFFEBD4CA.toInt())
+        // Defined cupid's-bow lips with speech-driven opening.
+        val mouthOpen=if(speaking) (0.5f+0.5f*kotlin.math.sin(phase.toDouble()*2.8).toFloat()) else 0.035f
+        val mouthY=cy+p(70f)
+        val lipPath=Path().apply {
+            moveTo(cx-p(21f),mouthY)
+            cubicTo(cx-p(13f),mouthY-p(7f),cx-p(7f),mouthY-p(8f),cx,mouthY-p(3.5f))
+            cubicTo(cx+p(7f),mouthY-p(8f),cx+p(13f),mouthY-p(7f),cx+p(21f),mouthY)
+            cubicTo(cx+p(13f),mouthY+p(7f+mouthOpen*7f),cx-p(13f),mouthY+p(7f+mouthOpen*7f),cx-p(21f),mouthY)
+            close()
         }
+        paint.shader=LinearGradient(cx,mouthY-p(8f),cx,mouthY+p(15f),
+            intArrayOf(Color.rgb(190,105,111),Color.rgb(119,48,62)),null,Shader.TileMode.CLAMP)
+        canvas.drawPath(lipPath,paint)
+        paint.shader=null
+        if(mouthOpen>0.28f) {
+            fill(Color.rgb(48,24,31))
+            canvas.drawOval(RectF(cx-p(13f),mouthY-p(1f),cx+p(13f),mouthY+p(4f+mouthOpen*7f)),paint)
+            oval(canvas,cx-p(10f),mouthY+p(1f),cx+p(10f),mouthY+p(4f),0xFFEBD9D0.toInt())
+        } else {
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=p(1.1f)
+            paint.color=0x99F0B0A8.toInt()
+            canvas.drawLine(cx-p(10f),mouthY+p(1f),cx+p(10f),mouthY+p(1f),paint)
+            paint.style=Paint.Style.FILL
+        }
+        paint.style=Paint.Style.STROKE
+        paint.strokeWidth=p(0.9f)
+        paint.color=0x66F7C5B9
+        canvas.drawPath(Path().apply {
+            moveTo(cx-p(14f),mouthY-p(3f)); quadTo(cx-p(5f),mouthY-p(7f),cx,mouthY-p(3.5f))
+            quadTo(cx+p(8f),mouthY-p(7f),cx+p(14f),mouthY-p(3f))
+        },paint)
+        paint.style=Paint.Style.FILL
 
         // Front fringe with layered locks and subtle highlights.
         fill(Color.rgb(38,25,34))
