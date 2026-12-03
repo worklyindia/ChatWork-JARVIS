@@ -34,6 +34,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.speech.tts.TextToSpeech
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
@@ -57,6 +58,8 @@ import android.widget.TextView
 import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.LottieDrawable
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 
@@ -82,6 +85,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var thinkingBubble: TextView? = null
     private var thinkingAvatar: LottieAnimationView? = null
     private var thinkingAnimator: ValueAnimator? = null
+    private var replyTts: TextToSpeech? = null
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
     private lateinit var micButton: Button
@@ -1124,8 +1128,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
             row.addView(bubble, params)
+            if (!fromUser) addAssistantActions(row, value)
         }
-        // AI replies are full-width text without Copy/Share action buttons.
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
         row.alpha = 0f
         row.translationY = dp(7).toFloat()
@@ -1133,6 +1137,88 @@ class OfflineAiChatActivity : ComponentActivity() {
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         return bubble
     }
+
+
+    /** Compact website-matched timestamp and working actions below every completed AI reply. */
+    private fun addAssistantActions(row: LinearLayout, answer: String) {
+        if (answer.isBlank() || answer == "Thinking") return
+        val stamp = TextView(this).apply {
+            val formatter = SimpleDateFormat("dd MMMM yyyy hh:mm:ss a", Locale.ENGLISH).apply {
+                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+            }
+            text = formatter.format(java.util.Date())
+            textSize = 10f
+            setTextColor(if (isNightMode()) 0xFF8F98A6.toInt() else 0xFF92949A.toInt())
+            setPadding(dp(2), dp(2), 0, dp(1))
+        }
+        row.addView(stamp, LinearLayout.LayoutParams(-2, -2))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val normalTint = if (isNightMode()) 0xFF9BA3AF.toInt() else 0xFF777B84.toInt()
+        fun action(glyph: String, label: String, onClick: (TextView) -> Unit): TextView {
+            val button = TextView(this).apply {
+                text = glyph
+                textSize = 14f
+                gravity = Gravity.CENTER
+                contentDescription = label
+                setTextColor(normalTint)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.TRANSPARENT)
+                    cornerRadius = dp(7).toFloat()
+                }
+                setOnClickListener { onClick(this) }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(dp(28), dp(27)).apply { marginEnd = dp(3) })
+            return button
+        }
+        action("▢", "Copy reply") { copyAssistantText(answer) }
+        var feedback = ""
+        lateinit var like: TextView
+        lateinit var dislike: TextView
+        like = action("♡", "Helpful") {
+            feedback = if (feedback == "like") "" else "like"
+            like.setTextColor(if (feedback == "like") 0xFFE4572E.toInt() else normalTint)
+            dislike.setTextColor(normalTint)
+            like.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (feedback == "like") 0x223D9BFF else android.graphics.Color.TRANSPARENT)
+                cornerRadius = dp(7).toFloat()
+            }
+            dislike.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.TRANSPARENT)
+                cornerRadius = dp(7).toFloat()
+            }
+            status.text = if (feedback == "like") "Thanks for your feedback." else "Feedback cleared."
+        }
+        dislike = action("☹", "Not helpful") {
+            feedback = if (feedback == "dislike") "" else "dislike"
+            dislike.setTextColor(if (feedback == "dislike") 0xFFE4572E.toInt() else normalTint)
+            like.setTextColor(normalTint)
+            dislike.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (feedback == "dislike") 0x223D9BFF else android.graphics.Color.TRANSPARENT)
+                cornerRadius = dp(7).toFloat()
+            }
+            like.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.TRANSPARENT)
+                cornerRadius = dp(7).toFloat()
+            }
+            status.text = if (feedback == "dislike") "Feedback noted." else "Feedback cleared."
+        }
+        action("◖))", "Read aloud") {
+            replyTts?.stop()
+            if (replyTts == null) {
+                replyTts = TextToSpeech(this) { result ->
+                    if (result == TextToSpeech.SUCCESS) replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+                }
+            } else replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+        }
+        action("↗", "Share reply") { shareAssistantText(answer) }
+        row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
+    }
+
+    private fun isNightMode(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** Render common Markdown emphasis without showing raw formatting markers. */
     private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
@@ -1246,6 +1332,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             bubble.translationY = 0f
             bubble.alpha = 0.72f
             bubble.animate().alpha(1f).setDuration(160L).start()
+            val row = bubble.parent?.parent as? LinearLayout
+            if (row != null) addAssistantActions(row, answer)
         } else addMessage(answer, false)
         thinkingBubble = null
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
@@ -1304,6 +1392,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        replyTts?.stop()
+        replyTts?.shutdown()
+        replyTts = null
         thinkingAnimator?.cancel()
         thinkingAnimator = null
         offlineRecording = false
