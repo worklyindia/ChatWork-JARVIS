@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 
 class OfflineAiChatActivity : ComponentActivity() {
     private var composeDraft by mutableStateOf("")
+    private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val modelManager by lazy { QwenModelManager(this) }
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
@@ -338,7 +339,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
                         onAttach = { showChatOptions(chatScroll) },
                         onSend = { promptInput.setText(composeDraft); sendPrompt() },
-                        onMic = { if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput() },
+                        onMic = { insertVoiceText ->
+                            voiceTranscriptHandler = insertVoiceText
+                            if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput()
+                        },
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
@@ -861,10 +865,22 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
                 runOnUiThread {
                     if (result.isNotBlank()) {
-                        promptInput.setText(result); promptInput.setSelection(promptInput.text.length)
-                        status.text = "Voice recognized · JARVIS is preparing your reply…"
-                        sendPrompt()
-                    } else status.text = "No speech recognized. Speak clearly and try again."
+                        val insert = voiceTranscriptHandler
+                        voiceTranscriptHandler = null
+                        if (insert != null) {
+                            insert(result)
+                            status.text = "Voice text inserted at the cursor. Review it and tap Send."
+                        } else {
+                            val base = composeDraft
+                            composeDraft = listOf(base, result).filter { it.isNotBlank() }.joinToString(" ")
+                            promptInput.setText(composeDraft)
+                            promptInput.setSelection(promptInput.text.length)
+                            status.text = "Voice text inserted. Review it and tap Send."
+                        }
+                    } else {
+                        voiceTranscriptHandler = null
+                        status.text = "No speech recognized. Speak clearly and try again."
+                    }
                     micButton.text = "🎙"; micButton.isEnabled = true
                 }
             } catch (error: Exception) {
