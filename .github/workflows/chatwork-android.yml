@@ -300,7 +300,6 @@ jobs:
       - name: Verify and rename Google Play App Bundle
         id: verify-playstore-bundle
         if: steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        if: steps.signing.outputs.enabled == 'true'
         shell: bash
         run: |
           set -euo pipefail
