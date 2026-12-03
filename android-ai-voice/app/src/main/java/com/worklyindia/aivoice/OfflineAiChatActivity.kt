@@ -106,11 +106,11 @@ class OfflineAiChatActivity : ComponentActivity() {
         prepareChatBackend()
     }
 
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF8F7F3.toInt()
-    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
-    private val primaryText get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF1C1B19.toInt()
-    private val secondaryText get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF77736E.toInt()
-    private val accent get() = 0xFF1769C2.toInt()
+    private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
+    private val primaryText get() = if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt()
+    private val secondaryText get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
+    private val accent get() = 0xFFE4572E.toInt()
 
     private fun buildUi() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -131,6 +131,12 @@ class OfflineAiChatActivity : ComponentActivity() {
             chatMessages = LinearLayout(this@OfflineAiChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(8))
+                layoutTransition = android.animation.LayoutTransition().apply {
+                    setDuration(180L)
+                    enableTransitionType(android.animation.LayoutTransition.APPEARING)
+                    enableTransitionType(android.animation.LayoutTransition.CHANGE_APPEARING)
+                    enableTransitionType(android.animation.LayoutTransition.CHANGE_DISAPPEARING)
+                }
             }
             addView(chatMessages, ViewGroup.LayoutParams(-1, -2))
         }
@@ -1047,6 +1053,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             row.addView(actions)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        row.alpha = 0f
+        row.translationY = dp(7).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         return bubble
     }
@@ -1093,7 +1102,11 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     private fun replaceThinking(answer: String) {
         val bubble = thinkingBubble
-        if (bubble != null) bubble.text = formatAssistantMarkdown(answer) else addMessage(answer, false)
+        if (bubble != null) {
+            bubble.text = formatAssistantMarkdown(answer)
+            bubble.alpha = 0.72f
+            bubble.animate().alpha(1f).setDuration(160L).start()
+        } else addMessage(answer, false)
         thinkingBubble = null
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
