@@ -66,7 +66,7 @@ class AvatarModelDownloadsActivity : Activity() {
         window.statusBarColor=bg;window.navigationBarColor=bg
         if(android.os.Build.VERSION.SDK_INT>=23){ @Suppress("DEPRECATION") window.decorView.systemUiVisibility=if(dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
         downloadId=prefs.getLong("download_id",-1L)
-        buildUi();registerDownloadReceiver();refreshCards();handler.post(poll)
+        buildUi();registerDownloadReceiver();if(prefs.getString("pending_id","").orEmpty().isNotBlank() && queryStatus(downloadId)==DownloadManager.STATUS_SUCCESSFUL)finishDownload();refreshCards();handler.post(poll)
     }
     private fun buildUi(){
         val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
@@ -124,7 +124,7 @@ class AvatarModelDownloadsActivity : Activity() {
     }
     private fun startDownload(a:Avatar,oldId:String?){
         if(downloadId!=-1L && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING)manager.remove(downloadId)
-        if(!oldId.isNullOrBlank() && oldId!=a.id)deleteAvatarFiles(oldId)
+        if(!oldId.isNullOrBlank() && oldId!=a.id)prefs.edit().putString("replace_id",oldId).apply()
         val request=DownloadManager.Request(Uri.parse(a.modelUrl)).apply{
             setTitle("ChatWork Avatar · "+a.name);setDescription("Downloading one selected avatar model")
             setAllowedOverMetered(true);setAllowedOverRoaming(false)
@@ -138,7 +138,7 @@ class AvatarModelDownloadsActivity : Activity() {
     private fun finishDownload(){
         val id=prefs.getString("pending_id","").orEmpty();if(id.isBlank())return
         when(queryStatus(downloadId)){
-            DownloadManager.STATUS_SUCCESSFUL->{val a=avatars.firstOrNull{it.id==id}?:return;prefs.edit().putString("downloaded_id",id).putString("pending_id","").apply();Toast.makeText(this,a.name+" downloaded. Tap Set Active Avatar.",Toast.LENGTH_LONG).show()}
+            DownloadManager.STATUS_SUCCESSFUL->{val a=avatars.firstOrNull{it.id==id}?:return;val previous=prefs.getString("replace_id","").orEmpty();if(previous.isNotBlank() && previous!=id)deleteAvatarFiles(previous);prefs.edit().putString("downloaded_id",id).putString("pending_id","").remove("replace_id").apply();Toast.makeText(this,a.name+" downloaded. Tap Set Active Avatar.",Toast.LENGTH_LONG).show()}
             DownloadManager.STATUS_FAILED->{prefs.edit().putString("pending_id","").apply();Toast.makeText(this,"Avatar download failed. Check connection and retry.",Toast.LENGTH_LONG).show()}
         }
         refreshCards()
