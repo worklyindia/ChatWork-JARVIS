@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 
 class OfflineAiChatActivity : ComponentActivity() {
     private var composeDraft by mutableStateOf("")
+    private var composeVoiceRecording by mutableStateOf(false)
     private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val modelManager by lazy { QwenModelManager(this) }
@@ -341,8 +342,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onSend = { promptInput.setText(composeDraft); sendPrompt() },
                         onMic = { insertVoiceText ->
                             voiceTranscriptHandler = insertVoiceText
-                            if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput()
+                            startDownloadedVoiceInput()
                         },
+                        onStopMic = { stopOfflineVoiceInput() },
+                        onCancelMic = { cancelOfflineVoiceInput() },
+                        isRecording = composeVoiceRecording,
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
@@ -858,6 +862,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (minBuffer <= 0) { status.text = "This phone does not support 16 kHz microphone recording."; return }
         discardVoiceCapture = false
         offlineRecording = true
+        composeVoiceRecording = true
         micButton.text = "■ Stop recording"
         status.text = "Recording offline with downloaded ${pack.title} · ${pack.languageCode}. Tap Stop when finished."
         worker.execute {
@@ -884,6 +889,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                 if (discardVoiceCapture) {
                     runOnUiThread {
                         if (!isFinishing) {
+                            composeVoiceRecording = false
+                            voiceTranscriptHandler = null
                             status.text = "Microphone stopped because ChatWork left the foreground."
                             micButton.text = "🎙"
                             micButton.isEnabled = true
@@ -899,6 +906,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", speechStartedAt, samples.size, result.toByteArray().size.toLong())
                 }
                 runOnUiThread {
+                    composeVoiceRecording = false
                     if (result.isNotBlank()) {
                         val insert = voiceTranscriptHandler
                         voiceTranscriptHandler = null
@@ -920,6 +928,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
             } catch (error: Exception) {
                 runOnUiThread {
+                    composeVoiceRecording = false
+                    voiceTranscriptHandler = null
                     status.text = "Downloaded speech model error: ${error.message ?: "offline recognition failed"}"
                     micButton.text = "🎙"; micButton.isEnabled = true
                 }
@@ -928,6 +938,19 @@ class OfflineAiChatActivity : ComponentActivity() {
                 runCatching { recorder?.release() }; runCatching { speech?.close() }
             }
         }
+    }
+
+    private fun cancelOfflineVoiceInput() {
+        discardVoiceCapture = true
+        offlineRecording = false
+        voiceTranscriptHandler = null
+        composeVoiceRecording = false
+        runCatching {
+            activeAudioRecord?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() }
+        }
+        micButton.isEnabled = true
+        micButton.text = "🎙"
+        status.text = "Voice recording cancelled."
     }
 
     private fun stopOfflineVoiceInput() {
