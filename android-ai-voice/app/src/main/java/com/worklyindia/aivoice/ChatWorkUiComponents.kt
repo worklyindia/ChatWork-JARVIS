@@ -93,10 +93,13 @@ internal fun ChatWorkComposer(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
-        // Match the website's inline -> stacked threshold: measure text at the
-        // width left after the +, mic and send controls, not at the full row width.
+        // Match Workly India's website threshold: its mirror textarea uses
+        // the input's available width minus a fixed 104px control allowance.
+        // The native row has 14dp of outer horizontal padding, so account for
+        // that first, then apply the same 104dp allowance. This prevents the
+        // composer switching to stacked mode noticeably earlier than the website.
         val inlineTextWidth = with(density) {
-            (maxWidth - 44.dp - 36.dp - 48.dp - 44.dp).coerceAtLeast(40.dp).roundToPx()
+            (maxWidth - 14.dp - 104.dp).coerceAtLeast(40.dp).roundToPx()
         }
         val shouldExpand = value.isNotBlank() && (
             value.contains('\n') ||
