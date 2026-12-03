@@ -212,7 +212,7 @@ class JarvisCallActivity : ComponentActivity() {
             this,
             activeAvatar.second,
             activeAvatar.first,
-            portraitGender = cfg.voiceGender,
+            portraitGender = portraitGenderFor(JarvisSettingsStore.read(this)),
             onAudioStart = {
                 runOnUiThread {
                     if (!ended.get()) {
@@ -560,6 +560,23 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
+
+    /**
+     * The iTantra packs contain one fixed speaker per language, so the avatar
+     * must follow that bundled speaker rather than the optional gender selector.
+     * Indic/Kokoro and Mobile TTS support explicit male/female selection.
+     */
+    private fun portraitGenderFor(cfg: JarvisSettingsStore.Config): String {
+        if (cfg.ttsEngine == "mobile") return cfg.voiceGender
+        return when (cfg.ttsModel) {
+            "indic", "kokoro" -> cfg.voiceGender
+            else -> when (cfg.primaryLanguage.lowercase()) {
+                "hi" -> "male"   // iTantra Hindi · Pratham
+                "gu", "en" -> "female" // iTantra Gujarati · CMU-Indic; English · Lessac
+                else -> cfg.voiceGender
+            }
+        }
+    }
 
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
         val manager = SpeechPackDownloadManager(this)
