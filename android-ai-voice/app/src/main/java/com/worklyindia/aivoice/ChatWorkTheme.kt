@@ -25,7 +25,7 @@ internal object ChatWorkTheme {
             0xFF171816.toInt() -> 0xFFECEEF2.toInt()
             0xFF5F605A.toInt(), 0xFF777870.toInt() -> 0xFF9BA3AF.toInt()
             0xFFE3E3DE.toInt(), 0xFFDADAD4.toInt() -> 0xFF2A2F37.toInt()
-            0xFFF4F7FB.toInt(), 0xFFF4F7FF.toInt(), 0xFFFFFFFF.toInt(), 0xFFE5EAF1.toInt(),
+            0xFFF4F7FB.toInt(), 0xFFF4F7FF.toInt(), 0xFFE5EAF1.toInt(),
             0xFFE8EDF4.toInt(), 0xFFD8E0EA.toInt() -> 0xFF1B293B.toInt()
             0xFFEAF1FA.toInt() -> 0xFF2B3B52.toInt()
             0xFFF7F9FC.toInt() -> 0xFF202F43.toInt()
