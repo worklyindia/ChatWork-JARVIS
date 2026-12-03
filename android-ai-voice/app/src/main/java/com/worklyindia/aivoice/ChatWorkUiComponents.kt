@@ -436,3 +436,58 @@ internal fun ChatWorkHistorySheet(
         }
     }
 }
+
+
+/** First-run/empty conversation welcome panel with four one-tap prompt starters. */
+@Composable
+internal fun ChatWorkWelcome(
+    dark: Boolean,
+    onSuggestion: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ink = if (dark) Color(0xFFF3F5FA) else Color(0xFF20232A)
+    val muted = if (dark) Color(0xFFADB7C6) else Color(0xFF686D78)
+    val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
+    val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
+    val suggestions = listOf(
+        Triple(ChatWorkIcons.Sparkles, "Explore ideas", "Give me fresh ideas"),
+        Triple(ChatWorkIcons.Tools, "Write anything", "Help me write something"),
+        Triple(ChatWorkIcons.Vision, "Understand an image", "Help me understand an image"),
+        Triple(ChatWorkIcons.History, "Plan my day", "Help me plan my day")
+    )
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(66.dp).clip(CircleShape)
+                .background(if (dark) Color(0x332F9BFF) else Color(0x222D8FE8)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(ChatWorkIcons.Sparkles, null, tint = if (dark) Color(0xFF79C8FF) else Color(0xFF287FCB), modifier = Modifier.size(34.dp))
+        }
+        Spacer(Modifier.height(17.dp))
+        Text("Hello, Marry!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(7.dp))
+        Text("How can I help you today?", color = muted, fontSize = 16.sp)
+        Spacer(Modifier.height(25.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            suggestions.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { item ->
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 66.dp)
+                                .clip(RoundedCornerShape(17.dp))
+                                .background(tile)
+                                .border(1.dp, outline, RoundedCornerShape(17.dp))
+                                .clickable(role = Role.Button) { onSuggestion(item.third) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(item.first, null, tint = if (dark) Color(0xFF83C8FF) else Color(0xFF367FC1), modifier = Modifier.size(21.dp))
+                            Text(item.second, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
+                        }
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
