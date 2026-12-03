@@ -43,6 +43,7 @@ import android.widget.Button
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
+import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.TypefaceSpan
 import android.widget.EditText
@@ -1053,15 +1054,30 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun startThinkingAnimation() {
         thinkingAnimator?.cancel()
         val bubble = thinkingBubble ?: return
-        thinkingAnimator = ValueAnimator.ofInt(0, 3).apply {
-            duration = 1050L
+        val label = "Thinking..."
+        val base = bubble.currentTextColor
+        val red = android.graphics.Color.red(base)
+        val green = android.graphics.Color.green(base)
+        val blue = android.graphics.Color.blue(base)
+        thinkingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1350L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             addUpdateListener { animator ->
                 if (thinkingBubble === bubble && !isFinishing) {
-                    val dots = animator.animatedValue as Int
-                    bubble.text = "Thinking" + ".".repeat(dots)
-                    bubble.alpha = 0.58f + (dots * 0.12f)
+                    val phase = animator.animatedValue as Float
+                    val styled = SpannableStringBuilder(label)
+                    for (dot in 0..2) {
+                        val center = dot / 3f
+                        val distance = kotlin.math.abs(phase - center)
+                        val wrappedDistance = minOf(distance, 1f - distance)
+                        val intensity = (1f - (wrappedDistance * 3f)).coerceIn(0f, 1f)
+                        val alpha = (85 + intensity * 170).toInt()
+                        val tint = android.graphics.Color.argb(alpha, red, green, blue)
+                        styled.setSpan(ForegroundColorSpan(tint), 8 + dot, 9 + dot, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    bubble.text = styled
+                    bubble.alpha = 0.96f + (0.04f * kotlin.math.sin(phase * Math.PI).toFloat())
                 }
             }
             start()
