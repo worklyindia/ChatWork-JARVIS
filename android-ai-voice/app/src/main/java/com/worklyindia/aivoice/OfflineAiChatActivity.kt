@@ -1042,7 +1042,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
             actions.addView(Button(this).apply {
                 text = "Copy"
-                text = "Copy"
                 textSize = 11f
                 isAllCaps = false
                 minHeight = dp(32)
@@ -1057,7 +1056,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                 setOnClickListener { copyAssistantText(bubble.text.toString()) }
             }, LinearLayout.LayoutParams(-2, dp(34)))
             actions.addView(Button(this).apply {
-                text = "Share"
                 text = "Share"
                 textSize = 11f
                 isAllCaps = false
