@@ -65,7 +65,6 @@ internal object JarvisUiStyle {
         val excluded = setOf(
             "MainActivity",
             "OfflineAiChatActivity",
-            "SettingsActivity",
             "JarvisApiManagerActivity"
         )
         if (activity.javaClass.simpleName in excluded) return
