@@ -315,6 +315,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                 },
             ) {
                 Box(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
+                    // Slow ambient motion stays behind the transparent chat viewport.
+                    // Its low-opacity particles and color fields never compete with message text.
+                    ChatWorkAmbientBackground(
+                        dark = dark,
+                        modifier = Modifier.fillMaxSize()
+                    )
                     // Full-height transparent message viewport sits behind the fixed
                     // controls. Extra scroll padding keeps the first/last message clear
                     // of the overlaid toolbar and composer while allowing the page
