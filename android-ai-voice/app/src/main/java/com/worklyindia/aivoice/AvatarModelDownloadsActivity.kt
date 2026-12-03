@@ -100,9 +100,16 @@ class AvatarModelDownloadsActivity : Activity() {
         val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;visibility=View.GONE}
         bars[a.id]=progress;info.addView(progress,LinearLayout.LayoutParams(-1,dp(5)))
         row.addView(info,LinearLayout.LayoutParams(0,-2,1f));card.addView(row)
+        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
         val action=Button(this).apply{isAllCaps=false;minHeight=dp(44)}
-        buttons[a.id]=action;card.addView(action,LinearLayout.LayoutParams(-1,dp(48)))
+        buttons[a.id]=action
+        actions.addView(action,LinearLayout.LayoutParams(0,dp(48),1f))
+        val delete=Button(this).apply{isAllCaps=false;minHeight=dp(44);text="Delete";visibility=View.GONE}
+        delete.setOnClickListener{confirmDeleteAvatar(a)}
+        actions.addView(delete,LinearLayout.LayoutParams(dp(104),dp(48)).apply{leftMargin=dp(8)})
+        card.addView(actions)
         action.setOnClickListener{onAvatarAction(a)}
+        action.tag=delete
         parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
         Thread{
             runCatching{URL("https://raw.githubusercontent.com/SolvAI/PocketCompanion/main/app/src/main/assets/avatars/"+a.id+".jpg").openStream().use{BitmapFactory.decodeStream(it)}}
@@ -119,9 +126,9 @@ class AvatarModelDownloadsActivity : Activity() {
         val active=prefs.getString("active_id","")
         if(isAvatarDownloaded(a.id)) prefs.edit().putString("downloaded_id",a.id).apply()
         if(isAvatarDownloaded(a.id) || installed==a.id){
-            if(active==a.id){Toast.makeText(this,a.name+" is already selected.",Toast.LENGTH_SHORT).show();return}
+            if(active==a.id){prefs.edit().putString("active_id","").apply();refreshCards();Toast.makeText(this,"Avatar turned off. Video Call will use the no-avatar layout.",Toast.LENGTH_SHORT).show();return}
             prefs.edit().putString("active_id",a.id).apply();refreshCards()
-            Toast.makeText(this,a.name+" saved as selected avatar.",Toast.LENGTH_LONG).show();return
+            Toast.makeText(this,a.name+" activated for Video Call.",Toast.LENGTH_LONG).show();return
         }
         val previous=avatars.firstOrNull{it.id==installed}
         val prompt=if(previous!=null)"Only one avatar is kept. Downloading "+a.name+" will replace "+previous.name+"." else "Download only "+a.name+" ("+a.sizeMb+" MB)? The other 10 avatars will not be downloaded."
@@ -181,15 +188,32 @@ class AvatarModelDownloadsActivity : Activity() {
             val running=pending==a.id && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING
             val percent=if(running)runCatching{manager.query(DownloadManager.Query().setFilterById(downloadId)).use{c->if(c.moveToFirst()){val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));val got=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));if(total>0)(got*100/total).toInt() else 0}else 0}}.getOrDefault(0) else 0
             progress.visibility=if(running)View.VISIBLE else View.GONE;progress.progress=percent
-            state.text=when{running->"Downloading · "+percent+"%";downloaded && active==a.id->"Downloaded · Active avatar";downloaded->"Downloaded · Ready to select";else->"Not downloaded"}
-            button.text=when{running->"Downloading…";downloaded && active==a.id->"Active Avatar ✓";downloaded->"Set Active Avatar";else->"Download · "+a.sizeMb+" MB"}
+            state.text=when{running->"Downloading · "+percent+"%";downloaded && active==a.id->"Downloaded · Active avatar";downloaded && active.isBlank()->"Downloaded · Ready to activate";downloaded->"Downloaded · Inactive";else->"Not downloaded"}
+            button.text=when{running->"Downloading…";downloaded && active==a.id->"Turn Avatar Off";downloaded->"Set Active Avatar";else->"Download · "+a.sizeMb+" MB"}
             button.isEnabled=!running
+            val delete=button.tag as? Button
+            delete?.visibility=if(downloaded && !running)View.VISIBLE else View.GONE
+            delete?.isEnabled=downloaded && !running
         }
     }
+    private fun confirmDeleteAvatar(a:Avatar){
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Delete " + a.name + "?")
+            .setMessage("Only this avatar's downloaded ZIP and extracted avatar folder will be deleted. JARVIS AI, STT and TTS models will not be touched.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Delete"){_,_->deleteAvatarFiles(a.id);refreshCards();Toast.makeText(this,a.name+" deleted. Other AI models are safe.",Toast.LENGTH_LONG).show()}
+            .show()
+    }
     private fun deleteAvatarFiles(id:String){
+        val pending=prefs.getString("pending_id","").orEmpty()
+        if(pending==id && downloadId!=-1L){runCatching{manager.remove(downloadId)}}
         runCatching{avatarFile(id).delete()}
         runCatching{File(filesDir,"avatar_models/"+id).deleteRecursively()}
-        prefs.edit().remove("downloaded_id").remove("active_id").apply()
+        val edit=prefs.edit()
+        if(prefs.getString("downloaded_id","")==id)edit.remove("downloaded_id")
+        if(prefs.getString("active_id","")==id)edit.putString("active_id","")
+        if(pending==id)edit.putString("pending_id","")
+        edit.apply()
     }
     private fun registerDownloadReceiver(){
         val filter=IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
