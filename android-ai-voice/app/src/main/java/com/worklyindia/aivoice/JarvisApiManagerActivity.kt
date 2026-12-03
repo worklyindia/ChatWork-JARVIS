@@ -21,10 +21,10 @@ import android.widget.Toast
 
 /** Manage locally encrypted API credentials and optional on-device local AI model selection. */
 class JarvisApiManagerActivity:Activity(){
- private val ink get()=ChatWorkTheme.color(this,0xFF171816.toInt())
- private val muted get()=ChatWorkTheme.color(this,0xFF5F605A.toInt())
- private val bg get()=ChatWorkTheme.color(this,0xFFF2F2EF.toInt())
- private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
+ private val ink get()=if(ChatWorkTheme.isDark(this))0xFFECEEF2.toInt() else 0xFF171816.toInt()
+ private val muted get()=if(ChatWorkTheme.isDark(this))0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
+ private val bg get()=if(ChatWorkTheme.isDark(this))0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+ private val surface get()=if(ChatWorkTheme.isDark(this))0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
  private lateinit var list:LinearLayout
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
