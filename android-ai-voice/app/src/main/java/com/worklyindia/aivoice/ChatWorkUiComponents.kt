@@ -15,6 +15,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +36,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,7 +85,7 @@ internal fun ChatWorkComposer(
     onValueChange: (String) -> Unit,
     onAttach: () -> Unit,
     onSend: () -> Unit,
-    onMic: () -> Unit,
+    onMic: ((String) -> Unit) -> Unit,
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -90,6 +94,26 @@ internal fun ChatWorkComposer(
     val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
     val border = if (dark) Color(0xFF303640) else Color(0xFFDADAD4)
     val sendTint by animateColorAsState(if (value.isBlank()) muted.copy(alpha = 0.42f) else Color(0xFFE4572E), label = "composer-send")
+    var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
+    LaunchedEffect(value) {
+        if (fieldValue.text != value) {
+            val cursor = fieldValue.selection.start.coerceIn(0, value.length)
+            fieldValue = TextFieldValue(value, selection = TextRange(cursor))
+        }
+    }
+    val insertVoiceText: (String) -> Unit = { spoken ->
+        if (spoken.isNotBlank()) {
+            val start = fieldValue.selection.min.coerceIn(0, fieldValue.text.length)
+            val end = fieldValue.selection.max.coerceIn(start, fieldValue.text.length)
+            val separatorBefore = if (start > 0 && !fieldValue.text[start - 1].isWhitespace()) " " else ""
+            val separatorAfter = if (end < fieldValue.text.length && !fieldValue.text[end].isWhitespace()) " " else ""
+            val inserted = separatorBefore + spoken.trim() + separatorAfter
+            val updated = fieldValue.text.replaceRange(start, end, inserted)
+            val cursor = start + inserted.length
+            fieldValue = TextFieldValue(updated, selection = TextRange(cursor))
+            onValueChange(updated)
+        }
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
@@ -111,8 +135,8 @@ internal fun ChatWorkComposer(
                 .padding(horizontal = 7.dp, vertical = 5.dp)
         ) {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = fieldValue,
+                onValueChange = { fieldValue = it; onValueChange(it.text) },
                 modifier = Modifier.fillMaxWidth()
                     .padding(start = 48.dp, end = 88.dp, top = 6.dp, bottom = 6.dp)
                     .heightIn(min = 40.dp, max = 132.dp)
@@ -139,7 +163,7 @@ internal fun ChatWorkComposer(
             val actionAlignment = if (expanded) Alignment.BottomEnd else Alignment.CenterEnd
             Box(
                 Modifier.size(40.dp).align(actionAlignment).padding(end = 43.dp)
-                    .clickable(role = Role.Button, onClick = onMic),
+                    .clickable(role = Role.Button, onClick = { onMic(insertVoiceText) }),
                 contentAlignment = Alignment.Center,
             ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(24.dp)) }
             Box(
