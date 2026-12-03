@@ -1,6 +1,13 @@
 package com.worklyindia.aivoice
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -86,6 +94,9 @@ internal fun ChatWorkComposer(
     onAttach: () -> Unit,
     onSend: () -> Unit,
     onMic: ((String) -> Unit) -> Unit,
+    onStopMic: () -> Unit,
+    onCancelMic: () -> Unit,
+    isRecording: Boolean,
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -134,7 +145,9 @@ internal fun ChatWorkComposer(
                 .border(1.dp, border, RoundedCornerShape(if (expanded) 24.dp else 30.dp))
                 .padding(horizontal = 7.dp, vertical = 5.dp)
         ) {
-            BasicTextField(
+            if (isRecording) {
+                ChatWorkVoiceWaveform(dark = dark, modifier = Modifier.fillMaxWidth().padding(start = 52.dp, end = 92.dp, top = 5.dp, bottom = 5.dp).height(42.dp).align(Alignment.CenterStart))
+            } else BasicTextField(
                 value = fieldValue,
                 onValueChange = { fieldValue = it; onValueChange(it.text) },
                 modifier = Modifier.fillMaxWidth()
@@ -146,7 +159,7 @@ internal fun ChatWorkComposer(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
                 maxLines = 6,
             )
-            if (value.isEmpty()) {
+            if (value.isEmpty() && !isRecording) {
                 Text(
                     "Message JARVIS…",
                     color = muted,
@@ -156,24 +169,60 @@ internal fun ChatWorkComposer(
             }
             Box(
                 Modifier.size(44.dp).align(if (expanded) Alignment.TopStart else Alignment.CenterStart)
-                    .clickable(role = Role.Button, onClick = onAttach),
+                    .clickable(role = Role.Button, onClick = { if (isRecording) onCancelMic() else onAttach() }),
                 contentAlignment = Alignment.Center,
-            ) { Icon(ChatWorkIcons.Plus, "Photo, video, file and audio attachments", tint = ink, modifier = Modifier.size(27.dp)) }
+            ) { Icon(if (isRecording) ChatWorkIcons.Close else ChatWorkIcons.Plus, if (isRecording) "Cancel voice recording" else "Photo, video, file and audio attachments", tint = ink, modifier = Modifier.size(27.dp)) }
 
             val actionAlignment = if (expanded) Alignment.BottomEnd else Alignment.CenterEnd
             Box(
                 Modifier.size(40.dp).align(actionAlignment).padding(end = 43.dp)
-                    .clickable(role = Role.Button, onClick = { onMic(insertVoiceText) }),
+                    .clip(CircleShape)
+                    .background(if (isRecording) Color(0xFFE5484D) else Color.Transparent)
+                    .clickable(role = Role.Button, onClick = { if (isRecording) onStopMic() else onMic(insertVoiceText) }),
                 contentAlignment = Alignment.Center,
-            ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(24.dp)) }
+            ) {
+                if (isRecording) Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+                else Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(24.dp))
+            }
             Box(
                 Modifier.size(44.dp).align(actionAlignment).clip(CircleShape).background(sendTint)
-                    .clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
+                    .clickable(enabled = value.isNotBlank() || isRecording, role = Role.Button, onClick = { if (isRecording) onStopMic() else onSend() }),
                 contentAlignment = Alignment.Center,
             ) { Icon(ChatWorkIcons.Send, "Send message", tint = Color.White, modifier = Modifier.size(23.dp)) }
         }
     }
 }
+
+
+@Composable
+private fun ChatWorkVoiceWaveform(dark: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "voice-wave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(animation = tween(720, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Restart),
+        label = "voice-wave-phase",
+    )
+    Canvas(modifier) {
+        val count =  thirtyBars
+        val gap = 3.dp.toPx()
+        val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1.dp.toPx())
+        val mid = size.height / 2f
+        for (i in 0 until count) {
+            val envelope = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(phase + i * 0.42f))
+            val height = (size.height * envelope * (0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(i * 0.19f)))).coerceAtLeast(4.dp.toPx())
+            val left = i * (barWidth + gap)
+            drawRoundRect(
+                color = if (dark) Color(0xFFB8C2D1) else Color(0xFF555B66),
+                topLeft = Offset(left, mid - height / 2f),
+                size = androidx.compose.ui.geometry.Size(barWidth, height),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+        }
+    }
+}
+
+private const val thirtyBars = 30
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
