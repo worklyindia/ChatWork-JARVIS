@@ -60,13 +60,14 @@ jobs:
             ${{ env.ANDROID_HOME }}/build-tools/36.0.0
             ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
             ${{ env.ANDROID_HOME }}/cmake/3.22.1
+            ${{ env.ANDROID_HOME }}/cmake/3.18.1
             ~/.cache/chatwork/protoc-36.2-linux-x86_64.zip
           key: ${{ runner.os }}-chatwork-android-tools-v1-api36-ndk27.2-cmake3.22-protoc36.2
       - name: Install Android SDK, NDK, CMake and host tokenizer tools
         id: install-native-tools
         run: |
           set -euo pipefail
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "cmake;3.18.1"
           # Runner images already include curl and unzip. Install only the
           # missing host compiler; APT's own retry policy handles transient mirrors.
           APT_OPTS='-o Acquire::Retries=10 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o Acquire::ForceIPv4=true -o DPkg::Lock::Timeout=120'
