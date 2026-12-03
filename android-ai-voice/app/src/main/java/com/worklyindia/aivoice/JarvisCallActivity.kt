@@ -75,7 +75,7 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = "JARVIS Setup incomplete. Save an AI provider in AI API Manager or select a downloaded Local Qwen model first."
             return
         }
-        status.text = "Preparing local Duix female avatar and speech models…"
+        status.text = if (activeAvatar.second.isBlank()) "No Active Avatar. Open Avatar Downloads and set one active." else "Preparing " + activeAvatar.first + " avatar and speech models…"
         hologram.prepare()
         if (offerInterruptedTaskRecovery(cfg)) return
         val needed = mutableListOf<String>()
@@ -190,8 +190,26 @@ class JarvisCallActivity : ComponentActivity() {
         root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
 
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
+        val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
+        val activeAvatarId = avatarPrefs.getString("active_id", "").orEmpty()
+        val activeAvatar = when (activeAvatarId) {
+            "yiyao" -> "Yi Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"
+            "sophie" -> "Sophie" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
+            "murongxiao" -> "Mu Rong Xiao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"
+            "coldflame" -> "Cold Flame" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193451931/lengyan_20240407.zip"
+            "amelia" -> "Amelia" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193625986/amelia_20240411.zip"
+            "zhaoya" -> "Zhao Ya" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194234727/zhaoya_20240411.zip"
+            "xinyan" -> "Xin Yan" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194373660/xinyan_20240411.zip"
+            "xiaoxuan" -> "Xiao Xuan" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194313414/xiaoxuan_20240418.zip"
+            "siyao" -> "Si Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194450521/siyao_20240418.zip"
+            "shiya" -> "Shi Ya" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194516880/shiya_20240409.zip"
+            "dearsister" -> "Dear Sister" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194007931/bendi1_0329.zip"
+            else -> "" to ""
+        }
         hologram = JarvisDuixAvatarView(
             this,
+            activeAvatar.second,
+            activeAvatar.first,
             onAudioStart = {
                 runOnUiThread {
                     if (!ended.get()) {
