@@ -125,7 +125,8 @@ internal object MobileSpeechBridge {
         text: String,
         language: String,
         emotion: JarvisEmotionEngine.Emotion = JarvisEmotionEngine.Emotion.NEUTRAL,
-        timeoutMs: Long = 90_000L
+        timeoutMs: Long = 90_000L,
+        voiceGender: String = "female"
     ) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile TTS must run off the main thread." }
         val session = generation.get()
@@ -157,6 +158,17 @@ internal object MobileSpeechBridge {
                             val (pitch, rate) = prosody(emotion)
                             current?.setPitch(pitch)
                             current?.setSpeechRate(rate)
+                            // Android voice packs often expose gender in their voice IDs.
+                            // Prefer a matching local voice when the selected engine provides one.
+                            val preferredVoice = current?.voices?.firstOrNull { voice ->
+                                voice.locale.language == locale.language &&
+                                    if (voiceGender == "male") {
+                                        voice.name.lowercase(Locale.ROOT).let { it.contains("male") && !it.contains("female") }
+                                    } else {
+                                        voice.name.lowercase(Locale.ROOT).contains("female")
+                                    }
+                            }
+                            preferredVoice?.let { current?.setVoice(it) }
                             initialized.countDown()
                             if (generation.get() == session) current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                             else {
