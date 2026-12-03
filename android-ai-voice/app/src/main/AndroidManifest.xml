@@ -1,0 +1,98 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    </queries>
+    <application
+        android:name=".ChatWorkApplication"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="ChatWork"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/WorklyVoiceTheme">
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" android:exported="false" tools:node="merge" />
+        <service android:name=".ChatWorkVoiceInteractionService" android:label="ChatWork JARVIS" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
+            <meta-data android:name="android.voice_interaction" android:resource="@xml/chatwork_voice_interaction" />
+        </service>
+        <service android:name=".ChatWorkVoiceInteractionSessionService" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
+            <intent-filter><action android:name="android.service.voice.VoiceInteractionSessionService" /></intent-filter>
+        </service>
+        <service android:name=".JarvisNotificationListenerService" android:label="JARVIS Notification Intelligence" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name=".ChatWorkFirebaseMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <service android:name=".QwenModelUpdateJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+        <service android:name=".VoiceRelayService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".WakeWordAssistantService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="microphone" />
+        <service android:name=".ChatWorkMobileControlService" android:label="@string/jarvis_accessibility_service_label" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/jarvis_accessibility_service" />
+        </service>
+        <receiver android:name=".JarvisAwayCallReceiver" android:enabled="true" android:exported="true"><intent-filter><action android:name="android.intent.action.PHONE_STATE" /></intent-filter></receiver>
+        <receiver android:name=".VoiceRelayNotificationRestoreReceiver" android:exported="false" />
+        <activity android:name=".WorklyAccountActivity" android:exported="false" />
+        <activity android:name=".JarvisSetupActivity" android:exported="false" />
+        <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
+        <activity android:name=".JarvisCallActivity" android:exported="false" />
+        <activity android:name=".JarvisAiVisionActivity" android:exported="false" />
+        <activity android:name=".SpeechDownloadsActivity" android:exported="false" />
+        <activity android:name=".OfflineAiChatActivity" android:exported="false" />
+        <activity android:name=".JarvisWhatsAppMessageActivity" android:exported="false" />
+        <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
+        <activity android:name=".JarvisHomeAssistantSettingsActivity" android:exported="false" />
+        <activity android:name=".JarvisHomeAssistantVoiceActivity" android:exported="false" />
+        <activity android:name=".JarvisMcpWriteConfirmationActivity" android:exported="false" />
+        <activity android:name=".JarvisMcpOAuthCallbackActivity" android:exported="true" android:launchMode="singleTop">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="chatwork" android:host="oauth" android:path="/mcp" /></intent-filter>
+        </activity>
+        <service android:name=".JarvisTaskForegroundService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
+        <activity android:name=".AssistantToolsActivity" android:exported="false" />
+        <activity android:name=".JarvisDownloadModelActivity" android:exported="false" />
+        <activity android:name=".JarvisPermissionSetupActivity" android:exported="false" />
+        <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
+        <activity android:name=".ChatWorkAgentActivity" android:exported="false" />
+        <activity android:name=".JarvisControlCenterActivity" android:exported="false" />
+        <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
+        <activity android:name=".MobileControlActivity" android:exported="false" />
+        <activity android:name=".TextToVoiceActivity" android:exported="false" />
+        <activity android:name=".VoiceToTextActivity" android:exported="false" />
+        <activity android:name=".DataCollectionActivity" android:exported="false" />
+        <activity android:name=".WebsiteAiRelayActivity" android:exported="true" android:launchMode="singleTop" android:excludeFromRecents="true">
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="worklychat" android:host="ai" /></intent-filter>
+        </activity>
+        <activity android:name=".MainActivity" android:exported="true" android:supportsPictureInPicture="true" android:resizeableActivity="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <receiver android:name=".ChatWorkReminderReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

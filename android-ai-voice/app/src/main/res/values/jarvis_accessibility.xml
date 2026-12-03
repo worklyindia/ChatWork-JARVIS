@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_service_label">ChatWork JARVIS Mobile Control</string>
+    <string name="jarvis_accessibility_service_description">After the separate in-app disclosure and your explicit enablement, JARVIS can inspect visible app labels and perform requested accessibility actions. Screen content is processed on this device and is not stored as a recording.</string>
+</resources>

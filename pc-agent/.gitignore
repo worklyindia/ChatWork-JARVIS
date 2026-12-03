@@ -1,0 +1,6 @@
+pc-agent-config.json
+*.pem
+*.key
+*.crt
+__pycache__/
+*.py[cod]

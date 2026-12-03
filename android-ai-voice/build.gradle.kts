@@ -1,0 +1,8 @@
+plugins {
+    id("com.android.application") version "8.13.2" apply false
+    // SceneView 4.18 and kotlin-math artifacts use Kotlin 2.3+ metadata.
+    // Keep the compiler newer than the dependency metadata and compatible with Gradle 9.5.1.
+    id("org.jetbrains.kotlin.android") version "2.4.21" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false
+    id("com.google.gms.google-services") version "4.4.4" apply false
+}

@@ -1,0 +1,154 @@
+package com.worklyindia.aivoice
+
+import androidx.activity.ComponentActivity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.lifecycle.Observer
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import java.io.File
+import android.os.StatFs
+
+/** Dedicated, user-controlled page for downloading the multilingual semantic memory model. */
+class JarvisDownloadModelActivity : ComponentActivity() {
+    private lateinit var status: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var mobileButton: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 20), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 20), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 20), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 24))
+        }
+        root.addView(TextView(this).apply {
+            text = "Download Model"
+            textSize = 26f
+            setPadding(0, 0, 0, 12)
+        })
+        root.addView(TextView(this).apply {
+            text = "JARVIS Semantic Memory Model"
+            textSize = 19f
+            setPadding(0, 4, 0, 8)
+        })
+        root.addView(TextView(this).apply {
+            text = "Multilingual E5 Small · Approximately 475 MB model + tokenizer"
+            textSize = 14f
+            setPadding(0, 0, 0, 16)
+        })
+        root.addView(TextView(this).apply {
+            text = "WHAT THIS MODEL DOES\n\n• Finds saved memories and imported information by meaning, not only exact keywords.\n• Improves semantic search across Hindi, Gujarati and English.\n• Helps JARVIS retrieve relevant details when you phrase the same idea in different words.\n• Runs on this phone after installation; your search text and memory embeddings are not sent to the model host.\n\nThis is a memory-retrieval model, not a chat/voice model. It does not independently learn new facts or guarantee that every answer is correct."
+            setPadding(0, 0, 0, 18)
+        })
+        root.addView(TextView(this).apply {
+            text = "MOBILE DATA ONLY"
+            textSize = 14f
+            setPadding(0, 0, 0, 8)
+        })
+        mobileButton = Button(this).apply {
+            text = "Download using Mobile Data"
+            isAllCaps = false
+            setOnClickListener { confirmDownload() }
+        }
+        root.addView(JarvisUiStyle.styleButton(this, mobileButton), JarvisUiStyle.buttonParams(this))
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+        }
+        root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 12).apply {
+            topMargin = 18
+            bottomMargin = 10
+        })
+        status = TextView(this).apply {
+            text = currentStorageText()
+            setPadding(0, 4, 0, 16)
+        }
+        root.addView(status)
+        val cancel = Button(this).apply {
+            text = "Cancel Download"
+            isAllCaps = false
+            setOnClickListener {
+                WorkManager.getInstance(this@JarvisDownloadModelActivity)
+                    .cancelUniqueWork("jarvis_semantic_e5_model_download")
+                status.text = "Cancellation requested. Android may take a moment to stop the download."
+            }
+        }
+        root.addView(JarvisUiStyle.styleButton(this, cancel), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+            text = "Back"
+            setOnClickListener { finish() }
+        }), JarvisUiStyle.buttonParams(this))
+        setContentView(JarvisUiStyle.scrollView(this, root))
+        observeDownload()
+        refreshInstalledState()
+    }
+
+    private fun match() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+    )
+
+    private fun currentStorageText(): String {
+        val available = runCatching { StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L) }.getOrNull()
+        return if (available == null) "App storage availability could not be read."
+        else "Available app storage: $available MB. Keep at least 600 MB free before downloading."
+    }
+
+    private fun refreshInstalledState() {
+        if (JarvisSemanticModelManager.isInstalled(this)) {
+            status.text = "Model status: Installed and SHA-256 verified.\n\n" + currentStorageText()
+            progress.progress = 100
+        }
+    }
+
+    private fun confirmDownload() {
+        if (JarvisSemanticModelManager.isInstalled(this)) {
+            Toast.makeText(this, "The semantic memory model is already installed.", Toast.LENGTH_LONG).show()
+            refreshInstalledState()
+            return
+        }
+        val message = "This download is approximately 475 MB plus a small tokenizer file. It will use a cellular mobile-data connection only; Wi-Fi will not be used. Mobile data charges may apply. Continue?"
+        AlertDialog.Builder(this)
+            .setTitle("Confirm Mobile Data Download")
+            .setMessage(message)
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Start Download") { _, _ ->
+                JarvisSemanticModelManager.enqueueDownload(this)
+                status.text = "Download queued. Network policy: mobile data only.\n\n" + currentStorageText()
+                Toast.makeText(this, "Semantic model download queued.", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
+    private fun observeDownload() {
+        WorkManager.getInstance(this)
+            .getWorkInfosForUniqueWorkLiveData("jarvis_semantic_e5_model_download")
+            .observe(this, Observer { infos ->
+                val work = infos?.firstOrNull() ?: return@Observer
+                val percent = work.progress.getInt("progress", 0).coerceIn(0, 100)
+                progress.progress = percent
+                when (work.state) {
+                    WorkInfo.State.ENQUEUED -> status.text = "Waiting for a cellular mobile-data connection. Wi-Fi is not used.\n\n" + currentStorageText()
+                    WorkInfo.State.RUNNING -> status.text = "Downloading and verifying model: $percent%\n\n" + currentStorageText()
+                    WorkInfo.State.SUCCEEDED -> {
+                        progress.progress = 100
+                        status.text = if (JarvisSemanticModelManager.isInstalled(this))
+                            "Download complete. Model files passed SHA-256 verification and are ready for local semantic search.\n\n" + currentStorageText()
+                        else "Download finished, but model verification is not complete. Please retry."
+                        mobileButton.isEnabled = !JarvisSemanticModelManager.isInstalled(this)
+                    }
+                    WorkInfo.State.FAILED -> {
+                        val error = work.outputData.getString("error") ?: "Download failed. Check your connection and try again."
+                        status.text = "Download failed: $error\n\n" + currentStorageText()
+                    }
+                    WorkInfo.State.CANCELLED -> status.text = "Download cancelled. You can start it again at any time.\n\n" + currentStorageText()
+                    WorkInfo.State.BLOCKED -> status.text = "Download is waiting for its prerequisites."
+                }
+            })
+    }
+}
