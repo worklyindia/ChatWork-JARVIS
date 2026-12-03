@@ -92,7 +92,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
-  c.addView(hint("Match the live portrait to the selected speaking voice. Kokoro and Android Mobile TTS will prefer a matching male/female voice when available; iTantra and Indic use the speaker built into their downloaded model."))
+  c.addView(hint("Voice matching: Indic Tiny TTS and Kokoro support both male and female voices. Mobile TTS requires the matching male/female voice to be installed on Android; it will report an error rather than silently use the wrong voice. iTantra VITS has a fixed speaker per language pack, so its voice cannot be switched with this selector."))
   voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
   c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
