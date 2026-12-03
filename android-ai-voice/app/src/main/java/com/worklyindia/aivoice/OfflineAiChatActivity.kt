@@ -142,8 +142,11 @@ class OfflineAiChatActivity : ComponentActivity() {
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
-            clipToPadding = true
-            clipChildren = true
+            // Let message rows draw through the top/bottom scroll insets,
+            // beneath the transparent fixed toolbar and composer overlays.
+            // With clipToPadding=true these insets become permanently blank bands.
+            clipToPadding = false
+            clipChildren = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             // This ScrollView is the ONLY scrolling region: it is measured
             // between the fixed toolbar and fixed bottom composer in the parent Column.
