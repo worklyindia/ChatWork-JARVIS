@@ -130,7 +130,7 @@ class JarvisAgentTeamActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 16, 16, 16)
-                setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+                JarvisUiStyle.applyCardBackground(this@JarvisAgentTeamActivity, this)
             }
             card.addView(TextView(this).apply { text = task.team + " · " + task.manager; textSize = 14f })
             card.addView(TextView(this).apply { text = task.goal; textSize = 18f; setPadding(0, 8, 0, 8) })
