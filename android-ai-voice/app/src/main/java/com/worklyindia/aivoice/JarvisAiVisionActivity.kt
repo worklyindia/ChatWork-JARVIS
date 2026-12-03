@@ -78,21 +78,21 @@ class JarvisAiVisionActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(16))
-            setBackgroundColor(0xFF080F1D.toInt())
+            setBackgroundColor(ChatWorkTheme.color(this@JarvisAiVisionActivity, 0xFFF2F2EF.toInt()))
         }
         root.addView(TextView(this).apply {
             text = "JARVIS · AI VISION"; textSize = 21f; gravity = Gravity.CENTER
-            setTextColor(0xFFEAF3FF.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(ChatWorkTheme.color(this@JarvisAiVisionActivity, 0xFF171816.toInt())); typeface = android.graphics.Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(-1, dp(48)))
         cameraStateView = TextView(this).apply {
             text = "● CAMERA OFF"; textSize = 14f; gravity = Gravity.CENTER
-            setTextColor(0xFF9DB1CC.toInt()); setPadding(0, dp(4), 0, dp(10))
+            setTextColor(ChatWorkTheme.color(this@JarvisAiVisionActivity, 0xFF5F605A.toInt())); setPadding(0, dp(4), 0, dp(10))
         }
         root.addView(cameraStateView)
         previewView = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            setBackgroundColor(0xFF101B2B.toInt())
+            setBackgroundColor(ChatWorkTheme.color(this@JarvisAiVisionActivity, 0xFFFFFFFF.toInt()))
             contentDescription = "Live camera preview shown only while AI Vision is active"
         }
         root.addView(previewView, LinearLayout.LayoutParams(-1, 0, 1f))
