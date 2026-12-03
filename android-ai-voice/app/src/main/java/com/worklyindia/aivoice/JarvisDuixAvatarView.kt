@@ -7,6 +7,14 @@ import ai.guiji.duix.sdk.client.render.DUIXRenderer
 import android.content.Context
 import ai.guiji.duix.sdk.client.render.DUIXTextureView
 import android.view.Gravity
+import android.view.View
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.widget.FrameLayout
 import android.widget.TextView
 import java.io.File
@@ -39,6 +47,7 @@ internal class JarvisDuixAvatarView(
     }
     private var glView: DUIXTextureView? = null
     private var renderer: DUIXRenderer? = null
+    private var portraitView: TalkingPortraitView? = null
     private val statusLabel = TextView(context)
     @Volatile private var duix: DUIX? = null
     @Volatile var isSpeaking: Boolean = false
@@ -58,9 +67,9 @@ internal class JarvisDuixAvatarView(
             renderer = duixRenderer
             addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         } else {
-            statusLabel.text = "VOICE CALL · LIGHTWEIGHT MODE"
+            showTalkingPortrait()
         }
-        statusLabel.text = if (avatarModelUrl.isBlank()) "AVATAR OFF" else "${avatarName.uppercase()} · PREPARING"
+        statusLabel.text = if (avatarModelUrl.isBlank()) "AVATAR OFF" else if (supportedOnDevice) "${avatarName.uppercase()} · PREPARING" else "TALKING PORTRAIT · READY"
         statusLabel.textSize = 10f
         statusLabel.letterSpacing = 0.12f
         statusLabel.setTextColor(0xFF72E8F8.toInt())
@@ -75,8 +84,7 @@ internal class JarvisDuixAvatarView(
             return
         }
         if (!supportedOnDevice) {
-            statusLabel.text = "VOICE CALL · LIGHTWEIGHT MODE"
-            onError("Duix avatar needs 8 GB RAM. ChatWork voice call will continue without the 3D avatar.")
+            statusLabel.text = "TALKING PORTRAIT · LOW-RAM MODE"
             return
         }
         Thread({
@@ -131,8 +139,9 @@ internal class JarvisDuixAvatarView(
                 duix?.setVolume(1.0f)
             } catch (error: Throwable) {
                 post {
-                    statusLabel.text = "DUИX · AVATAR ERROR"
-                    onError(error.message ?: "Could not prepare Duix avatar")
+                    showTalkingPortrait()
+                    statusLabel.text = "TALKING PORTRAIT · FALLBACK"
+                    onError("Duix unavailable. Switched to lightweight Talking Portrait.")
                 }
             }
         }, "ChatWork-Duix-Prepare").start()
@@ -165,7 +174,15 @@ internal class JarvisDuixAvatarView(
         failure?.let { throw IllegalStateException(it) }
     }
 
+    private fun showTalkingPortrait() {
+        if (portraitView != null) return
+        val portrait = TalkingPortraitView(context)
+        portraitView = portrait
+        addView(portrait, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
     fun setMode(mode: Mode) {
+        portraitView?.setSpeaking(mode == Mode.SPEAKING)
         statusLabel.text = when (mode) {
             Mode.IDLE -> "${avatarName.uppercase()} · STANDBY"
             Mode.LISTENING -> "${avatarName.uppercase()} · LISTENING"
@@ -206,6 +223,8 @@ internal class JarvisDuixAvatarView(
 
     fun release() {
         isSpeaking = false
+        portraitView?.setSpeaking(false)
+        portraitView = null
         runCatching { duix?.stopAudio() }
         runCatching { duix?.release() }
         duix = null
@@ -312,5 +331,76 @@ internal class JarvisDuixAvatarView(
     private companion object {
         const val BASE_CONFIG_URL = "https://github.com/duixcom/Duix-Mobile/releases/download/v1.0.0/gj_dh_res.zip"
         const val SOPHIE_MODEL_URL = "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
+    }
+}
+
+
+/**
+ * Lightweight local animated female portrait. Mouth movement follows TTS speaking
+ * state. No model download, network, neural inference or dedicated GPU is needed.
+ * This is a stylized 2D fallback, not a photorealistic avatar or VRM renderer.
+ */
+private class TalkingPortraitView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    @Volatile private var speaking = false
+    private var phase = 0f
+
+    fun setSpeaking(value: Boolean) { speaking = value; invalidate() }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        canvas.drawColor(Color.rgb(5, 11, 22))
+        val cx = w * 0.5f
+        val cy = h * 0.43f
+        val scale = minOf(w / 390f, h / 560f).coerceAtLeast(0.55f)
+        fun p(v: Float) = v * scale
+
+        paint.shader = LinearGradient(0f, cy-p(210f), w, cy+p(250f),
+            intArrayOf(Color.rgb(20,72,100), Color.rgb(7,18,34)), null, Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(158f),cy-p(218f),cx+p(158f),cy+p(230f),paint)
+        paint.shader = null
+        paint.color = Color.rgb(30,61,83)
+        canvas.drawOval(cx-p(142f),cy+p(145f),cx+p(142f),cy+p(355f),paint)
+        paint.color = Color.rgb(9,19,34)
+        canvas.drawRoundRect(RectF(cx-p(48f),cy+p(120f),cx+p(48f),cy+p(220f)),p(18f),p(18f),paint)
+
+        paint.color = Color.rgb(37,27,38)
+        canvas.drawOval(cx-p(112f),cy-p(158f),cx+p(112f),cy+p(160f),paint)
+        paint.shader = LinearGradient(cx-p(70f),cy-p(120f),cx+p(80f),cy+p(135f),
+            Color.rgb(255,220,198),Color.rgb(210,151,137),Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(82f),cy-p(126f),cx+p(82f),cy+p(132f),paint)
+        paint.shader = null
+        paint.color = Color.rgb(42,29,40)
+        val fringe = Path().apply {
+            moveTo(cx-p(82f),cy-p(64f))
+            quadTo(cx-p(60f),cy-p(170f),cx+p(8f),cy-p(146f))
+            quadTo(cx+p(72f),cy-p(150f),cx+p(84f),cy-p(58f))
+            quadTo(cx+p(32f),cy-p(93f),cx-p(10f),cy-p(80f))
+            quadTo(cx-p(48f),cy-p(56f),cx-p(82f),cy-p(64f))
+            close()
+        }
+        canvas.drawPath(fringe,paint)
+        canvas.drawOval(cx-p(106f),cy-p(80f),cx-p(75f),cy+p(145f),paint)
+        canvas.drawOval(cx+p(75f),cy-p(80f),cx+p(106f),cy+p(145f),paint)
+
+        paint.color = Color.rgb(64,42,43)
+        paint.strokeWidth = p(4f)
+        paint.style = Paint.Style.STROKE
+        canvas.drawLine(cx-p(58f),cy-p(43f),cx-p(22f),cy-p(47f),paint)
+        canvas.drawLine(cx+p(22f),cy-p(47f),cx+p(58f),cy-p(43f),paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.rgb(53,39,42)
+        canvas.drawOval(cx-p(49f),cy-p(25f),cx-p(27f),cy-p(12f),paint)
+        canvas.drawOval(cx+p(27f),cy-p(25f),cx+p(49f),cy-p(12f),paint)
+        paint.color = Color.rgb(190,119,111)
+        canvas.drawLine(cx,cy-p(4f),cx-p(5f),cy+p(29f),paint)
+        val open = if (speaking) (0.5f+0.5f*kotlin.math.sin(phase.toDouble()*2.4).toFloat()) else 0.08f
+        val mouthHeight = p(5f+open*23f)
+        paint.color = Color.rgb(111,43,54)
+        canvas.drawOval(RectF(cx-p(19f),cy+p(62f)-mouthHeight/2f,cx+p(19f),cy+p(62f)+mouthHeight/2f),paint)
+        if (speaking) { phase += 0.42f; postInvalidateDelayed(70L) }
     }
 }
