@@ -135,12 +135,10 @@ internal fun ChatWorkComposer(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Box(
-                    Modifier.size(44.dp).clip(CircleShape)
-                        .background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF))
-                        .border(1.dp, border, CircleShape)
+                    Modifier.size(44.dp)
                         .clickable(role = Role.Button, onClick = onAttach),
                     contentAlignment = Alignment.Center,
-                ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(23.dp)) }
+                ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(27.dp)) }
 
                 if (!shouldExpand) {
                     Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 7.dp), contentAlignment = Alignment.CenterStart) {
@@ -161,10 +159,10 @@ internal fun ChatWorkComposer(
                 }
 
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape)
+                    Modifier.size(40.dp)
                         .clickable(role = Role.Button, onClick = onMic),
                     contentAlignment = Alignment.Center,
-                ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(22.dp)) }
+                ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(24.dp)) }
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(sendTint)
                         .clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
