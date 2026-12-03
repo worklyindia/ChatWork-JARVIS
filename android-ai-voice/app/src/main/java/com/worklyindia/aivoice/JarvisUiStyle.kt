@@ -34,19 +34,20 @@ internal object JarvisUiStyle {
         button.minWidth = 0
         button.gravity = Gravity.CENTER
         button.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
-        val accent = 0xFFE4572E.toInt()
+        val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val accent = if (dark) 0xFFFF7043.toInt() else 0xFFE4572E.toInt()
         val shape = GradientDrawable().apply {
-            setColor(accent)
+            setColor(if (button.isEnabled) accent else if (dark) 0xFF493027.toInt() else 0xFFF2D8D0.toInt())
             cornerRadius = dp(context, 14).toFloat()
         }
         button.backgroundTintList = null
         button.background = RippleDrawable(
-            ColorStateList.valueOf(0x33FFFFFF),
+            ColorStateList.valueOf(if (dark) 0x44FFFFFF else 0x33000000),
             shape,
             null
         )
-        button.setTextColor(android.graphics.Color.WHITE)
-        button.alpha = if (button.isEnabled) 1f else 0.55f
+        button.setTextColor(if (button.isEnabled) 0xFFFFFFFF.toInt() else if (dark) 0xFFB9A39C.toInt() else 0xFF80645C.toInt())
+        button.alpha = 1f
         return button
     }
 
