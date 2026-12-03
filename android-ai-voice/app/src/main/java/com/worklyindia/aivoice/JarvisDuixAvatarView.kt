@@ -400,7 +400,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         canvas.rotate(headTilt, cx, cy)
 
         // Shoulders, clothing and neck.
-        fill(Color.rgb(18, 42, 60))
+        fill(Color.rgb(8, 48, 72))
         val shoulders = Path().apply {
             moveTo(cx-p(155f), h+p(45f))
             quadTo(cx-p(148f), cy+p(210f)+breath, cx-p(65f), cy+p(185f)+breath)
@@ -410,27 +410,27 @@ private class TalkingPortraitView(context: Context) : View(context) {
         }
         canvas.drawPath(shoulders, paint)
         paint.shader = LinearGradient(cx-p(110f), cy+p(170f), cx+p(100f), h,
-            Color.rgb(39, 81, 103), Color.rgb(9, 23, 39), Shader.TileMode.CLAMP)
+            Color.rgb(25, 139, 174), Color.rgb(5, 27, 55), Shader.TileMode.CLAMP)
         canvas.drawPath(shoulders, paint)
         paint.shader = null
-        fill(Color.rgb(194, 132, 119))
+        fill(Color.rgb(68, 151, 174))
         canvas.drawRoundRect(RectF(cx-p(34f),cy+p(103f),cx+p(34f),cy+p(218f)),p(22f),p(22f),paint)
         paint.shader = LinearGradient(cx-p(30f),cy+p(110f),cx+p(35f),cy+p(205f),
-            Color.rgb(238,190,165),Color.rgb(165,103,96),Shader.TileMode.CLAMP)
+            Color.rgb(174,239,245),Color.rgb(34,104,145),Shader.TileMode.CLAMP)
         canvas.drawRoundRect(RectF(cx-p(31f),cy+p(105f)+breath*0.45f,cx+p(31f),cy+p(218f)+breath),p(20f),p(20f),paint)
         paint.shader = null
 
         // Hair silhouette behind the face.
-        fill(Color.rgb(34, 22, 31))
+        fill(Color.rgb(5, 30, 56))
         canvas.drawOval(cx-p(119f),cy-p(183f),cx+p(119f),cy+p(177f),paint)
         paint.shader = LinearGradient(cx-p(110f),cy-p(170f),cx+p(115f),cy+p(175f),
-            Color.rgb(91, 57, 58),Color.rgb(19, 17, 29),Shader.TileMode.CLAMP)
+            Color.rgb(72, 205, 231),Color.rgb(4, 24, 58),Shader.TileMode.CLAMP)
         canvas.drawOval(cx-p(114f),cy-p(178f),cx+p(114f),cy+p(174f),paint)
         paint.shader = null
 
         // Ears and face with warm multi-stop skin shading.
-        oval(canvas,cx-p(91f),cy-p(10f),cx-p(67f),cy+p(43f),Color.rgb(202,139,124))
-        oval(canvas,cx+p(67f),cy-p(10f),cx+p(91f),cy+p(43f),Color.rgb(202,139,124))
+        oval(canvas,cx-p(91f),cy-p(10f),cx-p(67f),cy+p(43f),Color.rgb(87, 177, 194))
+        oval(canvas,cx+p(67f),cy-p(10f),cx+p(91f),cy+p(43f),Color.rgb(87, 177, 194))
         // Sculpted face contour: narrower temples, soft cheek volume and a tapered jaw.
         val faceShape = Path().apply {
             moveTo(cx, cy-p(133f))
@@ -442,28 +442,28 @@ private class TalkingPortraitView(context: Context) : View(context) {
             close()
         }
         paint.shader = LinearGradient(cx-p(75f),cy-p(116f),cx+p(68f),cy+p(132f),
-            intArrayOf(Color.rgb(255,229,211),Color.rgb(246,202,181),Color.rgb(220,158,143),Color.rgb(184,119,111)),
+            intArrayOf(Color.rgb(229,255,255),Color.rgb(158,226,239),Color.rgb(94,166,199),Color.rgb(39,91,137)),
             floatArrayOf(0f,0.43f,0.78f,1f),Shader.TileMode.CLAMP)
         canvas.drawPath(faceShape,paint)
         paint.shader = null
         // Natural cheek and jaw modelling, kept translucent rather than cartoon blush.
         paint.shader = LinearGradient(cx-p(67f),cy+p(17f),cx-p(28f),cy+p(78f),
-            0x33B96F70,0x00B96F70,Shader.TileMode.CLAMP)
+            0x3347D9F5,0x0047D9F5,Shader.TileMode.CLAMP)
         canvas.drawOval(cx-p(76f),cy+p(12f),cx-p(24f),cy+p(83f),paint)
         paint.shader = LinearGradient(cx+p(67f),cy+p(17f),cx+p(28f),cy+p(78f),
-            0x33B96F70,0x00B96F70,Shader.TileMode.CLAMP)
+            0x3347D9F5,0x0047D9F5,Shader.TileMode.CLAMP)
         canvas.drawOval(cx+p(24f),cy+p(12f),cx+p(76f),cy+p(83f),paint)
         paint.shader = LinearGradient(cx-p(28f),cy-p(120f),cx+p(26f),cy-p(35f),
-            0x55FFFFFF,0x00FFFFFF,Shader.TileMode.CLAMP)
+            0x66E8FFFF,0x00E8FFFF,Shader.TileMode.CLAMP)
         canvas.drawOval(cx-p(38f),cy-p(119f),cx+p(27f),cy-p(36f),paint)
         paint.shader = null
 
         // Side locks frame the face.
         paint.shader = LinearGradient(cx-p(105f),cy-p(90f),cx-p(72f),cy+p(145f),
-            Color.rgb(79,48,52),Color.rgb(23,18,29),Shader.TileMode.CLAMP)
+            Color.rgb(20,105,143),Color.rgb(3,25,55),Shader.TileMode.CLAMP)
         canvas.drawRoundRect(RectF(cx-p(105f),cy-p(91f),cx-p(76f),cy+p(151f)),p(23f),p(23f),paint)
         paint.shader = LinearGradient(cx+p(76f),cy-p(90f),cx+p(105f),cy+p(145f),
-            Color.rgb(75,45,51),Color.rgb(20,17,28),Shader.TileMode.CLAMP)
+            Color.rgb(14,83,129),Color.rgb(2,22,49),Shader.TileMode.CLAMP)
         canvas.drawRoundRect(RectF(cx+p(76f),cy-p(91f),cx+p(105f),cy+p(151f)),p(23f),p(23f),paint)
         paint.shader = null
 
@@ -471,7 +471,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = p(4.2f)
-        paint.color = Color.rgb(75,48,48)
+        paint.color = Color.rgb(17,67,100)
         canvas.drawPath(Path().apply {
             moveTo(cx-p(58f),cy-p(49f)); quadTo(cx-p(40f),cy-p(59f),cx-p(22f),cy-p(49f))
         },paint)
@@ -500,11 +500,11 @@ private class TalkingPortraitView(context: Context) : View(context) {
                 val irisTop=eyeTop+p(2f)
                 val irisBottom=eyeTop+p(21f*blink)
                 paint.shader=LinearGradient(ex,irisTop,ex,irisBottom,
-                    intArrayOf(Color.rgb(150,105,75),Color.rgb(75,48,39),Color.rgb(29,31,35)),
+                    intArrayOf(Color.rgb(92,226,244),Color.rgb(21,115,164),Color.rgb(8,39,76)),
                     null,Shader.TileMode.CLAMP)
                 canvas.drawOval(ex-p(8f)+gaze,irisTop,ex+p(8f)+gaze,irisBottom,paint)
                 paint.shader=null
-                oval(canvas,ex-p(4.4f)+gaze,eyeTop+p(5f),ex+p(4.4f)+gaze,eyeTop+p(18f*blink),Color.rgb(20,25,29))
+                oval(canvas,ex-p(4.4f)+gaze,eyeTop+p(5f),ex+p(4.4f)+gaze,eyeTop+p(18f*blink),Color.rgb(4,35,66))
                 oval(canvas,ex-p(3.1f)+gaze,eyeTop+p(5f),ex+p(0.4f)+gaze,eyeTop+p(9f),Color.WHITE)
                 oval(canvas,ex+p(2f)+gaze,eyeTop+p(12f),ex+p(4f)+gaze,eyeTop+p(15f),0x99FFFFFF.toInt())
             }
@@ -521,14 +521,14 @@ private class TalkingPortraitView(context: Context) : View(context) {
             paint.style=Paint.Style.STROKE
             paint.strokeCap=Paint.Cap.ROUND
             paint.strokeWidth=p(2.5f)
-            paint.color=Color.rgb(66,43,42)
+            paint.color=Color.rgb(12,64,94)
             canvas.drawPath(Path().apply {
                 moveTo(ex-p(18f),eyeTop+p(5f))
                 quadTo(ex,eyeTop-p(5f),ex+p(19f),eyeTop+p(5f))
                 moveTo(ex+p(15f),eyeTop+p(4f)); lineTo(ex+p(21f),eyeTop-p(1f))
             },paint)
             paint.strokeWidth=p(1.1f)
-            paint.color=0x887B5550.toInt()
+            paint.color=0x8871D9E8.toInt()
             canvas.drawPath(Path().apply {
                 moveTo(ex-p(14f),eyeTop+p(19f*blink))
                 quadTo(ex,eyeTop+p(27f*blink),ex+p(14f),eyeTop+p(19f*blink))
@@ -573,23 +573,23 @@ private class TalkingPortraitView(context: Context) : View(context) {
             close()
         }
         paint.shader=LinearGradient(cx,mouthY-p(8f),cx,mouthY+p(15f),
-            intArrayOf(Color.rgb(190,105,111),Color.rgb(119,48,62)),null,Shader.TileMode.CLAMP)
+            intArrayOf(Color.rgb(151,231,239),Color.rgb(27,104,150)),null,Shader.TileMode.CLAMP)
         canvas.drawPath(lipPath,paint)
         paint.shader=null
         if(mouthOpen>0.28f) {
-            fill(Color.rgb(48,24,31))
+            fill(Color.rgb(4,34,61))
             canvas.drawOval(RectF(cx-p(13f),mouthY-p(1f),cx+p(13f),mouthY+p(4f+mouthOpen*7f)),paint)
             oval(canvas,cx-p(10f),mouthY+p(1f),cx+p(10f),mouthY+p(4f),0xFFEBD9D0.toInt())
         } else {
             paint.style=Paint.Style.STROKE
             paint.strokeWidth=p(1.1f)
-            paint.color=0x99F0B0A8.toInt()
+            paint.color=0x99D8FFFF.toInt()
             canvas.drawLine(cx-p(10f),mouthY+p(1f),cx+p(10f),mouthY+p(1f),paint)
             paint.style=Paint.Style.FILL
         }
         paint.style=Paint.Style.STROKE
         paint.strokeWidth=p(0.9f)
-        paint.color=0x66F7C5B9
+        paint.color=0x66C8FFFF
         canvas.drawPath(Path().apply {
             moveTo(cx-p(14f),mouthY-p(3f)); quadTo(cx-p(5f),mouthY-p(7f),cx,mouthY-p(3.5f))
             quadTo(cx+p(8f),mouthY-p(7f),cx+p(14f),mouthY-p(3f))
@@ -597,7 +597,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.style=Paint.Style.FILL
 
         // Front fringe with layered locks and subtle highlights.
-        fill(Color.rgb(38,25,34))
+        fill(Color.rgb(4,35,63))
         val fringe = Path().apply {
             moveTo(cx-p(82f),cy-p(64f))
             quadTo(cx-p(78f),cy-p(180f),cx-p(7f),cy-p(163f))
@@ -608,14 +608,14 @@ private class TalkingPortraitView(context: Context) : View(context) {
             close()
         }
         paint.shader = LinearGradient(cx-p(65f),cy-p(170f),cx+p(75f),cy-p(48f),
-            intArrayOf(Color.rgb(111,72,70),Color.rgb(49,31,39),Color.rgb(22,18,29)),
+            intArrayOf(Color.rgb(136,244,255),Color.rgb(28,126,177),Color.rgb(3,24,57)),
             null,Shader.TileMode.CLAMP)
         canvas.drawPath(fringe,paint)
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = p(1.4f)
         paint.strokeCap = Paint.Cap.ROUND
-        paint.color = 0x557E5554
+        paint.color = 0x66A7F7FF
         canvas.drawPath(Path().apply {
             moveTo(cx-p(53f),cy-p(126f)); quadTo(cx-p(21f),cy-p(151f),cx-p(9f),cy-p(103f))
             moveTo(cx+p(13f),cy-p(145f)); quadTo(cx+p(65f),cy-p(128f),cx+p(67f),cy-p(83f))
@@ -626,7 +626,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = p(1.1f)
-        paint.color = 0x557E5554
+        paint.color = 0x66A7F7FF
         canvas.drawPath(Path().apply {
             moveTo(cx-p(96f)+hairSway,cy-p(48f)); quadTo(cx-p(120f)+hairSway,cy+p(42f),cx-p(88f)+hairSway,cy+p(124f))
             moveTo(cx+p(96f)+hairSway,cy-p(45f)); quadTo(cx+p(120f)+hairSway,cy+p(40f),cx+p(88f)+hairSway,cy+p(124f))
@@ -699,6 +699,15 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),205f,42f,false,paint)
         canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),293f,42f,false,paint)
+        // Wider projection rings echo the premium holographic video-call mockup.
+        paint.strokeWidth = p(1.0f)
+        paint.color = 0x554CEBFF
+        canvas.drawArc(RectF(cx-p(142f),cy-p(202f),cx+p(142f),cy+p(238f)),198f,54f,false,paint)
+        canvas.drawArc(RectF(cx-p(142f),cy-p(202f),cx+p(142f),cy+p(238f)),288f,54f,false,paint)
+        // Small luminous floor ellipse anchors the bust like a projected avatar.
+        paint.strokeWidth = p(1.1f)
+        paint.color = 0x7765EFFF
+        canvas.drawOval(RectF(cx-p(128f),h-p(42f),cx+p(128f),h-p(13f)),paint)
         paint.style = Paint.Style.FILL
 
         // Voice-reactive holographic equalizer halo, enabled only while speaking.
