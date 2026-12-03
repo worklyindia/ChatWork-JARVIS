@@ -574,7 +574,7 @@ class JarvisCallActivity : ComponentActivity() {
         val output = File(cacheDir, "chatwork_call_${System.currentTimeMillis()}.wav")
         when (model) {
             "indic" -> IndicTinyTtsEngine.create(this, language).use { engine ->
-                engine.synthesizeToWav(text, output)
+                engine.synthesizeToWav(text, output, voice = cfgVoiceGender())
             }
             "kokoro" -> {
                 val voice = when {
