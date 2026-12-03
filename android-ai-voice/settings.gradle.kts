@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "ChatWork"
 include(":app", ":duix-sdk")
-project(":duix-sdk").projectDir = file("duix-sdk")
+project(":duix-sdk").projectDir = file("duix-sdk/duix-sdk")
