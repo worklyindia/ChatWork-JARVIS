@@ -32,7 +32,7 @@ class JarvisSetupActivity:Activity(){
  private var servicePollAttempts=0
  private var settingsReady=false
  private val servicePoll=object:Runnable{override fun run(){pollJarvisServiceStatus()}}
- private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt());private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt());private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt());private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
+ private val ink get()=ChatWorkTheme.color(this,0xFF171816.toInt());private val muted get()=ChatWorkTheme.color(this,0xFF5F605A.toInt());private val bg get()=ChatWorkTheme.color(this,0xFFF2F2EF.toInt());private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
  override fun onResume(){super.onResume();if(::status.isInitialized){refreshAvailability();renderJarvisServiceStatus()}}
  override fun onPause(){mainHandler.removeCallbacks(servicePoll);super.onPause()}

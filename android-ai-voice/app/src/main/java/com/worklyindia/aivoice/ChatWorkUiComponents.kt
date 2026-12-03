@@ -1,0 +1,180 @@
+package com.worklyindia.aivoice
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Compact 24dp line icons matching the reference app's rounded outline icon language. */
+internal object ChatWorkIcons {
+    private fun line(name: String, vararg paths: String): ImageVector {
+        val builder = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        paths.forEach { path ->
+            builder.addPath(
+                pathData = addPathNodes(path),
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+        return builder.build()
+    }
+    private fun circle(cx: Int, cy: Int, r: Int) = "M${cx-r} $cya$r $r 0 1 0 ${2*r} 0a$r $r 0 1 0 ${-2*r} 0Z"
+    val Menu by lazy { line("menu", "M4 7h16M4 12h16M4 17h10") }
+    val Settings by lazy { line("settings", circle(12,12,3), "M19 13.5a7.5 7.5 0 0 0 0-3l2-1.2-2-3.4-2.2 1a7.5 7.5 0 0 0-2.6-1.5L14 3h-4l-.3 2.4A7.5 7.5 0 0 0 7 6.9l-2.2-1-2 3.4 2 1.2a7.5 7.5 0 0 0 0 3l-2 1.2 2 3.4 2.2-1a7.5 7.5 0 0 0 2.7 1.5L10 21h4l.3-2.4a7.5 7.5 0 0 0 2.6-1.5l2.2 1 2-3.4z") }
+    val Chat by lazy { line("chat", "M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4.5a2.5 2.5 0 0 1-1-2z", "M8 8h8M8 12h5") }
+    val Sparkles by lazy { line("sparkles", "m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z", "m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z") }
+    val Voice by lazy { line("voice", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6") }
+    val Vision by lazy { line("vision", "M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z", circle(12,12,2.5)) }
+    val Phone by lazy { line("phone", "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M10 18h4") }
+    val Tools by lazy { line("tools", "m14 7 3-3 3 3-3 3M4 20l8-8M5 5l5 5M4 4l5 5M14 14l6 6") }
+    val Models by lazy { line("models", "M4 5h16v14H4z", "M8 9h8M8 13h5M8 16h3") }
+    val Api by lazy { line("api", "M4 7h16M4 12h16M4 17h16", "M8 4v6M16 14v6") }
+    val Shield by lazy { line("shield", "M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z", "m9 12 2 2 4-4") }
+    val Agent by lazy { line("agent", circle(12,8,3), "M5 20a7 7 0 0 1 14 0", "M19 5v4M17 7h4") }
+    val History by lazy { line("history", "M3 12a9 9 0 1 0 2.7-6.4L3 8", "M3 3v5h5", "M12 7v5l3 2") }
+    val Plus by lazy { line("plus", "M12 5v14M5 12h14") }
+    val Send by lazy { line("send", "M12 19V5M5.5 11.5 12 5l6.5 6.5") }
+    val Chevron by lazy { line("chevron", "m9 18 6-6-6-6") }
+    val Close by lazy { line("close", "M6 6l12 12M18 6 6 18") }
+    val More by lazy { line("more", circle(5,12,1), circle(12,12,1), circle(19,12,1)) }
+}
+
+@Composable
+internal fun ChatWorkComposer(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onAttach: () -> Unit,
+    onSend: () -> Unit,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val surface = if (dark) Color(0xFF171A1F) else Color.White
+    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+    val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
+    val border = if (dark) Color(0xFF303640) else Color(0xFFDADAD4)
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(surface)
+            .border(1.dp, border, RoundedCornerShape(26.dp)).padding(5.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onAttach),
+            contentAlignment = Alignment.Center,
+        ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(22.dp)) }
+        Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 7.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 15.sp)
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = ink, fontSize = 15.sp, lineHeight = 21.sp),
+                cursorBrush = SolidColor(if (dark) Color(0xFFECEEF2) else Color(0xFF171816)),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { onSend() }),
+                maxLines = 5,
+            )
+        }
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(ink).clickable(role = Role.Button, onClick = onSend),
+            contentAlignment = Alignment.Center,
+        ) { Icon(ChatWorkIcons.Send, "Send message", tint = if (dark) Color(0xFF0E1013) else Color.White, modifier = Modifier.size(21.dp)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatWorkModelSheet(
+    entries: List<JarvisApiStore.Entry>,
+    selectedId: String?,
+    dark: Boolean,
+    onSelect: (JarvisApiStore.Entry) -> Unit,
+    onManage: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val bg = if (dark) Color(0xFF171A1F) else Color.White
+    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+    val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF66675F)
+    val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = bg,
+        dragHandle = { Box(Modifier.padding(vertical = 10.dp).size(36.dp, 4.dp).clip(CircleShape).background(line)) },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 26.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("AI model", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Choose the first API in ChatWork's saved fallback order.", color = muted, fontSize = 13.sp)
+            if (entries.isEmpty()) {
+                Text("No cloud API is configured yet. Add Gemini, Groq, Cloudflare or another provider in AI API Manager.", color = muted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 12.dp))
+            } else {
+                entries.forEachIndexed { index, entry ->
+                    val selected = entry.id == selectedId
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) (if (dark) Color(0xFF30231F) else Color(0xFFFCEDE7)) else bg)
+                            .border(1.dp, if (selected) Color(0xFFE4572E) else line, RoundedCornerShape(14.dp))
+                            .clickable(role = Role.Button) { onSelect(entry) }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.provider.label, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(entry.model, color = muted, fontSize = 12.sp)
+                        }
+                        if (selected) Text("Active", color = Color(0xFFE4572E), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        else Text(if (index == 0) "Primary" else "Use first", color = muted, fontSize = 11.sp)
+                    }
+                }
+            }
+            OutlinedButton(onClick = onManage, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Icon(ChatWorkIcons.Models, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Manage APIs and models")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatWorkDrawerRow(
+    label: String,
+    icon: ImageVector,
+    dark: Boolean,
+    onClick: () -> Unit,
+) {
+    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+    NavigationDrawerItem(
+        label = { Text(label, color = ink, fontSize = 14.sp) },
+        icon = { Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp)) },
+        selected = false,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 10.dp),
+        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
+    )
+}

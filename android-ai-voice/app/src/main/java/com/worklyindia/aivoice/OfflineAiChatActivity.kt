@@ -9,6 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -46,8 +51,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
 
 class OfflineAiChatActivity : ComponentActivity() {
+    private var composeDraft by mutableStateOf("")
     private val worker = Executors.newSingleThreadExecutor()
     private val modelManager by lazy { QwenModelManager(this) }
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
@@ -93,6 +100,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         conversationHistory.append(JarvisConversationMemory.context(this))
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
             promptInput.setText(initial)
+            composeDraft = initial
             promptInput.setSelection(promptInput.text.length)
         }
         prepareChatBackend()
@@ -247,20 +255,101 @@ class OfflineAiChatActivity : ComponentActivity() {
         setContent {
             val pageBg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
             val foreground = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
-            Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().height(56.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("☰", modifier = Modifier.clickable { showChatOptions(chatScroll) }.padding(12.dp), color = foreground, fontSize = 22.sp)
-                    Spacer(Modifier.weight(1f))
-                    Text("ChatWork", color = foreground, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text("⚙", modifier = Modifier.clickable { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }.padding(12.dp), color = foreground, fontSize = 21.sp)
+            val surfaceColor = if (dark) Color(0xFF171A1F) else Color.White
+            val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF5F605A)
+            val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
+            val drawerState = rememberDrawerState(DrawerValue.Closed)
+            val scope = rememberCoroutineScope()
+            var modelSheetOpen by remember { mutableStateOf(false) }
+            var providers by remember { mutableStateOf(JarvisApiStore.entries(this@OfflineAiChatActivity)) }
+
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                scrimColor = Color.Black.copy(alpha = 0.48f),
+                drawerContent = {
+                    ModalDrawerSheet(drawerContainerColor = surfaceColor) {
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 24.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).background(Color(0xFFE4572E).copy(alpha = .14f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                Icon(ChatWorkIcons.Sparkles, null, tint = Color(0xFFE4572E), modifier = Modifier.size(22.dp))
+                            }
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text("ChatWork", color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text("JARVIS assistant", color = muted, fontSize = 12.sp)
+                            }
+                        }
+                        HorizontalDivider(color = line)
+                        ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
+                        ChatWorkDrawerRow("Settings", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)) }
+                        HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
+                        Text("JARVIS CAPABILITIES", Modifier.padding(start = 22.dp, bottom = 5.dp), color = muted, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.sp)
+                        ChatWorkDrawerRow("AI Vision", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAiVisionActivity::class.java)) }
+                        ChatWorkDrawerRow("Mobile Control", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, MobileControlActivity::class.java)) }
+                        ChatWorkDrawerRow("Control Center", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisControlCenterActivity::class.java)) }
+                        ChatWorkDrawerRow("Agent Team", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAgentTeamActivity::class.java)) }
+                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
+                        ChatWorkDrawerRow("Assistant Tools", ChatWorkIcons.Tools, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java)) }
+                        HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
+                        ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
+                        ChatWorkDrawerRow("Attach a document", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openDocumentPicker() }
+                        ChatWorkDrawerRow("Create / Edit Image", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, ChatWorkImageActivity::class.java)) }
+                        ChatWorkDrawerRow("Export conversation", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; exportConversation() }
+                        ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
+                        ChatWorkDrawerRow("Privacy & device status", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; showChatOptions(chatScroll) }
+                    }
+                },
+            ) {
+                Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp)) {
+                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = {
+                            providers = JarvisApiStore.entries(this@OfflineAiChatActivity)
+                            modelSheetOpen = true
+                        }) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("ChatWork", color = foreground, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text(providers.firstOrNull()?.let { "${it.provider.label} · ${it.model}" } ?: "Choose AI model", color = muted, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
+                            Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
+                        }
+                    }
+                    AndroidView(factory = { status }, modifier = Modifier.fillMaxWidth())
+                    AndroidView(factory = { chatScroll }, modifier = Modifier.weight(1f).fillMaxWidth())
+                    ChatWorkComposer(
+                        value = composeDraft,
+                        onValueChange = { composeDraft = it; promptInput.setText(it) },
+                        onAttach = { showChatOptions(chatScroll) },
+                        onSend = { promptInput.setText(composeDraft); sendPrompt() },
+                        dark = dark,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                    )
                 }
-                AndroidView(factory = { status }, modifier = Modifier.fillMaxWidth())
-                AndroidView(factory = { chatScroll }, modifier = Modifier.weight(1f).fillMaxWidth())
-                AndroidView(factory = { composer }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp))
+            }
+
+            if (modelSheetOpen) {
+                ChatWorkModelSheet(
+                    entries = providers,
+                    selectedId = providers.firstOrNull()?.id,
+                    dark = dark,
+                    onSelect = { selected ->
+                        val current = JarvisApiStore.entries(this@OfflineAiChatActivity)
+                        val index = current.indexOfFirst { it.id == selected.id }
+                        if (index > 0) JarvisApiStore.move(this@OfflineAiChatActivity, selected.id, -index)
+                        providers = JarvisApiStore.entries(this@OfflineAiChatActivity)
+                        modelSheetOpen = false
+                    },
+                    onManage = {
+                        modelSheetOpen = false
+                        startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java))
+                    },
+                    onDismiss = { modelSheetOpen = false },
+                )
             }
         }
     }
@@ -350,6 +439,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
                 conversationHistory.clear()
+                composeDraft = ""
                 JarvisConversationMemory.clear(this@OfflineAiChatActivity)
                 chatMessages.removeAllViews()
                 thinkingBubble = null
@@ -572,6 +662,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             return
         }
         promptInput.setText("")
+        composeDraft = ""
         addMessage(prompt, true)
         thinkingBubble = addMessage("Thinking…", false)
         sendButton.isEnabled = false

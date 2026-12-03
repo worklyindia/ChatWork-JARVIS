@@ -18,9 +18,9 @@ import android.widget.Toast
 
 /** Manage locally encrypted API credentials and optional on-device local AI model selection. */
 class JarvisApiManagerActivity:Activity(){
- private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt())
- private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt())
- private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt())
+ private val ink get()=ChatWorkTheme.color(this,0xFF171816.toInt())
+ private val muted get()=ChatWorkTheme.color(this,0xFF5F605A.toInt())
+ private val bg get()=ChatWorkTheme.color(this,0xFFF2F2EF.toInt())
  private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  private lateinit var list:LinearLayout
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
