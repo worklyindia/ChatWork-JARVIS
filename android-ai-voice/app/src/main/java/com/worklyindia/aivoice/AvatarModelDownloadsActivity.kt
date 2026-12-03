@@ -181,7 +181,7 @@ class AvatarModelDownloadsActivity : Activity() {
         val savedInstalled=prefs.getString("downloaded_id","")
         val installed=if(!savedInstalled.isNullOrBlank() && isAvatarDownloaded(savedInstalled)) savedInstalled else ""
         if(savedInstalled!=installed) prefs.edit().remove("downloaded_id").remove("active_id").apply()
-        val active=prefs.getString("active_id","");val pending=prefs.getString("pending_id","")
+        val active=prefs.getString("active_id","").orEmpty();val pending=prefs.getString("pending_id","").orEmpty()
         avatars.forEach{a->
             val downloaded=isAvatarDownloaded(a.id) || installed==a.id
             val state=states[a.id]?:return@forEach;val button=buttons[a.id]?:return@forEach;val progress=bars[a.id]?:return@forEach
