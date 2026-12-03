@@ -30,11 +30,6 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        // Open directly into the AI conversation. The old standalone Home screen
-        // remains unused so launch always lands on the ChatWork chat page.
-        startActivity(Intent(this, OfflineAiChatActivity::class.java))
-        finish()
-        return
 
         // Register this installation's push token after the owner device is paired.
         // One-time privacy migration: older builds registered a relay worker and FCM token
@@ -51,6 +46,11 @@ class MainActivity : ComponentActivity() {
                 runCatching { VoiceRelayApi.unregisterFcmToken(pairedDeviceToken) }
             }, "ChatWork-relay-privacy-migration").start()
         }
+
+        // Open directly into AI chat instead of showing the separate Home dashboard.
+        startActivity(Intent(this, OfflineAiChatActivity::class.java))
+        finish()
+        return
 
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
