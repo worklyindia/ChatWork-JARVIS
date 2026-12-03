@@ -51,6 +51,8 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieDrawable
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
@@ -72,6 +74,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     )
     private lateinit var chatMessages: LinearLayout
     private var thinkingBubble: TextView? = null
+    private var thinkingAvatar: LottieAnimationView? = null
     private var thinkingAnimator: ValueAnimator? = null
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
@@ -964,6 +967,23 @@ class OfflineAiChatActivity : ComponentActivity() {
                 marginEnd = dp(34)
             }
         }
+        if (!fromUser && value == "Thinking") {
+            val miniAnimation = LottieAnimationView(this).apply {
+                setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
+                repeatCount = LottieDrawable.INFINITE
+                repeatMode = LottieDrawable.RESTART
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                setPadding(0, 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                    gravity = Gravity.START
+                    bottomMargin = dp(3)
+                    marginStart = dp(4)
+                }
+                playAnimation()
+            }
+            thinkingAvatar = miniAnimation
+            row.addView(miniAnimation)
+        }
         row.addView(bubble, params)
         if (!fromUser) {
             val actions = LinearLayout(this).apply {
@@ -1086,6 +1106,11 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     private fun replaceThinking(answer: String) {
         thinkingAnimator?.cancel()
+        thinkingAvatar?.let { avatar ->
+            avatar.cancelAnimation()
+            (avatar.parent as? ViewGroup)?.removeView(avatar)
+        }
+        thinkingAvatar = null
         thinkingAnimator = null
         val bubble = thinkingBubble
         if (bubble != null) {
