@@ -582,11 +582,55 @@ class JarvisCallActivity : ComponentActivity() {
         @Suppress("UNUSED_PARAMETER") emotion: JarvisEmotionEngine.Emotion
     ) {
         if (ended.get()) return
-        status.text = "Sending selected offline voice to the Duix avatar…"
         player?.release()
         player = null
         hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
-        hologram.speakWav(file)
+        val memory = android.app.ActivityManager.MemoryInfo()
+        (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memory)
+        if (memory.totalMem < 8L * 1024L * 1024L * 1024L) {
+            // Low-RAM fallback: play the selected TTS WAV directly. Never initialize
+            // Duix or let its memory requirement take down the whole voice call.
+            status.text = "Speaking · lightweight voice mode"
+            runCatching {
+                MediaPlayer().also { audio ->
+                    player = audio
+                    audio.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    audio.setDataSource(file.absolutePath)
+                    audio.setOnCompletionListener {
+                        runCatching { it.release() }
+                        if (player === it) player = null
+                        if (!ended.get()) {
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                            status.text = "Listening automatically…"
+                            status.postDelayed({ startListening() }, 350L)
+                        }
+                    }
+                    audio.setOnErrorListener { mp, _, _ ->
+                        runCatching { mp.release() }
+                        if (player === mp) player = null
+                        if (!ended.get()) {
+                            status.text = "Voice playback failed; listening continues."
+                            startListening()
+                        }
+                        true
+                    }
+                    audio.prepareAsync()
+                    audio.setOnPreparedListener { if (!ended.get()) it.start() else it.release() }
+                }
+            }.onFailure {
+                status.text = "Voice playback unavailable: ${it.message ?: "audio error"}"
+                hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                startListening()
+            }
+        } else {
+            status.text = "Speaking · Duix avatar"
+            hologram.speakWav(file)
+        }
     }
     private fun startBargeInMonitoring() {
         stopBargeInMonitoring()
