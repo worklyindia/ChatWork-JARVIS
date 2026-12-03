@@ -51,6 +51,7 @@ class JarvisCallActivity : ComponentActivity() {
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
     private lateinit var hologram: JarvisDuixAvatarView
+    private var activeAvatar: Pair<String, String> = "" to ""
     private val history = StringBuilder(
         "System: You are JARVIS, a warm and natural mobile AI companion. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
@@ -192,7 +193,7 @@ class JarvisCallActivity : ComponentActivity() {
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
         val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
         val activeAvatarId = avatarPrefs.getString("active_id", "").orEmpty()
-        val activeAvatar = when (activeAvatarId) {
+        activeAvatar = when (activeAvatarId) {
             "yiyao" -> "Yi Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"
             "sophie" -> "Sophie" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
             "murongxiao" -> "Mu Rong Xiao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"
