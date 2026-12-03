@@ -420,65 +420,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         canvas.drawRoundRect(RectF(cx-p(31f),cy+p(105f)+breath*0.45f,cx+p(31f),cy+p(218f)+breath),p(20f),p(20f),paint)
         paint.shader = null
 
-        // Two animated holographic arms and hands. Gestures stay subtle and
-        // lightweight: a gentle alternating welcome/explanatory motion.
-        val gesture = kotlin.math.sin(frame * 0.045).toFloat()
-        val gesture2 = kotlin.math.sin(frame * 0.045 + 1.25).toFloat()
-        for (side in listOf(-1f, 1f)) {
-            val motion = if (side < 0f) gesture else gesture2
-            val shoulderX = cx + side*p(112f)
-            val shoulderY = cy + p(171f) + breath
-            val elbowX = cx + side*p(91f) - side*motion*p(8f)
-            val elbowY = cy + p(222f) - motion*p(7f)
-            val wristX = cx + side*p(53f) - side*motion*p(15f)
-            val wristY = cy + p(241f) - motion*p(12f)
-            val arm = Path().apply {
-                moveTo(shoulderX, shoulderY)
-                cubicTo(shoulderX-side*p(4f), shoulderY+p(28f),
-                    elbowX+side*p(13f), elbowY-p(10f), elbowX, elbowY)
-                cubicTo(elbowX-side*p(12f), elbowY+p(13f),
-                    wristX-side*p(10f), wristY-p(8f), wristX, wristY)
-            }
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = p(23f)
-            paint.color = 0x8847BFEA.toInt()
-            canvas.drawPath(arm, paint)
-            paint.strokeWidth = p(15f)
-            paint.color = 0xAA8CEFFF.toInt()
-            canvas.drawPath(arm, paint)
-            paint.strokeWidth = p(2f)
-            paint.color = 0xDDF0FFFF.toInt()
-            canvas.drawPath(arm, paint)
-            paint.style = Paint.Style.FILL
-
-            // Palm and five individually moving fingers.
-            val palm = RectF(wristX-p(13f), wristY-p(11f), wristX+p(13f), wristY+p(17f))
-            paint.shader = LinearGradient(palm.left,palm.top,palm.right,palm.bottom,
-                Color.rgb(218,255,255), Color.rgb(50,151,194), Shader.TileMode.CLAMP)
-            canvas.drawOval(palm, paint)
-            paint.shader = null
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeWidth = p(5.5f)
-            paint.color = 0xBB8CEFFF.toInt()
-            for (finger in -2..2) {
-                val spread = p(finger*5.2f)
-                val lift = p((2- kotlin.math.abs(finger))*4f) + motion*p(3f)
-                val startX = wristX + spread*0.55f
-                val startY = wristY-p(5f)
-                val endX = wristX + spread + side*motion*p(2f)
-                val endY = wristY-p(20f)-lift
-                canvas.drawLine(startX,startY,endX,endY,paint)
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(endX,endY,p(2.7f),paint)
-                paint.style = Paint.Style.STROKE
-            }
-            paint.style = Paint.Style.FILL
-            paint.color = 0x8868E8FF.toInt()
-            canvas.drawCircle(wristX,wristY+p(5f),p(3f),paint)
-        }
+        // SOPHIE avatar is intentionally upper-body only: no arms or hands.
 
         // Hair silhouette behind the face.
         fill(Color.rgb(5, 30, 56))
