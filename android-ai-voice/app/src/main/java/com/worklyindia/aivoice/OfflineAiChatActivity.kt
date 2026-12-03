@@ -143,12 +143,15 @@ class OfflineAiChatActivity : ComponentActivity() {
             clipToPadding = true
             clipChildren = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            setBackgroundColor(bg)
+            // Keep the scroll viewport transparent so scrolling never paints a separate strip.
+            background = null
             elevation = 0f
-            setPadding(0, dp(4), 0, dp(8))
+            setPadding(0, dp(4), 0, dp(16))
+            isVerticalScrollBarEnabled = false
             chatMessages = LinearLayout(this@OfflineAiChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), dp(4), dp(2), dp(8))
+                setPadding(dp(2), dp(4), dp(2), dp(16))
+                background = null
                 layoutTransition = android.animation.LayoutTransition().apply {
                     setDuration(180L)
                     enableTransitionType(android.animation.LayoutTransition.APPEARING)
@@ -293,7 +296,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                 },
             ) {
                 Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().height(56.dp).zIndex(2f).background(pageBg), verticalAlignment = Alignment.CenterVertically) {
+                    // Fixed toolbar above the scroll viewport; transparent over the page background.
+                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
