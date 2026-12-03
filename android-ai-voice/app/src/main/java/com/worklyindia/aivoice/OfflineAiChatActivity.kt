@@ -252,7 +252,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     Modifier.fillMaxWidth().height(56.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("☰", modifier = Modifier.clickable { showChatOptions(promptInput) }.padding(12.dp), color = foreground, fontSize = 22.sp)
+                    Text("☰", modifier = Modifier.clickable { showChatOptions(chatScroll) }.padding(12.dp), color = foreground, fontSize = 22.sp)
                     Spacer(Modifier.weight(1f))
                     Text("ChatWork", color = foreground, fontSize = 17.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
@@ -887,20 +887,31 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         val bubble = TextView(this).apply {
             text = if (fromUser) value else formatAssistantMarkdown(value)
-            textSize = 16f
+            textSize = 15f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            setTextColor(if (fromUser) 0xFFFFFFFF.toInt() else primaryText)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.88f).toInt()
-            setLineSpacing(dp(3).toFloat(), 1.05f)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFF1769C2.toInt() else surface)
-                cornerRadius = dp(20).toFloat()
-            }
+            setTextColor(primaryText)
+            setPadding(if (fromUser) dp(14) else dp(2), if (fromUser) dp(10) else dp(2), if (fromUser) dp(14) else dp(2), if (fromUser) dp(10) else dp(2))
+            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.96f).toInt()
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            background = if (fromUser) android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF252B36.toInt() else 0xFFE6E6E0.toInt())
+                cornerRadii = floatArrayOf(
+                    dp(18).toFloat(), dp(18).toFloat(),
+                    dp(18).toFloat(), dp(18).toFloat(),
+                    dp(4).toFloat(), dp(4).toFloat(),
+                    dp(18).toFloat(), dp(18).toFloat()
+                )
+            } else android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             setTextIsSelectable(true)
         }
-        val params = LinearLayout.LayoutParams(-2, -2).apply {
-            if (fromUser) marginStart = dp(36) else marginEnd = dp(8)
+        val params = LinearLayout.LayoutParams(if (fromUser) -2 else -1, -2).apply {
+            if (fromUser) {
+                marginStart = dp(42)
+                marginEnd = dp(2)
+            } else {
+                marginStart = dp(2)
+                marginEnd = dp(8)
+            }
         }
         row.addView(bubble, params)
         if (!fromUser) {
