@@ -160,15 +160,32 @@ internal object MobileSpeechBridge {
                             current?.setSpeechRate(rate)
                             // Android voice packs often expose gender in their voice IDs.
                             // Prefer a matching local voice when the selected engine provides one.
-                            val preferredVoice = current?.voices?.firstOrNull { voice ->
-                                voice.locale.language == locale.language &&
-                                    if (voiceGender == "male") {
-                                        voice.name.lowercase(Locale.ROOT).let { it.contains("male") && !it.contains("female") }
-                                    } else {
-                                        voice.name.lowercase(Locale.ROOT).contains("female")
-                                    }
+                            val expectedGender = voiceGender.lowercase(Locale.ROOT)
+                            require(expectedGender == "male" || expectedGender == "female") {
+                                "Choose a male or female phone voice in JARVIS Setup."
                             }
-                            preferredVoice?.let { current?.setVoice(it) }
+                            val preferredVoice = current?.voices
+                                ?.filter { it.locale.language == locale.language }
+                                ?.firstOrNull { voice ->
+                                    val identity = (voice.name + " " + voice.features.joinToString(" "))
+                                        .lowercase(Locale.ROOT)
+                                        .replace('_', ' ')
+                                        .replace('-', ' ')
+                                    val isMale = Regex("\\bmale\\b").containsMatchIn(identity) &&
+                                        !Regex("\\bfemale\\b").containsMatchIn(identity)
+                                    val isFemale = Regex("\\bfemale\\b").containsMatchIn(identity)
+                                    if (expectedGender == "male") isMale else isFemale
+                                }
+                            check(preferredVoice != null) {
+                                val available = current?.voices
+                                    ?.filter { it.locale.language == locale.language }
+                                    ?.take(8)?.joinToString { it.name }
+                                    .orEmpty()
+                                "No installed \${expectedGender} \${locale.displayName} voice was found on this phone. Install matching voice data in Android Text-to-Speech settings. Available voices: \$available. JARVIS stopped instead of silently speaking in the wrong voice."
+                            }
+                            check(current?.setVoice(preferredVoice) == TextToSpeech.SUCCESS) {
+                                "Android could not activate the selected \${expectedGender} voice. Check Android Text-to-Speech settings."
+                            }
                             initialized.countDown()
                             if (generation.get() == session) current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                             else {
