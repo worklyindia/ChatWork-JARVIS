@@ -999,28 +999,38 @@ class OfflineAiChatActivity : ComponentActivity() {
             text = if (fromUser) value else formatAssistantMarkdown(value)
             textSize = 15f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            setTextColor(primaryText)
-            setPadding(if (fromUser) dp(14) else dp(2), if (fromUser) dp(10) else dp(2), if (fromUser) dp(14) else dp(2), if (fromUser) dp(10) else dp(2))
-            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.96f).toInt()
+            setTextColor(if (fromUser) android.graphics.Color.WHITE else primaryText)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.94f).toInt()
             setLineSpacing(dp(3).toFloat(), 1.0f)
-            background = if (fromUser) android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF252B36.toInt() else 0xFFE6E6E0.toInt())
-                cornerRadii = floatArrayOf(
-                    dp(18).toFloat(), dp(18).toFloat(),
-                    dp(18).toFloat(), dp(18).toFloat(),
-                    dp(4).toFloat(), dp(4).toFloat(),
-                    dp(18).toFloat(), dp(18).toFloat()
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(
+                    if (fromUser) 0xFFE4572E.toInt()
+                    else if (dark) 0xFF20242B.toInt() else 0xFFFFFFFF.toInt()
                 )
-            } else android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+                cornerRadii = if (fromUser) floatArrayOf(
+                    dp(18).toFloat(), dp(18).toFloat(),
+                    dp(18).toFloat(), dp(18).toFloat(),
+                    dp(5).toFloat(), dp(5).toFloat(),
+                    dp(18).toFloat(), dp(18).toFloat()
+                ) else floatArrayOf(
+                    dp(17).toFloat(), dp(17).toFloat(),
+                    dp(17).toFloat(), dp(17).toFloat(),
+                    dp(17).toFloat(), dp(17).toFloat(),
+                    dp(5).toFloat(), dp(5).toFloat()
+                )
+            }
+            elevation = dp(1).toFloat()
             setTextIsSelectable(true)
         }
-        val params = LinearLayout.LayoutParams(if (fromUser) -2 else -1, -2).apply {
+        val params = LinearLayout.LayoutParams(-2, -2).apply {
+            width = if (fromUser) -2 else -1
             if (fromUser) {
                 marginStart = dp(42)
                 marginEnd = dp(2)
             } else {
                 marginStart = dp(2)
-                marginEnd = dp(8)
+                marginEnd = dp(34)
             }
         }
         row.addView(bubble, params)
@@ -1032,22 +1042,34 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
             actions.addView(Button(this).apply {
                 text = "Copy"
+                text = "Copy"
                 textSize = 11f
                 isAllCaps = false
-                minHeight = dp(34)
-                setPadding(dp(8), 0, dp(8), 0)
+                minHeight = dp(32)
+                minWidth = dp(52)
+                setPadding(dp(9), 0, dp(9), 0)
                 setTextColor(secondaryText)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (dark) 0xFF20242B.toInt() else 0xFFF2F2EF.toInt())
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), if (dark) 0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
+                }
                 setOnClickListener { copyAssistantText(bubble.text.toString()) }
             }, LinearLayout.LayoutParams(-2, dp(34)))
             actions.addView(Button(this).apply {
                 text = "Share"
+                text = "Share"
                 textSize = 11f
                 isAllCaps = false
-                minHeight = dp(34)
-                setPadding(dp(8), 0, dp(8), 0)
+                minHeight = dp(32)
+                minWidth = dp(52)
+                setPadding(dp(9), 0, dp(9), 0)
                 setTextColor(secondaryText)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (dark) 0xFF20242B.toInt() else 0xFFF2F2EF.toInt())
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), if (dark) 0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
+                }
                 setOnClickListener { shareAssistantText(bubble.text.toString()) }
             }, LinearLayout.LayoutParams(-2, dp(34)))
             row.addView(actions)
