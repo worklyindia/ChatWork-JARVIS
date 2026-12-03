@@ -16,6 +16,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,39 +90,88 @@ internal fun ChatWorkComposer(
     val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
     val border = if (dark) Color(0xFF303640) else Color(0xFFDADAD4)
     val sendTint by animateColorAsState(if (value.isBlank()) muted.copy(alpha = 0.42f) else Color(0xFFE4572E), label = "composer-send")
-    Row(
-        modifier.fillMaxWidth().animateContentSize().clip(RoundedCornerShape(30.dp))
-            .background(surface).border(1.dp, border, RoundedCornerShape(30.dp)).padding(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            Modifier.size(44.dp).clip(CircleShape)
-                .background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF))
-                .border(1.dp, border, CircleShape).clickable(role = Role.Button, onClick = onAttach),
-            contentAlignment = Alignment.Center,
-        ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(23.dp)) }
-        Box(Modifier.weight(1f).heightIn(min = 44.dp).animateContentSize().padding(horizontal = 7.dp, vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 16.sp)
-            BasicTextField(
-                value = value, onValueChange = onValueChange, modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
-                cursorBrush = SolidColor(if (dark) Color(0xFFECEEF2) else Color(0xFF171816)),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend() }), maxLines = 5,
-            )
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        // Match the website's inline -> stacked threshold: measure text at the
+        // width left after the +, mic and send controls, not at the full row width.
+        val inlineTextWidth = with(density) {
+            (maxWidth - 44.dp - 36.dp - 48.dp - 44.dp).coerceAtLeast(40.dp).roundToPx()
         }
-        Box(
-            Modifier.size(44.dp).clip(CircleShape)
-                .background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF))
-                .border(1.dp, border, CircleShape).clickable(role = Role.Button, onClick = onMic),
-            contentAlignment = Alignment.Center,
-        ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(22.dp)) }
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).background(sendTint)
-                .clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
-            contentAlignment = Alignment.Center,
-        ) { Icon(ChatWorkIcons.Send, "Send message", tint = Color.White, modifier = Modifier.size(23.dp)) }
+        val shouldExpand = value.isNotBlank() && (
+            value.contains('\n') ||
+                textMeasurer.measure(
+                    text = AnnotatedString(value),
+                    style = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
+                    constraints = Constraints(maxWidth = inlineTextWidth),
+                ).lineCount > 1
+            )
+        Column(
+            Modifier.fillMaxWidth().animateContentSize()
+                .clip(RoundedCornerShape(if (shouldExpand) 24.dp else 30.dp))
+                .background(surface)
+                .border(1.dp, border, RoundedCornerShape(if (shouldExpand) 24.dp else 30.dp))
+                .padding(horizontal = 7.dp, vertical = if (shouldExpand) 9.dp else 5.dp),
+            verticalArrangement = Arrangement.spacedBy(if (shouldExpand) 4.dp else 0.dp),
+        ) {
+            if (shouldExpand) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp, max = 144.dp).padding(horizontal = 7.dp, vertical = 3.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 16.sp)
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
+                        cursorBrush = SolidColor(if (dark) Color(0xFFECEEF2) else Color(0xFF171816)),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { onSend() }),
+                        maxLines = 6,
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape)
+                        .background(if (dark) Color(0xFF20242B) else Color(0xFFF2F2EF))
+                        .border(1.dp, border, CircleShape)
+                        .clickable(role = Role.Button, onClick = onAttach),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(ChatWorkIcons.Plus, "Attach or more options", tint = ink, modifier = Modifier.size(23.dp)) }
+
+                if (!shouldExpand) {
+                    Box(Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 7.dp), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) Text("Message JARVIS…", color = muted, fontSize = 16.sp)
+                        BasicTextField(
+                            value = value,
+                            onValueChange = onValueChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
+                            cursorBrush = SolidColor(if (dark) Color(0xFFECEEF2) else Color(0xFF171816)),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { onSend() }),
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onMic),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(22.dp)) }
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(sendTint)
+                        .clickable(enabled = value.isNotBlank(), role = Role.Button, onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(ChatWorkIcons.Send, "Send message", tint = Color.White, modifier = Modifier.size(23.dp)) }
+            }
+        }
     }
 }
 
