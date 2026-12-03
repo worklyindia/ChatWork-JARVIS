@@ -77,6 +77,20 @@ internal object JarvisUiStyle {
                         child.backgroundTintList = ColorStateList.valueOf(0xFFE4572E.toInt())
                         child.minHeight = maxOf(child.minHeight, dp(activity, 48))
                     }
+                    is TextView -> if (child.text?.toString()?.trim() in setOf("‹", "←")) {
+                        val dark = ChatWorkTheme.isDark(activity)
+                        child.gravity = Gravity.CENTER
+                        child.textSize = 25f
+                        child.minWidth = dp(activity, 44)
+                        child.minHeight = dp(activity, 44)
+                        child.setTextColor(if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt())
+                        child.contentDescription = child.contentDescription ?: "Back"
+                        child.background = GradientDrawable().apply {
+                            setColor(if (dark) 0xFF171A1F.toInt() else android.graphics.Color.WHITE)
+                            setStroke(dp(activity, 1), if (dark) 0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
+                            shape = GradientDrawable.OVAL
+                        }
+                    }
                 }
                 if (child is ViewGroup) visit(child)
             }
