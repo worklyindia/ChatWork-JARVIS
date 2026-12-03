@@ -82,6 +82,7 @@ internal object ChatWorkIcons {
     val History by lazy { line("history", "M3 12a9 9 0 1 0 2.7-6.4L3 8", "M3 3v5h5", "M12 7v5l3 2") }
     val Plus by lazy { line("plus", "M12 5v14M5 12h14") }
     val Send by lazy { line("send", "M12 19V5M5.5 11.5 12 5l6.5 6.5") }
+    val AudioLines by lazy { line("audio-lines", "M2 10v4", "M6 7v10", "M10 4v16", "M14 7v10", "M18 9v6", "M22 11v2") }
     val Chevron by lazy { line("chevron", "m9 18 6-6-6-6") }
     val Close by lazy { line("close", "M6 6l12 12M18 6 6 18") }
     val More by lazy { line("more", circle(5,12,1), circle(12,12,1), circle(19,12,1)) }
@@ -93,6 +94,7 @@ internal fun ChatWorkComposer(
     onValueChange: (String) -> Unit,
     onAttach: () -> Unit,
     onSend: () -> Unit,
+    onCall: () -> Unit,
     onMic: ((String) -> Unit) -> Unit,
     onStopMic: () -> Unit,
     onCancelMic: () -> Unit,
@@ -184,11 +186,26 @@ internal fun ChatWorkComposer(
                 if (isRecording) Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
                 else Icon(ChatWorkIcons.Voice, "Voice input", tint = ink, modifier = Modifier.size(24.dp))
             }
+            val emptyComposer = value.isBlank() && !isRecording
             Box(
-                Modifier.size(44.dp).align(actionAlignment).clip(CircleShape).background(sendTint)
-                    .clickable(enabled = value.isNotBlank() || isRecording, role = Role.Button, onClick = { if (isRecording) onStopMic() else onSend() }),
+                Modifier.size(44.dp).align(actionAlignment).clip(CircleShape)
+                    .background(if (emptyComposer) Color(0xFF0A84FF) else sendTint)
+                    .clickable(role = Role.Button, onClick = {
+                        when {
+                            isRecording -> onStopMic()
+                            emptyComposer -> onCall()
+                            else -> onSend()
+                        }
+                    }),
                 contentAlignment = Alignment.Center,
-            ) { Icon(ChatWorkIcons.Send, "Send message", tint = Color.White, modifier = Modifier.size(23.dp)) }
+            ) {
+                Icon(
+                    if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
+                    if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recording" else "Send message",
+                    tint = Color.White,
+                    modifier = Modifier.size(if (emptyComposer) 23.dp else 23.dp),
+                )
+            }
         }
     }
 }
