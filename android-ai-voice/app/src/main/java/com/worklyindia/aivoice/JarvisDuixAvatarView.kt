@@ -369,6 +369,8 @@ private class TalkingPortraitView(context: Context) : View(context) {
         val cx = w * 0.5f
         val bob = if (speaking) kotlin.math.sin(phase.toDouble()).toFloat() * p(2.2f)
                   else kotlin.math.sin(frame * 0.035).toFloat() * p(1.2f)
+        val breath = kotlin.math.sin(frame * 0.028).toFloat() * p(1.8f)
+        val hairSway = kotlin.math.sin(frame * 0.022).toFloat() * p(1.6f)
         val cy = h * 0.405f + bob
 
         // Deep, softly lit video-call background.
@@ -401,9 +403,9 @@ private class TalkingPortraitView(context: Context) : View(context) {
         fill(Color.rgb(18, 42, 60))
         val shoulders = Path().apply {
             moveTo(cx-p(155f), h+p(45f))
-            quadTo(cx-p(148f), cy+p(210f), cx-p(65f), cy+p(185f))
-            lineTo(cx+p(65f), cy+p(185f))
-            quadTo(cx+p(148f), cy+p(210f), cx+p(155f), h+p(45f))
+            quadTo(cx-p(148f), cy+p(210f)+breath, cx-p(65f), cy+p(185f)+breath)
+            lineTo(cx+p(65f), cy+p(185f)+breath)
+            quadTo(cx+p(148f), cy+p(210f)+breath, cx+p(155f), h+p(45f))
             close()
         }
         canvas.drawPath(shoulders, paint)
@@ -415,7 +417,7 @@ private class TalkingPortraitView(context: Context) : View(context) {
         canvas.drawRoundRect(RectF(cx-p(34f),cy+p(103f),cx+p(34f),cy+p(218f)),p(22f),p(22f),paint)
         paint.shader = LinearGradient(cx-p(30f),cy+p(110f),cx+p(35f),cy+p(205f),
             Color.rgb(238,190,165),Color.rgb(165,103,96),Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(RectF(cx-p(31f),cy+p(105f),cx+p(31f),cy+p(218f)),p(20f),p(20f),paint)
+        canvas.drawRoundRect(RectF(cx-p(31f),cy+p(105f)+breath*0.45f,cx+p(31f),cy+p(218f)+breath),p(20f),p(20f),paint)
         paint.shader = null
 
         // Hair silhouette behind the face.
@@ -505,6 +507,15 @@ private class TalkingPortraitView(context: Context) : View(context) {
                 oval(canvas,ex-p(4.4f)+gaze,eyeTop+p(5f),ex+p(4.4f)+gaze,eyeTop+p(18f*blink),Color.rgb(20,25,29))
                 oval(canvas,ex-p(3.1f)+gaze,eyeTop+p(5f),ex+p(0.4f)+gaze,eyeTop+p(9f),Color.WHITE)
                 oval(canvas,ex+p(2f)+gaze,eyeTop+p(12f),ex+p(4f)+gaze,eyeTop+p(15f),0x99FFFFFF.toInt())
+            }
+            // Fine upper lashes give the eyes more definition at call-screen size.
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = p(0.8f)
+            paint.color = 0xAA49343A.toInt()
+            for (lashIndex in 0..2) {
+                val lx = ex + p(10f + lashIndex*3.2f)
+                canvas.drawLine(lx,eyeTop+p(2f),lx+p(2.5f),eyeTop-p(3f+lashIndex),paint)
             }
             // Upper eyeliner, tapered outer corner and lower waterline.
             paint.style=Paint.Style.STROKE
@@ -617,8 +628,8 @@ private class TalkingPortraitView(context: Context) : View(context) {
         paint.strokeWidth = p(1.1f)
         paint.color = 0x557E5554
         canvas.drawPath(Path().apply {
-            moveTo(cx-p(96f),cy-p(48f)); quadTo(cx-p(120f),cy+p(42f),cx-p(88f),cy+p(124f))
-            moveTo(cx+p(96f),cy-p(45f)); quadTo(cx+p(120f),cy+p(40f),cx+p(88f),cy+p(124f))
+            moveTo(cx-p(96f)+hairSway,cy-p(48f)); quadTo(cx-p(120f)+hairSway,cy+p(42f),cx-p(88f)+hairSway,cy+p(124f))
+            moveTo(cx+p(96f)+hairSway,cy-p(45f)); quadTo(cx+p(120f)+hairSway,cy+p(40f),cx+p(88f)+hairSway,cy+p(124f))
             moveTo(cx-p(42f),cy-p(174f)); quadTo(cx+p(3f),cy-p(191f),cx+p(43f),cy-p(165f))
         },paint)
         paint.style = Paint.Style.FILL
@@ -674,12 +685,48 @@ private class TalkingPortraitView(context: Context) : View(context) {
             0x003CEBFF,0x443CEBFF,Shader.TileMode.CLAMP)
         canvas.drawRect(cx-p(148f),scanBandY-p(13f),cx+p(148f),scanBandY+p(13f),paint)
         paint.shader = null
+        // Thin holographic floor/grid lines anchor the projected bust in the call view.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = p(0.7f)
+        paint.color = 0x223CDFFF
+        for (grid in 0..3) {
+            val gy = h-p(18f+grid*8f)
+            canvas.drawLine(cx-p(115f-grid*8f),gy,cx+p(115f-grid*8f),gy,paint)
+        }
+        paint.style = Paint.Style.FILL
         paint.color = 0x3370EFFF
         paint.strokeWidth = p(5f)
         paint.style = Paint.Style.STROKE
         canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),205f,42f,false,paint)
         canvas.drawArc(RectF(cx-p(91f),cy-p(143f),cx+p(91f),cy+p(143f)),293f,42f,false,paint)
         paint.style = Paint.Style.FILL
+
+        // Voice-reactive holographic equalizer halo, enabled only while speaking.
+        if (speaking) {
+            val pulse = 0.5f + 0.5f*kotlin.math.sin(phase.toDouble()*1.8).toFloat()
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = p(1.4f + pulse*0.8f)
+            paint.color = 0x6671EFFF
+            val ring = RectF(cx-p(153f-pulse*5f),cy-p(178f-pulse*4f),cx+p(153f-pulse*5f),cy+p(205f-pulse*4f))
+            canvas.drawArc(ring,210f,42f,false,paint)
+            canvas.drawArc(ring,288f,42f,false,paint)
+            paint.strokeWidth = p(2f)
+            for (i in 0 until 15) {
+                val x = cx + (i-7)*p(8f)
+                val energy = kotlin.math.abs(kotlin.math.sin(phase.toDouble()*1.25+i*0.72)).toFloat()
+                val bar = p(4f + energy*(if (i%3==0) 15f else 9f))
+                paint.color = if (i%3==0) 0xBB65EFFF.toInt() else 0x7765DFFF
+                canvas.drawLine(x,h-p(25f),x,h-p(25f)-bar,paint)
+            }
+            paint.style = Paint.Style.FILL
+        }
+
+        // Soft collarbone light follows the breathing motion.
+        paint.shader = LinearGradient(cx-p(72f),cy+p(171f)+breath,cx+p(72f),cy+p(171f)+breath,
+            0x007BEFFF,0x447BEFFF,Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(RectF(cx-p(70f),cy+p(166f)+breath,cx+p(70f),cy+p(170f)+breath),p(3f),p(3f),paint)
+        paint.shader = null
         canvas.restore()
 
         frame++
