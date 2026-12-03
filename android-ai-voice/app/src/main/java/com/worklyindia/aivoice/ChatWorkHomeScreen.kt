@@ -52,18 +52,18 @@ internal fun ChatWorkHomeScreen(
                 Text("JARVIS assistant", modifier = Modifier.padding(start = 22.dp, bottom = 22.dp), color = sub, fontSize = 13.sp)
                 HorizontalDivider(color = line)
                 DrawerEntry("JARVIS Setup", text, sub) { scope.launch { drawerState.close() }; onOpenSetup() }
-                DrawerEntry("AI Vision", text, sub) { drawer = false; onOpenVision() }
-                DrawerEntry("Mobile Control", text, sub) { drawer = false; onOpenMobileControl() }
-                DrawerEntry("Control Center", text, sub) { drawer = false; onOpenControl() }
-                DrawerEntry("Agent Team", text, sub) { drawer = false; onOpenAgentTeam() }
-                DrawerEntry("MCP & OAuth", text, sub) { drawer = false; onOpenMcp() }
-                DrawerEntry("API Manager", text, sub) { drawer = false; onOpenApi() }
-                DrawerEntry("Assistant Tools", text, sub) { drawer = false; onOpenTools() }
-                DrawerEntry("AI Model Downloads", text, sub) { drawer = false; onOpenDownloads() }
-                DrawerEntry("Text To Voice", text, sub) { drawer = false; onOpenTextToVoice() }
-                DrawerEntry("Voice To Text", text, sub) { drawer = false; onOpenVoiceToText() }
-                DrawerEntry("Data Collection", text, sub) { drawer = false; onOpenData() }
-                DrawerEntry("Picture-in-Picture", text, sub) { drawer = false; onOpenPiP() }
+                DrawerEntry("AI Vision", text, sub) { scope.launch { drawerState.close() }; onOpenVision() }
+                DrawerEntry("Mobile Control", text, sub) { scope.launch { drawerState.close() }; onOpenMobileControl() }
+                DrawerEntry("Control Center", text, sub) { scope.launch { drawerState.close() }; onOpenControl() }
+                DrawerEntry("Agent Team", text, sub) { scope.launch { drawerState.close() }; onOpenAgentTeam() }
+                DrawerEntry("MCP & OAuth", text, sub) { scope.launch { drawerState.close() }; onOpenMcp() }
+                DrawerEntry("API Manager", text, sub) { scope.launch { drawerState.close() }; onOpenApi() }
+                DrawerEntry("Assistant Tools", text, sub) { scope.launch { drawerState.close() }; onOpenTools() }
+                DrawerEntry("AI Model Downloads", text, sub) { scope.launch { drawerState.close() }; onOpenDownloads() }
+                DrawerEntry("Text To Voice", text, sub) { scope.launch { drawerState.close() }; onOpenTextToVoice() }
+                DrawerEntry("Voice To Text", text, sub) { scope.launch { drawerState.close() }; onOpenVoiceToText() }
+                DrawerEntry("Data Collection", text, sub) { scope.launch { drawerState.close() }; onOpenData() }
+                DrawerEntry("Picture-in-Picture", text, sub) { scope.launch { drawerState.close() }; onOpenPiP() }
             }
         },
         scrimColor = Color.Black.copy(alpha = 0.48f)
