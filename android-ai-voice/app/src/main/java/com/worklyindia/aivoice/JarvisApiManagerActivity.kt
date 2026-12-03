@@ -68,7 +68,7 @@ class JarvisApiManagerActivity:Activity(){
    }else{
     val item=items.firstOrNull{"api:"+it.id==row} ?: return@forEachIndexed
     card.addView(TextView(this).apply{text="${position+1}. "+item.provider.label;textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-    card.addView(TextView(this).apply{text="Model: "+item.model+"\\nAPI key: ••••••••••••";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
+    card.addView(TextView(this).apply{text="Model: "+item.model+"\nAPI key: ••••••••••••";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
     val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
     fun icon(label:String,description:String,enabled:Boolean=true,run:()->Unit){
      val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=18f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;minHeight=dp(44);minWidth=dp(44);setOnClickListener{run()};background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}}
