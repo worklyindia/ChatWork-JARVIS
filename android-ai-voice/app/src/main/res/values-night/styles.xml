@@ -3,11 +3,11 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#E4572E</item>
         <item name="android:windowBackground">#0E1013</item>
-        <item name="android:statusBarColor">#0B1220</item>
-        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="android:statusBarColor">#0E1013</item>
+        <item name="android:navigationBarColor">#0E1013</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:windowSplashScreenBackground">#0B1220</item>
+        <item name="android:windowSplashScreenBackground">#0E1013</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_workly_voice</item>
             <item name="android:windowLightNavigationBar">false</item>
     </style>
