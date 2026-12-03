@@ -139,7 +139,16 @@ class JarvisSetupActivity:Activity(){
   labels.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
   labels.addView(TextView(this).apply{text=description;textSize=12f;setTextColor(muted);setPadding(0,dp(3),dp(8),0)})
   row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
-  val toggle=android.widget.Switch(this).apply{isChecked=initial}
+  val toggle=android.widget.Switch(this).apply{
+   isChecked=initial
+   val states=arrayOf(intArrayOf(android.R.attr.state_checked),intArrayOf())
+   thumbTintList=android.content.res.ColorStateList(states,intArrayOf(0xFFFFFFFF.toInt(),0xFFB7BEC8.toInt()))
+   trackTintList=android.content.res.ColorStateList(states,intArrayOf(0xFFE4572E.toInt(),0xFF68717D.toInt()))
+   showText=false
+   minWidth=dp(52)
+   minimumHeight=dp(48)
+   contentDescription=title
+  }
   toggle.setOnCheckedChangeListener{_,enabled->onChange(enabled,toggle)}
   row.addView(toggle)
   val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(row,lp)
