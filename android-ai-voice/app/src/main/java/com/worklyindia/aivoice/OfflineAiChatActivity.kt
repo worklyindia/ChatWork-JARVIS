@@ -6,6 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -267,7 +269,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                 scrimColor = Color.Black.copy(alpha = 0.48f),
                 drawerContent = {
                     ModalDrawerSheet(drawerContainerColor = surfaceColor) {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Keep the drawer header close to the status-bar inset and
+                        // make the complete menu content vertically scrollable on
+                        // short phone screens, so every destination remains reachable.
+                        Column(
+                            Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
+                        ) {
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(40.dp).background(Color(0xFFE4572E).copy(alpha = .14f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                                 Icon(ChatWorkIcons.Sparkles, null, tint = Color(0xFFE4572E), modifier = Modifier.size(22.dp))
                             }
@@ -295,6 +303,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("Export conversation", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; exportConversation() }
                         ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
                         ChatWorkDrawerRow("Privacy & device status", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; showChatOptions(chatScroll) }
+                        }
                     }
                 },
             ) {
