@@ -30,6 +30,12 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        // Open directly into the AI conversation. The old standalone Home screen
+        // remains unused so launch always lands on the ChatWork chat page.
+        startActivity(Intent(this, OfflineAiChatActivity::class.java))
+        finish()
+        return
+
         // Register this installation's push token after the owner device is paired.
         // One-time privacy migration: older builds registered a relay worker and FCM token
         // automatically after sign-in. New builds require explicit opt-in, so revoke old
