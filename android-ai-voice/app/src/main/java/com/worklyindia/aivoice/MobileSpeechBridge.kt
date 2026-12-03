@@ -176,22 +176,30 @@ internal object MobileSpeechBridge {
                                     val isFemale = Regex("\\bfemale\\b").containsMatchIn(identity)
                                     if (expectedGender == "male") isMale else isFemale
                                 }
-                            check(preferredVoice != null) {
+                            if (preferredVoice == null) {
                                 val available = current?.voices
                                     ?.filter { it.locale.language == locale.language }
                                     ?.take(8)?.joinToString { it.name }
                                     .orEmpty()
-                                "No installed \${expectedGender} \${locale.displayName} voice was found on this phone. Install matching voice data in Android Text-to-Speech settings. Available voices: \$available. JARVIS stopped instead of silently speaking in the wrong voice."
-                            }
-                            check(current?.setVoice(preferredVoice) == TextToSpeech.SUCCESS) {
-                                "Android could not activate the selected \${expectedGender} voice. Check Android Text-to-Speech settings."
-                            }
-                            initialized.countDown()
-                            if (generation.get() == session) current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-                            else {
-                                current?.stop()
-                                current?.shutdown()
+                                failure.set(IllegalStateException(
+                                    "No installed \${expectedGender} \${locale.displayName} voice was found on this phone. Install matching voice data in Android Text-to-Speech settings. Available voices: \$available. JARVIS stopped instead of silently speaking in the wrong voice."
+                                ))
+                                initialized.countDown()
                                 spoken.countDown()
+                            } else if (current?.setVoice(preferredVoice) != TextToSpeech.SUCCESS) {
+                                failure.set(IllegalStateException(
+                                    "Android could not activate the selected \${expectedGender} voice. Check Android Text-to-Speech settings."
+                                ))
+                                initialized.countDown()
+                                spoken.countDown()
+                            } else {
+                                initialized.countDown()
+                                if (generation.get() == session) current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                                else {
+                                    current?.stop()
+                                    current?.shutdown()
+                                    spoken.countDown()
+                                }
                             }
                         }
                     }
