@@ -20,6 +20,8 @@ import kotlin.math.roundToInt
 /** Duix-backed local avatar view using the smallest bundled female model (Sophie). */
 internal class JarvisDuixAvatarView(
     context: Context,
+    private val avatarModelUrl: String,
+    private val avatarName: String,
     private val onAudioStart: () -> Unit,
     private val onAudioEnd: () -> Unit,
     private val onError: (String) -> Unit
@@ -58,7 +60,7 @@ internal class JarvisDuixAvatarView(
         } else {
             statusLabel.text = "VOICE CALL · LIGHTWEIGHT MODE"
         }
-        statusLabel.text = "SOPHIE · PREPARING"
+        statusLabel.text = if (avatarModelUrl.isBlank()) "AVATAR OFF" else "${avatarName.uppercase()} · PREPARING"
         statusLabel.textSize = 10f
         statusLabel.letterSpacing = 0.12f
         statusLabel.setTextColor(0xFF72E8F8.toInt())
@@ -68,6 +70,10 @@ internal class JarvisDuixAvatarView(
     }
 
     fun prepare() {
+        if (avatarModelUrl.isBlank()) {
+            statusLabel.text = "AVATAR OFF"
+            return
+        }
         if (!supportedOnDevice) {
             statusLabel.text = "VOICE CALL · LIGHTWEIGHT MODE"
             onError("Duix avatar needs 8 GB RAM. ChatWork voice call will continue without the 3D avatar.")
@@ -80,19 +86,19 @@ internal class JarvisDuixAvatarView(
                         VirtualModelUtil.baseConfigDownload(context, BASE_CONFIG_URL, callback)
                     }
                 }
-                if (!VirtualModelUtil.checkModel(context, SOPHIE_MODEL_URL)) {
-                    downloadAndWait("Downloading Sophie female avatar") { callback ->
-                        VirtualModelUtil.modelDownload(context, SOPHIE_MODEL_URL, callback)
+                if (!VirtualModelUtil.checkModel(context, avatarModelUrl)) {
+                    downloadAndWait("Preparing $avatarName avatar") { callback ->
+                        VirtualModelUtil.modelDownload(context, avatarModelUrl, callback)
                     }
                 }
                 val ready = CountDownLatch(1)
                 var failure: String? = null
                 post {
                     try {
-                        val instance = DUIX(context, SOPHIE_MODEL_URL, renderer ?: error("Duix renderer is unavailable")) { event, message, _ ->
+                        val instance = DUIX(context, avatarModelUrl, renderer ?: error("Duix renderer is unavailable")) { event, message, _ ->
                             when (event) {
                                 Constant.CALLBACK_EVENT_INIT_READY -> {
-                                    statusLabel.text = "SOPHIE · READY"
+                                    statusLabel.text = "${avatarName.uppercase()} · READY"
                                     ready.countDown()
                                 }
                                 Constant.CALLBACK_EVENT_INIT_ERROR -> {
@@ -161,10 +167,10 @@ internal class JarvisDuixAvatarView(
 
     fun setMode(mode: Mode) {
         statusLabel.text = when (mode) {
-            Mode.IDLE -> "SOPHIE · STANDBY"
-            Mode.LISTENING -> "SOPHIE · LISTENING"
-            Mode.THINKING -> "SOPHIE · THINKING"
-            Mode.SPEAKING -> "SOPHIE · SPEAKING"
+            Mode.IDLE -> "${avatarName.uppercase()} · STANDBY"
+            Mode.LISTENING -> "${avatarName.uppercase()} · LISTENING"
+            Mode.THINKING -> "${avatarName.uppercase()} · THINKING"
+            Mode.SPEAKING -> "${avatarName.uppercase()} · SPEAKING"
         }
     }
 
