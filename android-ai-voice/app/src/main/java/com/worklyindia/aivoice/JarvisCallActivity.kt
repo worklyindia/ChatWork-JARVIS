@@ -212,6 +212,7 @@ class JarvisCallActivity : ComponentActivity() {
             this,
             activeAvatar.second,
             activeAvatar.first,
+            portraitGender = cfg.voiceGender,
             onAudioStart = {
                 runOnUiThread {
                     if (!ended.get()) {
@@ -558,6 +559,8 @@ class JarvisCallActivity : ComponentActivity() {
         return FloatArray(captured.size) { captured[it].toFloat() / Short.MAX_VALUE.toFloat() }
     }
 
+    private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
+
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
         val manager = SpeechPackDownloadManager(this)
         val pack = when (model) {
@@ -574,7 +577,12 @@ class JarvisCallActivity : ComponentActivity() {
                 engine.synthesizeToWav(text, output)
             }
             "kokoro" -> {
-                val voice = if (language == "hi") "hf_alpha" else "af_heart"
+                val voice = when {
+                    cfgVoiceGender() == "male" && language == "hi" -> "hm_omega"
+                    cfgVoiceGender() == "male" -> "am_adam"
+                    language == "hi" -> "hf_alpha"
+                    else -> "af_heart"
+                }
                 KokoroTtsEngine(this).use { engine ->
                     engine.synthesizeToWav(pack, manager.modelDirectory(pack), text, voice, output)
                 }
@@ -600,7 +608,7 @@ class JarvisCallActivity : ComponentActivity() {
         hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
         val memory = android.app.ActivityManager.MemoryInfo()
         (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memory)
-        if (memory.totalMem < 8L * 1024L * 1024L * 1024L) {
+        if (memory.totalMem < 8L * 1024L * 1024L * 1024L || JarvisSettingsStore.read(this).voiceGender == "male") {
             // Low-RAM fallback: play the selected TTS WAV directly. Never initialize
             // Duix or let its memory requirement take down the whole voice call.
             status.text = "Speaking · lightweight voice mode"
