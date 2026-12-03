@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,16 +41,17 @@ internal fun ChatWorkHomeScreen(
     val sub = if (dark) Color(0xFF9BA3AF) else Color(0xFF66675F)
     val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
     val accent = Color(0xFFE4572E)
-    var drawer by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
 
     ModalNavigationDrawer(
-        drawerState = rememberDrawerState(if (drawer) DrawerValue.Open else DrawerValue.Closed),
+        drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(drawerContainerColor = surface) {
                 Text("ChatWork", modifier = Modifier.padding(start = 22.dp, top = 26.dp, bottom = 4.dp), color = text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text("JARVIS assistant", modifier = Modifier.padding(start = 22.dp, bottom = 22.dp), color = sub, fontSize = 13.sp)
                 HorizontalDivider(color = line)
-                DrawerEntry("JARVIS Setup", text, sub) { drawer = false; onOpenSetup() }
+                DrawerEntry("JARVIS Setup", text, sub) { scope.launch { drawerState.close() }; onOpenSetup() }
                 DrawerEntry("AI Vision", text, sub) { drawer = false; onOpenVision() }
                 DrawerEntry("Mobile Control", text, sub) { drawer = false; onOpenMobileControl() }
                 DrawerEntry("Control Center", text, sub) { drawer = false; onOpenControl() }
@@ -72,7 +74,7 @@ internal fun ChatWorkHomeScreen(
                 TopAppBar(
                     title = { Text("ChatWork", color = text, fontWeight = FontWeight.Bold) },
                     navigationIcon = {
-                        Text("☰", modifier = Modifier.clickable { drawer = true }.padding(horizontal = 18.dp, vertical = 12.dp), color = text, fontSize = 22.sp)
+                        Text("☰", modifier = Modifier.clickable { scope.launch { drawerState.open() } }.padding(horizontal = 18.dp, vertical = 12.dp), color = text, fontSize = 22.sp)
                     },
                     actions = {
                         Text("JARVIS", modifier = Modifier.padding(end = 16.dp).clickable { onOpenSetup() }, color = accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

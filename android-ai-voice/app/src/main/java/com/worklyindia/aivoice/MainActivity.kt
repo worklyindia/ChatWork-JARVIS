@@ -1,21 +1,18 @@
 package com.worklyindia.aivoice
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.LinearLayout
 import android.widget.TextView
-import com.airbnb.lottie.LottieAnimationView
 
 /** ChatWork Home screen with the bundled JARVIS Lottie animation. */
 class MainActivity : ComponentActivity() {
     private var dark = false
-    private var signalAnimationView: LottieAnimationView? = null
     private var voicePreviewView: TextView? = null
     private var voicePreviewReceiverRegistered = false
     private val voicePreviewReceiver = object : android.content.BroadcastReceiver() {
@@ -105,13 +102,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        signalAnimationView?.resumeAnimation()
         registerVoicePreviewReceiver()
         renderVoicePreview()
     }
 
     override fun onPause() {
-        signalAnimationView?.pauseAnimation()
         if (voicePreviewReceiverRegistered) {
             runCatching { unregisterReceiver(voicePreviewReceiver) }
             voicePreviewReceiverRegistered = false
@@ -146,8 +141,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        signalAnimationView?.cancelAnimation()
-        signalAnimationView = null
         super.onDestroy()
     }
 
@@ -155,6 +148,5 @@ class MainActivity : ComponentActivity() {
         private const val REQUEST_NOTIFICATIONS = 2101
     }
 
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
 
