@@ -8,6 +8,7 @@ on:
       - feature/workly-ai-voice-server-app
       - feat/voice-settings-connection-call-history
       - feat/jarvis-completion-code-pass
+      - feat/openphoneuse-ui-port
     paths:
       - "android-ai-voice/**"
       - ".github/workflows/chatwork-android.yml"
