@@ -62,6 +62,7 @@ import kotlinx.coroutines.launch
 
 class OfflineAiChatActivity : ComponentActivity() {
     private var composeDraft by mutableStateOf("")
+    private var chatHasMessages by mutableStateOf(false)
     private var composeVoiceRecording by mutableStateOf(false)
     private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -115,6 +116,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             addMessage(turn.assistant, false)
         }
         if (chatMessages.childCount > 0) {
+            chatHasMessages = true
             chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         }
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
@@ -321,6 +323,18 @@ class OfflineAiChatActivity : ComponentActivity() {
                         dark = dark,
                         modifier = Modifier.fillMaxSize()
                     )
+                    if (!chatHasMessages) {
+                        ChatWorkWelcome(
+                            dark = dark,
+                            onSuggestion = { suggestion ->
+                                composeDraft = suggestion
+                                promptInput.setText(suggestion)
+                                promptInput.setSelection(suggestion.length)
+                            },
+                            modifier = Modifier.align(Alignment.Center).fillMaxWidth()
+                                .padding(horizontal = 10.dp).padding(bottom = 78.dp)
+                        )
+                    }
                     // Full-height transparent message viewport sits behind the fixed
                     // controls. Extra scroll padding keeps the first/last message clear
                     // of the overlaid toolbar and composer while allowing the page
@@ -698,6 +712,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         promptInput.setText("")
         composeDraft = ""
+        chatHasMessages = true
         addMessage(prompt, true)
         thinkingBubble = addMessage("Thinking", false)
         startThinkingAnimation()
