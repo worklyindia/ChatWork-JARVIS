@@ -211,17 +211,17 @@ internal class JarvisFacialMorphDriver(modelInstance: ModelInstance) {
         else Log.i("JarvisFace", "Bound ${bindings.sumOf { it.names.size }} facial morph targets.")
     }
 
-    fun update(mode: Jarvis3DAvatarView.Mode, emotion: JarvisEmotionEngine.Emotion,
+    fun update(mode: JarvisDuixAvatarView.Mode, emotion: JarvisEmotionEngine.Emotion,
                speechWeights: Map<String, Float>, frameTimeNanos: Long) {
         if (bindings.isEmpty()) return
         val values = emotionWeights(emotion).toMutableMap()
         when (mode) {
-            Jarvis3DAvatarView.Mode.LISTENING -> {
+            JarvisDuixAvatarView.Mode.LISTENING -> {
                 values["browInnerUp"] = max(values["browInnerUp"] ?: 0f, 0.18f)
                 values["eyeWideLeft"] = max(values["eyeWideLeft"] ?: 0f, 0.12f)
                 values["eyeWideRight"] = max(values["eyeWideRight"] ?: 0f, 0.12f)
             }
-            Jarvis3DAvatarView.Mode.THINKING -> {
+            JarvisDuixAvatarView.Mode.THINKING -> {
                 values["browInnerUp"] = max(values["browInnerUp"] ?: 0f, 0.22f)
                 values["eyeLookUpLeft"] = 0.18f
                 values["eyeLookUpRight"] = 0.18f
