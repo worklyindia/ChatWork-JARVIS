@@ -151,7 +151,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             // the page surface, never a second header/footer background strip.
             background = null
             elevation = 0f
-            setPadding(0, dp(8), 0, dp(24))
+            setPadding(0, dp(72), 0, dp(120))
             isVerticalScrollBarEnabled = false
             chatMessages = LinearLayout(this@OfflineAiChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
@@ -309,9 +309,19 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 },
             ) {
-                Column(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
-                    // Fixed toolbar: it never participates in the message scroll.
-                    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
+                    // Full-height transparent message viewport sits behind the fixed
+                    // controls. Extra scroll padding keeps the first/last message clear
+                    // of the overlaid toolbar and composer while allowing the page
+                    // background to remain continuous during scrolling.
+                    AndroidView(
+                        factory = { chatScroll },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
@@ -320,14 +330,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                             Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
                         }
                     }
-                    AndroidView(factory = { status }, modifier = Modifier.fillMaxWidth())
-                    // Workly India web chat equivalent: the message viewport consumes
-                    // every pixel between the fixed header/status and fixed composer.
-                    // Only this AndroidView scrolls; header and composer stay outside it.
-                    AndroidView(
-                        factory = { chatScroll },
-                        modifier = Modifier.weight(1f, fill = true).fillMaxWidth()
-                    )
                     ChatWorkComposer(
                         value = composeDraft,
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
@@ -335,7 +337,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onSend = { promptInput.setText(composeDraft); sendPrompt() },
                         onMic = { if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput() },
                         dark = dark,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
                 }
             }
