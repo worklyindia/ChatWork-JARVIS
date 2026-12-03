@@ -1,8 +1,8 @@
 <resources>
     <style name="WorklyVoiceTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#7EA7FF</item>
-        <item name="android:windowBackground">#0B1220</item>
+        <item name="android:colorAccent">#E4572E</item>
+        <item name="android:windowBackground">#0E1013</item>
         <item name="android:statusBarColor">#0B1220</item>
         <item name="android:navigationBarColor">#0B1220</item>
         <item name="android:windowLightStatusBar">false</item>
