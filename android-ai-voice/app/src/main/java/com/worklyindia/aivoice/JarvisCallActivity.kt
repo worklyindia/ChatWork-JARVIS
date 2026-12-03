@@ -32,6 +32,8 @@ class JarvisCallActivity : ComponentActivity() {
     @Volatile private var activeRecorder: AudioRecord? = null
     @Volatile private var bargeInMonitor: JarvisBargeInMonitor? = null
     private var player: MediaPlayer? = null
+    @Volatile private var micMuted = false
+    @Volatile private var speakerEnabled = true
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
@@ -142,122 +144,117 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun buildUi() {
-        val bg = 0xFF030B1A.toInt()
-        val cyan = 0xFF27CFFF.toInt()
-        val muted = 0xFF9CB6D5.toInt()
+        val bg = 0xFF050B16.toInt()
+        val cyan = 0xFF39D8F5.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), dp(8), dp(14), dp(12))
+            setPadding(dp(18), dp(8), dp(18), dp(14))
             setBackgroundColor(bg)
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), 0, dp(4), 0)
         }
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        brand.addView(TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "ChatWork"
-            textSize = 20f
+            textSize = 19f
             setTextColor(0xFFF4F8FF.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        })
-        brand.addView(TextView(this).apply {
-            text = "VOICE CALL · LISA"
-            textSize = 10f
-            letterSpacing = 0.16f
-            setTextColor(muted)
-        })
-        header.addView(brand, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }, LinearLayout.LayoutParams(0, dp(54), 1f))
         header.addView(TextView(this).apply {
-            text = "●  LIVE"
+            text = "●  LIVE CALL"
             textSize = 11f
             letterSpacing = 0.08f
-            setTextColor(0xFF66F2B0.toInt())
+            setTextColor(0xFF69F2B0.toInt())
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = callPanel(0xFF0C2330.toInt(), 0xFF176A83.toInt())
+            setPadding(dp(13), dp(9), dp(13), dp(9))
+            background = callPanel(0xFF0C2530.toInt(), 0xFF176A83.toInt())
         })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
 
+        // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
         hologram = Jarvis3DAvatarView(this).apply {
-            contentDescription = "Lisa, JARVIS female 3D holographic avatar"
+            contentDescription = "Live JARVIS video-call avatar"
             setMode(Jarvis3DAvatarView.Mode.IDLE)
         }
-        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 4.8f))
+        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1f))
 
         status = TextView(this).apply {
-            text = "Preparing voice session…"
-            textSize = 13f
+            text = "Connecting…"
+            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(cyan)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = callPanel(0xFF0B1B30.toInt(), 0xFF15506C.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(8)
-        })
-
-        val scrollContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            addView(makeBodyText("YOU  ·  Waiting for your voice…").also { transcript = it })
-            addView(makeBodyText("LISA  ·  Your reply will appear here.").also { reply = it })
-        }
-        root.addView(ScrollView(this).apply {
-            isFillViewport = false
-            addView(scrollContent)
-        }, LinearLayout.LayoutParams(-1, 0, 1.7f))
-
-        root.addView(TextView(this).apply {
-            text = "LISTENING AUTOMATICALLY  ·  SPEAK NATURALLY"
-            textSize = 10f
-            letterSpacing = 0.08f
-            gravity = Gravity.CENTER
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(8))
-        }, LinearLayout.LayoutParams(-1, dp(34)))
+        root.addView(status, LinearLayout.LayoutParams(-1, dp(34)))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun actionButton(label: String, onClick: () -> Unit, emphasized: Boolean = false) {
-            val button = android.widget.Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 11f
-                setTextColor(if (emphasized) 0xFFFFFFFF.toInt() else 0xFFDCEBFF.toInt())
-                background = callPanel(
-                    if (emphasized) 0xFF123D65.toInt() else 0xFF101F36.toInt(),
-                    if (emphasized) cyan else 0xFF294A70.toInt()
-                )
+        fun callButton(symbol: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
+            val button = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                background = callPanel(fill, stroke)
+                setPadding(dp(8), dp(7), dp(8), dp(7))
                 setOnClickListener { onClick() }
-                minHeight = dp(46)
-                minimumHeight = dp(46)
-                setPadding(dp(3), 0, dp(3), 0)
+                addView(TextView(this@JarvisCallActivity).apply {
+                    text = symbol
+                    textSize = 23f
+                    gravity = Gravity.CENTER
+                    setTextColor(0xFFFFFFFF.toInt())
+                })
+                addView(TextView(this@JarvisCallActivity).apply {
+                    text = label
+                    textSize = 10f
+                    gravity = Gravity.CENTER
+                    setTextColor(0xFFE4EDF8.toInt())
+                })
             }
-            actions.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+            actions.addView(button, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
             })
         }
-        actionButton("AI Vision", {
-            startActivity(android.content.Intent(this@JarvisCallActivity, JarvisAiVisionActivity::class.java))
-        })
-        actionButton("Background", {
+        callButton("🎙", "Mic On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
+            micMuted = !micMuted
+            if (micMuted) {
+                runCatching { activeRecorder?.stop() }
+                stopBargeInMonitoring()
+                status.text = "Microphone muted"
+            } else {
+                status.text = "Microphone on · Listening…"
+                if (!turnRunning.get()) startListening()
+            }
+            (actions.getChildAt(0) as? LinearLayout)?.let { button ->
+                (button.getChildAt(1) as? TextView)?.text = if (micMuted) "Mic Off" else "Mic On"
+            }
+        }
+        callButton("🔊", "Speaker On", 0xFF14263C.toInt(), 0xFF315578.toInt()) {
+            speakerEnabled = !speakerEnabled
+            val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            @Suppress("DEPRECATION")
+            runCatching { audio.isSpeakerphoneOn = speakerEnabled }
+            status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
+            (actions.getChildAt(1) as? LinearLayout)?.let { button ->
+                (button.getChildAt(1) as? TextView)?.text = if (speakerEnabled) "Speaker On" else "Speaker Off"
+            }
+        }
+        callButton("✕", "End Call", 0xFFB42335.toInt(), 0xFFFF6575.toInt()) {
             finishCall()
-            startActivity(android.content.Intent(this@JarvisCallActivity, AssistantToolsActivity::class.java))
+        }
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(76)).apply {
+            topMargin = dp(8)
         })
-        actionButton("End Call", { finishCall() }, emphasized = true)
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(54)))
         setContentView(root)
+        // Keep the existing conversation pipeline, but never render spoken text or AI replies.
+        transcript = TextView(this)
+        reply = TextView(this)
     }
 
     private fun callPanel(fill: Int, stroke: Int): android.graphics.drawable.Drawable =
@@ -278,7 +275,7 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun startListening() {
-        if (ended.get() || isFinishing || !turnRunning.compareAndSet(false, true)) return
+        if (ended.get() || isFinishing || micMuted || !turnRunning.compareAndSet(false, true)) return
         val cfg = JarvisSettingsStore.read(this)
         status.text = "Listening automatically · Speak now"
         hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
@@ -303,8 +300,8 @@ class JarvisCallActivity : ComponentActivity() {
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            status.text = "I didn't hear clear speech. Listening again…"
-                            status.postDelayed({ startListening() }, 800L)
+                            status.text = if (micMuted) "Microphone muted" else "Listening again…"
+                            if (!micMuted) status.postDelayed({ startListening() }, 800L)
                         }
                     }
                     return@execute
@@ -549,7 +546,7 @@ class JarvisCallActivity : ComponentActivity() {
 
     private fun startBargeInMonitoring() {
         stopBargeInMonitoring()
-        if (ended.get() || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        if (ended.get() || micMuted || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         val config = JarvisSettingsStore.read(this)
         val wakeSession = runCatching {
             WakeWordEngineFactory.open(this, config.wakeWordModel, config.wakeWordPhrase)
