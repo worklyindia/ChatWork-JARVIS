@@ -958,7 +958,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             setTextIsSelectable(true)
         }
         val params = LinearLayout.LayoutParams(-2, -2).apply {
-            width = if (fromUser) -2 else -1
+            width = if (fromUser || (!fromUser && value == "Thinking")) -2 else -1
             if (fromUser) {
                 marginStart = dp(42)
                 marginEnd = dp(2)
@@ -968,23 +968,30 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
         }
         if (!fromUser && value == "Thinking") {
+            val thinkingLine = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
             val miniAnimation = LottieAnimationView(this).apply {
                 setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
                 repeatCount = LottieDrawable.INFINITE
                 repeatMode = LottieDrawable.RESTART
                 scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
                 setPadding(0, 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-                    gravity = Gravity.START
-                    bottomMargin = dp(3)
-                    marginStart = dp(4)
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginStart = dp(2)
+                    marginEnd = dp(5)
                 }
                 playAnimation()
             }
             thinkingAvatar = miniAnimation
-            row.addView(miniAnimation)
+            thinkingLine.addView(miniAnimation)
+            thinkingLine.addView(bubble, params)
+            row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
+        } else {
+            row.addView(bubble, params)
         }
-        row.addView(bubble, params)
         if (!fromUser) {
             val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
