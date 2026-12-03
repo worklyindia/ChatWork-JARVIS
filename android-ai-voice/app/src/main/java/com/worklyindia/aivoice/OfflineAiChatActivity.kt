@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.viewinterop.AndroidView
 import android.app.AlertDialog
+import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.ClipData
@@ -70,6 +71,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     )
     private lateinit var chatMessages: LinearLayout
     private var thinkingBubble: TextView? = null
+    private var thinkingAnimator: ValueAnimator? = null
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
     private lateinit var micButton: Button
@@ -609,7 +611,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         promptInput.setText("")
         composeDraft = ""
         addMessage(prompt, true)
-        thinkingBubble = addMessage("Thinking…", false)
+        thinkingBubble = addMessage("Thinking", false)
+        startThinkingAnimation()
         sendButton.isEnabled = false
         sendButton.alpha = 0.55f
         status.visibility = View.VISIBLE
@@ -1047,7 +1050,27 @@ class OfflineAiChatActivity : ComponentActivity() {
         startActivity(Intent.createChooser(share, "Share AI reply"))
     }
 
+    private fun startThinkingAnimation() {
+        thinkingAnimator?.cancel()
+        val bubble = thinkingBubble ?: return
+        thinkingAnimator = ValueAnimator.ofInt(0, 3).apply {
+            duration = 1050L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            addUpdateListener { animator ->
+                if (thinkingBubble === bubble && !isFinishing) {
+                    val dots = animator.animatedValue as Int
+                    bubble.text = "Thinking" + ".".repeat(dots)
+                    bubble.alpha = 0.58f + (dots * 0.12f)
+                }
+            }
+            start()
+        }
+    }
+
     private fun replaceThinking(answer: String) {
+        thinkingAnimator?.cancel()
+        thinkingAnimator = null
         val bubble = thinkingBubble
         if (bubble != null) {
             bubble.text = formatAssistantMarkdown(answer)
@@ -1111,6 +1134,8 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        thinkingAnimator?.cancel()
+        thinkingAnimator = null
         offlineRecording = false
         activeAudioRecord?.let { runCatching { it.stop() }; it.release() }
         val wakeServiceActive = WakeWordAssistantService.isRunning
