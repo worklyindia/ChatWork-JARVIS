@@ -13,7 +13,7 @@ import android.widget.TextView
 import com.airbnb.lottie.LottieAnimationView
 
 /** ChatWork Home screen with the bundled JARVIS Lottie animation. */
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private var dark = false
     private var signalAnimationView: LottieAnimationView? = null
     private var voicePreviewView: TextView? = null
@@ -52,166 +52,28 @@ class MainActivity : Activity() {
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(bg)
+        setContent {
+            ChatWorkHomeScreen(
+                dark = dark,
+                onOpenChat = {
+                    startActivity(Intent(this@MainActivity, OfflineAiChatActivity::class.java)
+                        .putExtra(OfflineAiChatActivity.EXTRA_VOICE_TEST_MODE, true))
+                },
+                onOpenSetup = { startActivity(Intent(this@MainActivity, JarvisSetupActivity::class.java)) },
+                onOpenVoiceToText = { startActivity(Intent(this@MainActivity, VoiceToTextActivity::class.java)) },
+                onOpenTextToVoice = { startActivity(Intent(this@MainActivity, TextToVoiceActivity::class.java)) },
+                onOpenTools = { startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java)) },
+                onOpenDownloads = { startActivity(Intent(this@MainActivity, SpeechDownloadsActivity::class.java)) },
+                onOpenData = { startActivity(Intent(this@MainActivity, DataCollectionActivity::class.java)) },
+                onOpenVision = { startActivity(Intent(this@MainActivity, JarvisAiVisionActivity::class.java)) },
+                onOpenControl = { startActivity(Intent(this@MainActivity, JarvisControlCenterActivity::class.java)) },
+                onOpenAgentTeam = { startActivity(Intent(this@MainActivity, JarvisAgentTeamActivity::class.java)) },
+                onOpenMcp = { startActivity(Intent(this@MainActivity, JarvisMcpSettingsActivity::class.java)) },
+                onOpenApi = { startActivity(Intent(this@MainActivity, JarvisApiManagerActivity::class.java)) },
+                onOpenMobileControl = { startActivity(Intent(this@MainActivity, MobileControlActivity::class.java)) },
+                onOpenPiP = { enterJarvisPictureInPicture() },
+            )
         }
-
-        root.addView(TextView(this).apply {
-            text = "JARVIS"; textSize = 18f; gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF2878F0.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), dp(12), dp(12), dp(12))
-            isClickable = true; isFocusable = true
-            setOnClickListener { startActivity(Intent(this@MainActivity, JarvisSetupActivity::class.java)) }
-        }, LinearLayout.LayoutParams(-1, dp(58)))
-        // Live JARVIS transcript: shows the exact recognized command until a reply arrives.
-        val voicePreview = TextView(this).apply {
-            textSize = 14f
-            setTextColor(if (dark) 0xFFEAF2FF.toInt() else 0xFF17324F.toInt())
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            maxLines = 5
-            visibility = android.view.View.GONE
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF172B43.toInt() else 0xFFE7F1FF.toInt())
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), if (dark) 0xFF345477.toInt() else 0xFFB9D4F5.toInt())
-            }
-            contentDescription = "Live JARVIS voice input and AI reply"
-        }
-        voicePreviewView = voicePreview
-        root.addView(voicePreview, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(dp(16), dp(4), dp(16), dp(8))
-        })
-
-        // Center animation occupies the free space between system bars and bottom action.
-        val signalAnimation = LottieAnimationView(this).apply {
-            setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-            repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            contentDescription = "ChatWork JARVIS 3D animated home graphic"
-        }
-        signalAnimationView = signalAnimation
-        root.addView(signalAnimation, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        root.addView(TextView(this).apply {
-            text = "ChatWork"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF142033.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(2), dp(8), dp(4))
-            contentDescription = "ChatWork"
-        }, LinearLayout.LayoutParams(-1, dp(44)))
- 
-        root.addView(TextView(this).apply {
-            text = "AI Chat · Voice Test"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF1769C2.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            isClickable = true
-            isFocusable = true
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF1B3555.toInt() else 0xFFE3F0FF.toInt())
-                cornerRadius = dp(14).toFloat()
-            }
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, OfflineAiChatActivity::class.java)
-                    .putExtra(OfflineAiChatActivity.EXTRA_VOICE_TEST_MODE, true))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(64)).apply {
-            setMargins(dp(16), dp(8), dp(16), dp(8))
-        })
-
-        root.addView(TextView(this).apply {
-            text = "Text To Voice"
-            textSize = 19f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFF7EA7FF.toInt() else 0xFF2878F0.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            isClickable = true
-            isFocusable = true
-            background = null
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, TextToVoiceActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(58)))
-
-        root.addView(TextView(this).apply {
-            text = "Voice To Text"
-            textSize = 19f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFF7EA7FF.toInt() else 0xFF2878F0.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            isClickable = true
-            isFocusable = true
-            background = null
-            setOnClickListener { startActivity(Intent(this@MainActivity, VoiceToTextActivity::class.java)) }
-        }, LinearLayout.LayoutParams(-1, dp(58)))
-
-        root.addView(TextView(this).apply {
-            text = "ChatWork Assistant Tools"
-            textSize = 19f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFF7EA7FF.toInt() else 0xFF2878F0.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            isClickable = true
-            isFocusable = true
-            background = null
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(58)))
-
-        root.addView(TextView(this).apply {
-            text = "AI Model Downloads"
-            textSize = 19f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFF7EA7FF.toInt() else 0xFF2878F0.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            isClickable = true
-            isFocusable = true
-            background = null
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, SpeechDownloadsActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(72)))
-
-        root.addView(TextView(this).apply {
-            text = "ChatWork Data Collection"
-            textSize = 17f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFF7EA7FF.toInt() else 0xFF2878F0.toInt())
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            isClickable = true
-            isFocusable = true
-            background = null
-            setOnClickListener {
-                startActivity(Intent(this@MainActivity, DataCollectionActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(64)))
-
-        root.addView(TextView(this).apply {
-            text = "Minimize JARVIS · Picture-in-Picture"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(if (dark) 0xFFB8D4FF.toInt() else 0xFF1769C2.toInt())
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { enterJarvisPictureInPicture() }
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-
-        setContentView(root)
-        signalAnimation.playAnimation()
         // Direct-channel update notices open the official download in the browser.
         // The app never requests permission to silently install another APK.
         if (BuildConfig.FLAVOR == "direct") {
