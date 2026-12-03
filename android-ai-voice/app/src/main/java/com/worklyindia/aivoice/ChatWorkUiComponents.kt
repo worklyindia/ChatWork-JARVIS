@@ -50,6 +50,83 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Subtle live ambient motion behind the conversation; intentionally low contrast for readability. */
+@Composable
+internal fun ChatWorkAmbientBackground(dark: Boolean, modifier: Modifier = Modifier) {
+    val motion = rememberInfiniteTransition(label = "chat-ambient-motion")
+    val drift by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "chat-ambient-drift"
+    )
+    val breathe by motion.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "chat-ambient-breathe"
+    )
+    Canvas(modifier) {
+        val width = size.width
+        val height = size.height
+        val cyan = if (dark) Color(0xFF32C5F4) else Color(0xFF168FC2)
+        val violet = if (dark) Color(0xFF8A70F5) else Color(0xFF7866C9)
+        val blue = if (dark) Color(0xFF397DFF) else Color(0xFF4A91C7)
+        val phase = drift.toDouble()
+        val points = (0 until 15).map { index ->
+            val seed = index * 0.83
+            val x = width * (0.08f + 0.84f * ((0.5 + 0.42 * kotlin.math.sin(phase * 0.42 + seed)).toFloat()))
+            val y = height * (0.08f + 0.84f * ((0.5 + 0.42 * kotlin.math.cos(phase * 0.31 + seed * 1.37)).toFloat()))
+            Offset(x, y)
+        }
+        // Large, slow-moving color fields add depth without sitting under text at high opacity.
+        val glowRadius = width * 0.48f
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(cyan.copy(alpha = (if (dark) 0.105f else 0.055f) * breathe), Color.Transparent),
+                center = Offset(width * (0.12f + 0.08f * kotlin.math.sin(phase * 0.5).toFloat()), height * 0.23f),
+                radius = glowRadius
+            ),
+            radius = glowRadius,
+            center = Offset(width * 0.16f, height * 0.24f)
+        )
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(violet.copy(alpha = if (dark) 0.085f else 0.045f), Color.Transparent),
+                center = Offset(width * 0.86f, height * (0.66f + 0.08f * kotlin.math.cos(phase * 0.38).toFloat())),
+                radius = glowRadius * 0.9f
+            ),
+            radius = glowRadius * 0.9f,
+            center = Offset(width * 0.84f, height * 0.68f)
+        )
+        // A faint moving constellation links the particles as the conversation stays active.
+        for (index in 0 until points.lastIndex) {
+            val next = points[index + 1]
+            drawLine(
+                color = blue.copy(alpha = if (dark) 0.075f else 0.045f),
+                start = points[index],
+                end = next,
+                strokeWidth = 1.dp.toPx()
+            )
+        }
+        points.forEachIndexed { index, point ->
+            val twinkle = (0.55f + 0.45f * kotlin.math.sin((phase + index * 0.7).toFloat())).coerceIn(0.1f, 1f)
+            val tint = when (index % 3) { 0 -> cyan; 1 -> violet; else -> blue }
+            drawCircle(
+                color = tint.copy(alpha = (if (dark) 0.22f else 0.13f) * twinkle),
+                radius = (if (index % 4 == 0) 2.4f else 1.5f) * density,
+                center = point
+            )
+        }
+    }
+}
+
 /** Compact 24dp line icons matching the reference app's rounded outline icon language. */
 internal object ChatWorkIcons {
     private fun line(name: String, vararg paths: String): ImageVector {
