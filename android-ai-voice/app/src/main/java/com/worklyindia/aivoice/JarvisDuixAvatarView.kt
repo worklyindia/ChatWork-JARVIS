@@ -420,16 +420,30 @@ private class TalkingPortraitView(context: Context) : View(context) {
         // Ears and face with warm multi-stop skin shading.
         oval(canvas,cx-p(91f),cy-p(10f),cx-p(67f),cy+p(43f),Color.rgb(202,139,124))
         oval(canvas,cx+p(67f),cy-p(10f),cx+p(91f),cy+p(43f),Color.rgb(202,139,124))
-        paint.shader = LinearGradient(cx-p(82f),cy-p(118f),cx+p(84f),cy+p(142f),
-            intArrayOf(Color.rgb(255,224,204),Color.rgb(244,194,173),Color.rgb(205,139,127)),
-            floatArrayOf(0f,0.58f,1f),Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(82f),cy-p(133f),cx+p(82f),cy+p(137f),paint)
+        // Sculpted face contour: narrower temples, soft cheek volume and a tapered jaw.
+        val faceShape = Path().apply {
+            moveTo(cx, cy-p(133f))
+            cubicTo(cx-p(47f),cy-p(137f),cx-p(81f),cy-p(99f),cx-p(79f),cy-p(42f))
+            cubicTo(cx-p(78f),cy+p(28f),cx-p(54f),cy+p(91f),cx-p(19f),cy+p(126f))
+            cubicTo(cx-p(8f),cy+p(137f),cx+p(8f),cy+p(137f),cx+p(19f),cy+p(126f))
+            cubicTo(cx+p(54f),cy+p(91f),cx+p(78f),cy+p(28f),cx+p(79f),cy-p(42f))
+            cubicTo(cx+p(81f),cy-p(99f),cx+p(47f),cy-p(137f),cx,cy-p(133f)
+            close()
+        }
+        paint.shader = LinearGradient(cx-p(75f),cy-p(116f),cx+p(68f),cy+p(132f),
+            intArrayOf(Color.rgb(255,229,211),Color.rgb(246,202,181),Color.rgb(220,158,143),Color.rgb(184,119,111)),
+            floatArrayOf(0f,0.43f,0.78f,1f),Shader.TileMode.CLAMP)
+        canvas.drawPath(faceShape,paint)
         paint.shader = null
-        // Soft cheek warmth and forehead highlight.
-        oval(canvas,cx-p(70f),cy+p(28f),cx-p(38f),cy+p(57f),0x22E97878)
-        oval(canvas,cx+p(38f),cy+p(28f),cx+p(70f),cy+p(57f),0x22E97878)
+        // Natural cheek and jaw modelling, kept translucent rather than cartoon blush.
+        paint.shader = LinearGradient(cx-p(67f),cy+p(17f),cx-p(28f),cy+p(78f),
+            0x33B96F70,0x00B96F70,Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(76f),cy+p(12f),cx-p(24f),cy+p(83f),paint)
+        paint.shader = LinearGradient(cx+p(67f),cy+p(17f),cx+p(28f),cy+p(78f),
+            0x33B96F70,0x00B96F70,Shader.TileMode.CLAMP)
+        canvas.drawOval(cx+p(24f),cy+p(12f),cx+p(76f),cy+p(83f),paint)
         paint.shader = LinearGradient(cx-p(28f),cy-p(120f),cx+p(26f),cy-p(35f),
-            0x44FFFFFF,0x00FFFFFF,Shader.TileMode.CLAMP)
+            0x55FFFFFF,0x00FFFFFF,Shader.TileMode.CLAMP)
         canvas.drawOval(cx-p(38f),cy-p(119f),cx+p(27f),cy-p(36f),paint)
         paint.shader = null
 
@@ -502,20 +516,28 @@ private class TalkingPortraitView(context: Context) : View(context) {
             paint.style=Paint.Style.FILL
         }
 
-        // Nose bridge, soft side shadow and a tiny reflected highlight.
-        paint.shader=LinearGradient(cx-p(11f),cy-p(10f),cx+p(10f),cy+p(34f),
-            0x22FFFFFF,0x008D5A55,Shader.TileMode.CLAMP)
-        canvas.drawOval(cx-p(8f),cy-p(9f),cx+p(9f),cy+p(34f),paint)
+        // Softly sculpted nose: bridge highlight, alar shadows and subtle nostrils.
+        paint.shader=LinearGradient(cx-p(13f),cy-p(18f),cx+p(12f),cy+p(39f),
+            intArrayOf(0x00FFFFFF,0x22FFFFFF,0x338A514B,0x008A514B),
+            floatArrayOf(0f,0.42f,0.82f,1f),Shader.TileMode.CLAMP)
+        canvas.drawOval(cx-p(12f),cy-p(16f),cx+p(12f),cy+p(39f),paint)
         paint.shader=null
         paint.style=Paint.Style.STROKE
         paint.strokeCap=Paint.Cap.ROUND
-        paint.strokeWidth=p(1.8f)
+        paint.strokeWidth=p(1.5f)
         paint.color=0x668D5A55
         canvas.drawPath(Path().apply {
-            moveTo(cx+p(1f),cy-p(14f)); quadTo(cx-p(2f),cy+p(14f),cx-p(7f),cy+p(29f))
-            quadTo(cx,cy+p(36f),cx+p(9f),cy+p(29f))
+            moveTo(cx+p(1f),cy-p(12f)); quadTo(cx-p(1f),cy+p(15f),cx-p(8f),cy+p(29f))
+            quadTo(cx-p(5f),cy+p(36f),cx,cy+p(36f))
+            quadTo(cx+p(6f),cy+p(36f),cx+p(10f),cy+p(29f))
         },paint)
-        paint.strokeWidth=p(1.1f)
+        paint.strokeWidth=p(1.15f)
+        paint.color=0x77834F4A
+        canvas.drawPath(Path().apply {
+            moveTo(cx-p(10f),cy+p(29f)); quadTo(cx-p(6f),cy+p(34f),cx-p(3f),cy+p(30f))
+            moveTo(cx+p(4f),cy+p(30f)); quadTo(cx+p(8f),cy+p(34f),cx+p(11f),cy+p(29f))
+        },paint)
+        paint.strokeWidth=p(1.0f)
         paint.color=0x55FFFFFF
         canvas.drawLine(cx-p(1f),cy-p(8f),cx-p(3f),cy+p(16f),paint)
         paint.style=Paint.Style.FILL
