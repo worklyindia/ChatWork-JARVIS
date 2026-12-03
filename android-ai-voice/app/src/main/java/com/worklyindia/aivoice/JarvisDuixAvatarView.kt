@@ -5,7 +5,7 @@ import ai.guiji.duix.sdk.client.DUIX
 import ai.guiji.duix.sdk.client.VirtualModelUtil
 import ai.guiji.duix.sdk.client.render.DUIXRenderer
 import android.content.Context
-import android.opengl.GLSurfaceView
+import ai.guiji.duix.sdk.client.render.DUIXTextureView
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -27,7 +27,7 @@ internal class JarvisDuixAvatarView(
 
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
 
-    private val glView = GLSurfaceView(context)
+    private val glView = DUIXTextureView(context)
     private val renderer: DUIXRenderer
     private val statusLabel = TextView(context)
     @Volatile private var duix: DUIX? = null
@@ -41,7 +41,7 @@ internal class JarvisDuixAvatarView(
         glView.isOpaque = false
         renderer = DUIXRenderer(context, glView)
         glView.setRenderer(renderer)
-        glView.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
+        glView.renderMode = DUIXTextureView.RENDERMODE_WHEN_DIRTY
         addView(glView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         statusLabel.text = "SOPHIE · PREPARING"
         statusLabel.textSize = 10f
@@ -157,7 +157,7 @@ internal class JarvisDuixAvatarView(
                 val wav = readPcm16Wav(source)
                 val pcm16k = resampleTo16k(wav.samples, wav.sampleRate)
                 val padded = if (pcm16k.size < 16_000) pcm16k.copyOf(16_000) else pcm16k
-                val output = File(context.getExternalFilesDir("duix_audio"), "chatwork_duix_\${System.currentTimeMillis()}.wav")
+                val output = File(context.getExternalFilesDir("duix_audio"), "chatwork_duix_${System.currentTimeMillis()}.wav")
                 output.parentFile?.mkdirs()
                 writeWav16k(output, padded)
                 val avatar = duix ?: throw IllegalStateException("Duix avatar is not ready yet.")
