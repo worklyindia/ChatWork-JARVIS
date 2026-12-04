@@ -30,26 +30,29 @@ internal class JarvisSpeechTimeline private constructor(
     /** Returns a typewriter-style prefix for only the word being spoken right now. */
     fun captionAt(positionMs: Long): String? {
         val time = positionMs.toFloat()
+        if (words.isEmpty()) return null
+        // Keep the last spoken words visible through natural gaps between words.
         val activeIndex = words.indexOfFirst { time >= it.startMs && time < it.endMs }
-        if (activeIndex < 0) return null
-        val activeWord = words[activeIndex]
+        val index = if (activeIndex >= 0) activeIndex else words.indexOfLast { it.endMs <= time }
+        if (index < 0) return null
+        val activeWord = words[index]
+        val isSpeakingWord = activeIndex >= 0
         val duration = (activeWord.endMs - activeWord.startMs).coerceAtLeast(1f)
-        val progress = ((time - activeWord.startMs) / duration).coerceIn(0f, 1f)
-        val visibleChars = (kotlin.math.ceil(activeWord.text.length * progress).toInt())
-            .coerceIn(1, activeWord.text.length)
+        val progress = if (isSpeakingWord) ((time - activeWord.startMs) / duration).coerceIn(0f, 1f) else 1f
+        val visibleChars = kotlin.math.ceil(activeWord.text.length * progress).toInt().coerceIn(1, activeWord.text.length)
 
-        // Keep a short phrase together, then clear the completed line before the next phrase.
-        var lineStart = activeIndex
+        // Reveal from left to right and keep a rolling sentence-sized line.
+        var lineStart = index
         var lineLength = activeWord.text.length
-        while (lineStart > 0 && activeIndex - lineStart < 4) {
+        while (lineStart > 0 && index - lineStart < 9) {
             val previous = words[lineStart - 1]
             if (previous.text.lastOrNull()?.let { it in ".!?।…" } == true) break
             val nextLength = lineLength + previous.text.length + 1
-            if (nextLength > 34) break
+            if (nextLength > 54) break
             lineLength = nextLength
             lineStart--
         }
-        val completedWords = words.subList(lineStart, activeIndex).map { it.text }
+        val completedWords = words.subList(lineStart, index).map { it.text }
         return (completedWords + activeWord.text.take(visibleChars)).joinToString(" ")
     }
 
