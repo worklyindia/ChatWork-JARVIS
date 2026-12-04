@@ -43,7 +43,6 @@
         </service>
         <service android:name=".ChatWorkVoiceInteractionSessionService" android:label="ChatWork JARVIS" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
             <intent-filter><action android:name="android.service.voice.VoiceInteractionSessionService" /></intent-filter>
-            <intent-filter><action android:name="android.service.voice.VoiceInteractionSessionService" /></intent-filter>
         </service>
         <service android:name=".JarvisNotificationListenerService" android:label="JARVIS Notification Intelligence" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
