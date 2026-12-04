@@ -205,7 +205,7 @@ class JarvisMcpSettingsActivity : Activity() {
         serverList.removeAllViews()
         val entries = JarvisMcpServerStore.list(this)
         if (entries.isEmpty()) {
-            serverList.addView(TextView(this).apply { text = "No MCP servers trusted yet."; setTextColor(muted); textSize = 14f })
+            serverList.addView(TextView(this).apply { text = "No MCP servers trusted yet."; setTextColor(if (ChatWorkTheme.isDark(this@JarvisMcpSettingsActivity)) 0xFFB6C2D2.toInt() else 0xFF65748B.toInt()); textSize = 14f })
             return
         }
         entries.forEach { entry ->
