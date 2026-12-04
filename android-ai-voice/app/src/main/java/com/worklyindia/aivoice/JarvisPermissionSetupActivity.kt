@@ -349,7 +349,7 @@ class JarvisPermissionSetupActivity : Activity() {
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
-            10 -> Intent("android.settings.SPECIAL_ACCESS_SETTINGS")
+            10 -> { Toast.makeText(this, "realme UI: Settings > Apps > App management > ChatWork > Permissions > Other permissions > Display pop-ups while in background. No public Android deep link exists for this OEM page.", Toast.LENGTH_LONG).show(); return }
             13 -> Intent("android.settings.TURN_SCREEN_ON_SETTINGS", appUri)
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             15 -> {
