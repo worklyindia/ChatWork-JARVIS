@@ -106,6 +106,7 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ChatWorkUiSoundPlayer.initialize(this)
         isOpen = true
         dark = isSystemDarkMode()
         // Match Workly India: persistent system bars stay outside scrollable content.
@@ -287,7 +288,10 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
             isEnabled = true
             contentDescription = "Send message"
-            setOnClickListener { sendPrompt() }
+            setOnClickListener {
+                ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
+                sendPrompt()
+            }
         }
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
         composer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
@@ -894,6 +898,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 }
                 replaceThinking(answer)
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
+                    ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.MESSAGE_RECEIVED)
+                } else {
+                    ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
+                }
                 status.text = "Reply completed in ${elapsedSeconds}s"
                 sendButton.isEnabled = true
                 sendButton.alpha = 1f
@@ -1482,6 +1491,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        ChatWorkUiSoundPlayer.release()
         chatWorkAppUpdater?.close()
         chatWorkAppUpdater = null
         replyTts?.stop()
