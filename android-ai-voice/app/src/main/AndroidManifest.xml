@@ -47,6 +47,13 @@
         android:supportsRtl="true"
         android:theme="@style/WorklyVoiceTheme">
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" android:exported="false" tools:node="merge" />
+        <service android:name=".ChatWorkRecognitionService" android:label="ChatWork JARVIS speech recognition" android:permission="android.permission.BIND_RECOGNITION_SERVICE" android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="android.speech" android:resource="@xml/chatwork_recognition_service" />
+        </service>
         <service android:name=".ChatWorkVoiceInteractionService" android:label="ChatWork JARVIS" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
             <meta-data android:name="android.voice_interaction" android:resource="@xml/chatwork_voice_interaction" />
