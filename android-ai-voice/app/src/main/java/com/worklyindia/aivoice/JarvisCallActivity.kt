@@ -490,6 +490,11 @@ class JarvisCallActivity : ComponentActivity() {
                             runOnUiThread {
                                 if (!ended.get()) hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             }
+                        },
+                        onVoiceResolved = { resolvedGender ->
+                            runOnUiThread {
+                                if (!ended.get()) hologram.setPortraitGender(resolvedGender)
+                            }
                         }
                     )
                     stopBargeInMonitoring()
