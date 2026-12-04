@@ -48,9 +48,9 @@ class JarvisMcpSettingsActivity : Activity() {
             setTextColor(muted)
             setPadding(0, dp(4), 0, dp(10))
         })
-        endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp")
-        toolsInput = field("Allowed tool names, comma separated")
-        tokenInput = field("Optional bearer token (encrypted with Android Keystore)", true)
+        endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp", ink, muted, dark)
+        toolsInput = field("Allowed tool names, comma separated", ink, muted, dark)
+        tokenInput = field("Optional bearer token (encrypted with Android Keystore)", ink, muted, dark, true)
         root.addView(endpointInput)
         root.addView(toolsInput)
         root.addView(tokenInput)
@@ -60,10 +60,10 @@ class JarvisMcpSettingsActivity : Activity() {
             setTextColor(muted)
             setPadding(0, dp(8), 0, dp(4))
         })
-        oauthAuthorizationInput = field("OAuth authorization endpoint (HTTPS)")
-        oauthTokenEndpointInput = field("OAuth token endpoint (HTTPS)")
-        oauthClientIdInput = field("OAuth public client ID")
-        oauthScopeInput = field("OAuth scopes (space separated)")
+        oauthAuthorizationInput = field("OAuth authorization endpoint (HTTPS)", ink, muted, dark)
+        oauthTokenEndpointInput = field("OAuth token endpoint (HTTPS)", ink, muted, dark)
+        oauthClientIdInput = field("OAuth public client ID", ink, muted, dark)
+        oauthScopeInput = field("OAuth scopes (space separated)", ink, muted, dark)
         root.addView(oauthAuthorizationInput)
         root.addView(oauthTokenEndpointInput)
         root.addView(oauthClientIdInput)
@@ -81,7 +81,7 @@ class JarvisMcpSettingsActivity : Activity() {
         refreshServers()
     }
 
-    private fun field(hintText: String, secret: Boolean = false) = EditText(this).apply {
+    private fun field(hintText: String, ink: Int, muted: Int, dark: Boolean, secret: Boolean = false) = EditText(this).apply {
         hint = hintText
         textSize = 14f
         if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
