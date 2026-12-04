@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -51,6 +50,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.Layout
 
 /** Subtle live ambient motion behind the conversation; intentionally low contrast for readability. */
 @Composable
@@ -226,11 +226,10 @@ internal fun ChatWorkComposer(
                     tint = ink, modifier = Modifier.size(27.dp))
             }
         }
-        // Keep one movable BasicTextField instance while it changes rows.
-        // Re-parenting the same composition preserves focus and the open IME.
-        val draftField = remember {
-            movableContentOf<Modifier> { fieldModifier ->
-            Box(fieldModifier.padding(horizontal = 3.dp), contentAlignment = Alignment.CenterStart) {
+        // Keep the BasicTextField as the same Layout child in both compact and
+        // expanded states. Only its measured position changes; focus/IME are retained.
+        val draftField: @Composable () -> Unit = {
+            Box(Modifier.padding(horizontal = 3.dp), contentAlignment = Alignment.CenterStart) {
                 if (isRecording) {
                     ChatWorkVoiceWaveform(dark = dark, modifier = Modifier.fillMaxWidth().height(42.dp))
                 } else {
@@ -243,12 +242,16 @@ internal fun ChatWorkComposer(
                         cursorBrush = SolidColor(ink),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
                         maxLines = 6,
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (fieldValue.text.isEmpty()) {
+                                    Text("Message JARVIS…", color = muted, fontSize = 16.sp)
+                                }
+                                innerTextField()
+                            }
+                        }
                     )
-                    if (value.isEmpty()) {
-                        Text("Message JARVIS…", color = muted, fontSize = 16.sp)
-                    }
                 }
-            }
             }
         }
         val micControl: @Composable () -> Unit = {
@@ -286,8 +289,9 @@ internal fun ChatWorkComposer(
             }
         }
 
-        // The text remains inline for one line. As soon as it wraps, it gets
-        // its own full-width row above the controls and the composer grows upward.
+        // A single Layout owns the text field for its entire lifetime. When the
+        // draft wraps, only measurement/placement changes; the IME is never
+        // dismissed and the field is not detached/recreated.
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(if (expanded) 24.dp else 30.dp))
@@ -296,26 +300,44 @@ internal fun ChatWorkComposer(
                 .padding(horizontal = 7.dp, vertical = 6.dp)
                 .animateContentSize(),
         ) {
-            if (expanded) {
-                draftField(Modifier.fillMaxWidth().padding(start = 44.dp, end = 4.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
+            Layout(
+                content = {
+                    draftField()
                     attachControl()
-                    Spacer(Modifier.weight(1f))
                     micControl()
                     sendControl()
                 }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    attachControl()
-                    draftField(Modifier.weight(1f))
-                    micControl()
-                    sendControl()
+            ) { measurables, constraints ->
+                val maxW = constraints.maxWidth
+                val attach = measurables[1].measure(Constraints.fixed(44.dp.roundToPx(), 44.dp.roundToPx()))
+                val mic = measurables[2].measure(Constraints.fixed(40.dp.roundToPx(), 40.dp.roundToPx()))
+                val send = measurables[3].measure(Constraints.fixed(44.dp.roundToPx(), 44.dp.roundToPx()))
+                val fieldWidth = if (expanded) {
+                    (maxW - 48.dp.roundToPx()).coerceAtLeast(40.dp.roundToPx())
+                } else {
+                    (maxW - attach.width - mic.width - send.width).coerceAtLeast(40.dp.roundToPx())
+                }
+                val field = measurables[0].measure(
+                    Constraints(
+                        minWidth = fieldWidth,
+                        maxWidth = fieldWidth,
+                        minHeight = 40.dp.roundToPx(),
+                        maxHeight = 132.dp.roundToPx()
+                    )
+                )
+                val contentHeight = if (expanded) field.height + 44.dp.roundToPx() else maxOf(44.dp.roundToPx(), field.height)
+                layout(maxW, contentHeight) {
+                    if (expanded) {
+                        field.place(44.dp.roundToPx(), 0)
+                        attach.place(0, field.height)
+                        mic.place(maxW - send.width - mic.width, field.height + 2.dp.roundToPx())
+                        send.place(maxW - send.width, field.height)
+                    } else {
+                        attach.place(0, (contentHeight - attach.height) / 2)
+                        field.place(attach.width, (contentHeight - field.height) / 2)
+                        mic.place(maxW - send.width - mic.width, (contentHeight - mic.height) / 2)
+                        send.place(maxW - send.width, (contentHeight - send.height) / 2)
+                    }
                 }
             }
         }
