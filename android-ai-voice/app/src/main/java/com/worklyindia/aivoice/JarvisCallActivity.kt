@@ -392,24 +392,8 @@ class JarvisCallActivity : ComponentActivity() {
             contentDescription = "Your live camera preview"
         }
         cameraPreviewFrame?.addView(cameraPreview, FrameLayout.LayoutParams(-1, -1))
-        val selfLabel = TextView(this).apply {
-            text = "YOU"
-            textSize = 9f
-            letterSpacing = 0.12f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(9), dp(5), dp(9), dp(5))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(20).toFloat()
-                setColor(0xB8000000.toInt())
-                setStroke(dp(1), 0x667FFFFFFF.toInt())
-            }
-        }
-        cameraPreviewFrame?.addView(selfLabel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            topMargin = dp(7)
-            marginStart = dp(7)
-        })
-        val floatingParams = FrameLayout.LayoutParams(dp(88), dp(124), Gravity.TOP or Gravity.END).apply {
+        // Compact camera tile: no YOU badge or text overlay; keep more of the avatar visible.
+        val floatingParams = FrameLayout.LayoutParams(dp(72), dp(96), Gravity.TOP or Gravity.END).apply {
             topMargin = dp(72)
             marginEnd = dp(14)
         }
