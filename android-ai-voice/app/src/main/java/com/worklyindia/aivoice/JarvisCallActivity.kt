@@ -466,12 +466,32 @@ class JarvisCallActivity : ComponentActivity() {
                         reply.text = "JARVIS: $cleanAnswer"
                         status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
                         hologram.setEmotion(assistantEmotion)
-                        hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+                        // Mobile TTS must wait for Android's real utterance onStart callback.
+                        hologram.setMode(
+                            if (cfg.ttsEngine == "mobile") JarvisDuixAvatarView.Mode.THINKING
+                            else JarvisDuixAvatarView.Mode.SPEAKING
+                        )
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
                     startBargeInMonitoring()
-                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage, assistantEmotion, voiceGender = cfg.voiceGender)
+                    MobileSpeechBridge.speak(
+                        this, cleanAnswer, responseLanguage, assistantEmotion,
+                        voiceGender = cfg.voiceGender,
+                        onPlaybackStart = {
+                            runOnUiThread {
+                                if (!ended.get()) {
+                                    hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+                                    status.text = "ChatWork is speaking…"
+                                }
+                            }
+                        },
+                        onPlaybackEnd = {
+                            runOnUiThread {
+                                if (!ended.get()) hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                            }
+                        }
+                    )
                     stopBargeInMonitoring()
                     val interruptedDuringSpeech = JarvisInterruptionSignal.consume()
                     turnRunning.set(false)
