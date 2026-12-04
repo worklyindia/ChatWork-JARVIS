@@ -2,7 +2,6 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.animation.ValueAnimator
 import androidx.activity.ComponentActivity
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -171,68 +170,6 @@ class JarvisCallActivity : ComponentActivity() {
             setPadding(0, 0, 0, dp(10))
             setBackgroundColor(bg)
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), 0, dp(18), 0)
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xFF071426.toInt(), 0xFF050B16.toInt())
-            )
-        }
-        header.addView(TextView(this).apply {
-            text = "ChatWork"
-            textSize = 20f
-            letterSpacing = -0.015f
-            setTextColor(0xFFF4F8FF.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        }, LinearLayout.LayoutParams(0, -1, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
-        val livePill = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(7), dp(11), dp(7))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(0x99101D30.toInt())
-                setStroke(dp(1), 0x6645DDF5.toInt())
-            }
-        }
-        val liveDot = View(this).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(0xFF65F2B5.toInt())
-            }
-            elevation = dp(3).toFloat()
-        }
-        livePill.addView(liveDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(7) })
-        livePill.addView(TextView(this).apply {
-            text = "LIVE CALL"
-            textSize = 10.5f
-            letterSpacing = 0.08f
-            setTextColor(0xFF8AF7CB.toInt())
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        })
-        ValueAnimator.ofFloat(0.45f, 1f).apply {
-            duration = 900L
-            repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.REVERSE
-            addUpdateListener { pulse ->
-                val scale = 0.92f + (pulse.animatedValue as Float) * 0.16f
-                liveDot.alpha = pulse.animatedValue as Float
-                liveDot.scaleX = scale
-                liveDot.scaleY = scale
-            }
-            start()
-        }
-        header.addView(livePill, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
-        root.addView(View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0x0039D8F5, 0x8839D8F5.toInt(), 0x0039D8F5)
-            )
-        }, LinearLayout.LayoutParams(-1, dp(1)))
-
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
         val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
         val activeAvatarId = avatarPrefs.getString("active_id", "").orEmpty()
@@ -310,15 +247,10 @@ class JarvisCallActivity : ComponentActivity() {
             }
             return ContextCompat.getDrawable(this@JarvisCallActivity, drawableId)?.mutate()?.apply {
                 setTint(0xFFFFFFFF.toInt())
-                setBounds(0, 0, dp(28), dp(28))
             }
         }
         fun callButton(icon: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
-            val button = TextView(this).apply {
-                text = ""
-                gravity = Gravity.CENTER
-                setCompoundDrawables(null, callIcon(icon), null, null)
-                setTextColor(0xFFFFFFFF.toInt())
+            val button = FrameLayout(this).apply {
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
@@ -327,6 +259,12 @@ class JarvisCallActivity : ComponentActivity() {
                     setColor(fill)
                     setStroke(dp(1), stroke)
                 }
+                val glyph = android.widget.ImageView(this@JarvisCallActivity).apply {
+                    setImageDrawable(callIcon(icon))
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    contentDescription = label
+                }
+                addView(glyph, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
                 setOnClickListener { onClick() }
                 val ripple = android.util.TypedValue()
                 if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
@@ -339,8 +277,10 @@ class JarvisCallActivity : ComponentActivity() {
             })
         }
         fun updateControl(index: Int, icon: String, label: String, active: Boolean) {
-            val button = actions.getChildAt(index) as? TextView ?: return
-            button.setCompoundDrawables(null, callIcon(icon), null, null)
+            val button = actions.getChildAt(index) as? FrameLayout ?: return
+            val glyph = button.getChildAt(0) as? android.widget.ImageView ?: return
+            glyph.setImageDrawable(callIcon(icon))
+            glyph.contentDescription = label
             button.contentDescription = label
             button.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
