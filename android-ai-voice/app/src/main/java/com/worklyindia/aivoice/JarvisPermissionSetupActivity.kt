@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Switch
 import android.widget.Toast
 
 /** User-guided permission setup. Android/system/OEM restrictions are shown honestly; no access is granted silently. */
@@ -42,7 +43,9 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(14, "JARVIS Screen Reading & Control (Accessibility)", "REQUIRED FOR SCREEN CONTROL", "Required for JARVIS to read visible screen labels and support taps, typing and scrolling. Enable ChatWork Mobile Control in Android Accessibility settings. Screen content is read locally when a command needs it."),
         Row(15, "Phone state access (Away Mode)", "OPTIONAL", "Lets JARVIS detect that a cellular call is ringing while Away Mode is ON and alert you. It does not answer calls, record calls, or send messages to callers."),
         Row(16, "Default digital assistant app", "OPTIONAL · RECOMMENDED", "Choose ChatWork as Android default assistant. Android will ask you to confirm; Google Assistant can be selected again any time."),
-        Row(17, "Access onscreen text & screenshots", "USER-CONTROLLED", "After ChatWork is selected as the default assistant, open Android Voice Input / Digital Assistant settings and enable Access onscreen text and Access screenshots if your device exposes these switches. Android controls these grants; ChatWork cannot switch them on silently.")
+        Row(17, "Screen text & screenshot access", "USER-CONTROLLED", "Allows the default assistant to inspect on-screen text when Android supports it."),
+        Row(18, "Microphone", "REQUIRED FOR VOICE", "Allows JARVIS to hear your voice commands."),
+        Row(19, "Camera", "OPTIONAL", "Allows the live self-camera preview during calls.")
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,63 +63,131 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun render() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(24))
-            setBackgroundColor(if (dark) 0xFF0B1220.toInt() else 0xFFF4F7FB.toInt())
+            setPadding(0, dp(8), 0, dp(16))
+            setBackgroundColor(if (dark) 0xFF171A1F.toInt() else 0xFFF8FAFC.toInt())
         }
         root = page
         page.addView(TextView(this).apply {
             text = "‹   JARVIS System Permissions"
-            textSize = 20f
+            textSize = 21f
             setTextColor(ink)
-            setPadding(0, 0, 0, dp(12))
+            setPadding(dp(20), dp(12), dp(20), dp(18))
             setOnClickListener { finish() }
         })
         page.addView(TextView(this).apply {
-            text = "Tap a row to open the closest Android setting. Some items are not grantable permissions; Android or Realme controls them. After returning, the status is checked again."
-            textSize = 14f
-            setLineSpacing(dp(2).toFloat(), 1f)
+            text = "Control JARVIS access from Android settings"
+            textSize = 13f
             setTextColor(muted)
-            setPadding(0, 0, 0, dp(12))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(20), 0, dp(20), dp(12))
         })
-
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEach { row ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                JarvisUiStyle.applyCardBackground(this@JarvisPermissionSetupActivity, this)
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(13), dp(18), dp(13))
+                setBackgroundColor(if (dark) 0xFF171A1F.toInt() else 0xFFF8FAFC.toInt())
             }
-            card.addView(TextView(this).apply {
-                text = "${row.number}. ${row.name}  ·  ${row.classification}"
-                textSize = 15f
+            val labels = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            labels.addView(TextView(this).apply {
+                text = row.name
+                textSize = 16f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(ink)
             })
-            card.addView(TextView(this).apply {
-                text = row.description
-                textSize = 14f
-                setLineSpacing(dp(2).toFloat(), 1f)
+            labels.addView(TextView(this).apply {
+                text = shortDescription(row.number, row.description)
+                textSize = 13f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(muted)
-                setPadding(0, dp(4), 0, dp(6))
+                setPadding(0, dp(3), 0, 0)
             })
-            card.addView(TextView(this).apply {
-                text = statusText(row.number)
-                textSize = 12f
-                setTextColor(muted)
-            })
-            card.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
-                text = buttonLabel(row.number)
-                setOnClickListener { openSettings(row.number) }
-            }), JarvisUiStyle.buttonParams(this))
-            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            val toggle = Switch(this).apply {
+                isChecked = permissionEnabled(row.number)
+                isEnabled = switchControllable(row.number)
+                contentDescription = row.name + if (isChecked) ", On" else ", Off"
+                setOnCheckedChangeListener { _, _ ->
+                    openSettings(row.number)
+                    post { isChecked = permissionEnabled(row.number) }
+                }
+            }
+            item.addView(toggle, LinearLayout.LayoutParams(-2, -2))
+            item.setOnClickListener { openSettings(row.number) }
+            list.addView(item, LinearLayout.LayoutParams(-1, -2))
+            list.addView(android.view.View(this).apply {
+                setBackgroundColor(if (dark) 0xFF30343B.toInt() else 0xFFE1E6EC.toInt())
+            }, LinearLayout.LayoutParams(-1, dp(1)))
         }
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         page.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Done"
             setOnClickListener { finish() }
-        }), JarvisUiStyle.buttonParams(this))
+        }), LinearLayout.LayoutParams(-1, dp(48)).apply {
+            marginStart = dp(20); marginEnd = dp(20); topMargin = dp(12)
+        })
         setContentView(page)
+    }
+
+    private fun shortDescription(id: Int, original: String): String = when (id) {
+        1 -> "Change screen brightness and system settings"
+        2 -> "Read notifications after you allow access"
+        3 -> "See which app is currently in use"
+        4 -> "Manage files across device storage"
+        5 -> "Not needed for JARVIS; SMS sending is disabled"
+        6 -> "Android limits direct Wi-Fi switching"
+        7 -> "Manage media files when required"
+        8 -> "Show JARVIS floating controls over apps"
+        9 -> "Keep the call screen in a small floating window"
+        10 -> "Allow background pop-ups on supported devices"
+        11 -> "Show eligible urgent call notifications"
+        12 -> "Schedule exact reminders"
+        13 -> "Allow supported features to wake the display"
+        14 -> "Read screen labels and perform supported actions"
+        15 -> "Detect incoming cellular calls for Away Mode"
+        16 -> "Use ChatWork as the phone's digital assistant"
+        17 -> "Let Android assistant inspect visible screen text"
+        18 -> "Hear your voice commands"
+        19 -> "Show your live camera preview"
+        else -> original
+    }
+
+    private fun switchControllable(id: Int): Boolean = id !in setOf(5, 6, 7, 10, 13, 17)
+
+    private fun permissionEnabled(id: Int): Boolean = when (id) {
+        1 -> Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)
+        2 -> {
+            val component = ComponentName(this, JarvisNotificationListenerService::class.java)
+            if (Build.VERSION.SDK_INT >= 27) getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
+            else Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty().contains(component.flattenToString())
+        }
+        3 -> getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+        4 -> Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+        5 -> false
+        6 -> appOpAllowed("android:change_wifi_state")
+        7 -> Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)
+        8 -> Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)
+        9 -> Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")
+        10 -> false
+        11 -> Build.VERSION.SDK_INT >= 34 && getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        12 -> Build.VERSION.SDK_INT >= 31 && (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+        13 -> Build.VERSION.SDK_INT >= 34 && packageManager.checkPermission("android.permission.TURN_SCREEN_ON", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed("android:turn_screen_on")
+        14 -> ChatWorkMobileControlService.enabled(this) && MobileControlServiceRegistry.service != null
+        15 -> checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        16 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+        17 -> false
+        18 -> checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        19 -> checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        else -> false
     }
 
     private fun buttonLabel(id: Int): String = when (id) {
@@ -218,6 +289,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
             }
             17 -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+            18, 19 -> appInfo()
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
             else -> appInfo()
