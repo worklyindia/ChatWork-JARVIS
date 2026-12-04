@@ -1012,6 +1012,15 @@ private class CallControlDrawable(context: android.content.Context, private val 
                 } else line(16f, 9f, 21f, 15f)
                 if (kind == "speaker_off") line(21f, 9f, 16f, 15f)
             }
+            "flip" -> {
+                // Two curved arrows indicate front/rear camera switching.
+                p.reset(); p.arcTo(5f, 5f, 19f, 19f, 205f, 225f, false)
+                canvas.drawPath(p, paint)
+                line(4.5f, 7f, 4.5f, 3.5f, 8f, 4.5f)
+                p.reset(); p.arcTo(5f, 5f, 19f, 19f, 25f, 225f, false)
+                canvas.drawPath(p, paint)
+                line(19.5f, 17f, 19.5f, 20.5f, 16f, 19.5f)
+            }
             "end" -> {
                 // Handset rotated into the familiar hang-up orientation.
                 p.reset(); p.moveTo(4f, 9f); p.quadTo(12f, 2f, 20f, 9f)
