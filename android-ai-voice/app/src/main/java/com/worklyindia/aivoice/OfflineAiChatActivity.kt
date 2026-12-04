@@ -928,7 +928,10 @@ class OfflineAiChatActivity : ComponentActivity() {
             return
         }
         try {
-            cancelGoogleVoiceInput()
+            runCatching { googleSpeechRecognizer?.cancel() }
+            runCatching { googleSpeechRecognizer?.destroy() }
+            googleSpeechRecognizer = null
+            googleVoiceActive = false
             composeVoiceRecording = true
             googleVoiceActive = true
             status.text = "Listening with Google speech recognition… Tap Stop when finished."
