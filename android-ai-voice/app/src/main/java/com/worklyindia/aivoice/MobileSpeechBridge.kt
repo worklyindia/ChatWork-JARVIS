@@ -182,13 +182,13 @@ internal object MobileSpeechBridge {
                                     ?.take(8)?.joinToString { it.name }
                                     .orEmpty()
                                 failure.set(IllegalStateException(
-                                    "No installed \${expectedGender} \${locale.displayName} voice was found on this phone. Install matching voice data in Android Text-to-Speech settings. Available voices: \$available. JARVIS stopped instead of silently speaking in the wrong voice."
+                                    "No installed $expectedGender ${locale.displayName} voice was found on this phone. Install matching voice data in Android Text-to-Speech settings. Available voices: $available. JARVIS stopped instead of silently speaking in the wrong voice."
                                 ))
                                 initialized.countDown()
                                 spoken.countDown()
                             } else if (current?.setVoice(preferredVoice) != TextToSpeech.SUCCESS) {
                                 failure.set(IllegalStateException(
-                                    "Android could not activate the selected \${expectedGender} voice. Check Android Text-to-Speech settings."
+                                    "Android could not activate the selected $expectedGender voice. Check Android Text-to-Speech settings."
                                 ))
                                 initialized.countDown()
                                 spoken.countDown()
