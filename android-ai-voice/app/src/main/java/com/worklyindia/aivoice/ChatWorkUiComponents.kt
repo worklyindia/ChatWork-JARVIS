@@ -215,18 +215,7 @@ internal fun ChatWorkComposer(
             constraints = Constraints(maxWidth = textWidth),
         ).lineCount > 1
 
-        // A single horizontal composer keeps the + button beside the first line.
-        // When text wraps, the composer grows upward and all three controls settle
-        // at the bottom edge, leaving the complete text visible above them.
-        Row(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(if (expanded) 24.dp else 30.dp))
-                .background(surface)
-                .border(1.dp, border, RoundedCornerShape(if (expanded) 24.dp else 30.dp))
-                .padding(horizontal = 7.dp, vertical = 6.dp)
-                .animateContentSize(),
-            verticalAlignment = if (expanded) Alignment.Bottom else Alignment.CenterVertically,
-        ) {
+        val attachControl: @Composable () -> Unit = {
             Box(
                 Modifier.size(44.dp).clickable(role = Role.Button, onClick = { if (isRecording) onCancelMic() else onAttach() }),
                 contentAlignment = Alignment.Center,
@@ -235,8 +224,9 @@ internal fun ChatWorkComposer(
                     if (isRecording) "Cancel voice recording" else "Photo, video, file and audio attachments",
                     tint = ink, modifier = Modifier.size(27.dp))
             }
-
-            Box(Modifier.weight(1f).padding(horizontal = 4.dp).padding(vertical = 5.dp)) {
+        }
+        val draftField: @Composable (Modifier) -> Unit = { fieldModifier ->
+            Box(fieldModifier.padding(horizontal = 4.dp).padding(vertical = 5.dp)) {
                 if (isRecording) {
                     ChatWorkVoiceWaveform(dark = dark, modifier = Modifier.fillMaxWidth().height(42.dp))
                 } else {
@@ -254,15 +244,20 @@ internal fun ChatWorkComposer(
                     }
                 }
             }
-
+        }
+        val micControl: @Composable () -> Unit = {
             Box(
                 Modifier.size(40.dp).clickable(role = Role.Button, onClick = { if (isRecording) onStopMic() else onMic(insertVoiceText) }),
                 contentAlignment = Alignment.Center,
             ) {
-                if (isRecording) Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5484D)))
-                else Icon(ChatWorkIcons.Voice, "Start voice typing", tint = ink, modifier = Modifier.size(25.dp))
+                if (isRecording) {
+                    Box(Modifier.size(13.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFFE5484D)))
+                } else {
+                    Icon(ChatWorkIcons.Voice, "Start Google voice typing", tint = ink, modifier = Modifier.size(25.dp))
+                }
             }
-
+        }
+        val sendControl: @Composable () -> Unit = {
             val emptyComposer = value.isBlank() && !isRecording
             Box(
                 Modifier.size(44.dp).clip(CircleShape)
@@ -278,10 +273,44 @@ internal fun ChatWorkComposer(
             ) {
                 Icon(
                     if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
-                    if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recording" else "Send message",
+                    if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recognition" else "Send message",
                     tint = Color.White,
                     modifier = Modifier.size(23.dp),
                 )
+            }
+        }
+
+        // The text remains inline for one line. As soon as it wraps, it gets
+        // its own full-width row above the controls and the composer grows upward.
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(if (expanded) 24.dp else 30.dp))
+                .background(surface)
+                .border(1.dp, border, RoundedCornerShape(if (expanded) 24.dp else 30.dp))
+                .padding(horizontal = 7.dp, vertical = 6.dp)
+                .animateContentSize(),
+        ) {
+            if (expanded) {
+                draftField(Modifier.fillMaxWidth().padding(start = 44.dp, end = 4.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    attachControl()
+                    Spacer(Modifier.weight(1f))
+                    micControl()
+                    sendControl()
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    attachControl()
+                    draftField(Modifier.weight(1f))
+                    micControl()
+                    sendControl()
+                }
             }
         }
     }
