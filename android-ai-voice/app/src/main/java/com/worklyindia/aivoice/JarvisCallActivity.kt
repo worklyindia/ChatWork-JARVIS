@@ -274,10 +274,7 @@ class JarvisCallActivity : ComponentActivity() {
             setTextColor(cyan)
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
-        val statusArea = FrameLayout(this)
-        statusArea.addView(status, FrameLayout.LayoutParams(-1, -1))
-        statusArea.addView(liveCaption, FrameLayout.LayoutParams(-1, -1))
-        root.addView(statusArea, LinearLayout.LayoutParams(-1, dp(44)))
+        // No status/caption text in the full-screen avatar call UI.
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -303,26 +300,19 @@ class JarvisCallActivity : ComponentActivity() {
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(fill)
-                    setStroke(dp(1), stroke)
-                }
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                foreground = null
                 val glyph = android.widget.ImageView(this@JarvisCallActivity).apply {
                     setImageDrawable(callIcon(icon))
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     contentDescription = label
                 }
-                addView(glyph, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+                addView(glyph, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
                 setOnClickListener { onClick() }
-                val ripple = android.util.TypedValue()
-                if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
-                    foreground = ContextCompat.getDrawable(this@JarvisCallActivity, ripple.resourceId)
-                }
             }
-            actions.addView(button, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-                marginStart = dp(5)
-                marginEnd = dp(5)
+            actions.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginStart = dp(8)
+                marginEnd = dp(8)
             })
         }
         fun updateControl(index: Int, icon: String, label: String, active: Boolean) {
@@ -331,11 +321,7 @@ class JarvisCallActivity : ComponentActivity() {
             glyph.setImageDrawable(callIcon(icon))
             glyph.contentDescription = label
             button.contentDescription = label
-            button.background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (active) buttonActive else buttonFill)
-                setStroke(dp(1), if (active) accent else buttonStroke)
-            }
+            button.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
         callButton("mic", "Microphone", buttonFill, buttonStroke) {
             micMuted = !micMuted
@@ -374,8 +360,8 @@ class JarvisCallActivity : ComponentActivity() {
         callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
         }
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(70)).apply {
-            topMargin = dp(8)
+        avatarStage.addView(actions, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            topMargin = dp(10)
         })
         val callRoot = FrameLayout(this)
         callRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
