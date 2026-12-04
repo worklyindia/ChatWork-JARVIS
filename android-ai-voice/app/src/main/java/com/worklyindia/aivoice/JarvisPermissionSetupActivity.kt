@@ -262,8 +262,8 @@ class JarvisPermissionSetupActivity : Activity() {
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        28 -> Settings.Secure.getInt(contentResolver, "assist_structure_enabled", 0) == 1
-        29 -> Settings.Secure.getInt(contentResolver, "assist_screenshot_enabled", 0) == 1
+        28 -> assistantSecureFlagEnabled("assist_structure_enabled")
+        29 -> assistantSecureFlagEnabled("assist_screenshot_enabled")
         30 -> Settings.Secure.getInt(contentResolver, "assist_disclosure_enabled", 1) == 1
         31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
         32 -> JarvisConversationMemory.isEnabled(this)
@@ -479,6 +479,13 @@ class JarvisPermissionSetupActivity : Activity() {
         } else if (id == 17) {
             Toast.makeText(this, "Choose ChatWork in Digital assistant app, then enable Access onscreen text and Access screenshots.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Read the current user's actual Android assistant screen-context grants. */
+    private fun assistantSecureFlagEnabled(key: String): Boolean = runCatching {
+        Settings.Secure.getIntForUser(contentResolver, key, 0, android.os.UserHandle.USER_CURRENT) == 1
+    }.getOrElse {
+        Settings.Secure.getInt(contentResolver, key, 0) == 1
     }
 
     private fun permissionOrAppOpAllowed(permission: String, operation: String): Boolean = runCatching {
