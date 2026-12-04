@@ -52,7 +52,8 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(23, "Contacts", "OPTIONAL", "Allows JARVIS to find people in your contacts when you ask it to."),
         Row(24, "Photos and videos", "OPTIONAL", "Allows JARVIS to access photos and videos you choose or grant access to."),
         Row(25, "Music and audio", "OPTIONAL", "Allows JARVIS to access audio files on your device."),
-        Row(26, "Location", "OPTIONAL", "Allows location-aware commands when you grant approximate or precise location.")
+        Row(26, "Location", "OPTIONAL", "Allows location-aware commands when you grant approximate or precise location."),
+        Row(27, "Notifications", "OPTIONAL", "Allows ChatWork to post JARVIS alerts and foreground-service notifications.")
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     private var root: LinearLayout? = null
@@ -223,6 +224,7 @@ class JarvisPermissionSetupActivity : Activity() {
         24 -> "Access photos and videos"
         25 -> "Access music and audio files"
         26 -> "Use approximate or precise location"
+        27 -> "Show JARVIS notifications"
         else -> original
     }
 
@@ -244,7 +246,7 @@ class JarvisPermissionSetupActivity : Activity() {
         10 -> false
         11 -> Build.VERSION.SDK_INT >= 34 && getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         12 -> Build.VERSION.SDK_INT >= 31 && (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
-        13 -> Build.VERSION.SDK_INT >= 34 && packageManager.checkPermission("android.permission.TURN_SCREEN_ON", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed("android:turn_screen_on")
+        13 -> Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")
         14 -> ChatWorkMobileControlService.enabled(this) && MobileControlServiceRegistry.service != null
         15 -> checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
         17 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
@@ -263,6 +265,7 @@ class JarvisPermissionSetupActivity : Activity() {
               else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         else -> false
     }
 
@@ -297,7 +300,7 @@ class JarvisPermissionSetupActivity : Activity() {
         8 -> if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) "Status: Allowed" else "Status: Not allowed"
         9 -> if (Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")) "Status: Allowed by Android app-op" else "Status: Not allowed / PiP unavailable"
         10 -> "Status: Device/OEM-controlled; verify in the opened settings"
-        13 -> if (Build.VERSION.SDK_INT >= 34 && packageManager.checkPermission("android.permission.TURN_SCREEN_ON", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed("android:turn_screen_on")) "Status: Permission and app-op allowed" else if (Build.VERSION.SDK_INT >= 34) "Status: Not allowed / device policy may restrict it" else "Status: Android 14+ permission not available"
+        13 -> if (Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")) "Status: Allowed" else if (Build.VERSION.SDK_INT >= 34) "Status: Off / device policy may restrict it" else "Status: Android 14+ permission not available"
         14 -> when {
             !ChatWorkMobileControlService.enabled(this) -> "Status: Not enabled — screen reading/control unavailable"
             MobileControlServiceRegistry.service == null -> "Status: Enabled; waiting for Accessibility service connection"
@@ -311,6 +314,7 @@ class JarvisPermissionSetupActivity : Activity() {
         24 -> if (permissionEnabled(24)) "Status: Allowed" else "Status: Not allowed"
         25 -> if (permissionEnabled(25)) "Status: Allowed" else "Status: Not allowed"
         26 -> if (permissionEnabled(26)) "Status: Allowed" else "Status: Not allowed"
+        27 -> if (permissionEnabled(27)) "Status: Allowed" else "Status: Not allowed"
         17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: ChatWork is default assistant; review screen text and screenshot access" else "Status: Choose ChatWork as the default digital assistant"
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
@@ -338,6 +342,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 requestPermissions(perms, 250)
             }
             26 -> if (requested && !permissionEnabled(26)) requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION), 260)
+            27 -> if (requested && !permissionEnabled(27) && Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 270)
             18 -> {
                 if (requested && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 180)
@@ -403,7 +408,23 @@ class JarvisPermissionSetupActivity : Activity() {
                 }
                 Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
             }
-            18, 19, 20, 21, 22 -> appInfo()
+            18, 19, 20, 21, 22, 23, 24, 25, 26, 27 -> {
+                val permissionRequest = when (id) {
+                    18 -> arrayOf(android.Manifest.permission.RECORD_AUDIO)
+                    19 -> arrayOf(android.Manifest.permission.CAMERA)
+                    20 -> if (Build.VERSION.SDK_INT >= 29) arrayOf("android.permission.ACTIVITY_RECOGNITION") else emptyArray()
+                    21 -> arrayOf(android.Manifest.permission.READ_CALENDAR)
+                    22 -> arrayOf(android.Manifest.permission.READ_CALL_LOG)
+                    23 -> arrayOf(android.Manifest.permission.READ_CONTACTS)
+                    24 -> if (Build.VERSION.SDK_INT >= 34) arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") else if (Build.VERSION.SDK_INT >= 33) arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO") else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    25 -> if (Build.VERSION.SDK_INT >= 33) arrayOf("android.permission.READ_MEDIA_AUDIO") else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    26 -> arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION)
+                    else -> if (Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
+                }
+                if (permissionRequest.isNotEmpty()) requestPermissions(permissionRequest, 270 + id)
+                else Toast.makeText(this, "This permission is not required on this Android version.", Toast.LENGTH_SHORT).show()
+                return
+            }
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
             else -> appInfo()
@@ -424,9 +445,7 @@ class JarvisPermissionSetupActivity : Activity() {
         } else if (!opened) {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
         } else if (id == 10) {
-            Toast.makeText(this, "Tap Display pop-ups while in background, then select ChatWork and allow it.", Toast.LENGTH_LONG).show()
-        } else if (id == 10) {
-            Toast.makeText(this, "Special app access opened. Tap Display pop-ups while in background, then select ChatWork.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Special app access opened. Tap Display pop-ups while in background, then select ChatWork and allow it.", Toast.LENGTH_LONG).show()
         } else if (id == 6) {
             Toast.makeText(this, "If your phone exposes Wi-Fi control access, find it under Settings > Apps > Special app access > Wi-Fi control > ChatWork. Android 10+ still blocks ordinary apps from directly switching Wi-Fi; JARVIS must use the Internet panel.", Toast.LENGTH_LONG).show()
         } else if (id == 13) {
@@ -435,6 +454,15 @@ class JarvisPermissionSetupActivity : Activity() {
             Toast.makeText(this, "In Digital assistant app settings, choose ChatWork and enable Access onscreen text and Access screenshots if available.", Toast.LENGTH_LONG).show()
         }
     }
+
+    private fun permissionOrAppOpAllowed(permission: String, operation: String): Boolean = runCatching {
+        val ops = getSystemService(AppOpsManager::class.java)
+        when (ops.checkOpNoThrow(operation, android.os.Process.myUid(), packageName)) {
+            AppOpsManager.MODE_ALLOWED -> true
+            AppOpsManager.MODE_DEFAULT -> packageManager.checkPermission(permission, packageName) == PackageManager.PERMISSION_GRANTED
+            else -> false
+        }
+    }.getOrDefault(false)
 
     private fun appOpAllowed(operation: String): Boolean = runCatching {
         val ops = getSystemService(AppOpsManager::class.java)
