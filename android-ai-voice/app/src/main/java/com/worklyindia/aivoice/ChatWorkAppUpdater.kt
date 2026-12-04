@@ -431,39 +431,44 @@ internal class ChatWorkAppUpdater(private val activity: Activity) {
             setTextColor(muted)
             setLineSpacing(dp(3).toFloat(), 1f)
         }, LinearLayout.LayoutParams(-1, -2))
-        if (primary != null) {
-            root.addView(Button(activity).apply {
-                text = primary
+        if (primary != null || secondary != null) {
+            val actions = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(18), 0, 0)
+            }
+            val leftLabel = secondary ?: "Later"
+            actions.addView(Button(activity).apply {
+                text = leftLabel
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(ink)
+                background = GradientDrawable().apply {
+                    setColor(if (dark) Color.rgb(37, 49, 66) else Color.rgb(239, 242, 246))
+                    cornerRadius = dp(26).toFloat()
+                }
+                setOnClickListener {
+                    if (secondary != null) onSecondary()
+                    dialog?.dismiss()
+                    dialog = null
+                }
+            }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+            actions.addView(Button(activity).apply {
+                text = primary ?: "Close"
                 isAllCaps = false
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 background = GradientDrawable().apply {
                     setColor(Color.rgb(18, 160, 125))
-                    cornerRadius = dp(28).toFloat()
+                    cornerRadius = dp(26).toFloat()
                 }
-                setOnClickListener { onPrimary() }
-            }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(18) })
+                setOnClickListener {
+                    if (primary != null) onPrimary()
+                    else { dialog?.dismiss(); dialog = null }
+                }
+            }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+            root.addView(actions, LinearLayout.LayoutParams(-1, dp(50)))
         }
-        if (secondary != null) {
-            root.addView(TextView(activity).apply {
-                text = secondary
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(muted)
-                setPadding(0, dp(12), 0, dp(2))
-                setOnClickListener { onSecondary(); dialog?.dismiss(); dialog = null }
-            }, LinearLayout.LayoutParams(-1, -2))
-        }
-        // A dedicated bottom Close action is always visible, including for required updates.
-        root.addView(TextView(activity).apply {
-            text = "Close"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(muted)
-            setPadding(0, dp(14), 0, dp(2))
-            setOnClickListener { dialog?.dismiss(); dialog = null }
-        }, LinearLayout.LayoutParams(-1, dp(42)))
 
         val next = Dialog(activity)
         next.setContentView(root)
