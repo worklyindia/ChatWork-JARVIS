@@ -275,9 +275,9 @@ class JarvisCallActivity : ComponentActivity() {
                     foreground = ContextCompat.getDrawable(this@JarvisCallActivity, ripple.resourceId)
                 }
             }
-            actions.addView(button, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
-                marginStart = dp(10)
-                marginEnd = dp(10)
+            actions.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
             })
         }
         callButton("mic", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
@@ -368,8 +368,8 @@ class JarvisCallActivity : ComponentActivity() {
                     android.view.MotionEvent.ACTION_DOWN -> {
                         downX = event.rawX
                         downY = event.rawY
-                        startX = lp.leftMargin.toFloat()
-                        startY = lp.topMargin.toFloat()
+                        startX = view.x
+                        startY = view.y
                         return true
                     }
                     android.view.MotionEvent.ACTION_MOVE -> {
@@ -400,6 +400,7 @@ class JarvisCallActivity : ComponentActivity() {
     private fun startFrontCamera() {
         if (!cameraEnabled || isFinishing || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         val view = cameraPreview ?: return
+        cameraPreviewFrame?.visibility = View.VISIBLE
         view.visibility = View.VISIBLE
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
@@ -413,6 +414,7 @@ class JarvisCallActivity : ComponentActivity() {
                 provider.bindToLifecycle(this, selector, preview)
             }.onFailure {
                 status.text = "Front camera unavailable: ${it.message ?: "camera error"}"
+                cameraPreviewFrame?.visibility = View.GONE
                 view.visibility = View.GONE
             }
         }, ContextCompat.getMainExecutor(this))
