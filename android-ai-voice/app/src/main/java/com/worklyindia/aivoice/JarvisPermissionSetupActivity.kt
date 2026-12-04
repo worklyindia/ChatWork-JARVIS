@@ -85,7 +85,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode in setOf(150, 180, 190, 200, 210, 220, 230, 240, 250, 260, 170)) refreshPermissionSwitches()
+        refreshPermissionSwitches()
     }
 
     /** Re-check real Android grants while this screen is visible; never trust the switch's requested value. */
@@ -406,7 +406,7 @@ class JarvisPermissionSetupActivity : Activity() {
                         return
                     }
                 }
-                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
             }
             18, 19, 20, 21, 22, 23, 24, 25, 26, 27 -> {
                 val permissionRequest = when (id) {
@@ -451,7 +451,7 @@ class JarvisPermissionSetupActivity : Activity() {
         } else if (id == 13) {
             Toast.makeText(this, "Check Android Settings > Apps > Special app access > Turn screen on, if your device exposes this switch. It may be OEM-restricted.", Toast.LENGTH_LONG).show()
         } else if (id == 17) {
-            Toast.makeText(this, "In Digital assistant app settings, choose ChatWork and enable Access onscreen text and Access screenshots if available.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Default apps > Digital assistant app > choose ChatWork > enable Access onscreen text and Access screenshots.", Toast.LENGTH_LONG).show()
         }
     }
 
