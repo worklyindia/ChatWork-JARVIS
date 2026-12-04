@@ -1011,7 +1011,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
-            val languageTag = Locale.getDefault().toLanguageTag().ifBlank { "en-IN" }
+            // Speech recognition follows JARVIS Primary Conversation Language;
+            // Typing Language remains responsible for the script used by generated text.
+            val languageTag = when (JarvisSettingsStore.read(this).primaryLanguage) {
+                "hi" -> "hi-IN"
+                "gu" -> "gu-IN"
+                else -> "en-IN"
+            }
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
