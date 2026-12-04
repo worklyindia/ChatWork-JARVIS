@@ -13,7 +13,7 @@ import android.speech.SpeechRecognizer
  * unsupported error instead of silently claiming a transcription succeeded.
  */
 class ChatWorkRecognitionService : RecognitionService() {
-    override fun onStartListening(recognizerIntent: Intent?, listener: Callback) {
+    override fun onStartListening(recognizerIntent: Intent, listener: Callback) {
         listener.error(SpeechRecognizer.ERROR_CLIENT)
     }
 
