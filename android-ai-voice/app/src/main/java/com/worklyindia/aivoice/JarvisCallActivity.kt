@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.animation.ValueAnimator
 import androidx.activity.ComponentActivity
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
@@ -211,11 +212,18 @@ class JarvisCallActivity : ComponentActivity() {
             setTextColor(0xFF8AF7CB.toInt())
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
-        liveDot.animate().alpha(0.45f).scaleX(1.3f).scaleY(1.3f).setDuration(850L).withEndAction {
-            liveDot.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(850L).withEndAction {
-                liveDot.animate().alpha(0.45f).scaleX(1.3f).scaleY(1.3f).setDuration(850L).start()
-            }.start()
-        }.start()
+        ValueAnimator.ofFloat(0.45f, 1f).apply {
+            duration = 900L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { pulse ->
+                val scale = 0.92f + (pulse.animatedValue as Float) * 0.16f
+                liveDot.alpha = pulse.animatedValue as Float
+                liveDot.scaleX = scale
+                liveDot.scaleY = scale
+            }
+            start()
+        }
         header.addView(livePill, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL })
         root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
         root.addView(View(this).apply {
