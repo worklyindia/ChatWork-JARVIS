@@ -56,6 +56,7 @@ class JarvisCallActivity : ComponentActivity() {
     private val captionHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var captionPlayback: Runnable? = null
     private var captionHiding = false
+    @Volatile private var pendingCaptionTimeline: JarvisSpeechTimeline? = null
     private lateinit var hologram: JarvisDuixAvatarView
     private var activeAvatar: Pair<String, String> = "" to ""
     private val history = StringBuilder(
@@ -201,6 +202,7 @@ class JarvisCallActivity : ComponentActivity() {
                     if (!ended.get()) {
                         hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
                         status.text = "ChatWork is speaking…"
+                        pendingCaptionTimeline?.let { scheduleCaptionClock(it) }
                         startBargeInMonitoring()
                     }
                 }
@@ -208,6 +210,10 @@ class JarvisCallActivity : ComponentActivity() {
             onAudioEnd = {
                 runOnUiThread {
                     stopBargeInMonitoring()
+                    captionPlayback?.let { captionHandler.removeCallbacks(it) }
+                    captionPlayback = null
+                    pendingCaptionTimeline = null
+                    clearLiveCaption()
                     val interrupted = JarvisInterruptionSignal.consume()
                     if (!ended.get()) {
                         hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
@@ -809,6 +815,7 @@ class JarvisCallActivity : ComponentActivity() {
             }
         } else {
             status.text = "Speaking · Duix avatar"
+            pendingCaptionTimeline = lipSyncTimeline
             hologram.speakWav(file)
         }
     }
@@ -848,6 +855,27 @@ class JarvisCallActivity : ComponentActivity() {
                 val active = timeline?.captionAt(audio.currentPosition.toLong())
                 if (active.isNullOrBlank()) clearLiveCaption() else showLiveCaption(active)
                 captionHandler.postDelayed(this, 28L)
+            }
+        }
+        captionPlayback = task
+        captionHandler.post(task)
+    }
+
+    /** Duix reports real audio start/end; align its captions to the same WAV timeline. */
+    private fun scheduleCaptionClock(timeline: JarvisSpeechTimeline) {
+        captionPlayback?.let { captionHandler.removeCallbacks(it) }
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val task = object : Runnable {
+            override fun run() {
+                if (ended.get()) {
+                    clearLiveCaption()
+                    return
+                }
+                val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                val active = timeline.captionAt(elapsed)
+                if (active.isNullOrBlank()) clearLiveCaption() else showLiveCaption(active)
+                if (elapsed < timeline.durationMs) captionHandler.postDelayed(this, 28L)
+                else clearLiveCaption()
             }
         }
         captionPlayback = task
