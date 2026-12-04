@@ -621,7 +621,10 @@ class JarvisCallActivity : ComponentActivity() {
                         onWord = { word ->
                             runOnUiThread {
                                 if (!ended.get()) {
-                                    mobileCaptionText = (if (mobileCaptionText.isBlank()) word else "$mobileCaptionText $word").takeLast(180)
+                                    val nextCaption = if (mobileCaptionText.isBlank()) word else "$mobileCaptionText $word"
+                                    val rollingWords = nextCaption.split(Regex("\\s+")).toMutableList()
+                                    while (rollingWords.joinToString(" ").length > 54 && rollingWords.size > 1) rollingWords.removeAt(0)
+                                    mobileCaptionText = rollingWords.joinToString(" ")
                                     showLiveCaption(mobileCaptionText)
                                 }
                             }
@@ -843,6 +846,7 @@ class JarvisCallActivity : ComponentActivity() {
         if (clean.isEmpty() || !::liveCaption.isInitialized) return
         if (liveCaption.text.toString() == clean && liveCaption.visibility == View.VISIBLE) return
         captionHiding = false
+        if (::status.isInitialized) status.visibility = View.INVISIBLE
         liveCaption.text = clean
         liveCaption.visibility = View.VISIBLE
         liveCaption.animate().cancel()
@@ -852,7 +856,12 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun clearLiveCaption() {
-        if (!::liveCaption.isInitialized || liveCaption.visibility != View.VISIBLE || captionHiding) return
+        if (!::liveCaption.isInitialized) return
+        if (::status.isInitialized) status.visibility = View.VISIBLE
+        if (liveCaption.visibility != View.VISIBLE || captionHiding) {
+            mobileCaptionText = ""
+            return
+        }
         captionHiding = true
         mobileCaptionText = ""
         liveCaption.animate().cancel()
@@ -895,8 +904,9 @@ class JarvisCallActivity : ComponentActivity() {
                 val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
                 val active = timeline.captionAt(elapsed)
                 if (!active.isNullOrBlank()) showLiveCaption(active)
+                // Keep the final rolling line visible until Duix reports real audio end.
+                // The estimated WAV timeline can finish slightly before the rendered voice.
                 if (elapsed < timeline.durationMs) captionHandler.postDelayed(this, 28L)
-                else clearLiveCaption()
             }
         }
         captionPlayback = task
