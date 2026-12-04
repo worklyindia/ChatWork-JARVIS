@@ -56,6 +56,7 @@ class JarvisCallActivity : ComponentActivity() {
     private val captionHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var captionPlayback: Runnable? = null
     private var captionHiding = false
+    private var mobileCaptionText = ""
     @Volatile private var pendingCaptionTimeline: JarvisSpeechTimeline? = null
     private lateinit var hologram: JarvisDuixAvatarView
     private var activeAvatar: Pair<String, String> = "" to ""
@@ -249,21 +250,18 @@ class JarvisCallActivity : ComponentActivity() {
         avatarStage.addView(hologram, FrameLayout.LayoutParams(-1, -1))
         liveCaption = TextView(this).apply {
             text = ""
-            textSize = 18f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            textSize = 17f
+            setTypeface(typeface, android.graphics.Typeface.MEDIUM)
             setTextColor(textPrimary)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(16), dp(9), dp(16), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(captionFill)
-                setStroke(dp(1), 0x99000000.toInt() or (accent and 0x00FFFFFF))
-            }
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            // Plain subtitle text only: no speech bubble, pill, card or background.
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             visibility = View.GONE
             alpha = 0f
-            elevation = dp(8).toFloat()
+            elevation = 0f
         }
         root.addView(avatarStage, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -621,7 +619,12 @@ class JarvisCallActivity : ComponentActivity() {
                             }
                         },
                         onWord = { word ->
-                            runOnUiThread { if (!ended.get()) showLiveCaption(word) }
+                            runOnUiThread {
+                                if (!ended.get()) {
+                                    mobileCaptionText = (if (mobileCaptionText.isBlank()) word else "$mobileCaptionText $word").takeLast(180)
+                                    showLiveCaption(mobileCaptionText)
+                                }
+                            }
                         },
                         onVoiceResolved = { resolvedGender ->
                             runOnUiThread {
@@ -851,6 +854,7 @@ class JarvisCallActivity : ComponentActivity() {
     private fun clearLiveCaption() {
         if (!::liveCaption.isInitialized || liveCaption.visibility != View.VISIBLE || captionHiding) return
         captionHiding = true
+        mobileCaptionText = ""
         liveCaption.animate().cancel()
         liveCaption.animate().alpha(0f).setDuration(90L).withEndAction {
             liveCaption.text = ""
@@ -869,7 +873,8 @@ class JarvisCallActivity : ComponentActivity() {
                     return
                 }
                 val active = timeline?.captionAt(audio.currentPosition.toLong())
-                if (active.isNullOrBlank()) clearLiveCaption() else showLiveCaption(active)
+                if (!active.isNullOrBlank()) showLiveCaption(active)
+                // Keep the previous phrase visible during natural pauses.
                 captionHandler.postDelayed(this, 28L)
             }
         }
@@ -889,7 +894,7 @@ class JarvisCallActivity : ComponentActivity() {
                 }
                 val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
                 val active = timeline.captionAt(elapsed)
-                if (active.isNullOrBlank()) clearLiveCaption() else showLiveCaption(active)
+                if (!active.isNullOrBlank()) showLiveCaption(active)
                 if (elapsed < timeline.durationMs) captionHandler.postDelayed(this, 28L)
                 else clearLiveCaption()
             }
