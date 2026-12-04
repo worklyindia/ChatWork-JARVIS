@@ -15,6 +15,10 @@ import androidx.core.app.NotificationCompat
 
 class ChatWorkChargingPowerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_ACK_CHARGING_ALERT) {
+            startMonitor(context, "acknowledge full-charge alert", ChatWorkChargingMonitorService.ACTION_ACKNOWLEDGE)
+            return
+        }
         // Battery monitoring/audio do not require full-screen-intent access.
         // The service checks that permission only before launching the 100% screen.
         when (intent.action) {
@@ -49,7 +53,7 @@ class ChatWorkChargingPowerReceiver : BroadcastReceiver() {
                 // Keep the same foreground service and notification; only change its state to Battery.
                 context.sendBroadcast(Intent(ChatWorkChargingCompleteActivity.ACTION_CLOSE_ON_UNPLUG).setPackage(context.packageName))
                 startMonitor(context, "charger disconnected", ChatWorkChargingMonitorService.ACTION_POWER_DISCONNECTED)
-                android.util.Log.i("ChatWorkCharging", "Charger disconnected; persistent Workly notification changed to Battery")
+                android.util.Log.i("ChatWorkCharging", "Charger disconnected; persistent ChatWork notification changed to Battery")
             }
         }
     }
@@ -142,6 +146,7 @@ class ChatWorkChargingPowerReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        const val ACTION_ACK_CHARGING_ALERT = "com.worklyindia.chatwork.ACTION_ACK_CHARGING_ALERT"
         private const val PROTECTION_CHANNEL = "workly_battery_protection"
         private const val PROTECTION_NOTIFICATION_ID = 8209
         private const val PROTECTION_REQUEST_CODE = 8209
