@@ -74,11 +74,7 @@ internal object JarvisUiStyle {
 
     /** Apply a consistent touch target and accent treatment to legacy native screens. */
     fun applyReferenceControls(activity: android.app.Activity) {
-        val excluded = setOf(
-            "MainActivity",
-            "OfflineAiChatActivity",
-            "JarvisApiManagerActivity"
-        )
+        val excluded = setOf("OfflineAiChatActivity")
         if (activity.javaClass.simpleName in excluded) return
         val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         fun visit(parent: ViewGroup) {
@@ -95,6 +91,15 @@ internal object JarvisUiStyle {
                         val disabledTrack = if (dark) 0xFF292F37.toInt() else 0xFFE2E5E8.toInt()
                         child.buttonTintList = ColorStateList.valueOf(if (dark) 0xFFECEEF2.toInt() else 0xFF252A31.toInt())
                         if (child is android.widget.Switch) {
+                            // Keep only the native thumb + pill track; remove theme/OEM
+                            // background containers that make the toggle look boxed.
+                            child.background = null
+                            child.backgroundTintList = null
+                            child.elevation = 0f
+                            child.showText = false
+                            child.splitTrack = false
+                            child.switchMinWidth = dp(activity, 42)
+                            child.setPadding(0, 0, 0, 0)
                             child.thumbTintList = ColorStateList(
                                 arrayOf(
                                     intArrayOf(-android.R.attr.state_enabled),
@@ -112,7 +117,7 @@ internal object JarvisUiStyle {
                                 intArrayOf(disabledTrack, if (dark) 0x667DD3FC else 0x661879B8, offTrack)
                             )
                             child.showText = false
-                            child.minWidth = maxOf(child.minWidth, dp(activity, 48))
+                            child.minWidth = dp(activity, 48)
                         }
                         child.minHeight = maxOf(child.minHeight, dp(activity, 44))
                     }
