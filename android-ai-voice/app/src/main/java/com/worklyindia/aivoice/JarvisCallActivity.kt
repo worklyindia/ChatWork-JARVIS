@@ -355,7 +355,7 @@ class JarvisCallActivity : ComponentActivity() {
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
                 setColor(0xB8000000.toInt())
-                setStroke(dp(1), 0x667FFFFFFF)
+                setStroke(dp(1), 0x667FFFFFFF.toInt())
             }
         }
         cameraPreviewFrame?.addView(selfLabel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
