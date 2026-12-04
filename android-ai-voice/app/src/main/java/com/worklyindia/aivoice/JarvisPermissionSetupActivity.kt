@@ -382,6 +382,8 @@ class JarvisPermissionSetupActivity : Activity() {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
         } else if (id == 10) {
             Toast.makeText(this, "Tap Display pop-ups while in background, then select ChatWork and allow it.", Toast.LENGTH_LONG).show()
+        } else if (id == 10) {
+            Toast.makeText(this, "Special app access opened. Tap Display pop-ups while in background, then select ChatWork.", Toast.LENGTH_LONG).show()
         } else if (id == 6) {
             Toast.makeText(this, "If your phone exposes Wi-Fi control access, find it under Settings > Apps > Special app access > Wi-Fi control > ChatWork. Android 10+ still blocks ordinary apps from directly switching Wi-Fi; JARVIS must use the Internet panel.", Toast.LENGTH_LONG).show()
         } else if (id == 13) {
