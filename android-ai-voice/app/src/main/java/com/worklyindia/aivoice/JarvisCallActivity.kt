@@ -295,7 +295,16 @@ class JarvisCallActivity : ComponentActivity() {
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setBackgroundColor(if (night) 0xFF111C2B.toInt() else 0xFFE6EDF4.toInt())
         }
+        fun controlBackground(fill: Int, stroke: Int): Drawable =
+            android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(16).toFloat()
+                setColor(fill)
+                setStroke(dp(1), stroke)
+            }
         fun callIcon(icon: String): Drawable? {
             val drawableId = when (icon) {
                 "mic" -> R.drawable.cw_call_mic
@@ -316,7 +325,7 @@ class JarvisCallActivity : ComponentActivity() {
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                background = controlBackground(fill, stroke)
                 foreground = null
                 val glyph = android.widget.ImageView(this@JarvisCallActivity).apply {
                     setImageDrawable(callIcon(icon))
@@ -337,7 +346,10 @@ class JarvisCallActivity : ComponentActivity() {
             glyph.setImageDrawable(callIcon(icon))
             glyph.contentDescription = label
             button.contentDescription = label
-            button.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            button.background = controlBackground(
+                if (active) buttonActive else buttonFill,
+                buttonStroke
+            )
         }
         callButton("mic", "Microphone", buttonFill, buttonStroke) {
             micMuted = !micMuted
@@ -376,9 +388,9 @@ class JarvisCallActivity : ComponentActivity() {
         callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
         }
-        avatarStage.addView(actions, FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(10)
-        })
+        // Keep the call controls in a fixed bottom bar, like the earlier layout.
+        // The avatar stage ends exactly where this bar begins.
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(72)))
         val callRoot = FrameLayout(this)
         callRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
         cameraPreviewFrame = FrameLayout(this).apply {
