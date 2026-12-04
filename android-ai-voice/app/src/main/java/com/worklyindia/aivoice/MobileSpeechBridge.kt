@@ -126,7 +126,9 @@ internal object MobileSpeechBridge {
         language: String,
         emotion: JarvisEmotionEngine.Emotion = JarvisEmotionEngine.Emotion.NEUTRAL,
         timeoutMs: Long = 90_000L,
-        voiceGender: String = "female"
+        voiceGender: String = "female",
+        onPlaybackStart: () -> Unit = {},
+        onPlaybackEnd: () -> Unit = {}
     ) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile TTS must run off the main thread." }
         val session = generation.get()
@@ -207,21 +209,33 @@ internal object MobileSpeechBridge {
                 engineRef.set(engine)
                 activeTts.set(engine)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { if (id == utteranceId) spoken.countDown() }
+                    override fun onStart(id: String?) {
+                        if (id == utteranceId && generation.get() == session) onPlaybackStart()
+                    }
+                    override fun onDone(id: String?) {
+                        if (id == utteranceId) {
+                            onPlaybackEnd()
+                            spoken.countDown()
+                        }
+                    }
                     override fun onStop(id: String?, interrupted: Boolean) {
-                        if (id == utteranceId) spoken.countDown()
+                        if (id == utteranceId) {
+                            onPlaybackEnd()
+                            spoken.countDown()
+                        }
                     }
                     @Deprecated("Deprecated in Android")
                     override fun onError(id: String?) {
                         if (id == utteranceId) {
                             failure.set(IllegalStateException("Phone TTS playback failed."))
+                            onPlaybackEnd()
                             spoken.countDown()
                         }
                     }
                     override fun onError(id: String?, errorCode: Int) {
                         if (id == utteranceId) {
                             failure.set(IllegalStateException("Phone TTS playback failed (code $errorCode)."))
+                            onPlaybackEnd()
                             spoken.countDown()
                         }
                     }
