@@ -55,6 +55,7 @@ class JarvisCallActivity : ComponentActivity() {
     private lateinit var liveCaption: TextView
     private val captionHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var captionPlayback: Runnable? = null
+    private var captionHiding = false
     private lateinit var hologram: JarvisDuixAvatarView
     private var activeAvatar: Pair<String, String> = "" to ""
     private val history = StringBuilder(
@@ -815,6 +816,7 @@ class JarvisCallActivity : ComponentActivity() {
         val clean = value.trim()
         if (clean.isEmpty() || !::liveCaption.isInitialized) return
         if (liveCaption.text.toString() == clean && liveCaption.visibility == View.VISIBLE) return
+        captionHiding = false
         liveCaption.text = clean
         liveCaption.visibility = View.VISIBLE
         liveCaption.animate().cancel()
@@ -824,11 +826,13 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun clearLiveCaption() {
-        if (!::liveCaption.isInitialized) return
+        if (!::liveCaption.isInitialized || liveCaption.visibility != View.VISIBLE || captionHiding) return
+        captionHiding = true
         liveCaption.animate().cancel()
         liveCaption.animate().alpha(0f).setDuration(90L).withEndAction {
             liveCaption.text = ""
             liveCaption.visibility = View.GONE
+            captionHiding = false
         }.start()
     }
 
