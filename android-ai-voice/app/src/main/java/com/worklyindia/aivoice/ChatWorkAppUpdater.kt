@@ -378,7 +378,7 @@ internal class ChatWorkAppUpdater(private val activity: Activity) {
             tag = "chatwork_update_body"
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(24), dp(24), dp(20))
+            setPadding(dp(24), dp(22), dp(24), dp(14))
             background = GradientDrawable().apply {
                 setColor(surface)
                 cornerRadius = dp(26).toFloat()
@@ -450,20 +450,33 @@ internal class ChatWorkAppUpdater(private val activity: Activity) {
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setTextColor(muted)
-                setPadding(0, dp(14), 0, dp(2))
-                setOnClickListener { onSecondary() }
+                setPadding(0, dp(12), 0, dp(2))
+                setOnClickListener { onSecondary(); dialog?.dismiss(); dialog = null }
             }, LinearLayout.LayoutParams(-1, -2))
         }
+        // A dedicated bottom Close action is always visible, including for required updates.
+        root.addView(TextView(activity).apply {
+            text = "Close"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(muted)
+            setPadding(0, dp(14), 0, dp(2))
+            setOnClickListener { dialog?.dismiss(); dialog = null }
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+
         val next = Dialog(activity)
         next.setContentView(root)
-        next.setCancelable(secondary != null || primary != null)
+        next.setCancelable(true)
+        next.setCanceledOnTouchOutside(secondary != null)
         next.window?.setBackgroundDrawableResource(android.R.color.transparent)
         next.window?.setDimAmount(.62f)
         next.window?.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         next.show()
         next.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        next.window?.setLayout((activity.resources.displayMetrics.widthPixels - dp(28)).coerceAtLeast(dp(280)), WindowManager.LayoutParams.WRAP_CONTENT)
-        next.window?.setGravity(Gravity.CENTER)
+        next.window?.setLayout(activity.resources.displayMetrics.widthPixels, WindowManager.LayoutParams.WRAP_CONTENT)
+        next.window?.setGravity(Gravity.BOTTOM)
+        next.window?.setWindowAnimations(android.R.style.Animation_InputMethod)
         dialog = next
     }
 
