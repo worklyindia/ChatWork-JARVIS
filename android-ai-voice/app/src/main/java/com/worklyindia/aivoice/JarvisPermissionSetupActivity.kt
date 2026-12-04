@@ -33,7 +33,6 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(2, "Device & app notifications", "OPTIONAL", "Lets JARVIS read notifications after you explicitly enable its notification access. Notifications may contain private information."),
         Row(3, "Usage access", "OPTIONAL", "Lets JARVIS identify which app is currently in use."),
         Row(4, "All files access", "RESTRICTED", "Broad storage access. Use only if file-management is a core feature; Google Play restricts eligibility."),
-        Row(5, "Premium SMS access", "HIGH RISK / NOT REQUESTED", "This can send chargeable SMS and may increase your mobile bill. ChatWork does not request SEND_SMS because JARVIS does not need premium SMS for normal phone-control tasks. Android only lists apps that declare and qualify for SMS access."),
         Row(6, "Wi-Fi control", "LIMITED BY ANDROID", "The app-op can be user-controlled on supported devices, but Android 10+ blocks ordinary apps from directly turning Wi-Fi on/off. JARVIS can open the Internet panel and let you choose the network."),
         Row(7, "Media management apps", "RESTRICTED", "Broad media modification access. Prefer Android Photo Picker unless this special access is essential."),
         Row(8, "Display over other apps", "OPTIONAL", "Needed only for a floating JARVIS overlay."),
@@ -44,10 +43,12 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(13, "Turn screen on", "ANDROID 14+ / DEVICE-DEPENDENT", "Android 14+ exposes a TURN_SCREEN_ON permission/app-op for eligible use. It is not a normal runtime popup and some device policies may still block waking the display."),
         Row(14, "JARVIS Screen Reading & Control (Accessibility)", "REQUIRED FOR SCREEN CONTROL", "Required for JARVIS to read visible screen labels and support taps, typing and scrolling. Enable ChatWork Mobile Control in Android Accessibility settings. Screen content is read locally when a command needs it."),
         Row(15, "Phone state access (Away Mode)", "OPTIONAL", "Lets JARVIS detect that a cellular call is ringing while Away Mode is ON and alert you. It does not answer calls, record calls, or send messages to callers."),
-        Row(16, "Default digital assistant app", "OPTIONAL · RECOMMENDED", "Choose ChatWork as Android default assistant. Android will ask you to confirm; Google Assistant can be selected again any time."),
-        Row(17, "Screen text & screenshot access", "USER-CONTROLLED", "Allows the default assistant to inspect on-screen text when Android supports it."),
+        Row(17, "Default assistant screen access", "USER-CONTROLLED", "Manage on-screen text and screenshot access for ChatWork from Android Digital assistant settings. Set ChatWork as the default assistant there first."),
         Row(18, "Microphone", "REQUIRED FOR VOICE", "Allows JARVIS to hear your voice commands."),
-        Row(19, "Camera", "OPTIONAL", "Allows the live self-camera preview during calls.")
+        Row(19, "Camera", "OPTIONAL", "Allows the live self-camera preview during calls."),
+        Row(20, "Physical activity", "OPTIONAL", "Allows JARVIS to read steps and activity data when supported."),
+        Row(21, "Calendar", "OPTIONAL", "Allows JARVIS to read calendar events and help with schedules."),
+        Row(22, "Call logs", "OPTIONAL", "Allows JARVIS to read recent call history, including caller and call time when Android grants access.")
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     private var root: LinearLayout? = null
@@ -79,7 +80,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 150 || requestCode == 180 || requestCode == 190) refreshPermissionSwitches()
+        if (requestCode in setOf(150, 180, 190, 200, 210, 220)) refreshPermissionSwitches()
     }
 
     /** Re-check real Android grants while this screen is visible; never trust the switch's requested value. */
@@ -198,7 +199,6 @@ class JarvisPermissionSetupActivity : Activity() {
         2 -> "Read notifications after you allow access"
         3 -> "See which app is currently in use"
         4 -> "Manage files across device storage"
-        5 -> "Not needed for JARVIS; SMS sending is disabled"
         6 -> "Android limits direct Wi-Fi switching"
         7 -> "Manage media files when required"
         8 -> "Show JARVIS floating controls over apps"
@@ -209,14 +209,16 @@ class JarvisPermissionSetupActivity : Activity() {
         13 -> "Allow supported features to wake the display"
         14 -> "Read screen labels and perform supported actions"
         15 -> "Detect incoming cellular calls for Away Mode"
-        16 -> "Use ChatWork as the phone's digital assistant"
-        17 -> "Let Android assistant inspect visible screen text"
+        17 -> "Manage assistant screen text and screenshots"
         18 -> "Hear your voice commands"
         19 -> "Show your live camera preview"
+        20 -> "Read steps and physical activity"
+        21 -> "Read calendar events"
+        22 -> "Read recent call history"
         else -> original
     }
 
-    private fun switchControllable(id: Int): Boolean = id != 5
+    private fun switchControllable(id: Int): Boolean = true
 
     private fun permissionEnabled(id: Int): Boolean = when (id) {
         1 -> Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)
@@ -227,7 +229,6 @@ class JarvisPermissionSetupActivity : Activity() {
         }
         3 -> getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
         4 -> Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
-        5 -> false
         6 -> appOpAllowed("android:change_wifi_state")
         7 -> Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)
         8 -> Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)
@@ -238,20 +239,20 @@ class JarvisPermissionSetupActivity : Activity() {
         13 -> Build.VERSION.SDK_INT >= 34 && packageManager.checkPermission("android.permission.TURN_SCREEN_ON", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed("android:turn_screen_on")
         14 -> ChatWorkMobileControlService.enabled(this) && MobileControlServiceRegistry.service != null
         15 -> checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        16 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
-        17 -> false
+        17 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
         18 -> checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         19 -> checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        20 -> Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") == PackageManager.PERMISSION_GRANTED
+        21 -> checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+        22 -> checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
         else -> false
     }
 
     private fun buttonLabel(id: Int): String = when (id) {
-        5, 6, 13 -> "Open app / special access settings"
-        10 -> "Open ChatWork App Info"
+        6, 10, 13 -> "Open Android settings"
         14 -> "Enable Accessibility Service"
         15 -> "Grant Phone permission"
-        16 -> "Set ChatWork as default assistant"
-        17 -> "Open assistant access settings"
+        17 -> "Open digital assistant screen access settings"
         else -> "Open Android settings"
     }
 
@@ -273,7 +274,6 @@ class JarvisPermissionSetupActivity : Activity() {
             if (mode == AppOpsManager.MODE_ALLOWED) "Status: Allowed" else "Status: Not allowed"
         }
         4 -> if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
-        5 -> if (packageManager.checkPermission("android.permission.SEND_SMS", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed(AppOpsManager.OPSTR_SEND_SMS)) "Status: SMS send access allowed; premium SMS may still be carrier-controlled" else "Status: Not requested / not enabled; premium SMS is intentionally not used by JARVIS"
         6 -> if (appOpAllowed("android:change_wifi_state")) "Status: Wi-Fi control app-op allowed; direct toggle still blocked on Android 10+" else "Status: Wi-Fi control app-op not allowed / unsupported"
         7 -> if (Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
         8 -> if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) "Status: Allowed" else "Status: Not allowed"
@@ -286,8 +286,10 @@ class JarvisPermissionSetupActivity : Activity() {
             else -> "Status: Enabled and connected — JARVIS can read supported screen labels"
         }
         15 -> if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
-        16 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: ChatWork is the default assistant" else "Status: Another assistant is selected"
-        17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: Open Android settings to review text and screenshot access" else "Status: Select ChatWork as default assistant first"
+        20 -> if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
+        21 -> if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
+        22 -> if (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
+        17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: Review screen text and screenshot access in Digital assistant settings" else "Status: Select ChatWork as default assistant in Android settings first"
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
         } else "Status: Android version does not expose this special-access switch"
@@ -299,6 +301,9 @@ class JarvisPermissionSetupActivity : Activity() {
         // Android owns special-access grants. Launch the relevant system page and
         // immediately restore the switch to the currently verified grant state.
         when (id) {
+            20 -> if (requested && Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.ACTIVITY_RECOGNITION"), 200)
+            21 -> if (requested && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 210)
+            22 -> if (requested && checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.READ_CALL_LOG), 220)
             18 -> {
                 if (requested && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 180)
@@ -340,12 +345,11 @@ class JarvisPermissionSetupActivity : Activity() {
             }
             3 -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             4 -> if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, appUri) else appInfo()
-            5 -> appInfo()
-            6 -> appInfo()
+            6 -> Intent(Settings.ACTION_WIFI_SETTINGS)
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
-            10, 13 -> appInfo()
+            10, 13 -> Intent(Settings.ACTION_SETTINGS)
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             15 -> {
                 if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
@@ -354,20 +358,8 @@ class JarvisPermissionSetupActivity : Activity() {
                 }
                 appInfo()
             }
-            16 -> {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val roles = getSystemService(android.app.role.RoleManager::class.java)
-                    if (roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                        startActivityForResult(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT), 160)
-                    } else {
-                        Toast.makeText(this, "Android does not expose the assistant role on this device.", Toast.LENGTH_LONG).show()
-                    }
-                    return
-                }
-                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
-            }
             17 -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
-            18, 19 -> appInfo()
+            18, 19, 20, 21, 22 -> appInfo()
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
             else -> appInfo()
@@ -378,14 +370,12 @@ class JarvisPermissionSetupActivity : Activity() {
             Toast.makeText(this, "Opened ChatWork App Info. Find the matching permission under app settings if your phone provides it.", Toast.LENGTH_LONG).show()
         } else if (!opened) {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
-        } else if (id == 5) {
-            Toast.makeText(this, "Premium SMS can create carrier charges. ChatWork does not request SMS sending access; use Android Settings > Apps > Special app access > Premium SMS access only for an app that genuinely needs it.", Toast.LENGTH_LONG).show()
         } else if (id == 6) {
             Toast.makeText(this, "If your phone exposes Wi-Fi control access, find it under Settings > Apps > Special app access > Wi-Fi control > ChatWork. Android 10+ still blocks ordinary apps from directly switching Wi-Fi; JARVIS must use the Internet panel.", Toast.LENGTH_LONG).show()
         } else if (id == 13) {
             Toast.makeText(this, "Check Android Settings > Apps > Special app access > Turn screen on, if your device exposes this switch. It may be OEM-restricted.", Toast.LENGTH_LONG).show()
         } else if (id == 17) {
-            Toast.makeText(this, "In Digital assistant app settings, enable Access onscreen text and Access screenshots if these options are shown. Return here to refresh the status.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "In Digital assistant app settings, choose ChatWork and enable Access onscreen text and Access screenshots if available.", Toast.LENGTH_LONG).show()
         }
     }
 
