@@ -37,7 +37,7 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(7, "Media management apps", "RESTRICTED", "Broad media modification access. Prefer Android Photo Picker unless this special access is essential."),
         Row(8, "Display over other apps", "OPTIONAL", "Needed only for a floating JARVIS overlay."),
         Row(9, "Picture-in-picture (PIP)", "OPTIONAL", "Requires the activity to declare PiP support and Android to allow the app-op. JARVIS can use PiP only in supported screens."),
-        Row(10, "Display pop-ups while in background", "DEVICE-DEPENDENT", "Realme/OEM-specific background pop-up setting; Android has no universal permission intent."),
+        Row(10, "Display pop-ups while in background", "DEVICE-DEPENDENT", "Opens Special app access; select Display pop-ups while in background, then ChatWork."),
         Row(11, "Send full-screen notifications", "LIMITED", "Android 14+ lets users allow full-screen intents for eligible alarm/call use cases."),
         Row(12, "Alarms & reminders", "OPTIONAL", "Needed only for precise scheduled reminders on Android 12+."),
         Row(13, "Turn screen on", "ANDROID 14+ / DEVICE-DEPENDENT", "Android 14+ exposes a TURN_SCREEN_ON permission/app-op for eligible use. It is not a normal runtime popup and some device policies may still block waking the display."),
@@ -349,7 +349,7 @@ class JarvisPermissionSetupActivity : Activity() {
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
-            10 -> { Toast.makeText(this, "realme UI: Settings > Apps > App management > ChatWork > Permissions > Other permissions > Display pop-ups while in background. No public Android deep link exists for this OEM page.", Toast.LENGTH_LONG).show(); return }
+            10 -> Intent("android.settings.SPECIAL_ACCESS_SETTINGS")
             13 -> Intent("android.settings.TURN_SCREEN_ON_SETTINGS", appUri)
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             15 -> {
@@ -380,6 +380,8 @@ class JarvisPermissionSetupActivity : Activity() {
             Toast.makeText(this, "Opened ChatWork App Info. Find the matching permission under app settings if your phone provides it.", Toast.LENGTH_LONG).show()
         } else if (!opened) {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
+        } else if (id == 10) {
+            Toast.makeText(this, "Tap Display pop-ups while in background, then select ChatWork and allow it.", Toast.LENGTH_LONG).show()
         } else if (id == 6) {
             Toast.makeText(this, "If your phone exposes Wi-Fi control access, find it under Settings > Apps > Special app access > Wi-Fi control > ChatWork. Android 10+ still blocks ordinary apps from directly switching Wi-Fi; JARVIS must use the Internet panel.", Toast.LENGTH_LONG).show()
         } else if (id == 13) {
