@@ -41,7 +41,7 @@ internal class JarvisDuixAvatarView(
     private val onAudioStart: () -> Unit,
     private val onAudioEnd: () -> Unit,
     private val onError: (String) -> Unit,
-    private val portraitGender: String = "female"
+    private var portraitGender: String = "female"
 ) : FrameLayout(context) {
 
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
@@ -187,6 +187,18 @@ internal class JarvisDuixAvatarView(
         val portrait = TalkingPortraitView(context, portraitGender == "male")
         portraitView = portrait
         addView(portrait, 0, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    /** Keep the local portrait aligned with the voice Android actually selected. */
+    fun setPortraitGender(gender: String) {
+        val resolved = if (gender == "male") "male" else "female"
+        if (portraitGender == resolved) return
+        portraitGender = resolved
+        portraitView?.let { removeView(it) }
+        portraitView = null
+        // Mobile TTS fallback is used in lightweight call mode; rebuild only the
+        // local portrait and do not initialize or download another avatar engine.
+        showTalkingPortrait()
     }
 
     fun setMode(mode: Mode) {
