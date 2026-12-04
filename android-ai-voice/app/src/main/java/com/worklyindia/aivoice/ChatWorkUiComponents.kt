@@ -312,8 +312,11 @@ internal fun ChatWorkComposer(
                 val attach = measurables[1].measure(Constraints.fixed(44.dp.roundToPx(), 44.dp.roundToPx()))
                 val mic = measurables[2].measure(Constraints.fixed(40.dp.roundToPx(), 40.dp.roundToPx()))
                 val send = measurables[3].measure(Constraints.fixed(44.dp.roundToPx(), 44.dp.roundToPx()))
+                // Expanded mode has no leading attachment control on the text row,
+                // so the field must reclaim the entire left-side space instead of
+                // preserving the compact-row attachment gutter.
                 val fieldWidth = if (expanded) {
-                    (maxW - 48.dp.roundToPx()).coerceAtLeast(40.dp.roundToPx())
+                    maxW.coerceAtLeast(40.dp.roundToPx())
                 } else {
                     (maxW - attach.width - mic.width - send.width).coerceAtLeast(40.dp.roundToPx())
                 }
@@ -328,7 +331,7 @@ internal fun ChatWorkComposer(
                 val contentHeight = if (expanded) field.height + 44.dp.roundToPx() else maxOf(44.dp.roundToPx(), field.height)
                 layout(maxW, contentHeight) {
                     if (expanded) {
-                        field.place(44.dp.roundToPx(), 0)
+                        field.place(0, 0)
                         attach.place(0, field.height)
                         mic.place(maxW - send.width - mic.width, field.height + 2.dp.roundToPx())
                         send.place(maxW - send.width, field.height)
