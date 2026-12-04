@@ -275,10 +275,20 @@ class JarvisCallActivity : ComponentActivity() {
                     foreground = ContextCompat.getDrawable(this@JarvisCallActivity, ripple.resourceId)
                 }
             }
-            actions.addView(button, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
+            actions.addView(button, LinearLayout.LayoutParams(dp(50), dp(50)).apply {
+                marginStart = dp(5)
+                marginEnd = dp(5)
             })
+        }
+        fun updateControl(index: Int, icon: String, label: String, active: Boolean) {
+            val button = actions.getChildAt(index) as? TextView ?: return
+            button.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
+            button.contentDescription = label
+            button.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (active) 0xFF36546B.toInt() else 0xFF263548.toInt())
+                setStroke(dp(1), if (active) 0xFF64DDF4.toInt() else 0xFF40546A.toInt())
+            }
         }
         callButton("mic", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             micMuted = !micMuted
@@ -290,7 +300,7 @@ class JarvisCallActivity : ComponentActivity() {
                 status.text = "Microphone on · Listening…"
                 if (!turnRunning.get()) startListening()
             }
-            (actions.getChildAt(0) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (micMuted) "mic_off" else "mic"), null, null)
+            updateControl(0, if (micMuted) "mic_off" else "mic", if (micMuted) "Unmute microphone" else "Mute microphone", micMuted)
         }
         callButton("camera", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             cameraEnabled = !cameraEnabled
@@ -299,7 +309,7 @@ class JarvisCallActivity : ComponentActivity() {
                 else requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
             } else stopFrontCamera()
             status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
-            (actions.getChildAt(1) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (cameraEnabled) "camera" else "camera_off"), null, null)
+            updateControl(1, if (cameraEnabled) "camera" else "camera_off", if (cameraEnabled) "Turn camera off" else "Turn camera on", !cameraEnabled)
         }
         callButton("speaker", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             speakerEnabled = !speakerEnabled
@@ -307,7 +317,7 @@ class JarvisCallActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             runCatching { audio.isSpeakerphoneOn = speakerEnabled }
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
-            (actions.getChildAt(2) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (speakerEnabled) "speaker" else "speaker_off"), null, null)
+            updateControl(2, if (speakerEnabled) "speaker" else "speaker_off", if (speakerEnabled) "Turn speaker off" else "Turn speaker on", !speakerEnabled)
         }
         callButton("flip", "Switch camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
             cameraLensFacing = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) CameraSelector.LENS_FACING_BACK else CameraSelector.LENS_FACING_FRONT
