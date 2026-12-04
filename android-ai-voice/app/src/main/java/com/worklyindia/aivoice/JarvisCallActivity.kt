@@ -52,6 +52,9 @@ class JarvisCallActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
+    private lateinit var liveCaption: TextView
+    private val captionHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var captionPlayback: Runnable? = null
     private lateinit var hologram: JarvisDuixAvatarView
     private var activeAvatar: Pair<String, String> = "" to ""
     private val history = StringBuilder(
@@ -217,7 +220,32 @@ class JarvisCallActivity : ComponentActivity() {
             contentDescription = "Live JARVIS video-call avatar"
             setMode(JarvisDuixAvatarView.Mode.IDLE)
         }
-        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1f))
+        val avatarStage = FrameLayout(this)
+        avatarStage.addView(hologram, FrameLayout.LayoutParams(-1, -1))
+        liveCaption = TextView(this).apply {
+            text = ""
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(0xB8000812.toInt())
+                setStroke(dp(1), 0x665CEBFF)
+            }
+            visibility = View.GONE
+            alpha = 0f
+            elevation = dp(8).toFloat()
+        }
+        avatarStage.addView(liveCaption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            leftMargin = dp(24)
+            rightMargin = dp(24)
+            bottomMargin = dp(22)
+        })
+        root.addView(avatarStage, LinearLayout.LayoutParams(-1, 0, 1f))
 
         status = TextView(this).apply {
             text = "Connecting…"
@@ -400,7 +428,7 @@ class JarvisCallActivity : ComponentActivity() {
         })
         callRoot.addView(cameraPreviewFrame, floatingParams)
         setContentView(callRoot)
-        // Keep the existing conversation pipeline, but never render spoken text or AI replies.
+        // Spoken captions are rendered only while the selected TTS engine is actually speaking.
         transcript = TextView(this)
         reply = TextView(this)
     }
@@ -565,8 +593,12 @@ class JarvisCallActivity : ComponentActivity() {
                         },
                         onPlaybackEnd = {
                             runOnUiThread {
+                                clearLiveCaption()
                                 if (!ended.get()) hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             }
+                        },
+                        onWord = { word ->
+                            runOnUiThread { if (!ended.get()) showLiveCaption(word) }
                         },
                         onVoiceResolved = { resolvedGender ->
                             runOnUiThread {
@@ -718,7 +750,7 @@ class JarvisCallActivity : ComponentActivity() {
 
     private fun playReply(
         file: File,
-        @Suppress("UNUSED_PARAMETER") lipSyncTimeline: JarvisSpeechTimeline?,
+        lipSyncTimeline: JarvisSpeechTimeline?,
         @Suppress("UNUSED_PARAMETER") emotion: JarvisEmotionEngine.Emotion
     ) {
         if (ended.get()) return
@@ -745,12 +777,14 @@ class JarvisCallActivity : ComponentActivity() {
                         runCatching { it.release() }
                         if (player === it) player = null
                         if (!ended.get()) {
+                            clearLiveCaption()
                             hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.text = "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
                     }
                     audio.setOnErrorListener { mp, _, _ ->
+                        clearLiveCaption()
                         runCatching { mp.release() }
                         if (player === mp) player = null
                         if (!ended.get()) {
@@ -759,8 +793,13 @@ class JarvisCallActivity : ComponentActivity() {
                         }
                         true
                     }
+                    audio.setOnPreparedListener {
+                        if (!ended.get()) {
+                            it.start()
+                            scheduleCaptionPlayback(it, lipSyncTimeline)
+                        } else it.release()
+                    }
                     audio.prepareAsync()
-                    audio.setOnPreparedListener { if (!ended.get()) it.start() else it.release() }
                 }
             }.onFailure {
                 status.text = "Voice playback unavailable: ${it.message ?: "audio error"}"
@@ -772,6 +811,45 @@ class JarvisCallActivity : ComponentActivity() {
             hologram.speakWav(file)
         }
     }
+    private fun showLiveCaption(value: String) {
+        val clean = value.trim()
+        if (clean.isEmpty() || !::liveCaption.isInitialized) return
+        if (liveCaption.text.toString() == clean && liveCaption.visibility == View.VISIBLE) return
+        liveCaption.text = clean
+        liveCaption.visibility = View.VISIBLE
+        liveCaption.animate().cancel()
+        liveCaption.alpha = 0f
+        liveCaption.translationX = -dp(7).toFloat()
+        liveCaption.animate().alpha(1f).translationX(0f).setDuration(85L).start()
+    }
+
+    private fun clearLiveCaption() {
+        if (!::liveCaption.isInitialized) return
+        liveCaption.animate().cancel()
+        liveCaption.animate().alpha(0f).setDuration(90L).withEndAction {
+            liveCaption.text = ""
+            liveCaption.visibility = View.GONE
+        }.start()
+    }
+
+    /** Reveal only the word currently aligned to the real WAV playback clock. */
+    private fun scheduleCaptionPlayback(audio: MediaPlayer, timeline: JarvisSpeechTimeline?) {
+        captionPlayback?.let { captionHandler.removeCallbacks(it) }
+        val task = object : Runnable {
+            override fun run() {
+                if (ended.get() || player !== audio || !audio.isPlaying) {
+                    clearLiveCaption()
+                    return
+                }
+                val active = timeline?.captionAt(audio.currentPosition.toLong())
+                if (active.isNullOrBlank()) clearLiveCaption() else showLiveCaption(active)
+                captionHandler.postDelayed(this, 28L)
+            }
+        }
+        captionPlayback = task
+        captionHandler.post(task)
+    }
+
     private fun startBargeInMonitoring() {
         stopBargeInMonitoring()
         if (ended.get() || micMuted || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
