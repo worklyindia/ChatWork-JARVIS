@@ -200,7 +200,7 @@ class JarvisPermissionSetupActivity : Activity() {
         else -> original
     }
 
-    private fun switchControllable(id: Int): Boolean = id !in setOf(5, 6, 7, 10, 13, 17)
+    private fun switchControllable(id: Int): Boolean = id != 5
 
     private fun permissionEnabled(id: Int): Boolean = when (id) {
         1 -> Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)
