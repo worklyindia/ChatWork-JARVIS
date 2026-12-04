@@ -67,8 +67,12 @@ class JarvisCallActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = 0xFF080F1D.toInt()
-        window.navigationBarColor = 0xFF080F1D.toInt()
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        window.statusBarColor = if (night) 0xFF050B16.toInt() else 0xFFF4F7FB.toInt()
+        window.navigationBarColor = if (night) 0xFF050B16.toInt() else 0xFFF4F7FB.toInt()
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (night) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         intent.getStringExtra(EXTRA_VISION_CONTEXT)?.takeIf { it.isNotBlank() }?.let {
@@ -167,8 +171,24 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun buildUi() {
-        val bg = 0xFF050B16.toInt()
-        val cyan = 0xFF39D8F5.toInt()
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
+        val activeAvatarId = avatarPrefs.getString("active_id", "").orEmpty()
+        val accent = when (activeAvatarId) {
+            "sophie", "amelia", "dearsister" -> 0xFFB58CFF.toInt()
+            "coldflame" -> 0xFFFF8B72.toInt()
+            "yiyao", "murongxiao", "zhaoya" -> 0xFF65D9C1.toInt()
+            "xinyan", "xiaoxuan", "siyao", "shiya" -> 0xFF72B8FF.toInt()
+            else -> 0xFF39D8F5.toInt()
+        }
+        val bg = if (night) 0xFF050B16.toInt() else 0xFFF4F7FB.toInt()
+        val buttonFill = if (night) 0xFF263548.toInt() else 0xFFE7EEF5.toInt()
+        val buttonActive = if (night) 0xFF36546B.toInt() else 0xFFD9F2F7.toInt()
+        val buttonStroke = if (night) 0xFF40546A.toInt() else 0xFFC5D3DF.toInt()
+        val textPrimary = if (night) 0xFFFFFFFF.toInt() else 0xFF172A3A.toInt()
+        val iconTint = if (night) 0xFFFFFFFF.toInt() else 0xFF20384A.toInt()
+        val captionFill = if (night) 0xD9000812.toInt() else 0xF2FFFFFF.toInt()
+        val cyan = accent
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -176,8 +196,6 @@ class JarvisCallActivity : ComponentActivity() {
             setBackgroundColor(bg)
         }
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
-        val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
-        val activeAvatarId = avatarPrefs.getString("active_id", "").orEmpty()
         activeAvatar = when (activeAvatarId) {
             "yiyao" -> "Yi Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"
             "sophie" -> "Sophie" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
@@ -233,15 +251,15 @@ class JarvisCallActivity : ComponentActivity() {
             text = ""
             textSize = 18f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(textPrimary)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(16), dp(9), dp(16), dp(9))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(0xB8000812.toInt())
-                setStroke(dp(1), 0x665CEBFF)
+                setColor(captionFill)
+                setStroke(dp(1), 0x99000000.toInt() or (accent and 0x00FFFFFF))
             }
             visibility = View.GONE
             alpha = 0f
@@ -279,7 +297,7 @@ class JarvisCallActivity : ComponentActivity() {
                 else -> R.drawable.cw_call_end
             }
             return ContextCompat.getDrawable(this@JarvisCallActivity, drawableId)?.mutate()?.apply {
-                setTint(0xFFFFFFFF.toInt())
+                setTint(if (icon == "end") 0xFFFFFFFF.toInt() else iconTint)
             }
         }
         fun callButton(icon: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
@@ -317,11 +335,11 @@ class JarvisCallActivity : ComponentActivity() {
             button.contentDescription = label
             button.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(if (active) 0xFF36546B.toInt() else 0xFF263548.toInt())
-                setStroke(dp(1), if (active) 0xFF64DDF4.toInt() else 0xFF40546A.toInt())
+                setColor(if (active) buttonActive else buttonFill)
+                setStroke(dp(1), if (active) accent else buttonStroke)
             }
         }
-        callButton("mic", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("mic", "Microphone", buttonFill, buttonStroke) {
             micMuted = !micMuted
             if (micMuted) {
                 runCatching { activeRecorder?.stop() }
@@ -333,7 +351,7 @@ class JarvisCallActivity : ComponentActivity() {
             }
             updateControl(0, if (micMuted) "mic_off" else "mic", if (micMuted) "Unmute microphone" else "Mute microphone", micMuted)
         }
-        callButton("camera", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("camera", "Camera", buttonFill, buttonStroke) {
             cameraEnabled = !cameraEnabled
             if (cameraEnabled) {
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
@@ -342,7 +360,7 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
             updateControl(1, if (cameraEnabled) "camera" else "camera_off", if (cameraEnabled) "Turn camera off" else "Turn camera on", !cameraEnabled)
         }
-        callButton("speaker", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("speaker", "Speaker", buttonFill, buttonStroke) {
             speakerEnabled = !speakerEnabled
             val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
             @Suppress("DEPRECATION")
@@ -350,7 +368,7 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
             updateControl(2, if (speakerEnabled) "speaker" else "speaker_off", if (speakerEnabled) "Turn speaker off" else "Turn speaker on", !speakerEnabled)
         }
-        callButton("flip", "Switch camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+        callButton("flip", "Switch camera", buttonFill, buttonStroke) {
             cameraLensFacing = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) CameraSelector.LENS_FACING_BACK else CameraSelector.LENS_FACING_FRONT
             if (cameraEnabled && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
             status.text = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "Front camera" else "Rear camera"
