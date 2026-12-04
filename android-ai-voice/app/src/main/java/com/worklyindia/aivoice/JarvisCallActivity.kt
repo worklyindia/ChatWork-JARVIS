@@ -166,13 +166,13 @@ class JarvisCallActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(18), dp(2), dp(18), dp(14))
+            setPadding(0, dp(2), 0, dp(10))
             setBackgroundColor(bg)
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
+            setPadding(dp(18), 0, dp(18), 0)
         }
         header.addView(TextView(this).apply {
             text = "ChatWork"
@@ -244,10 +244,12 @@ class JarvisCallActivity : ComponentActivity() {
 
         status = TextView(this).apply {
             text = "Connecting…"
-            textSize = 12f
+            textSize = 11f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             setTextColor(cyan)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         root.addView(status, LinearLayout.LayoutParams(-1, dp(34)))
 
@@ -603,7 +605,7 @@ class JarvisCallActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!ended.get()) {
                         hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
-                        status.text = "Voice error: ${error.message ?: error.javaClass.simpleName}"
+                        status.text = "Voice reconnecting…"
                     }
                 }
             }
