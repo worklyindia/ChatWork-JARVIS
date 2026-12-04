@@ -342,6 +342,27 @@ jobs:
             ${{ env.PLAYSTORE_AAB_PATH }}
           fail_on_unmatched_files: true
 
+      # GitHub Actions artifacts are always delivered inside a ZIP archive.
+      # Publish manually requested branch builds as raw APK release assets so
+      # Android users can download/install the APK without extracting anything.
+      - name: Publish manually requested branch APK as a direct download
+        id: publish-preview-apk
+        if: success() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chatwork-preview-v1.0.${{ github.run_number }}
+          name: ChatWork Preview v1.0.${{ github.run_number }}
+          draft: false
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            ChatWork preview APK from workflow run #${{ github.run_number }}.
+            Download the .apk asset directly on Android; no ZIP extraction is required.
+            Preview builds may use the debug signing key and may not update a release-signed installation.
+          files: ${{ env.APK_PATH }}
+          fail_on_unmatched_files: true
+
       - name: Publish complete ChatWork workflow summary
         if: always()
         shell: bash
