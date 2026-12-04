@@ -123,7 +123,7 @@ internal class ChatWorkAppUpdater(private val activity: Activity) {
         }.onFailure { android.util.Log.w(TAG, "Could not restore update download", it) }
     }
 
-    private fun checkForUpdate() {
+    fun checkForUpdate() {
         if (!checking.compareAndSet(false, true) || activity.isFinishing || activity.isDestroyed) return
         executor.execute {
             try {
