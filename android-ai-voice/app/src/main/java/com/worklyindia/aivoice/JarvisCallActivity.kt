@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.view.View
 import android.widget.FrameLayout
+import android.graphics.drawable.Drawable
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -166,32 +167,63 @@ class JarvisCallActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(2), 0, dp(10))
+            setPadding(0, 0, 0, dp(10))
             setBackgroundColor(bg)
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), 0, dp(18), 0)
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xFF071426.toInt(), 0xFF050B16.toInt())
+            )
         }
         header.addView(TextView(this).apply {
             text = "ChatWork"
-            textSize = 19f
+            textSize = 20f
+            letterSpacing = -0.015f
             setTextColor(0xFFF4F8FF.toInt())
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        header.addView(TextView(this).apply {
-            text = "● LIVE CALL"
-            textSize = 11f
-            letterSpacing = 0.05f
-            setTextColor(0xFF69F2B0.toInt())
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(0, dp(5), 0, 0)
-        }, LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.TOP
-            topMargin = dp(1)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        }, LinearLayout.LayoutParams(0, -1, 1f).apply { gravity = Gravity.CENTER_VERTICAL })
+        val livePill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(7), dp(11), dp(7))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(0x99101D30.toInt())
+                setStroke(dp(1), 0x6645DDF5.toInt())
+            }
+        }
+        val liveDot = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(0xFF65F2B5.toInt())
+            }
+            elevation = dp(3).toFloat()
+        }
+        livePill.addView(liveDot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(7) })
+        livePill.addView(TextView(this).apply {
+            text = "LIVE CALL"
+            textSize = 10.5f
+            letterSpacing = 0.08f
+            setTextColor(0xFF8AF7CB.toInt())
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(46)))
+        liveDot.animate().alpha(0.45f).scaleX(1.3f).scaleY(1.3f).setDuration(850L).withEndAction {
+            liveDot.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(850L).withEndAction {
+                liveDot.animate().alpha(0.45f).scaleX(1.3f).scaleY(1.3f).setDuration(850L).start()
+            }.start()
+        }.start()
+        header.addView(livePill, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL })
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0x0039D8F5, 0x8839D8F5.toInt(), 0x0039D8F5)
+            )
+        }, LinearLayout.LayoutParams(-1, dp(1)))
 
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
         val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
@@ -257,11 +289,27 @@ class JarvisCallActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
+        fun callIcon(icon: String): Drawable? {
+            val drawableId = when (icon) {
+                "mic" -> R.drawable.cw_call_mic
+                "mic_off" -> R.drawable.cw_call_mic_off
+                "camera" -> R.drawable.cw_call_video
+                "camera_off" -> R.drawable.cw_call_video_off
+                "speaker" -> R.drawable.cw_call_volume
+                "speaker_off" -> R.drawable.cw_call_volume_off
+                "flip" -> R.drawable.cw_call_switch
+                else -> R.drawable.cw_call_end
+            }
+            return ContextCompat.getDrawable(this@JarvisCallActivity, drawableId)?.mutate()?.apply {
+                setTint(0xFFFFFFFF.toInt())
+                setBounds(0, 0, dp(28), dp(28))
+            }
+        }
         fun callButton(icon: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
             val button = TextView(this).apply {
                 text = ""
                 gravity = Gravity.CENTER
-                setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
+                setCompoundDrawables(null, callIcon(icon), null, null)
                 setTextColor(0xFFFFFFFF.toInt())
                 isClickable = true
                 isFocusable = true
@@ -284,7 +332,7 @@ class JarvisCallActivity : ComponentActivity() {
         }
         fun updateControl(index: Int, icon: String, label: String, active: Boolean) {
             val button = actions.getChildAt(index) as? TextView ?: return
-            button.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
+            button.setCompoundDrawables(null, callIcon(icon), null, null)
             button.contentDescription = label
             button.background = android.graphics.drawable.GradientDrawable().apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -972,73 +1020,5 @@ class JarvisCallActivity : ComponentActivity() {
         private const val SILENCE_SECONDS = 1.1
         private const val MAX_UTTERANCE_SECONDS = 18
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
-    }
-}
-
-
-/** WhatsApp-style monochrome line icons for the live-call controls. */
-private class CallControlDrawable(context: android.content.Context, private val kind: String) : android.graphics.drawable.Drawable() {
-    private val density = context.resources.displayMetrics.density
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = android.graphics.Color.WHITE
-        style = android.graphics.Paint.Style.STROKE
-        strokeWidth = 2.1f
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeJoin = android.graphics.Paint.Join.ROUND
-    }
-    override fun getIntrinsicWidth() = (27 * density).toInt()
-    override fun getIntrinsicHeight() = (27 * density).toInt()
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
-    @Deprecated("Deprecated by Android")
-    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-    override fun draw(canvas: android.graphics.Canvas) {
-        val save = canvas.save()
-        val b = bounds
-        canvas.translate(b.left.toFloat(), b.top.toFloat())
-        canvas.scale(b.width() / 24f, b.height() / 24f)
-        val p = android.graphics.Path()
-        fun line(vararg xy: Float) {
-            p.reset(); p.moveTo(xy[0], xy[1])
-            var i = 2
-            while (i < xy.size) { p.lineTo(xy[i], xy[i + 1]); i += 2 }
-            canvas.drawPath(p, paint)
-        }
-        when (kind) {
-            "mic", "mic_off" -> {
-                canvas.drawRoundRect(9f, 3f, 15f, 14f, 3f, 3f, paint)
-                line(6f, 11f, 6f, 13f, 7f, 17f, 12f, 19f, 17f, 17f, 18f, 13f, 18f, 11f)
-                line(12f, 19f, 12f, 22f); line(9f, 22f, 15f, 22f)
-                if (kind == "mic_off") line(4f, 4f, 20f, 20f)
-            }
-            "camera", "camera_off" -> {
-                canvas.drawRoundRect(2.5f, 6f, 15.5f, 18f, 2f, 2f, paint)
-                line(15.5f, 10f, 21.5f, 6.5f, 21.5f, 17.5f, 15.5f, 14f)
-                if (kind == "camera_off") line(4f, 4f, 20f, 20f)
-            }
-            "speaker", "speaker_off" -> {
-                line(3f, 9f, 7f, 9f, 12f, 5f, 12f, 19f, 7f, 15f, 3f, 15f, 3f, 9f)
-                if (kind == "speaker") {
-                    p.reset(); p.moveTo(16f, 9f); p.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(p, paint)
-                    p.reset(); p.moveTo(18f, 6f); p.quadTo(24f, 12f, 18f, 18f); canvas.drawPath(p, paint)
-                } else line(16f, 9f, 21f, 15f)
-                if (kind == "speaker_off") line(21f, 9f, 16f, 15f)
-            }
-            "flip" -> {
-                // Two curved arrows indicate front/rear camera switching.
-                p.reset(); p.arcTo(5f, 5f, 19f, 19f, 205f, 225f, false)
-                canvas.drawPath(p, paint)
-                line(4.5f, 7f, 4.5f, 3.5f, 8f, 4.5f)
-                p.reset(); p.arcTo(5f, 5f, 19f, 19f, 25f, 225f, false)
-                canvas.drawPath(p, paint)
-                line(19.5f, 17f, 19.5f, 20.5f, 16f, 19.5f)
-            }
-            "end" -> {
-                // Handset rotated into the familiar hang-up orientation.
-                p.reset(); p.moveTo(4f, 8f); p.cubicTo(3f, 6f, 5f, 4f, 7f, 5f); p.lineTo(10f, 8f); p.cubicTo(11f, 9f, 10f, 11f, 9f, 12f); p.cubicTo(10.5f, 14f, 12f, 15.5f, 14f, 17f); p.cubicTo(15f, 16f, 17f, 15f, 18f, 16f); p.lineTo(20f, 19f); p.cubicTo(21f, 21f, 19f, 23f, 17f, 22f); p.cubicTo(11f, 20f, 5f, 14f, 4f, 8f); p.close(); canvas.drawPath(p, paint)
-
-            }
-        }
-        canvas.restoreToCount(save)
     }
 }
