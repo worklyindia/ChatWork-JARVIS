@@ -227,7 +227,7 @@ class JarvisCallActivity : ComponentActivity() {
             textSize = 18f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(dp(16), dp(9), dp(16), dp(9))
