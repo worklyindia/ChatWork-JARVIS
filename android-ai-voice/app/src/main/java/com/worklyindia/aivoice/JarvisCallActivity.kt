@@ -251,7 +251,7 @@ class JarvisCallActivity : ComponentActivity() {
         liveCaption = TextView(this).apply {
             text = ""
             textSize = 17f
-            setTypeface(typeface, android.graphics.Typeface.MEDIUM)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(textPrimary)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             maxLines = 1
