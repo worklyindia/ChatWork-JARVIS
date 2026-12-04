@@ -2,6 +2,8 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -104,6 +106,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var continuousVoiceMode = false
     private var chatWorkAppUpdater: ChatWorkAppUpdater? = null
     private var chargingAccessPromptVisible = false
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) importChatPhoto(uri)
+    }
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
@@ -354,6 +359,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
+                        ChatWorkDrawerRow("Attach a photo", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openPhotoPicker() }
                         ChatWorkDrawerRow("Attach a document", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openDocumentPicker() }
                         ChatWorkDrawerRow("Create / Edit Image", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, ChatWorkImageActivity::class.java)) }
                         ChatWorkDrawerRow("Export conversation", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; exportConversation() }
@@ -478,6 +484,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                     .show()
                 true
             }
+            menu.add("Attach a photo").setOnMenuItemClickListener {
+                openPhotoPicker()
+                true
+            }
             menu.add("Attach a document").setOnMenuItemClickListener {
                 openDocumentPicker()
                 true
@@ -566,6 +576,43 @@ class OfflineAiChatActivity : ComponentActivity() {
             status.text = "Conversation exported to the location you selected."
         } catch (failure: Exception) {
             status.text = "Conversation export failed: ${failure.message ?: failure.javaClass.simpleName}"
+        }
+    }
+
+    private fun openPhotoPicker() {
+        // Android Photo Picker grants access only to the photo the user selects.
+        runCatching {
+            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }.onFailure { status.text = "Could not open the photo picker: ${it.message ?: "unknown error"}" }
+    }
+
+    private fun importChatPhoto(uri: android.net.Uri) {
+        status.text = "Reading the selected photo on this phone…"
+        worker.execute {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "Selected photo"
+                val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                    ?: error("Android could not decode this photo.")
+                val extracted = try {
+                    JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+                } finally {
+                    bitmap.recycle()
+                }
+                check(extracted.isNotBlank()) { "No readable text was found in this photo. Try a clearer image with visible text." }
+                val context = "Attached photo: $name\\nText recognized locally from the photo:\\n$extracted".take(10000)
+                getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit()
+                    .putString("pending_file_context", context).apply()
+                runOnUiThread {
+                    attachedDocumentName = name
+                    composerHint.text = "📷 Attached: $name  ·  Ready to ask"
+                    composerHint.visibility = View.VISIBLE
+                    status.text = "Photo attached. JARVIS extracted its readable text on this phone. Ask a question about it."
+                }
+            } catch (error: Exception) {
+                runOnUiThread { status.text = "Could not read this photo: ${error.message ?: error.javaClass.simpleName}" }
+            }
         }
     }
 
