@@ -151,8 +151,24 @@ class JarvisPermissionSetupActivity : Activity() {
             })
             item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             val toggle = Switch(this).apply {
+                background = null
+                backgroundTintList = null
+                elevation = 0f
+                showText = false
+                splitTrack = false
+                switchMinWidth = dp(42)
+                setPadding(0, 0, 0, 0)
                 isChecked = permissionEnabled(row.number)
                 isEnabled = switchControllable(row.number)
+                val switchAccent = if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()
+                thumbTintList = android.content.res.ColorStateList(
+                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(if (dark) 0xFF626B75.toInt() else 0xFFAEB5BC.toInt(), switchAccent, if (dark) 0xFF9AA5B1.toInt() else 0xFF737E89.toInt())
+                )
+                trackTintList = android.content.res.ColorStateList(
+                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                    intArrayOf(if (dark) 0xFF292F37.toInt() else 0xFFE2E5E8.toInt(), if (dark) 0x667DD3FC else 0x661879B8, if (dark) 0xFF3B4652.toInt() else 0xFFD1D8DF.toInt())
+                )
                 contentDescription = row.name + if (isChecked) ", On" else ", Off"
                 setOnCheckedChangeListener { _, requested ->
                     openPermissionControl(row.number, requested)
