@@ -364,7 +364,7 @@ class JarvisCallActivity : ComponentActivity() {
             topMargin = dp(7)
             marginStart = dp(7)
         })
-        val floatingParams = FrameLayout.LayoutParams(dp(116), dp(164), Gravity.TOP or Gravity.END).apply {
+        val floatingParams = FrameLayout.LayoutParams(dp(88), dp(124), Gravity.TOP or Gravity.END).apply {
             topMargin = dp(72)
             marginEnd = dp(14)
         }
