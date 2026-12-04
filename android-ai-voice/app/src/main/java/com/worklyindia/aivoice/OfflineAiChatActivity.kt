@@ -97,6 +97,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var dark = false
     private var thinkMode = false
     private var continuousVoiceMode = false
+    private var chatWorkAppUpdater: ChatWorkAppUpdater? = null
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
@@ -111,6 +112,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
+        if (BuildConfig.FLAVOR == "direct") chatWorkAppUpdater = ChatWorkAppUpdater(this)
+        ensureChatWorkChargingMonitor()
         continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         thinkMode = getSharedPreferences("jarvis_chat_preferences", MODE_PRIVATE).getBoolean("think_mode", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
@@ -129,6 +132,15 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.setSelection(promptInput.text.length)
         }
         prepareChatBackend()
+    }
+
+    private fun ensureChatWorkChargingMonitor() {
+        val intent = Intent(this, ChatWorkChargingMonitorService::class.java).setAction(ChatWorkChargingMonitorService.ACTION_START)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (error: Exception) {
+            JarvisErrorReporter.report(this, error, "charging_monitor_start")
+        }
     }
 
     private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
@@ -1036,6 +1048,7 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        chatWorkAppUpdater?.onResume()
         // Returning from Downloads must re-check the selected model and load it immediately.
         // Previously the chat only loaded once in onCreate, so a model downloaded while
         // this Activity remained alive never became usable until the app was reopened.
@@ -1429,6 +1442,11 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
     }
 
+    override fun onPause() {
+        chatWorkAppUpdater?.onPause()
+        super.onPause()
+    }
+
     override fun onStop() {
         if (offlineRecording) {
             discardVoiceCapture = true
@@ -1441,6 +1459,8 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        chatWorkAppUpdater?.close()
+        chatWorkAppUpdater = null
         replyTts?.stop()
         replyTts?.shutdown()
         replyTts = null
