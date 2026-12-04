@@ -117,7 +117,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 contentDescription = row.name + if (isChecked) ", On" else ", Off"
                 setOnCheckedChangeListener { _, _ ->
                     openSettings(row.number)
-                    post { isChecked = permissionEnabled(row.number) }
+                    // onResume() rebuilds the row from the actual Android grant state.
                 }
             }
             item.addView(toggle, LinearLayout.LayoutParams(-2, -2))
