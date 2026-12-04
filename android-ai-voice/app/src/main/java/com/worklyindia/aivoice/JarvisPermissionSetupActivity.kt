@@ -482,11 +482,8 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     /** Read the current user's actual Android assistant screen-context grants. */
-    private fun assistantSecureFlagEnabled(key: String): Boolean = runCatching {
-        Settings.Secure.getIntForUser(contentResolver, key, 0, android.os.UserHandle.USER_CURRENT) == 1
-    }.getOrElse {
-        Settings.Secure.getInt(contentResolver, key, 0) == 1
-    }
+    private fun assistantSecureFlagEnabled(key: String): Boolean =
+        runCatching { Settings.Secure.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
 
     private fun permissionOrAppOpAllowed(permission: String, operation: String): Boolean = runCatching {
         val ops = getSystemService(AppOpsManager::class.java)
