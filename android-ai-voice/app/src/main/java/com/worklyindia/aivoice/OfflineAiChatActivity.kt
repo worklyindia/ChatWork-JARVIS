@@ -35,6 +35,9 @@ import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.speech.tts.TextToSpeech
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
@@ -75,6 +78,8 @@ class OfflineAiChatActivity : ComponentActivity() {
     @Volatile private var vitsPlayer: MediaPlayer? = null
     private var activeAudioRecord: AudioRecord? = null
     @Volatile private var offlineRecording = false
+    @Volatile private var googleVoiceActive = false
+    private var googleSpeechRecognizer: SpeechRecognizer? = null
     @Volatile private var discardVoiceCapture = false
     private val languages = listOf(
         VoiceLanguage("Hindi · हिन्दी", "hi-IN", Locale.forLanguageTag("hi-IN")),
@@ -405,10 +410,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onCall = { startActivity(Intent(this@OfflineAiChatActivity, JarvisCallActivity::class.java)) },
                         onMic = { insertVoiceText ->
                             voiceTranscriptHandler = insertVoiceText
-                            startDownloadedVoiceInput()
+                            startGoogleVoiceInput()
                         },
-                        onStopMic = { stopOfflineVoiceInput() },
-                        onCancelMic = { cancelOfflineVoiceInput() },
+                        onStopMic = { stopComposerVoiceInput() },
+                        onCancelMic = { cancelComposerVoiceInput() },
                         isRecording = composeVoiceRecording,
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
@@ -909,6 +914,145 @@ class OfflineAiChatActivity : ComponentActivity() {
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
+    }
+
+    /** Uses Android's installed speech-recognition service (Google Speech Services when available). */
+    private fun startGoogleVoiceInput() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Google voice recognition is unavailable. Trying your downloaded offline speech model…"
+            startDownloadedVoiceInput()
+            return
+        }
+        try {
+            cancelGoogleVoiceInput()
+            composeVoiceRecording = true
+            googleVoiceActive = true
+            status.text = "Listening with Google speech recognition… Tap Stop when finished."
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            googleSpeechRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    runOnUiThread {
+                        composeVoiceRecording = true
+                        status.text = "Listening… Speak now."
+                    }
+                }
+                override fun onBeginningOfSpeech() {
+                    runOnUiThread { status.text = "Listening to your voice…" }
+                }
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() {
+                    runOnUiThread { status.text = "Processing your voice into text…" }
+                }
+                override fun onError(error: Int) {
+                    runOnUiThread {
+                        googleVoiceActive = false
+                        composeVoiceRecording = false
+                        googleSpeechRecognizer?.destroy()
+                        googleSpeechRecognizer = null
+                        val message = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "No speech recognized. Please speak clearly and try again."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap the mic and try again."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required for voice typing."
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                                "Google speech service is unavailable. Trying downloaded offline speech…"
+                            else -> "Voice recognition stopped. Please try again."
+                        }
+                        if (error == SpeechRecognizer.ERROR_NETWORK ||
+                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                            error == SpeechRecognizer.ERROR_SERVER) {
+                            startDownloadedVoiceInput()
+                        } else {
+                            voiceTranscriptHandler = null
+                            status.text = message
+                        }
+                    }
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    runOnUiThread {
+                        googleVoiceActive = false
+                        composeVoiceRecording = false
+                        googleSpeechRecognizer?.destroy()
+                        googleSpeechRecognizer = null
+                        if (spoken.isNotBlank()) {
+                            val insert = voiceTranscriptHandler
+                            voiceTranscriptHandler = null
+                            if (insert != null) {
+                                insert(spoken)
+                            } else {
+                                val base = composeDraft
+                                composeDraft = listOf(base, spoken).filter { it.isNotBlank() }.joinToString(" ")
+                                promptInput.setText(composeDraft)
+                                promptInput.setSelection(promptInput.text.length)
+                            }
+                            status.text = "Voice text added. Review it and tap Send."
+                        } else {
+                            voiceTranscriptHandler = null
+                            status.text = "No speech recognized. Please try again."
+                        }
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    if (partial.isNotBlank()) runOnUiThread {
+                        if (googleVoiceActive) status.text = "Listening: " + partial.take(100)
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            val languageTag = Locale.getDefault().toLanguageTag().ifBlank { "en-IN" }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+            recognizer.startListening(intent)
+        } catch (error: Exception) {
+            googleVoiceActive = false
+            composeVoiceRecording = false
+            googleSpeechRecognizer?.destroy()
+            googleSpeechRecognizer = null
+            status.text = "Google voice recognition could not start. Trying downloaded offline speech…"
+            startDownloadedVoiceInput()
+        }
+    }
+
+    private fun stopComposerVoiceInput() {
+        if (googleVoiceActive) {
+            status.text = "Stopping voice recognition and preparing text…"
+            runCatching { googleSpeechRecognizer?.stopListening() }
+        } else if (offlineRecording) {
+            stopOfflineVoiceInput()
+        }
+    }
+
+    private fun cancelComposerVoiceInput() {
+        if (googleVoiceActive) {
+            cancelGoogleVoiceInput()
+        } else {
+            cancelOfflineVoiceInput()
+        }
+    }
+
+    private fun cancelGoogleVoiceInput() {
+        googleVoiceActive = false
+        composeVoiceRecording = false
+        voiceTranscriptHandler = null
+        runCatching { googleSpeechRecognizer?.cancel() }
+        runCatching { googleSpeechRecognizer?.destroy() }
+        googleSpeechRecognizer = null
+        status.text = "Voice recording cancelled."
     }
 
     /** Offline-only voice input using a model already downloaded by the user. */
@@ -1455,7 +1599,7 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_AUDIO && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDownloadedVoiceInput()
+        if (requestCode == REQUEST_AUDIO && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startGoogleVoiceInput()
         else if (requestCode == REQUEST_AUDIO) status.text = "Microphone permission denied."
         else if (requestCode == REQUEST_WAKE_ASSISTANT && grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             startWakeWordService()
@@ -1480,6 +1624,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        if (googleVoiceActive) cancelGoogleVoiceInput()
         if (offlineRecording) {
             discardVoiceCapture = true
             offlineRecording = false
@@ -1500,6 +1645,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         thinkingAnimator?.cancel()
         thinkingAnimator = null
         offlineRecording = false
+        cancelGoogleVoiceInput()
         activeAudioRecord?.let { runCatching { it.stop() }; it.release() }
         val wakeServiceActive = WakeWordAssistantService.isRunning
         if (!wakeServiceActive) worker.execute {
