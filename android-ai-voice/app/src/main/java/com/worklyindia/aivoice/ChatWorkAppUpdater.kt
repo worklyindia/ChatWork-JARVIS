@@ -437,7 +437,7 @@ internal class ChatWorkAppUpdater(private val activity: Activity) {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(18), 0, 0)
             }
-            val leftLabel = secondary ?: "Later"
+            val leftLabel = secondary ?: "Close"
             actions.addView(Button(activity).apply {
                 text = leftLabel
                 isAllCaps = false
