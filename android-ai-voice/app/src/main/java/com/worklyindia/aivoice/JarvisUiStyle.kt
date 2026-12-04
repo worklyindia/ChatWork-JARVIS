@@ -34,7 +34,7 @@ internal object JarvisUiStyle {
         button.minWidth = 0
         button.gravity = Gravity.CENTER
         button.setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
-        val dark = ChatWorkTheme.isDark(context)
+        val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val fill = if (dark) 0xFF222B36.toInt() else 0xFFE9EEF3.toInt()
         val stroke = if (dark) 0xFF465566.toInt() else 0xFFC9D3DD.toInt()
         val disabledFill = if (dark) 0xFF1B2027.toInt() else 0xFFE9EAEC.toInt()
