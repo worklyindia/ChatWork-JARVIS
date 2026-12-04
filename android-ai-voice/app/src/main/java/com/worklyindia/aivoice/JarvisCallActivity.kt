@@ -1036,8 +1036,7 @@ private class CallControlDrawable(context: android.content.Context, private val 
             "end" -> {
                 // Handset rotated into the familiar hang-up orientation.
                 p.reset(); p.moveTo(4f, 8f); p.cubicTo(3f, 6f, 5f, 4f, 7f, 5f); p.lineTo(10f, 8f); p.cubicTo(11f, 9f, 10f, 11f, 9f, 12f); p.cubicTo(10.5f, 14f, 12f, 15.5f, 14f, 17f); p.cubicTo(15f, 16f, 17f, 15f, 18f, 16f); p.lineTo(20f, 19f); p.cubicTo(21f, 21f, 19f, 23f, 17f, 22f); p.cubicTo(11f, 20f, 5f, 14f, 4f, 8f); p.close(); canvas.drawPath(p, paint)
-                line(4f, 9f, 6f, 13f, 9f, 12f, 10f, 10f, 14f, 10f, 15f, 12f, 18f, 13f, 20f, 9f)
-                canvas.drawPath(p, paint)
+
             }
         }
         canvas.restoreToCount(save)
