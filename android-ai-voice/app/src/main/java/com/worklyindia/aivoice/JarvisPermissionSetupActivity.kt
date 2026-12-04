@@ -48,7 +48,11 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(19, "Camera", "OPTIONAL", "Allows the live self-camera preview during calls."),
         Row(20, "Physical activity", "OPTIONAL", "Allows JARVIS to read steps and activity data when supported."),
         Row(21, "Calendar", "OPTIONAL", "Allows JARVIS to read calendar events and help with schedules."),
-        Row(22, "Call logs", "OPTIONAL", "Allows JARVIS to read recent call history, including caller and call time when Android grants access.")
+        Row(22, "Call logs", "OPTIONAL", "Allows JARVIS to read recent call history, including caller and call time when Android grants access."),
+        Row(23, "Contacts", "OPTIONAL", "Allows JARVIS to find people in your contacts when you ask it to."),
+        Row(24, "Photos and videos", "OPTIONAL", "Allows JARVIS to access photos and videos you choose or grant access to."),
+        Row(25, "Music and audio", "OPTIONAL", "Allows JARVIS to access audio files on your device."),
+        Row(26, "Location", "OPTIONAL", "Allows location-aware commands when you grant approximate or precise location.")
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     private var root: LinearLayout? = null
@@ -80,7 +84,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode in setOf(150, 180, 190, 200, 210, 220)) refreshPermissionSwitches()
+        if (requestCode in setOf(150, 180, 190, 200, 210, 220, 230, 240, 250, 260, 170)) refreshPermissionSwitches()
     }
 
     /** Re-check real Android grants while this screen is visible; never trust the switch's requested value. */
@@ -215,6 +219,10 @@ class JarvisPermissionSetupActivity : Activity() {
         20 -> "Read steps and physical activity"
         21 -> "Read calendar events"
         22 -> "Read recent call history"
+        23 -> "Find people in your contacts"
+        24 -> "Access photos and videos"
+        25 -> "Access music and audio files"
+        26 -> "Use approximate or precise location"
         else -> original
     }
 
@@ -245,6 +253,16 @@ class JarvisPermissionSetupActivity : Activity() {
         20 -> Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") == PackageManager.PERMISSION_GRANTED
         21 -> checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         22 -> checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
+        23 -> checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        24 -> if (Build.VERSION.SDK_INT >= 33) {
+            checkSelfPermission("android.permission.READ_MEDIA_IMAGES") == PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission("android.permission.READ_MEDIA_VIDEO") == PackageManager.PERMISSION_GRANTED ||
+                (Build.VERSION.SDK_INT >= 34 && checkSelfPermission("android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED)
+        } else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        25 -> if (Build.VERSION.SDK_INT >= 33) checkSelfPermission("android.permission.READ_MEDIA_AUDIO") == PackageManager.PERMISSION_GRANTED
+              else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+              checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         else -> false
     }
 
@@ -289,7 +307,11 @@ class JarvisPermissionSetupActivity : Activity() {
         20 -> if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
         21 -> if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
         22 -> if (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
-        17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: Review screen text and screenshot access in Digital assistant settings" else "Status: Select ChatWork as default assistant in Android settings first"
+        23 -> if (permissionEnabled(23)) "Status: Allowed" else "Status: Not allowed"
+        24 -> if (permissionEnabled(24)) "Status: Allowed" else "Status: Not allowed"
+        25 -> if (permissionEnabled(25)) "Status: Allowed" else "Status: Not allowed"
+        26 -> if (permissionEnabled(26)) "Status: Allowed" else "Status: Not allowed"
+        17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: ChatWork is default assistant; review screen text and screenshot access" else "Status: Choose ChatWork as the default digital assistant"
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
         } else "Status: Android version does not expose this special-access switch"
@@ -304,6 +326,18 @@ class JarvisPermissionSetupActivity : Activity() {
             20 -> if (requested && Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf("android.permission.ACTIVITY_RECOGNITION"), 200)
             21 -> if (requested && checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 210)
             22 -> if (requested && checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(android.Manifest.permission.READ_CALL_LOG), 220)
+            23 -> if (requested && !permissionEnabled(23)) requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), 230)
+            24 -> if (requested && !permissionEnabled(24)) {
+                val perms = if (Build.VERSION.SDK_INT >= 34) arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED")
+                    else if (Build.VERSION.SDK_INT >= 33) arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO")
+                    else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                requestPermissions(perms, 240)
+            }
+            25 -> if (requested && !permissionEnabled(25)) {
+                val perms = if (Build.VERSION.SDK_INT >= 33) arrayOf("android.permission.READ_MEDIA_AUDIO") else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                requestPermissions(perms, 250)
+            }
+            26 -> if (requested && !permissionEnabled(26)) requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION), 260)
             18 -> {
                 if (requested && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 180)
@@ -345,7 +379,7 @@ class JarvisPermissionSetupActivity : Activity() {
             }
             3 -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             4 -> if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, appUri) else appInfo()
-            6 -> Intent("android.settings.REQUEST_CHANGE_WIFI_STATE", appUri)
+            6 -> Intent("android.settings.REQUEST_CHANGE_WIFI_STATE")
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
@@ -359,7 +393,16 @@ class JarvisPermissionSetupActivity : Activity() {
                 }
                 appInfo()
             }
-            17 -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+            17 -> {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val roleManager = getSystemService(android.app.role.RoleManager::class.java)
+                    if (!roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                        tryOpen(roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT))
+                        return
+                    }
+                }
+                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+            }
             18, 19, 20, 21, 22 -> appInfo()
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
