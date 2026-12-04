@@ -29,6 +29,7 @@ import android.graphics.Matrix
 import android.os.SystemClock
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.math.roundToInt
