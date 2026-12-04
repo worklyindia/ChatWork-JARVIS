@@ -30,11 +30,27 @@ internal class JarvisSpeechTimeline private constructor(
     /** Returns a typewriter-style prefix for only the word being spoken right now. */
     fun captionAt(positionMs: Long): String? {
         val time = positionMs.toFloat()
-        val word = words.firstOrNull { time >= it.startMs && time < it.endMs } ?: return null
-        val duration = (word.endMs - word.startMs).coerceAtLeast(1f)
-        val progress = ((time - word.startMs) / duration).coerceIn(0f, 1f)
-        val visibleChars = (kotlin.math.ceil(word.text.length * progress).toInt()).coerceIn(1, word.text.length)
-        return word.text.take(visibleChars)
+        val activeIndex = words.indexOfFirst { time >= it.startMs && time < it.endMs }
+        if (activeIndex < 0) return null
+        val activeWord = words[activeIndex]
+        val duration = (activeWord.endMs - activeWord.startMs).coerceAtLeast(1f)
+        val progress = ((time - activeWord.startMs) / duration).coerceIn(0f, 1f)
+        val visibleChars = (kotlin.math.ceil(activeWord.text.length * progress).toInt())
+            .coerceIn(1, activeWord.text.length)
+
+        // Keep a short phrase together, then clear the completed line before the next phrase.
+        var lineStart = activeIndex
+        var lineLength = activeWord.text.length
+        while (lineStart > 0 && activeIndex - lineStart < 4) {
+            val previous = words[lineStart - 1]
+            if (previous.text.lastOrNull() in listOf('.', '!', '?', '।', '…')) break
+            val nextLength = lineLength + previous.text.length + 1
+            if (nextLength > 34) break
+            lineLength = nextLength
+            lineStart--
+        }
+        val completedWords = words.subList(lineStart, activeIndex).map { it.text }
+        return (completedWords + activeWord.text.take(visibleChars)).joinToString(" ")
     }
 
     fun weightsAt(positionMs: Long): Map<String, Float> {
