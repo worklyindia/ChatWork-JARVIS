@@ -167,7 +167,10 @@ class JarvisPermissionSetupActivity : Activity() {
             }
             permissionSwitches[row.number] = toggle
             item.addView(toggle, LinearLayout.LayoutParams(-2, -2))
-            item.setOnClickListener { openSettings(row.number) }
+            item.setOnClickListener {
+                if (row.number in 31..34) openPermissionControl(row.number, !permissionEnabled(row.number))
+                else openSettings(row.number)
+            }
             list.addView(item, LinearLayout.LayoutParams(-1, -2))
             list.addView(android.view.View(this).apply {
                 setBackgroundColor(if (dark) 0xFF30343B.toInt() else 0xFFE1E6EC.toInt())
