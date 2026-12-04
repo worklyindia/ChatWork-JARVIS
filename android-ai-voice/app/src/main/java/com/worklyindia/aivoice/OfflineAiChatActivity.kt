@@ -98,6 +98,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var thinkMode = false
     private var continuousVoiceMode = false
     private var chatWorkAppUpdater: ChatWorkAppUpdater? = null
+    private var chargingAccessPromptVisible = false
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
@@ -114,6 +115,9 @@ class OfflineAiChatActivity : ComponentActivity() {
         buildUi()
         if (BuildConfig.FLAVOR == "direct") chatWorkAppUpdater = ChatWorkAppUpdater(this)
         ensureChatWorkChargingMonitor()
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CHARGING_NOTIFICATIONS)
+        }
         continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         thinkMode = getSharedPreferences("jarvis_chat_preferences", MODE_PRIVATE).getBoolean("think_mode", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
@@ -132,6 +136,24 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.setSelection(promptInput.text.length)
         }
         prepareChatBackend()
+    }
+
+    private fun ensureChatWorkFullScreenAlertAccess() {
+        if (Build.VERSION.SDK_INT < 34 || chargingAccessPromptVisible) return
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (manager.canUseFullScreenIntent()) return
+        chargingAccessPromptVisible = true
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Enable full-screen battery alerts")
+            .setMessage("Allow full-screen notifications if you want ChatWork to show the 100% battery screen over other apps. Charging monitoring and charging audio can still work without this permission.")
+            .setPositiveButton("Open settings") { _, _ ->
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + packageName)))
+                }
+            }
+            .setNegativeButton("Later", null)
+            .setOnDismissListener { chargingAccessPromptVisible = false }
+            .show()
     }
 
     private fun ensureChatWorkChargingMonitor() {
@@ -1049,6 +1071,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         chatWorkAppUpdater?.onResume()
+        ensureChatWorkFullScreenAlertAccess()
         // Returning from Downloads must re-check the selected model and load it immediately.
         // Previously the chat only loaded once in onCreate, so a model downloaded while
         // this Activity remained alive never became usable until the app was reopened.
@@ -1485,6 +1508,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             private set
         const val EXTRA_VOICE_TEST_MODE = "com.worklyindia.aivoice.EXTRA_VOICE_TEST_MODE"
         const val EXTRA_INITIAL_PROMPT = "com.worklyindia.aivoice.EXTRA_INITIAL_PROMPT"
+        private const val REQUEST_CHARGING_NOTIFICATIONS = 5111
         private const val REQUEST_AUDIO = 5101
         private const val REQUEST_WAKE_ASSISTANT = 5103
         private const val REQUEST_EXPORT_CONVERSATION = 5105
