@@ -18,6 +18,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
 
 /** User-guided permission setup. Android/system/OEM restrictions are shown honestly; no access is granted silently. */
 class JarvisPermissionSetupActivity : Activity() {
@@ -48,6 +50,16 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(19, "Camera", "OPTIONAL", "Allows the live self-camera preview during calls.")
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
+    private var root: LinearLayout? = null
+    private val permissionSwitches = linkedMapOf<Int, Switch>()
+    private val permissionHandler = Handler(Looper.getMainLooper())
+    private val permissionMonitor = object : Runnable {
+        override fun run() {
+            refreshPermissionSwitches()
+            permissionHandler.postDelayed(this, 2000L)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         render()
@@ -55,10 +67,36 @@ class JarvisPermissionSetupActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (root != null) render()
+        refreshPermissionSwitches()
+        permissionHandler.removeCallbacks(permissionMonitor)
+        permissionHandler.post(permissionMonitor)
     }
 
-    private var root: LinearLayout? = null
+    override fun onPause() {
+        permissionHandler.removeCallbacks(permissionMonitor)
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 150 || requestCode == 180 || requestCode == 190) refreshPermissionSwitches()
+    }
+
+    /** Re-check real Android grants while this screen is visible; never trust the switch's requested value. */
+    private fun refreshPermissionSwitches() {
+        permissionSwitches.forEach { (id, toggle) ->
+            val actual = permissionEnabled(id)
+            if (toggle.isChecked != actual) {
+                toggle.setOnCheckedChangeListener(null)
+                toggle.isChecked = actual
+                toggle.contentDescription = rows.firstOrNull { it.number == id }?.name.orEmpty() +
+                    if (actual) ", On" else ", Off"
+                toggle.setOnCheckedChangeListener { _, requested ->
+                    openPermissionControl(id, requested)
+                }
+            }
+        }
+    }
 
     private fun render() {
         val page = LinearLayout(this).apply {
@@ -84,6 +122,7 @@ class JarvisPermissionSetupActivity : Activity() {
         })
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        permissionSwitches.clear()
         rows.forEach { row ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -115,11 +154,11 @@ class JarvisPermissionSetupActivity : Activity() {
                 isChecked = permissionEnabled(row.number)
                 isEnabled = switchControllable(row.number)
                 contentDescription = row.name + if (isChecked) ", On" else ", Off"
-                setOnCheckedChangeListener { _, _ ->
-                    openSettings(row.number)
-                    // onResume() rebuilds the row from the actual Android grant state.
+                setOnCheckedChangeListener { _, requested ->
+                    openPermissionControl(row.number, requested)
                 }
             }
+            permissionSwitches[row.number] = toggle
             item.addView(toggle, LinearLayout.LayoutParams(-2, -2))
             item.setOnClickListener { openSettings(row.number) }
             list.addView(item, LinearLayout.LayoutParams(-1, -2))
@@ -238,6 +277,29 @@ class JarvisPermissionSetupActivity : Activity() {
         } else "Status: Android version does not expose this special-access switch"
         12 -> if (Build.VERSION.SDK_INT >= 31 && getSystemService(ALARM_SERVICE).let { (it as AlarmManager).canScheduleExactAlarms() }) "Status: Allowed" else "Status: Not allowed / not required on older Android"
         else -> "Status: Check Android settings"
+    }
+
+    private fun openPermissionControl(id: Int, requested: Boolean) {
+        // Android owns special-access grants. Launch the relevant system page and
+        // immediately restore the switch to the currently verified grant state.
+        when (id) {
+            18 -> {
+                if (requested && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 180)
+                } else if (!requested) {
+                    tryOpen(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri))
+                }
+            }
+            19 -> {
+                if (requested && checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.CAMERA), 190)
+                } else if (!requested) {
+                    tryOpen(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri))
+                }
+            }
+            else -> openSettings(id)
+        }
+        permissionHandler.post { refreshPermissionSwitches() }
     }
 
     private fun openSettings(id: Int) {
