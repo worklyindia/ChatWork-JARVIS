@@ -345,11 +345,12 @@ class JarvisPermissionSetupActivity : Activity() {
             }
             3 -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             4 -> if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, appUri) else appInfo()
-            6 -> Intent(Settings.ACTION_WIFI_SETTINGS)
+            6 -> Intent("android.settings.REQUEST_CHANGE_WIFI_STATE", appUri)
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
-            10, 13 -> Intent(Settings.ACTION_SETTINGS)
+            10 -> Intent("android.settings.SPECIAL_ACCESS_SETTINGS")
+            13 -> Intent("android.settings.TURN_SCREEN_ON_SETTINGS", appUri)
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             15 -> {
                 if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
@@ -366,6 +367,15 @@ class JarvisPermissionSetupActivity : Activity() {
         }
 
         val opened = tryOpen(intent)
+        if (!opened && id in setOf(6, 10, 13)) {
+            val guidance = when (id) {
+                6 -> "Settings > Apps > Special app access > Wi-Fi control > ChatWork."
+                10 -> "realme UI: Settings > Apps > ChatWork > Permissions > Other permissions > Display pop-ups while in background. This OEM page has no public Android deep link."
+                else -> "Settings > Apps > Special app access > Turn screen on > ChatWork."
+            }
+            Toast.makeText(this, guidance, Toast.LENGTH_LONG).show()
+            return
+        }
         if (!opened && tryOpen(appInfo())) {
             Toast.makeText(this, "Opened ChatWork App Info. Find the matching permission under app settings if your phone provides it.", Toast.LENGTH_LONG).show()
         } else if (!opened) {
