@@ -19,9 +19,20 @@ import kotlin.math.sin
 /** Word-aligned viseme schedule built from the exact offline TTS WAV being played. */
 internal class JarvisSpeechTimeline private constructor(
     private val cues: List<VisemeCue>,
+    private val words: List<WordWindow>,
     val durationMs: Long
 ) {
     private data class VisemeCue(val name: String, val startMs: Float, val endMs: Float)
+
+    /** Returns a typewriter-style prefix for only the word being spoken right now. */
+    fun captionAt(positionMs: Long): String? {
+        val time = positionMs.toFloat()
+        val word = words.firstOrNull { time >= it.startMs && time < it.endMs } ?: return null
+        val duration = (word.endMs - word.startMs).coerceAtLeast(1f)
+        val progress = ((time - word.startMs) / duration).coerceIn(0f, 1f)
+        val visibleChars = (kotlin.math.ceil(word.text.length * progress).toInt()).coerceIn(1, word.text.length)
+        return word.text.take(visibleChars)
+    }
 
     fun weightsAt(positionMs: Long): Map<String, Float> {
         if (positionMs < 0L || positionMs >= durationMs) return emptyMap()
@@ -76,7 +87,7 @@ internal class JarvisSpeechTimeline private constructor(
                     cursor = next
                 }
             }
-            return JarvisSpeechTimeline(cues, durationMs)
+            return JarvisSpeechTimeline(cues, words, durationMs)
         }
 
         private data class Pcm(val samples: FloatArray, val sampleRate: Int)
