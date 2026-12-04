@@ -277,7 +277,7 @@ class JarvisCallActivity : ComponentActivity() {
                     foreground = ContextCompat.getDrawable(this@JarvisCallActivity, ripple.resourceId)
                 }
             }
-            actions.addView(button, LinearLayout.LayoutParams(dp(50), dp(50)).apply {
+            actions.addView(button, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
                 marginStart = dp(5)
                 marginEnd = dp(5)
             })
@@ -329,7 +329,7 @@ class JarvisCallActivity : ComponentActivity() {
         callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
         }
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(66)).apply {
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(70)).apply {
             topMargin = dp(8)
         })
         val callRoot = FrameLayout(this)
@@ -982,12 +982,12 @@ private class CallControlDrawable(context: android.content.Context, private val 
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         style = android.graphics.Paint.Style.STROKE
-        strokeWidth = 1.85f
+        strokeWidth = 2.1f
         strokeCap = android.graphics.Paint.Cap.ROUND
         strokeJoin = android.graphics.Paint.Join.ROUND
     }
-    override fun getIntrinsicWidth() = (26 * density).toInt()
-    override fun getIntrinsicHeight() = (26 * density).toInt()
+    override fun getIntrinsicWidth() = (27 * density).toInt()
+    override fun getIntrinsicHeight() = (27 * density).toInt()
     override fun setAlpha(alpha: Int) { paint.alpha = alpha }
     override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
     @Deprecated("Deprecated by Android")
@@ -1035,7 +1035,7 @@ private class CallControlDrawable(context: android.content.Context, private val 
             }
             "end" -> {
                 // Handset rotated into the familiar hang-up orientation.
-                p.reset(); p.moveTo(4f, 9f); p.quadTo(12f, 2f, 20f, 9f)
+                p.reset(); p.moveTo(4f, 8f); p.cubicTo(3f, 6f, 5f, 4f, 7f, 5f); p.lineTo(10f, 8f); p.cubicTo(11f, 9f, 10f, 11f, 9f, 12f); p.cubicTo(10.5f, 14f, 12f, 15.5f, 14f, 17f); p.cubicTo(15f, 16f, 17f, 15f, 18f, 16f); p.lineTo(20f, 19f); p.cubicTo(21f, 21f, 19f, 23f, 17f, 22f); p.cubicTo(11f, 20f, 5f, 14f, 4f, 8f); p.close(); canvas.drawPath(p, paint)
                 line(4f, 9f, 6f, 13f, 9f, 12f, 10f, 10f, 14f, 10f, 15f, 12f, 18f, 13f, 20f, 9f)
                 canvas.drawPath(p, paint)
             }
