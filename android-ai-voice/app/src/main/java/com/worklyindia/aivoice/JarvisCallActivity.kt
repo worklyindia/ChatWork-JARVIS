@@ -69,11 +69,9 @@ class JarvisCallActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        window.statusBarColor = if (night) 0xFF050B16.toInt() else 0xFFF4F7FB.toInt()
-        window.navigationBarColor = if (night) 0xFF050B16.toInt() else 0xFFF4F7FB.toInt()
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = if (night) 0 else
-            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        applyImmersiveCallUi()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         intent.getStringExtra(EXTRA_VISION_CONTEXT)?.takeIf { it.isNotBlank() }?.let {
@@ -137,6 +135,7 @@ class JarvisCallActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyImmersiveCallUi()
         if (::hologram.isInitialized) hologram.onHostResume()
         if (waitingForManualStep && !ended.get()) {
             waitingForManualStep = false
@@ -171,6 +170,23 @@ class JarvisCallActivity : ComponentActivity() {
         }
     }
 
+    private fun applyImmersiveCallUi() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveCallUi()
+    }
+
     private fun buildUi() {
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
@@ -193,7 +209,7 @@ class JarvisCallActivity : ComponentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, 0)
             setBackgroundColor(bg)
         }
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
