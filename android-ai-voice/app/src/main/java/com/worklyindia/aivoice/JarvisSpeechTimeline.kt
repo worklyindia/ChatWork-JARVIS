@@ -16,10 +16,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
+/** Word window shared by live captions and speech timing. */
+internal data class JarvisCaptionCue(val text: String, val startMs: Float, val endMs: Float)
+
 /** Word-aligned viseme schedule built from the exact offline TTS WAV being played. */
 internal class JarvisSpeechTimeline private constructor(
     private val cues: List<VisemeCue>,
-    private val words: List<WordWindow>,
+    private val words: List<JarvisCaptionCue>,
     val durationMs: Long
 ) {
     private data class VisemeCue(val name: String, val startMs: Float, val endMs: Float)
@@ -67,9 +70,9 @@ internal class JarvisSpeechTimeline private constructor(
                     val start = word.startChar.coerceIn(0, text.length)
                     val end = word.endChar.coerceIn(start, text.length)
                     if (end <= start || word.endSec <= word.startSec) null
-                    else WordWindow(text.substring(start, end), word.startSec * 1000f, word.endSec * 1000f)
+                    else JarvisCaptionCue(text.substring(start, end), word.startSec * 1000f, word.endSec * 1000f)
                 }
-            } else fallbackWordWindows(text, durationMs)
+            } else fallbackJarvisCaptionCues(text, durationMs)
 
             val cues = ArrayList<VisemeCue>()
             for (word in words) {
@@ -91,7 +94,6 @@ internal class JarvisSpeechTimeline private constructor(
         }
 
         private data class Pcm(val samples: FloatArray, val sampleRate: Int)
-        private data class WordWindow(val text: String, val startMs: Float, val endMs: Float)
 
         private fun readMonoPcm16Wav(file: File): Pcm {
             require(file.isFile && file.length() > 44L) { "Generated speech WAV is missing or empty." }
@@ -149,7 +151,7 @@ internal class JarvisSpeechTimeline private constructor(
             }
         }
 
-        private fun fallbackWordWindows(text: String, durationMs: Long): List<WordWindow> {
+        private fun fallbackJarvisCaptionCues(text: String, durationMs: Long): List<JarvisCaptionCue> {
             val matches = Regex("\\S+").findAll(text).toList()
             if (matches.isEmpty()) return emptyList()
             val total = matches.sumOf { it.value.length }.coerceAtLeast(1)
@@ -157,7 +159,7 @@ internal class JarvisSpeechTimeline private constructor(
             return matches.mapIndexed { index, match ->
                 val end = if (index == matches.lastIndex) durationMs.toFloat()
                 else cursor + durationMs.toFloat() * match.value.length / total
-                WordWindow(match.value, cursor, end).also { cursor = end }
+                JarvisCaptionCue(match.value, cursor, end).also { cursor = end }
             }
         }
 
