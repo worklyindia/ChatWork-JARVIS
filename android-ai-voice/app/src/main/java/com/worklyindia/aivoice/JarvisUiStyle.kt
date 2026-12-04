@@ -26,27 +26,39 @@ internal object JarvisUiStyle {
     fun styleButton(context: Context, button: Button): Button {
         button.isAllCaps = false
         button.setSingleLine(false)
-        button.maxLines = 3
-        button.ellipsize = null
-        button.includeFontPadding = true
+        button.maxLines = 2
+        button.ellipsize = android.text.TextUtils.TruncateAt.END
+        button.includeFontPadding = false
         button.textSize = 14f
         button.minHeight = dp(context, 48)
         button.minWidth = 0
         button.gravity = Gravity.CENTER
-        button.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
-        val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val accent = if (dark) 0xFFFF7043.toInt() else 0xFFE4572E.toInt()
+        button.setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8))
+        val dark = ChatWorkTheme.isDark(context)
+        val fill = if (dark) 0xFF222B36.toInt() else 0xFFE9EEF3.toInt()
+        val stroke = if (dark) 0xFF465566.toInt() else 0xFFC9D3DD.toInt()
+        val disabledFill = if (dark) 0xFF1B2027.toInt() else 0xFFE9EAEC.toInt()
         val shape = GradientDrawable().apply {
-            setColor(if (button.isEnabled) accent else if (dark) 0xFF493027.toInt() else 0xFFF2D8D0.toInt())
-            cornerRadius = dp(context, 14).toFloat()
+            setColor(if (button.isEnabled) fill else disabledFill)
+            setStroke(dp(context, 1), if (button.isEnabled) stroke else if (dark) 0xFF343B44.toInt() else 0xFFD6DADF.toInt())
+            cornerRadius = dp(context, 12).toFloat()
+        }
+        (button.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+            if (params.height > dp(context, 64)) params.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            params.topMargin = minOf(params.topMargin, dp(context, 6))
+            params.bottomMargin = minOf(params.bottomMargin, dp(context, 6))
+            button.layoutParams = params
         }
         button.backgroundTintList = null
         button.background = RippleDrawable(
-            ColorStateList.valueOf(if (dark) 0x44FFFFFF else 0x33000000),
+            ColorStateList.valueOf(if (dark) 0x33FFFFFF else 0x22000000),
             shape,
             null
         )
-        button.setTextColor(if (button.isEnabled) 0xFFFFFFFF.toInt() else if (dark) 0xFFB9A39C.toInt() else 0xFF80645C.toInt())
+        button.setTextColor(
+            if (button.isEnabled) if (dark) 0xFFF1F4F7.toInt() else 0xFF1D2935.toInt()
+            else if (dark) 0xFF77818D.toInt() else 0xFF8A929B.toInt()
+        )
         button.alpha = 1f
         return button
     }
@@ -76,14 +88,32 @@ internal object JarvisUiStyle {
                     is Button -> styleButton(activity, child)
                     is CompoundButton -> {
                         val dark = ChatWorkTheme.isDark(activity)
-                        val accent = if (dark) 0xFFFF7043.toInt() else 0xFFE4572E.toInt()
-                        val inactiveTrack = if (dark) 0xFF48515D.toInt() else 0xFFB8BEC7.toInt()
+                        val accent = if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()
+                        val offThumb = if (dark) 0xFF9AA5B1.toInt() else 0xFF737E89.toInt()
+                        val offTrack = if (dark) 0xFF3B4652.toInt() else 0xFFD1D8DF.toInt()
+                        val disabledThumb = if (dark) 0xFF626B75.toInt() else 0xFFAEB5BC.toInt()
+                        val disabledTrack = if (dark) 0xFF292F37.toInt() else 0xFFE2E5E8.toInt()
                         child.buttonTintList = ColorStateList.valueOf(if (dark) 0xFFECEEF2.toInt() else 0xFF252A31.toInt())
                         if (child is android.widget.Switch) {
-                            child.thumbTintList = ColorStateList.valueOf(accent)
-                            child.trackTintList = ColorStateList.valueOf(inactiveTrack)
+                            child.thumbTintList = ColorStateList(
+                                arrayOf(
+                                    intArrayOf(-android.R.attr.state_enabled),
+                                    intArrayOf(android.R.attr.state_checked),
+                                    intArrayOf()
+                                ),
+                                intArrayOf(disabledThumb, accent, offThumb)
+                            )
+                            child.trackTintList = ColorStateList(
+                                arrayOf(
+                                    intArrayOf(-android.R.attr.state_enabled),
+                                    intArrayOf(android.R.attr.state_checked),
+                                    intArrayOf()
+                                ),
+                                intArrayOf(disabledTrack, if (dark) 0x667DD3FC else 0x661879B8, offTrack)
+                            )
+                            child.showText = false
+                            child.minWidth = maxOf(child.minWidth, dp(activity, 48))
                         }
-                        child.minWidth = maxOf(child.minWidth, dp(activity, 52))
                         child.minHeight = maxOf(child.minHeight, dp(activity, 44))
                     }
                     is android.widget.EditText -> {
