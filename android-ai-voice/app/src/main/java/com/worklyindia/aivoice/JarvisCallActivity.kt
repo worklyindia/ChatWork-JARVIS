@@ -247,11 +247,6 @@ class JarvisCallActivity : ComponentActivity() {
             alpha = 0f
             elevation = dp(8).toFloat()
         }
-        avatarStage.addView(liveCaption, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            leftMargin = dp(24)
-            rightMargin = dp(24)
-            bottomMargin = dp(22)
-        })
         root.addView(avatarStage, LinearLayout.LayoutParams(-1, 0, 1f))
 
         status = TextView(this).apply {
@@ -263,7 +258,10 @@ class JarvisCallActivity : ComponentActivity() {
             setTextColor(cyan)
             setPadding(dp(8), dp(4), dp(8), dp(4))
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, dp(34)))
+        val statusArea = FrameLayout(this)
+        statusArea.addView(status, FrameLayout.LayoutParams(-1, -1))
+        statusArea.addView(liveCaption, FrameLayout.LayoutParams(-1, -1))
+        root.addView(statusArea, LinearLayout.LayoutParams(-1, dp(44)))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
