@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -225,15 +226,19 @@ internal fun ChatWorkComposer(
                     tint = ink, modifier = Modifier.size(27.dp))
             }
         }
-        val draftField: @Composable (Modifier) -> Unit = { fieldModifier ->
-            Box(fieldModifier.padding(horizontal = 4.dp).padding(vertical = 5.dp)) {
+        // Keep one movable BasicTextField instance while it changes rows.
+        // Re-parenting the same composition preserves focus and the open IME.
+        val draftField = remember {
+            movableContentOf<Modifier> { fieldModifier ->
+            Box(fieldModifier.padding(horizontal = 3.dp), contentAlignment = Alignment.CenterStart) {
                 if (isRecording) {
                     ChatWorkVoiceWaveform(dark = dark, modifier = Modifier.fillMaxWidth().height(42.dp))
                 } else {
                     BasicTextField(
                         value = fieldValue,
                         onValueChange = { fieldValue = it; onValueChange(it.text) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 132.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 132.dp)
+                            .wrapContentHeight(Alignment.CenterVertically),
                         textStyle = TextStyle(color = ink, fontSize = 16.sp, lineHeight = 22.sp),
                         cursorBrush = SolidColor(ink),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
@@ -243,6 +248,7 @@ internal fun ChatWorkComposer(
                         Text("Message JARVIS…", color = muted, fontSize = 16.sp)
                     }
                 }
+            }
             }
         }
         val micControl: @Composable () -> Unit = {
@@ -275,7 +281,7 @@ internal fun ChatWorkComposer(
                     if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
                     if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recognition" else "Send message",
                     tint = Color.White,
-                    modifier = Modifier.size(23.dp),
+                    modifier = Modifier.size(25.dp),
                 )
             }
         }
