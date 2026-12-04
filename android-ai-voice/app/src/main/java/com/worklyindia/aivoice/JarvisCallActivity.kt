@@ -43,7 +43,9 @@ class JarvisCallActivity : ComponentActivity() {
     @Volatile private var speakerEnabled = true
     @Volatile private var cameraEnabled = true
     private var cameraPreview: PreviewView? = null
+    private var cameraPreviewFrame: FrameLayout? = null
     private var cameraProvider: ProcessCameraProvider? = null
+    private var cameraLensFacing = CameraSelector.LENS_FACING_FRONT
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
@@ -307,6 +309,11 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
             (actions.getChildAt(2) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (speakerEnabled) "speaker" else "speaker_off"), null, null)
         }
+        callButton("flip", "Switch camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+            cameraLensFacing = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) CameraSelector.LENS_FACING_BACK else CameraSelector.LENS_FACING_FRONT
+            if (cameraEnabled && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
+            status.text = if (cameraLensFacing == CameraSelector.LENS_FACING_FRONT) "Front camera" else "Rear camera"
+        }
         callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
         }
@@ -315,17 +322,75 @@ class JarvisCallActivity : ComponentActivity() {
         })
         val callRoot = FrameLayout(this)
         callRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
+        cameraPreviewFrame = FrameLayout(this).apply {
+            background = callPanel(0xFF101B2B.toInt(), 0xFF65DDF4.toInt())
+            clipToOutline = true
+            elevation = dp(12).toFloat()
+            visibility = View.GONE
+            contentDescription = "Draggable floating self camera preview"
+        }
         cameraPreview = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            background = callPanel(0xFF101B2B.toInt(), 0xFF45DDF5.toInt())
-            contentDescription = "Your live front camera preview"
-            visibility = View.GONE
+            contentDescription = "Your live camera preview"
         }
-        callRoot.addView(cameraPreview, FrameLayout.LayoutParams(dp(112), dp(158), Gravity.TOP or Gravity.END).apply {
-            topMargin = dp(74)
-            marginEnd = dp(14)
+        cameraPreviewFrame?.addView(cameraPreview, FrameLayout.LayoutParams(-1, -1))
+        val selfLabel = TextView(this).apply {
+            text = "YOU"
+            textSize = 9f
+            letterSpacing = 0.12f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(20).toFloat()
+                setColor(0xB8000000.toInt())
+                setStroke(dp(1), 0x667FFFFFFF)
+            }
+        }
+        cameraPreviewFrame?.addView(selfLabel, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(7)
+            marginStart = dp(7)
         })
+        val floatingParams = FrameLayout.LayoutParams(dp(116), dp(164), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(72)
+            marginEnd = dp(14)
+        }
+        cameraPreviewFrame?.setOnTouchListener(object : View.OnTouchListener {
+            private var downX = 0f
+            private var downY = 0f
+            private var startX = 0f
+            private var startY = 0f
+            override fun onTouch(view: View, event: android.view.MotionEvent): Boolean {
+                val parent = view.parent as? FrameLayout ?: return false
+                val lp = view.layoutParams as? FrameLayout.LayoutParams ?: return false
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = lp.leftMargin.toFloat()
+                        startY = lp.topMargin.toFloat()
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        val maxX = (parent.width - view.width).coerceAtLeast(0)
+                        val maxY = (parent.height - view.height).coerceAtLeast(0)
+                        val x = (startX + dx).toInt().coerceIn(0, maxX)
+                        val y = (startY + dy).toInt().coerceIn(0, maxY)
+                        lp.gravity = Gravity.TOP or Gravity.START
+                        lp.leftMargin = x
+                        lp.topMargin = y
+                        view.layoutParams = lp
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> return true
+                }
+                return true
+            }
+        })
+        callRoot.addView(cameraPreviewFrame, floatingParams)
         setContentView(callRoot)
         // Keep the existing conversation pipeline, but never render spoken text or AI replies.
         transcript = TextView(this)
@@ -344,7 +409,8 @@ class JarvisCallActivity : ComponentActivity() {
                 cameraProvider = provider
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+                val selector = CameraSelector.Builder().requireLensFacing(cameraLensFacing).build()
+                provider.bindToLifecycle(this, selector, preview)
             }.onFailure {
                 status.text = "Front camera unavailable: ${it.message ?: "camera error"}"
                 view.visibility = View.GONE
@@ -356,6 +422,7 @@ class JarvisCallActivity : ComponentActivity() {
         cameraEnabled = false
         runCatching { cameraProvider?.unbindAll() }
         cameraProvider = null
+        cameraPreviewFrame?.visibility = View.GONE
         cameraPreview?.visibility = View.GONE
     }
 
