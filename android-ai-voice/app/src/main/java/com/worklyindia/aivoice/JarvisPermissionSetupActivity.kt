@@ -16,7 +16,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Switch
 import android.widget.Toast
 import android.os.Handler
 import android.os.Looper
@@ -57,7 +56,7 @@ class JarvisPermissionSetupActivity : Activity() {
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     private var root: LinearLayout? = null
-    private val permissionSwitches = linkedMapOf<Int, Switch>()
+    private val permissionSwitches = linkedMapOf<Int, TextView>()
     private val permissionHandler = Handler(Looper.getMainLooper())
     private val permissionMonitor = object : Runnable {
         override fun run() {
@@ -92,14 +91,11 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun refreshPermissionSwitches() {
         permissionSwitches.forEach { (id, toggle) ->
             val actual = permissionEnabled(id)
-            if (toggle.isChecked != actual) {
-                toggle.setOnCheckedChangeListener(null)
-                toggle.isChecked = actual
-                toggle.contentDescription = rows.firstOrNull { it.number == id }?.name.orEmpty() +
-                    if (actual) ", On" else ", Off"
-                toggle.setOnCheckedChangeListener { _, requested ->
-                    openPermissionControl(id, requested)
-                }
+            val label = if (actual) "ON" else "OFF"
+            if (toggle.text.toString() != label) {
+                toggle.text = label
+                toggle.setTextColor(if (actual) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
+                toggle.contentDescription = rows.firstOrNull { it.number == id }?.name.orEmpty() + ", " + label
             }
         }
     }
@@ -156,29 +152,19 @@ class JarvisPermissionSetupActivity : Activity() {
                 setPadding(0, dp(3), 0, 0)
             })
             item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            val toggle = Switch(this).apply {
-                background = null
-                backgroundTintList = null
-                elevation = 0f
-                showText = false
-                splitTrack = false
-                switchMinWidth = dp(42)
-                setPadding(0, 0, 0, 0)
-                isChecked = permissionEnabled(row.number)
-                isEnabled = switchControllable(row.number)
-                val switchAccent = if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()
-                thumbTintList = android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(if (dark) 0xFF626B75.toInt() else 0xFFAEB5BC.toInt(), switchAccent, if (dark) 0xFF9AA5B1.toInt() else 0xFF737E89.toInt())
-                )
-                trackTintList = android.content.res.ColorStateList(
-                    arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(if (dark) 0xFF292F37.toInt() else 0xFFE2E5E8.toInt(), if (dark) 0x667DD3FC else 0x661879B8, if (dark) 0xFF3B4652.toInt() else 0xFFD1D8DF.toInt())
-                )
-                contentDescription = row.name + if (isChecked) ", On" else ", Off"
-                setOnCheckedChangeListener { _, requested ->
-                    openPermissionControl(row.number, requested)
-                }
+            val toggle = TextView(this).apply {
+                text = if (permissionEnabled(row.number)) "ON" else "OFF"
+                textSize = 13f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                gravity = android.view.Gravity.CENTER
+                minWidth = dp(44)
+                minHeight = dp(44)
+                setPadding(dp(4), 0, dp(4), 0)
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                val enabled = permissionEnabled(row.number)
+                setTextColor(if (enabled) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
+                contentDescription = row.name + if (enabled) ", ON" else ", OFF"
+                setOnClickListener { openPermissionControl(row.number, !permissionEnabled(row.number)) }
             }
             permissionSwitches[row.number] = toggle
             item.addView(toggle, LinearLayout.LayoutParams(-2, -2))
@@ -402,8 +388,8 @@ class JarvisPermissionSetupActivity : Activity() {
                 if (Build.VERSION.SDK_INT >= 29) {
                     val roleManager = getSystemService(android.app.role.RoleManager::class.java)
                     if (!roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
-                        tryOpen(roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT))
-                        return
+                        val roleIntent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
+                        if (tryOpen(roleIntent)) return
                     }
                 }
                 Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
@@ -431,27 +417,25 @@ class JarvisPermissionSetupActivity : Activity() {
         }
 
         val opened = tryOpen(intent)
-        if (!opened && id in setOf(6, 10, 13)) {
-            val guidance = when (id) {
-                6 -> "Settings > Apps > Special app access > Wi-Fi control > ChatWork."
-                10 -> "realme UI: Settings > Apps > ChatWork > Permissions > Other permissions > Display pop-ups while in background. This OEM page has no public Android deep link."
-                else -> "Settings > Apps > Special app access > Turn screen on > ChatWork."
-            }
-            Toast.makeText(this, guidance, Toast.LENGTH_LONG).show()
-            return
+        if (!opened && id == 6) {
+            if (tryOpen(Intent("android.settings.SPECIAL_ACCESS_SETTINGS"))) return
+            if (tryOpen(Intent(Settings.ACTION_SETTINGS))) return
+        } else if (!opened && id == 10) {
+            if (tryOpen(Intent(Settings.ACTION_SETTINGS))) return
+        } else if (!opened && id == 13) {
+            if (tryOpen(Intent("android.settings.SPECIAL_ACCESS_SETTINGS"))) return
+            if (tryOpen(Intent(Settings.ACTION_SETTINGS))) return
         }
         if (!opened && tryOpen(appInfo())) {
             Toast.makeText(this, "Opened ChatWork App Info. Find the matching permission under app settings if your phone provides it.", Toast.LENGTH_LONG).show()
         } else if (!opened) {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
-        } else if (id == 10) {
-            Toast.makeText(this, "Special app access opened. Tap Display pop-ups while in background, then select ChatWork and allow it.", Toast.LENGTH_LONG).show()
-        } else if (id == 6) {
-            Toast.makeText(this, "If your phone exposes Wi-Fi control access, find it under Settings > Apps > Special app access > Wi-Fi control > ChatWork. Android 10+ still blocks ordinary apps from directly switching Wi-Fi; JARVIS must use the Internet panel.", Toast.LENGTH_LONG).show()
+        } else if (id == 10 || id == 6) {
+            // The destination is now visible; do not replace it with a toast-only instruction.
         } else if (id == 13) {
             Toast.makeText(this, "Check Android Settings > Apps > Special app access > Turn screen on, if your device exposes this switch. It may be OEM-restricted.", Toast.LENGTH_LONG).show()
         } else if (id == 17) {
-            Toast.makeText(this, "Default apps > Digital assistant app > choose ChatWork > enable Access onscreen text and Access screenshots.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Choose ChatWork in Digital assistant app, then enable Access onscreen text and Access screenshots.", Toast.LENGTH_LONG).show()
         }
     }
 
