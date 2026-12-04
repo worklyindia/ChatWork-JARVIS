@@ -43,7 +43,7 @@ internal class JarvisSpeechTimeline private constructor(
         var lineLength = activeWord.text.length
         while (lineStart > 0 && activeIndex - lineStart < 4) {
             val previous = words[lineStart - 1]
-            if (previous.text.lastOrNull() in listOf('.', '!', '?', '।', '…')) break
+            if (previous.text.lastOrNull()?.let { it in ".!?।…" } == true) break
             val nextLength = lineLength + previous.text.length + 1
             if (nextLength > 34) break
             lineLength = nextLength
