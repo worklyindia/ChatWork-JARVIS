@@ -264,7 +264,7 @@ class JarvisCallActivity : ComponentActivity() {
                     scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                     contentDescription = label
                 }
-                addView(glyph, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
+                addView(glyph, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
                 setOnClickListener { onClick() }
                 val ripple = android.util.TypedValue()
                 if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
