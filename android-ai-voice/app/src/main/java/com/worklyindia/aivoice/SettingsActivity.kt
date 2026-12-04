@@ -10,6 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.view.ViewGroup
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -24,10 +27,10 @@ import java.util.Locale
 /** Mobile-friendly diagnostics and connection settings for ChatWork. */
 class SettingsActivity : Activity() {
     private var dark = false
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
-    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
-    private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
-    private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
+    private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
+    private val primary get() = if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt()
+    private val secondary get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
     private lateinit var content: LinearLayout
     private var pendingRelayEnable = false
 
@@ -60,10 +63,16 @@ class SettingsActivity : Activity() {
 
     private fun render() {
         content.removeAllViews()
-        content.addView(Button(this).apply {
-            text = "‹  Back"; isAllCaps = false; setTextColor(primary); setBackgroundColor(bg)
+        content.addView(TextView(this).apply {
+            text = "‹"; textSize = 30f; gravity = android.view.Gravity.CENTER; setTextColor(primary)
+            contentDescription = "Back"
+            background = GradientDrawable().apply {
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt())
+                shape = GradientDrawable.OVAL
+            }
             setOnClickListener { finish() }
-        })
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         content.addView(label("Settings", 30, primary, true))
         content.addView(label("ChatWork connection & diagnostics", 14, secondary, false))
 
@@ -158,6 +167,27 @@ class SettingsActivity : Activity() {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://worklyindia.devs.surf/data-deletion"))) }
             }
         })
+        applyReferenceStyle(content)
+    }
+
+    private fun applyReferenceStyle(parent: ViewGroup) {
+        for (index in 0 until parent.childCount) {
+            val child = parent.getChildAt(index)
+            if (child is Button) {
+                child.isAllCaps = false
+                child.minHeight = dp(48)
+                child.minWidth = 0
+                child.setPadding(dp(16), dp(10), dp(16), dp(10))
+                child.background = GradientDrawable().apply {
+                    setColor(0xFFE4572E.toInt())
+                    cornerRadius = dp(14).toFloat()
+                }
+                child.setTextColor(0xFFFFFFFF.toInt())
+                child.backgroundTintList = ColorStateList.valueOf(0xFFE4572E.toInt())
+            } else if (child is ViewGroup) {
+                applyReferenceStyle(child)
+            }
+        }
     }
 
     private fun requestWebsiteRelayEnable(tokenReady: Boolean) {
@@ -248,8 +278,12 @@ class SettingsActivity : Activity() {
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(15), dp(16), dp(15))
-        setBackgroundColor(surface)
-        elevation = dp(2).toFloat()
+        background = GradientDrawable().apply {
+            setColor(surface)
+            setStroke(dp(1), if (dark) 0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt())
+            cornerRadius = dp(18).toFloat()
+        }
+        elevation = 0f
         content.addView(this, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
     }
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {

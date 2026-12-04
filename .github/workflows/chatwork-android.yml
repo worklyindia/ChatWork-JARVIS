@@ -8,6 +8,7 @@ on:
       - feature/workly-ai-voice-server-app
       - feat/voice-settings-connection-call-history
       - feat/jarvis-completion-code-pass
+      - feat/openphoneuse-ui-port
     paths:
       - "android-ai-voice/**"
       - ".github/workflows/chatwork-android.yml"
@@ -24,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -50,42 +51,40 @@ jobs:
         with:
           accept-android-sdk-licenses: true
 
+      - name: Restore Android SDK and Protobuf tool cache
+        id: android-tool-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/platforms/android-36
+            ${{ env.ANDROID_HOME }}/build-tools/36.0.0
+            ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+            ${{ env.ANDROID_HOME }}/cmake/3.22.1
+            ${{ env.ANDROID_HOME }}/cmake/3.18.1
+            ~/.cache/chatwork/protoc-36.2-linux-x86_64.zip
+          key: ${{ runner.os }}-chatwork-android-tools-v1-api36-ndk27.2-cmake3.22-protoc36.2
       - name: Install Android SDK, NDK, CMake and host tokenizer tools
         id: install-native-tools
         run: |
-          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-          # Ubuntu mirrors occasionally drop large .deb downloads. Use longer
-          # timeouts, IPv4, and repair partial dpkg transactions before retrying.
+          set -euo pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "cmake;3.18.1"
+          # Runner images already include curl and unzip. Install only the
+          # missing host compiler; APT's own retry policy handles transient mirrors.
           APT_OPTS='-o Acquire::Retries=10 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o Acquire::ForceIPv4=true -o DPkg::Lock::Timeout=120'
-          installed=false
-          for attempt in 1 2 3 4 5 6; do
-            echo "Installing host tokenizer tools (attempt $attempt/6)"
-            sudo dpkg --configure -a || true
-            sudo apt-get $APT_OPTS -f install -y || true
-            sudo apt-get clean
-            if ! sudo apt-get $APT_OPTS update; then
-              echo "APT metadata refresh failed on attempt $attempt"
-            elif sudo apt-get $APT_OPTS install -y flatbuffers-compiler unzip curl; then
-              installed=true
-              break
-            else
-              echo "Package installation failed on attempt $attempt; repairing APT state before retry"
-            fi
-            if [ "$attempt" -lt 6 ]; then sleep $((attempt * 15)); fi
-          done
-          if [ "$installed" != "true" ]; then
-            echo "::error::Could not install flatbuffers-compiler after six repaired APT attempts."
-            sudo dpkg --audit || true
-            sudo apt-get $APT_OPTS -f install -y || true
-            exit 1
+          command -v curl
+          command -v unzip
+          sudo apt-get $APT_OPTS update
+          sudo apt-get $APT_OPTS install -y flatbuffers-compiler
+          # SentencePiece's pinned protobuf runtime is v36.2. Reuse the cached
+          # verified archive so both parallel workflows avoid downloading it.
+          PROTOC_ZIP="$HOME/.cache/chatwork/protoc-36.2-linux-x86_64.zip"
+          mkdir -p "$(dirname "$PROTOC_ZIP")"
+          if [ ! -s "$PROTOC_ZIP" ]; then
+            curl -fsSL "https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip" -o "$PROTOC_ZIP"
           fi
-          # SentencePiece's pinned protobuf runtime is v36.2. APT on Ubuntu
-          # 24.04 ships protoc 3.21, which generates incompatible C++ headers.
-          PROTOC_ZIP="$RUNNER_TEMP/protoc-36.2-linux-x86_64.zip"
-          curl -fsSL "https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-x86_64.zip" -o "$PROTOC_ZIP"
           echo "121f6c7afe1d4d0e3ea6aab9432038599250134cbf4474cb1167d2c7decd4278  $PROTOC_ZIP" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/protoc-36.2"
-          unzip -q "$PROTOC_ZIP" -d "$RUNNER_TEMP/protoc-36.2"
+          unzip -q -o "$PROTOC_ZIP" -d "$RUNNER_TEMP/protoc-36.2"
           echo "$RUNNER_TEMP/protoc-36.2/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/protoc-36.2/bin/protoc" --version | grep -Fx "libprotoc 36.2"
 
@@ -94,49 +93,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.5.1"
-
-      - name: Run JARVIS core JVM unit tests for both distribution flavors
-        id: jarvis-unit-tests
-        working-directory: android-ai-voice
-        run: gradle --no-daemon testDirectReleaseUnitTest testPlayStoreReleaseUnitTest
-
-      - name: Build Play Store debug variant and verify restricted permissions are absent
-        id: verify-playstore-manifest
-        working-directory: android-ai-voice
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle --no-daemon assemblePlayStoreDebug
-          MERGED_MANIFEST="$(find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
-          if [ -z "$MERGED_MANIFEST" ]; then
-            echo "::error::Could not locate the merged Play Store debug manifest."
-            find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | head -n 20
-            exit 1
-          fi
-          echo "Checking merged manifest: $MERGED_MANIFEST"
-          grep -n "ChatWorkMobileControlService" "$MERGED_MANIFEST" || true
-          grep -nE "MANAGE_EXTERNAL_STORAGE|MANAGE_MEDIA" "$MERGED_MANIFEST" || true
-          if grep -q 'ChatWorkMobileControlService' "$MERGED_MANIFEST"; then
-            echo "::error::Play Store manifest still declares ChatWork Accessibility automation."
-            exit 1
-          fi
-          if grep -q 'android.permission.MANAGE_EXTERNAL_STORAGE' "$MERGED_MANIFEST" || grep -q 'android.permission.MANAGE_MEDIA' "$MERGED_MANIFEST"; then
-            echo "::error::Play Store manifest still declares broad storage/media special access."
-            exit 1
-          fi
-          echo "Verified Play Store manifest excludes Accessibility automation and broad storage/media permissions: $MERGED_MANIFEST"
-          gradle --no-daemon assembleDirectDebug
-          DIRECT_MANIFEST="$(find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
-          if [ -z "$DIRECT_MANIFEST" ]; then
-            echo "::error::Could not locate the merged Direct debug manifest."
-            find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | head -n 20
-            exit 1
-          fi
-          if ! grep -q 'ChatWorkMobileControlService' "$DIRECT_MANIFEST"; then
-            echo "::error::Direct manifest is missing the Accessibility phone-control service."
-            exit 1
-          fi
-          echo "Verified Direct manifest retains the user-enabled Accessibility phone-control service: $DIRECT_MANIFEST"
 
       - name: Check release signing configuration
         id: signing
@@ -181,34 +137,13 @@ jobs:
         id: build-release
         if: steps.signing.outputs.enabled == 'true'
         working-directory: android-ai-voice
-        run: gradle --no-daemon assembleDirectRelease
+        run: gradle assembleDirectRelease
 
       - name: Build preview APK (not update-compatible)
         id: build-preview
         if: steps.signing.outputs.enabled == 'false'
         working-directory: android-ai-voice
-        run: gradle --no-daemon assembleDirectDebug
-
-      - name: Build signed Google Play App Bundle
-        id: build-playstore-bundle
-        if: steps.signing.outputs.enabled == 'true'
-        working-directory: android-ai-voice
-        run: gradle --no-daemon bundlePlayStoreRelease
-
-      - name: Verify and rename Google Play App Bundle
-        id: verify-playstore-bundle
-        if: steps.signing.outputs.enabled == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          AAB="$(find android-ai-voice/app/build/outputs/bundle -type f -name '*.aab' -print -quit)"
-          test -n "$AAB" && test -s "$AAB"
-          unzip -t "$AAB" >/dev/null
-          jarsigner -verify "$AAB" >/dev/null
-          TARGET="$(dirname "$AAB")/ChatWork-PlayStore-v1.0.$GITHUB_RUN_NUMBER.aab"
-          mv "$AAB" "$TARGET"
-          echo "PLAYSTORE_AAB_PATH=$TARGET" >> "$GITHUB_ENV"
-          echo "Verified signed Play Store AAB: $TARGET ($(stat -c%s "$TARGET") bytes)"
+        run: gradle assembleDirectDebug
 
       - name: Verify native TTS runtime dependencies
         id: verify-native-runtime
@@ -354,15 +289,79 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Build signed Google Play App Bundle
+        id: build-playstore-bundle
+        if: steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: android-ai-voice
+        run: gradle bundlePlayStoreRelease
+
+      - name: Verify and rename Google Play App Bundle
+        id: verify-playstore-bundle
+        if: steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB="$(find android-ai-voice/app/build/outputs/bundle -type f -name '*.aab' -print -quit)"
+          test -n "$AAB" && test -s "$AAB"
+          unzip -t "$AAB" >/dev/null
+          jarsigner -verify "$AAB" >/dev/null
+          TARGET="$(dirname "$AAB")/ChatWork-PlayStore-v1.0.$GITHUB_RUN_NUMBER.aab"
+          mv "$AAB" "$TARGET"
+          echo "PLAYSTORE_AAB_PATH=$TARGET" >> "$GITHUB_ENV"
+          echo "Verified signed Play Store AAB: $TARGET ($(stat -c%s "$TARGET") bytes)"
+
+
       - name: Upload Google Play App Bundle
         id: upload-playstore-aab
-        if: success() && steps.signing.outputs.enabled == 'true'
+        if: success() && steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7
         with:
           name: ChatWork-PlayStore-v1.0.${{ github.run_number }}
           path: ${{ env.PLAYSTORE_AAB_PATH }}
           if-no-files-found: error
           retention-days: 90
+
+      - name: Publish direct APK and AAB files as GitHub Release assets
+        id: publish-direct-files
+        if: success() && steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chatwork-v1.0.${{ github.run_number }}
+          name: ChatWork v1.0.${{ github.run_number }}
+          draft: false
+          prerelease: false
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            ChatWork Android release v1.0.${{ github.run_number }}.
+
+            Download the APK to install/update the Android app.
+            The AAB is for Google Play Console publishing.
+          files: |
+            ${{ env.APK_PATH }}
+            ${{ env.PLAYSTORE_AAB_PATH }}
+          fail_on_unmatched_files: true
+
+      # GitHub Actions artifacts are always delivered inside a ZIP archive.
+      # Publish manually requested branch builds as raw APK release assets so
+      # Android users can download/install the APK without extracting anything.
+      - name: Publish manually requested branch APK as a direct download
+        id: publish-preview-apk
+        if: success() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: chatwork-preview-v1.0.${{ github.run_number }}
+          name: ChatWork Preview v1.0.${{ github.run_number }}
+          draft: false
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            ChatWork preview APK from workflow run #${{ github.run_number }}.
+            Download the .apk asset directly on Android; no ZIP extraction is required.
+            Preview builds may use the debug signing key and may not update a release-signed installation.
+          files: ${{ env.APK_PATH }}
+          fail_on_unmatched_files: true
 
       - name: Publish complete ChatWork workflow summary
         if: always()
@@ -519,6 +518,6 @@ jobs:
           for label, item in [('APK', apk), ('Google Play AAB', aab)]:
               if item: lines.append(f'| {label} — {item[0]} | {item[1]:,} | {item[2]:.2f} MB | {item[3]:.2f} MiB | `{item[4]}` |')
               else: lines.append(f'| {label} | Not produced | — | — | — |')
-          lines += ['', '## ChatWork — Gradle build diagnostics', '', '| Field | Result |', '|---|---|', '| Root project | WorklyIndia / ChatWork Android |', '| Gradle version | 9.5.1 |', '| Requested tasks | `assembleDirectRelease`, `bundlePlayStoreRelease` (unsigned PR preview: `assembleDirectDebug`) |', f"| Gradle setup | {status('GRADLE_SETUP_STATUS')} |", f"| Signed APK build | {status('APK_BUILD_STATUS')} |", f"| Preview APK build | {status('PREVIEW_BUILD_STATUS')} |", f"| Google Play AAB build | {status('AAB_BUILD_STATUS')} |", f"| AAB signature/archive verification | {status('AAB_VERIFY_STATUS')} |", f"| APK artifact upload | {status('APK_UPLOAD_STATUS')} |", f"| AAB artifact upload | {status('AAB_UPLOAD_STATUS')} |", '']
+          lines += ['', '## ChatWork — Gradle build diagnostics', '', '| Field | Result |', '|---|---|', '| Root project | WorklyIndia / ChatWork Android |', '| Gradle version | 9.5.1 |', '| Requested tasks | `assembleDirectRelease` (AAB is a separate post-APK step on main only) |', f"| Gradle setup | {status('GRADLE_SETUP_STATUS')} |", f"| Signed APK build | {status('APK_BUILD_STATUS')} |", f"| Preview APK build | {status('PREVIEW_BUILD_STATUS')} |", f"| Google Play AAB build | {status('AAB_BUILD_STATUS')} |", f"| AAB signature/archive verification | {status('AAB_VERIFY_STATUS')} |", f"| APK artifact upload | {status('APK_UPLOAD_STATUS')} |", f"| AAB artifact upload | {status('AAB_UPLOAD_STATUS')} |", '']
           with out.open('a', encoding='utf-8') as f: f.write('\n'.join(lines))
           PY

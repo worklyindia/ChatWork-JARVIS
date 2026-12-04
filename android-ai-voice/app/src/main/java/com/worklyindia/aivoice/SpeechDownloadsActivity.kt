@@ -91,6 +91,8 @@ class SpeechDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(14), dp(12), dp(28)) }
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        list.addView(label("AI AVATAR · OFFLINE DIGITAL HUMAN",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(4),dp(2),dp(8)) })
+        list.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
         list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
         addSpeechPack(list,"JARVIS · Vosk English Wake Word","Default offline English engine · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
         list.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })

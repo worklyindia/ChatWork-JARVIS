@@ -7,16 +7,12 @@ pluginManagement {
     }
 }
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
         google()
         maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
-        // Sherpa-ONNX is published on JitPack. Route its group exclusively
-        // there so Maven Central rate limits cannot block this dependency.
         exclusiveContent {
-            forRepository {
-                maven(url = "https://jitpack.io")
-            }
+            forRepository { maven(url = "https://jitpack.io") }
             filter {
                 includeGroup("com.github.k2-fsa")
                 includeGroup("com.github.csukuangfj.piper-phonemize")
@@ -27,4 +23,5 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ChatWork"
-include(":app")
+include(":app", ":duix-sdk")
+project(":duix-sdk").projectDir = file("duix-sdk/duix-sdk")

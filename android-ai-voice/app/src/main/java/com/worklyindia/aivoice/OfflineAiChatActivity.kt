@@ -1,8 +1,30 @@
 package com.worklyindia.aivoice
 
 import android.Manifest
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import android.app.AlertDialog
+import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.ClipData
@@ -12,6 +34,10 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.speech.tts.TextToSpeech
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
@@ -24,6 +50,7 @@ import android.widget.Button
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
+import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.TypefaceSpan
 import android.widget.EditText
@@ -31,10 +58,19 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
+import com.airbnb.lottie.LottieAnimationView
+import com.airbnb.lottie.LottieDrawable
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.TimeZone
 import java.util.concurrent.Executors
+import kotlinx.coroutines.launch
 
-class OfflineAiChatActivity : Activity() {
+class OfflineAiChatActivity : ComponentActivity() {
+    private var composeDraft by mutableStateOf("")
+    private var chatHasMessages by mutableStateOf(false)
+    private var composeVoiceRecording by mutableStateOf(false)
+    private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
     private val modelManager by lazy { QwenModelManager(this) }
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
@@ -42,6 +78,8 @@ class OfflineAiChatActivity : Activity() {
     @Volatile private var vitsPlayer: MediaPlayer? = null
     private var activeAudioRecord: AudioRecord? = null
     @Volatile private var offlineRecording = false
+    @Volatile private var googleVoiceActive = false
+    private var googleSpeechRecognizer: SpeechRecognizer? = null
     @Volatile private var discardVoiceCapture = false
     private val languages = listOf(
         VoiceLanguage("Hindi · हिन्दी", "hi-IN", Locale.forLanguageTag("hi-IN")),
@@ -50,6 +88,9 @@ class OfflineAiChatActivity : Activity() {
     )
     private lateinit var chatMessages: LinearLayout
     private var thinkingBubble: TextView? = null
+    private var thinkingAvatar: LottieAnimationView? = null
+    private var thinkingAnimator: ValueAnimator? = null
+    private var replyTts: TextToSpeech? = null
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
     private lateinit var micButton: Button
@@ -61,6 +102,8 @@ class OfflineAiChatActivity : Activity() {
     private var dark = false
     private var thinkMode = false
     private var continuousVoiceMode = false
+    private var chatWorkAppUpdater: ChatWorkAppUpdater? = null
+    private var chargingAccessPromptVisible = false
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
@@ -68,6 +111,7 @@ class OfflineAiChatActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ChatWorkUiSoundPlayer.initialize(this)
         isOpen = true
         dark = isSystemDarkMode()
         // Match Workly India: persistent system bars stay outside scrollable content.
@@ -75,57 +119,66 @@ class OfflineAiChatActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
+        if (BuildConfig.FLAVOR == "direct") chatWorkAppUpdater = ChatWorkAppUpdater(this)
+        ensureChatWorkChargingMonitor()
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CHARGING_NOTIFICATIONS)
+        }
         continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         thinkMode = getSharedPreferences("jarvis_chat_preferences", MODE_PRIVATE).getBoolean("think_mode", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
+        // Restore the saved on-device conversation into the visible chat before the user types.
+        JarvisConversationMemory.recentTurns(this, 100).forEach { turn ->
+            addMessage(turn.user, true)
+            addMessage(turn.assistant, false)
+        }
+        if (chatMessages.childCount > 0) {
+            chatHasMessages = true
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
             promptInput.setText(initial)
+            composeDraft = initial
             promptInput.setSelection(promptInput.text.length)
         }
         prepareChatBackend()
     }
 
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF8F7F3.toInt()
-    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
-    private val primaryText get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF1C1B19.toInt()
-    private val secondaryText get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF77736E.toInt()
-    private val accent get() = 0xFF1769C2.toInt()
+    private fun ensureChatWorkFullScreenAlertAccess() {
+        if (Build.VERSION.SDK_INT < 34 || chargingAccessPromptVisible) return
+        val manager = getSystemService(android.app.NotificationManager::class.java)
+        if (manager.canUseFullScreenIntent()) return
+        chargingAccessPromptVisible = true
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Enable full-screen battery alerts")
+            .setMessage("Allow full-screen notifications if you want ChatWork to show the 100% battery screen over other apps. Charging monitoring and charging audio can still work without this permission.")
+            .setPositiveButton("Open settings") { _, _ ->
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + packageName)))
+                }
+            }
+            .setNegativeButton("Later", null)
+            .setOnDismissListener { chargingAccessPromptVisible = false }
+            .show()
+    }
+
+    private fun ensureChatWorkChargingMonitor() {
+        val intent = Intent(this, ChatWorkChargingMonitorService::class.java).setAction(ChatWorkChargingMonitorService.ACTION_START)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (error: Exception) {
+            JarvisErrorReporter.report(this, error, "charging_monitor_start")
+        }
+    }
+
+    private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
+    private val primaryText get() = if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt()
+    private val secondaryText get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
+    private val accent get() = 0xFFE4572E.toInt()
 
     private fun buildUi() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
-            setPadding(dp(14), dp(4), dp(14), dp(8))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(Button(this).apply {
-            text = "☰"
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(primaryText)
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-            contentDescription = "Open chat menu"
-            setOnClickListener { showChatOptions(this) }
-        }, LinearLayout.LayoutParams(dp(52), dp(54)))
-        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(Button(this).apply {
-            text = "⚙"
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(primaryText)
-            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
-            contentDescription = "JARVIS settings"
-            setOnClickListener {
-                startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(dp(52), dp(54)))
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
-
         status = TextView(this).apply {
             text = "Connecting to your JARVIS setup…"
             textSize = 11f
@@ -134,49 +187,36 @@ class OfflineAiChatActivity : Activity() {
             maxLines = 2
             visibility = View.GONE
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2))
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
+            // Let message rows draw through the top/bottom scroll insets,
+            // beneath the transparent fixed toolbar and composer overlays.
+            // With clipToPadding=true these insets become permanently blank bands.
             clipToPadding = false
+            clipChildren = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            setPadding(0, dp(4), 0, dp(8))
+            // This ScrollView is the ONLY scrolling region: it is measured
+            // between the fixed toolbar and fixed bottom composer in the parent Column.
+            // Keep both the viewport and message column transparent so scrolling reveals
+            // the page surface, never a second header/footer background strip.
+            background = null
+            elevation = 0f
+            setPadding(0, dp(72), 0, dp(120))
+            isVerticalScrollBarEnabled = false
             chatMessages = LinearLayout(this@OfflineAiChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), dp(4), dp(2), dp(8))
+                setPadding(dp(2), 0, dp(2), 0)
+                background = null
+                layoutTransition = android.animation.LayoutTransition().apply {
+                    setDuration(180L)
+                    enableTransitionType(android.animation.LayoutTransition.APPEARING)
+                    enableTransitionType(android.animation.LayoutTransition.CHANGE_APPEARING)
+                    enableTransitionType(android.animation.LayoutTransition.CHANGE_DISAPPEARING)
+                }
             }
             addView(chatMessages, ViewGroup.LayoutParams(-1, -2))
         }
-        root.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val welcomePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(12), dp(10), dp(12))
-        }
-        val visual = com.airbnb.lottie.LottieAnimationView(this).apply {
-            setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-            repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            contentDescription = "JARVIS animated voice waveform"
-        }
-        welcomePanel.addView(visual, LinearLayout.LayoutParams(dp(210), dp(130)))
-        visual.playAnimation()
-        welcomePanel.addView(TextView(this).apply {
-            text = greetingForTime()
-            textSize = 31f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
-            gravity = Gravity.CENTER
-            setTextColor(primaryText)
-            setPadding(0, dp(10), 0, dp(6))
-        }, LinearLayout.LayoutParams(-1, -2))
-        welcomePanel.addView(TextView(this).apply {
-            text = "I'm JARVIS. How can I help?"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(secondaryText)
-        }, LinearLayout.LayoutParams(-1, -2))
-        chatMessages.addView(welcomePanel, LinearLayout.LayoutParams(-1, -1))
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -240,9 +280,10 @@ class OfflineAiChatActivity : Activity() {
             contentDescription = "Voice input"
             setOnClickListener { if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput() }
         }
+        micButton.visibility = View.GONE
         composerRow.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
         sendButton = Button(this).apply {
-            text = "▥"
+            text = "↑"
             textSize = 25f
             isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt())
@@ -252,7 +293,10 @@ class OfflineAiChatActivity : Activity() {
             }
             isEnabled = true
             contentDescription = "Send message"
-            setOnClickListener { sendPrompt() }
+            setOnClickListener {
+                ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
+                sendPrompt()
+            }
         }
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
         composer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
@@ -265,23 +309,146 @@ class OfflineAiChatActivity : Activity() {
             visibility = View.GONE
         }
         composer.addView(composerHint, LinearLayout.LayoutParams(-1, -2))
-        root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(2)
-            rightMargin = dp(2)
-            topMargin = dp(6)
-            bottomMargin = dp(3)
-        })
-        setContentView(root)
+        setContent {
+            val pageBg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
+            val foreground = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+            val surfaceColor = if (dark) Color(0xFF171A1F) else Color.White
+            val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF5F605A)
+            val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
+            val drawerState = rememberDrawerState(DrawerValue.Closed)
+            val scope = rememberCoroutineScope()
+
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                scrimColor = Color.Black.copy(alpha = 0.48f),
+                drawerContent = {
+                    ModalDrawerSheet(drawerContainerColor = surfaceColor) {
+                        // Keep the drawer header close to the status-bar inset and
+                        // make the complete menu content vertically scrollable on
+                        // short phone screens, so every destination remains reachable.
+                        Column(
+                            Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
+                        ) {
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).background(Color(0xFFE4572E).copy(alpha = .14f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                                Icon(ChatWorkIcons.Sparkles, null, tint = Color(0xFFE4572E), modifier = Modifier.size(22.dp))
+                            }
+                            Column(Modifier.padding(start = 12.dp)) {
+                                Text("ChatWork", color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                Text("JARVIS assistant", color = muted, fontSize = 12.sp)
+                            }
+                        }
+                        HorizontalDivider(color = line)
+                        ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
+                        ChatWorkDrawerRow("Settings", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)) }
+                        HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
+                        Text("JARVIS CAPABILITIES", Modifier.padding(start = 22.dp, bottom = 5.dp), color = muted, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.sp)
+                        ChatWorkDrawerRow("AI Vision", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAiVisionActivity::class.java)) }
+                        ChatWorkDrawerRow("Mobile Control", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, MobileControlActivity::class.java)) }
+                        ChatWorkDrawerRow("Control Center", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisControlCenterActivity::class.java)) }
+                        ChatWorkDrawerRow("Agent Team", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAgentTeamActivity::class.java)) }
+                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
+                        ChatWorkDrawerRow("Assistant Tools", ChatWorkIcons.Tools, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java)) }
+                        HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
+                        ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
+                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
+                        ChatWorkDrawerRow("Attach a document", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openDocumentPicker() }
+                        ChatWorkDrawerRow("Create / Edit Image", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, ChatWorkImageActivity::class.java)) }
+                        ChatWorkDrawerRow("Export conversation", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; exportConversation() }
+                        ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
+                        ChatWorkDrawerRow("Privacy & device status", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; showChatOptions(chatScroll) }
+                        }
+                    }
+                },
+            ) {
+                Box(Modifier.fillMaxSize().background(pageBg).padding(horizontal = 12.dp).imePadding().navigationBarsPadding()) {
+                    // Slow ambient motion stays behind the transparent chat viewport.
+                    // Its low-opacity particles and color fields never compete with message text.
+                    ChatWorkAmbientBackground(
+                        dark = dark,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (!chatHasMessages) {
+                        ChatWorkWelcome(
+                            dark = dark,
+                            onSuggestion = { suggestion ->
+                                composeDraft = suggestion
+                                promptInput.setText(suggestion)
+                                promptInput.setSelection(suggestion.length)
+                            },
+                            modifier = Modifier.align(Alignment.Center).fillMaxWidth()
+                                .padding(horizontal = 10.dp).padding(bottom = 78.dp)
+                        )
+                    }
+                    // Full-height transparent message viewport sits behind the fixed
+                    // controls. Extra scroll padding keeps the first/last message clear
+                    // of the overlaid toolbar and composer while allowing the page
+                    // background to remain continuous during scrolling.
+                    AndroidView(
+                        factory = { chatScroll },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                            Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
+                            Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
+                        }
+                    }
+                    ChatWorkComposer(
+                        value = composeDraft,
+                        onValueChange = { composeDraft = it; promptInput.setText(it) },
+                        onAttach = { showComposerAttachmentOptions() },
+                        onSend = { promptInput.setText(composeDraft); sendPrompt() },
+                        onCall = { startActivity(Intent(this@OfflineAiChatActivity, JarvisCallActivity::class.java)) },
+                        onMic = { insertVoiceText ->
+                            voiceTranscriptHandler = insertVoiceText
+                            startGoogleVoiceInput()
+                        },
+                        onStopMic = { stopComposerVoiceInput() },
+                        onCancelMic = { cancelComposerVoiceInput() },
+                        isRecording = composeVoiceRecording,
+                        dark = dark,
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                    )
+                }
+            }
+
+
+        }
     }
 
-    private fun greetingForTime(): String {
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        return when (hour) {
-            in 5..11 -> "Good morning, You."
-            in 12..16 -> "Good afternoon, You."
-            in 17..20 -> "Good evening, You."
-            else -> "Hello, You."
+    private fun showComposerAttachmentOptions() {
+        val choices = arrayOf("Photo", "Video", "File", "Audio")
+        AlertDialog.Builder(this@OfflineAiChatActivity)
+            .setTitle("Add to chat")
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> openChatMediaPicker("image/*")
+                    1 -> openChatMediaPicker("video/*")
+                    2 -> openDocumentPicker()
+                    3 -> openChatMediaPicker("audio/*")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openChatMediaPicker(mimeType: String) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mimeType
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
+        runCatching { startActivityForResult(intent, REQUEST_CHAT_MEDIA) }
+            .onFailure { status.text = "Could not open the media picker: ${it.message ?: "unknown error"}" }
     }
 
     private fun showChatOptions(anchor: View) {
@@ -359,6 +526,8 @@ class OfflineAiChatActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
                 conversationHistory.clear()
+                composeDraft = ""
+                chatHasMessages = false
                 JarvisConversationMemory.clear(this@OfflineAiChatActivity)
                 chatMessages.removeAllViews()
                 thinkingBubble = null
@@ -374,6 +543,15 @@ class OfflineAiChatActivity : Activity() {
             if (resultCode != RESULT_OK) return
             val uri = data?.data ?: return
             importChatDocument(uri)
+            return
+        }
+        if (requestCode == REQUEST_CHAT_MEDIA) {
+            if (resultCode != RESULT_OK) return
+            val uri = data?.data ?: return
+            val displayName = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "Selected media"
+            status.text = "Selected $displayName. The current Android chat request pipeline still needs image/video/audio payload support before this media can be sent to the AI."
             return
         }
         if (requestCode != REQUEST_EXPORT_CONVERSATION || resultCode != RESULT_OK) return
@@ -581,8 +759,11 @@ class OfflineAiChatActivity : Activity() {
             return
         }
         promptInput.setText("")
+        composeDraft = ""
+        chatHasMessages = true
         addMessage(prompt, true)
-        thinkingBubble = addMessage("Thinking…", false)
+        thinkingBubble = addMessage("Thinking", false)
+        startThinkingAnimation()
         sendButton.isEnabled = false
         sendButton.alpha = 0.55f
         status.visibility = View.VISIBLE
@@ -707,9 +888,10 @@ class OfflineAiChatActivity : Activity() {
             val elapsedSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
             if (conversationHistory.length > 9000) conversationHistory.delete(0, conversationHistory.length - 9000)
+            // Save every completed exchange locally, including a visible error response, so the chat is not lost on reopen.
+            JarvisConversationMemory.remember(this, prompt, answer)
             if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
                 JarvisPersonalIntelligence.noteAssistantAnswer(this, answer)
-                JarvisConversationMemory.remember(this, prompt, answer)
             }
             runOnUiThread {
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:") && chosenFile.isNotBlank()) {
@@ -721,12 +903,165 @@ class OfflineAiChatActivity : Activity() {
                     }
                 }
                 replaceThinking(answer)
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
+                    ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.MESSAGE_RECEIVED)
+                } else {
+                    ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
+                }
                 status.text = "Reply completed in ${elapsedSeconds}s"
                 sendButton.isEnabled = true
                 sendButton.alpha = 1f
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
+    }
+
+    /** Uses Android's installed speech-recognition service (Google Speech Services when available). */
+    private fun startGoogleVoiceInput() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Google voice recognition is unavailable. Trying your downloaded offline speech model…"
+            startDownloadedVoiceInput()
+            return
+        }
+        try {
+            runCatching { googleSpeechRecognizer?.cancel() }
+            runCatching { googleSpeechRecognizer?.destroy() }
+            googleSpeechRecognizer = null
+            googleVoiceActive = false
+            composeVoiceRecording = true
+            googleVoiceActive = true
+            status.text = "Listening with Google speech recognition… Tap Stop when finished."
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            googleSpeechRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    runOnUiThread {
+                        composeVoiceRecording = true
+                        status.text = "Listening… Speak now."
+                    }
+                }
+                override fun onBeginningOfSpeech() {
+                    runOnUiThread { status.text = "Listening to your voice…" }
+                }
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() {
+                    runOnUiThread { status.text = "Processing your voice into text…" }
+                }
+                override fun onError(error: Int) {
+                    runOnUiThread {
+                        googleVoiceActive = false
+                        composeVoiceRecording = false
+                        googleSpeechRecognizer?.destroy()
+                        googleSpeechRecognizer = null
+                        val message = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "No speech recognized. Please speak clearly and try again."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap the mic and try again."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required for voice typing."
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
+                                "Google speech service is unavailable. Trying downloaded offline speech…"
+                            else -> "Voice recognition stopped. Please try again."
+                        }
+                        if (error == SpeechRecognizer.ERROR_NETWORK ||
+                            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
+                            error == SpeechRecognizer.ERROR_SERVER) {
+                            startDownloadedVoiceInput()
+                        } else {
+                            voiceTranscriptHandler = null
+                            status.text = message
+                        }
+                    }
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    runOnUiThread {
+                        googleVoiceActive = false
+                        composeVoiceRecording = false
+                        googleSpeechRecognizer?.destroy()
+                        googleSpeechRecognizer = null
+                        if (spoken.isNotBlank()) {
+                            val insert = voiceTranscriptHandler
+                            voiceTranscriptHandler = null
+                            if (insert != null) {
+                                insert(spoken)
+                            } else {
+                                val base = composeDraft
+                                composeDraft = listOf(base, spoken).filter { it.isNotBlank() }.joinToString(" ")
+                                promptInput.setText(composeDraft)
+                                promptInput.setSelection(promptInput.text.length)
+                            }
+                            status.text = "Voice text added. Review it and tap Send."
+                        } else {
+                            voiceTranscriptHandler = null
+                            status.text = "No speech recognized. Please try again."
+                        }
+                    }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    if (partial.isNotBlank()) runOnUiThread {
+                        if (googleVoiceActive) status.text = "Listening: " + partial.take(100)
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            // Speech recognition follows JARVIS Primary Conversation Language;
+            // Typing Language remains responsible for the script used by generated text.
+            val languageTag = when (JarvisSettingsStore.read(this).primaryLanguage) {
+                "hi" -> "hi-IN"
+                "gu" -> "gu-IN"
+                else -> "en-IN"
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+            recognizer.startListening(intent)
+        } catch (error: Exception) {
+            googleVoiceActive = false
+            composeVoiceRecording = false
+            googleSpeechRecognizer?.destroy()
+            googleSpeechRecognizer = null
+            status.text = "Google voice recognition could not start. Trying downloaded offline speech…"
+            startDownloadedVoiceInput()
+        }
+    }
+
+    private fun stopComposerVoiceInput() {
+        if (googleVoiceActive) {
+            status.text = "Stopping voice recognition and preparing text…"
+            runCatching { googleSpeechRecognizer?.stopListening() }
+        } else if (offlineRecording) {
+            stopOfflineVoiceInput()
+        }
+    }
+
+    private fun cancelComposerVoiceInput() {
+        if (googleVoiceActive) {
+            cancelGoogleVoiceInput()
+        } else {
+            cancelOfflineVoiceInput()
+        }
+    }
+
+    private fun cancelGoogleVoiceInput() {
+        googleVoiceActive = false
+        composeVoiceRecording = false
+        voiceTranscriptHandler = null
+        runCatching { googleSpeechRecognizer?.cancel() }
+        runCatching { googleSpeechRecognizer?.destroy() }
+        googleSpeechRecognizer = null
+        status.text = "Voice recording cancelled."
     }
 
     /** Offline-only voice input using a model already downloaded by the user. */
@@ -750,6 +1085,7 @@ class OfflineAiChatActivity : Activity() {
         if (minBuffer <= 0) { status.text = "This phone does not support 16 kHz microphone recording."; return }
         discardVoiceCapture = false
         offlineRecording = true
+        composeVoiceRecording = true
         micButton.text = "■ Stop recording"
         status.text = "Recording offline with downloaded ${pack.title} · ${pack.languageCode}. Tap Stop when finished."
         worker.execute {
@@ -776,6 +1112,8 @@ class OfflineAiChatActivity : Activity() {
                 if (discardVoiceCapture) {
                     runOnUiThread {
                         if (!isFinishing) {
+                            composeVoiceRecording = false
+                            voiceTranscriptHandler = null
                             status.text = "Microphone stopped because ChatWork left the foreground."
                             micButton.text = "🎙"
                             micButton.isEnabled = true
@@ -791,15 +1129,30 @@ class OfflineAiChatActivity : Activity() {
                     ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", speechStartedAt, samples.size, result.toByteArray().size.toLong())
                 }
                 runOnUiThread {
+                    composeVoiceRecording = false
                     if (result.isNotBlank()) {
-                        promptInput.setText(result); promptInput.setSelection(promptInput.text.length)
-                        status.text = "Voice recognized · JARVIS is preparing your reply…"
-                        sendPrompt()
-                    } else status.text = "No speech recognized. Speak clearly and try again."
+                        val insert = voiceTranscriptHandler
+                        voiceTranscriptHandler = null
+                        if (insert != null) {
+                            insert(result)
+                            status.text = "Voice text inserted at the cursor. Review it and tap Send."
+                        } else {
+                            val base = composeDraft
+                            composeDraft = listOf(base, result).filter { it.isNotBlank() }.joinToString(" ")
+                            promptInput.setText(composeDraft)
+                            promptInput.setSelection(promptInput.text.length)
+                            status.text = "Voice text inserted. Review it and tap Send."
+                        }
+                    } else {
+                        voiceTranscriptHandler = null
+                        status.text = "No speech recognized. Speak clearly and try again."
+                    }
                     micButton.text = "🎙"; micButton.isEnabled = true
                 }
             } catch (error: Exception) {
                 runOnUiThread {
+                    composeVoiceRecording = false
+                    voiceTranscriptHandler = null
                     status.text = "Downloaded speech model error: ${error.message ?: "offline recognition failed"}"
                     micButton.text = "🎙"; micButton.isEnabled = true
                 }
@@ -808,6 +1161,19 @@ class OfflineAiChatActivity : Activity() {
                 runCatching { recorder?.release() }; runCatching { speech?.close() }
             }
         }
+    }
+
+    private fun cancelOfflineVoiceInput() {
+        discardVoiceCapture = true
+        offlineRecording = false
+        voiceTranscriptHandler = null
+        composeVoiceRecording = false
+        runCatching {
+            activeAudioRecord?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() }
+        }
+        micButton.isEnabled = true
+        micButton.text = "🎙"
+        status.text = "Voice recording cancelled."
     }
 
     private fun stopOfflineVoiceInput() {
@@ -866,6 +1232,8 @@ class OfflineAiChatActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        chatWorkAppUpdater?.onResume()
+        ensureChatWorkFullScreenAlertAccess()
         // Returning from Downloads must re-check the selected model and load it immediately.
         // Previously the chat only loaded once in onCreate, so a model downloaded while
         // this Activity remained alive never became usable until the app was reopened.
@@ -896,81 +1264,232 @@ class OfflineAiChatActivity : Activity() {
         }
         val bubble = TextView(this).apply {
             text = if (fromUser) value else formatAssistantMarkdown(value)
-            textSize = 16f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
-            setTextColor(if (fromUser) 0xFFFFFFFF.toInt() else primaryText)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            maxWidth = (resources.displayMetrics.widthPixels * 0.88f).toInt()
-            setLineSpacing(dp(3).toFloat(), 1.05f)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (fromUser) 0xFF1769C2.toInt() else surface)
-                cornerRadius = dp(20).toFloat()
-            }
+            val isThinkingLabel = !fromUser && value == "Thinking"
+            textSize = if (isThinkingLabel) 18f else 15f
+            typeface = android.graphics.Typeface.create(
+                if (isThinkingLabel) "sans-serif-medium" else "sans-serif",
+                if (isThinkingLabel) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
+            )
+            setTextColor(if (fromUser) android.graphics.Color.WHITE else primaryText)
+            if (isThinkingLabel) letterSpacing = 0.015f
+            setPadding(if (fromUser) dp(14) else dp(3), dp(11), if (fromUser) dp(14) else dp(3), dp(11))
+            maxWidth = (resources.displayMetrics.widthPixels * if (fromUser) 0.78f else 0.985f).toInt()
+            setLineSpacing(dp(3).toFloat(), 1.0f)
+            background = if (fromUser) android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFE4572E.toInt())
+                cornerRadii = floatArrayOf(
+                    dp(18).toFloat(), dp(18).toFloat(),
+                    dp(18).toFloat(), dp(18).toFloat(),
+                    dp(5).toFloat(), dp(5).toFloat(),
+                    dp(18).toFloat(), dp(18).toFloat()
+                )
+            } else null
+            elevation = if (fromUser) dp(1).toFloat() else 0f
             setTextIsSelectable(true)
         }
         val params = LinearLayout.LayoutParams(-2, -2).apply {
-            if (fromUser) marginStart = dp(36) else marginEnd = dp(8)
+            width = if (fromUser || (!fromUser && value == "Thinking")) -2 else -1
+            if (fromUser) {
+                marginStart = dp(42)
+                marginEnd = dp(2)
+            } else {
+                marginStart = 0
+                marginEnd = 0
+            }
         }
-        row.addView(bubble, params)
-        if (!fromUser) {
-            val actions = LinearLayout(this).apply {
+        if (!fromUser && value == "Thinking") {
+            val thinkingLine = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setPadding(dp(5), dp(1), 0, 0)
             }
-            actions.addView(Button(this).apply {
-                text = "Copy"
-                textSize = 11f
-                isAllCaps = false
-                minHeight = dp(34)
-                setPadding(dp(8), 0, dp(8), 0)
-                setTextColor(secondaryText)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setOnClickListener { copyAssistantText(bubble.text.toString()) }
-            }, LinearLayout.LayoutParams(-2, dp(34)))
-            actions.addView(Button(this).apply {
-                text = "Share"
-                textSize = 11f
-                isAllCaps = false
-                minHeight = dp(34)
-                setPadding(dp(8), 0, dp(8), 0)
-                setTextColor(secondaryText)
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setOnClickListener { shareAssistantText(bubble.text.toString()) }
-            }, LinearLayout.LayoutParams(-2, dp(34)))
-            row.addView(actions)
+            val miniAnimation = LottieAnimationView(this).apply {
+                setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
+                repeatCount = LottieDrawable.INFINITE
+                repeatMode = LottieDrawable.RESTART
+                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                setPadding(0, 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginStart = dp(2)
+                    marginEnd = dp(5)
+                }
+                playAnimation()
+            }
+            thinkingAvatar = miniAnimation
+            thinkingLine.addView(miniAnimation)
+            // The Lottie artwork has transparent space inside its canvas. Lift only
+            // the visible "Thinking…" label slightly so its optical center aligns
+            // with the animated atom; keep the GIF's position and size unchanged.
+            bubble.gravity = Gravity.CENTER_VERTICAL
+            bubble.translationY = -dp(7).toFloat()
+            thinkingLine.addView(bubble, params)
+            row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
+        } else {
+            row.addView(bubble, params)
+            if (!fromUser) addAssistantActions(row, value)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        row.alpha = 0f
+        row.translationY = dp(7).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
         return bubble
     }
 
-    /** Lightweight native Markdown styling for headings, bold text and inline code. */
-    private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
-        val result = SpannableStringBuilder(raw)
-        val lines = raw.split("\n")
-        var offset = 0
-        lines.forEach { line ->
-            val heading = Regex("^#{1,3}\\s+(.+)$").find(line)
-            if (heading != null) {
-                val start = offset + heading.range.first
-                val end = offset + line.length
-                if (start < end) {
-                    result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    result.setSpan(RelativeSizeSpan(1.12f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+
+    /** Compact website-matched timestamp and working actions below every completed AI reply. */
+    /** Draws the same compact 14px Lucide-style outline glyphs used by the website. */
+    private inner class AssistantActionIconView(
+        private val kind: String,
+        private var iconTint: Int
+    ) : View(this@OfflineAiChatActivity) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 1.9f
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private val path = android.graphics.Path()
+        fun setIconTint(color: Int) { iconTint = color; invalidate() }
+        fun setSelectedBackground(selected: Boolean) {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (selected) 0x223D9BFF else android.graphics.Color.TRANSPARENT)
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val save = canvas.save()
+            val unit = dp(14) / 24f
+            canvas.translate((width - dp(14)) / 2f, (height - dp(14)) / 2f)
+            canvas.scale(unit, unit)
+            paint.color = iconTint
+            paint.style = android.graphics.Paint.Style.STROKE
+            when (kind) {
+                "copy" -> {
+                    canvas.drawRoundRect(8f, 8f, 20f, 20f, 2f, 2f, paint)
+                    canvas.drawPath(path.apply { reset(); moveTo(16f, 8f); lineTo(16f, 4f); quadTo(16f, 3f, 15f, 3f); lineTo(5f, 3f); quadTo(4f, 3f, 4f, 4f); lineTo(4f, 16f); quadTo(4f, 17f, 5f, 17f); lineTo(8f, 17f) }, paint)
+                }
+                "like" -> {
+                    path.reset(); path.moveTo(7f, 10f); path.lineTo(10f, 10f); path.lineTo(13f, 4f)
+                    path.quadTo(14f, 2f, 15f, 4f); path.lineTo(14f, 9f); path.lineTo(19f, 9f)
+                    path.quadTo(21f, 9f, 20f, 12f); path.lineTo(18f, 19f); path.quadTo(18f, 21f, 16f, 21f)
+                    path.lineTo(7f, 21f); path.close(); canvas.drawPath(path, paint)
+                    canvas.drawRoundRect(3f, 10f, 7f, 21f, 1f, 1f, paint)
+                }
+                "dislike" -> {
+                    canvas.save(); canvas.rotate(180f, 12f, 12f)
+                    path.reset(); path.moveTo(7f, 10f); path.lineTo(10f, 10f); path.lineTo(13f, 4f)
+                    path.quadTo(14f, 2f, 15f, 4f); path.lineTo(14f, 9f); path.lineTo(19f, 9f)
+                    path.quadTo(21f, 9f, 20f, 12f); path.lineTo(18f, 19f); path.quadTo(18f, 21f, 16f, 21f)
+                    path.lineTo(7f, 21f); path.close(); canvas.drawPath(path, paint)
+                    canvas.drawRoundRect(3f, 10f, 7f, 21f, 1f, 1f, paint); canvas.restore()
+                }
+                "volume" -> {
+                    path.reset(); path.moveTo(3f, 9f); path.lineTo(7f, 9f); path.lineTo(12f, 5f)
+                    path.lineTo(12f, 19f); path.lineTo(7f, 15f); path.lineTo(3f, 15f); path.close()
+                    canvas.drawPath(path, paint)
+                    path.reset(); path.moveTo(16f, 9f); path.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(path, paint)
+                    path.reset(); path.moveTo(18f, 5f); path.quadTo(24f, 12f, 18f, 19f); canvas.drawPath(path, paint)
+                }
+                "share" -> {
+                    path.reset(); path.moveTo(7f, 12f); path.lineTo(17f, 6f); path.moveTo(7f, 12f); path.lineTo(17f, 18f); canvas.drawPath(path, paint)
+                    canvas.drawCircle(5f, 12f, 2.5f, paint); canvas.drawCircle(19f, 5f, 2.5f, paint); canvas.drawCircle(19f, 19f, 2.5f, paint)
                 }
             }
-            offset += line.length + 1
+            canvas.restoreToCount(save)
         }
-        Regex("\\*\\*(.+?)\\*\\*").findAll(raw).forEach { match ->
-            result.setSpan(StyleSpan(android.graphics.Typeface.BOLD), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        Regex("`([^`]+)`").findAll(raw).forEach { match ->
-            result.setSpan(TypefaceSpan("monospace"), match.range.first, match.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        return result
     }
 
+    private fun addAssistantActions(row: LinearLayout, answer: String) {
+        if (answer.isBlank() || answer == "Thinking") return
+        val stamp = TextView(this).apply {
+            val formatter = SimpleDateFormat("dd MMMM yyyy hh:mm:ss a", Locale.ENGLISH).apply {
+                timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+            }
+            text = formatter.format(java.util.Date())
+            textSize = 10f
+            setTextColor(if (isNightMode()) 0xFF8F98A6.toInt() else 0xFF92949A.toInt())
+            setPadding(dp(2), dp(2), 0, dp(1))
+        }
+        row.addView(stamp, LinearLayout.LayoutParams(-2, -2))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val normalTint = if (isNightMode()) 0xFF9BA3AF.toInt() else 0xFF777B84.toInt()
+        fun action(kind: String, label: String, onClick: (AssistantActionIconView) -> Unit): AssistantActionIconView {
+            val button = AssistantActionIconView(kind, normalTint).apply {
+                contentDescription = label
+                isClickable = true
+                isFocusable = true
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.TRANSPARENT)
+                    cornerRadius = dp(14).toFloat()
+                }
+                setOnClickListener { onClick(this) }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(2) })
+            return button
+        }
+        action("copy", "Copy reply") { copyAssistantText(answer) }
+        var feedback = ""
+        lateinit var like: AssistantActionIconView
+        lateinit var dislike: AssistantActionIconView
+        like = action("like", "Helpful") {
+            feedback = if (feedback == "like") "" else "like"
+            like.setIconTint(if (feedback == "like") 0xFFE4572E.toInt() else normalTint)
+            dislike.setIconTint(normalTint)
+            like.setSelectedBackground(feedback == "like")
+            dislike.setSelectedBackground(false)
+            status.text = if (feedback == "like") "Thanks for your feedback." else "Feedback cleared."
+        }
+        dislike = action("dislike", "Not helpful") {
+            feedback = if (feedback == "dislike") "" else "dislike"
+            dislike.setIconTint(if (feedback == "dislike") 0xFFE4572E.toInt() else normalTint)
+            like.setIconTint(normalTint)
+            dislike.setSelectedBackground(feedback == "dislike")
+            like.setSelectedBackground(false)
+            status.text = if (feedback == "dislike") "Feedback noted." else "Feedback cleared."
+        }
+        action("volume", "Read aloud") {
+            replyTts?.stop()
+            if (replyTts == null) {
+                replyTts = TextToSpeech(this) { result ->
+                    if (result == TextToSpeech.SUCCESS) replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+                }
+            } else replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+        }
+        action("share", "Share reply") { shareAssistantText(answer) }
+        row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
+    }
+
+    private fun isNightMode(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Render common Markdown emphasis without showing raw formatting markers. */
+    private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
+        val normalized = raw.replace(Regex("(?m)^#{1,3}\\s+"), "")
+        val output = SpannableStringBuilder()
+        val bold = Regex("\\*\\*(.+?)\\*\\*")
+        var cursor = 0
+        bold.findAll(normalized).forEach { match ->
+            output.append(normalized.substring(cursor, match.range.first))
+            val start = output.length
+            output.append(match.groupValues[1])
+            output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            cursor = match.range.last + 1
+        }
+        output.append(normalized.substring(cursor))
+        val code = Regex("`([^`]+)`")
+        code.findAll(output.toString()).toList().asReversed().forEach { match ->
+            val start = match.range.first
+            val content = match.groupValues[1]
+            output.replace(start, match.range.last + 1, content)
+            output.setSpan(TypefaceSpan("monospace"), start, start + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return output
+    }
     private fun copyAssistantText(value: String) {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("ChatWork AI reply", value))
@@ -985,9 +1504,84 @@ class OfflineAiChatActivity : Activity() {
         startActivity(Intent.createChooser(share, "Share AI reply"))
     }
 
+    private fun startThinkingAnimation() {
+        thinkingAnimator?.cancel()
+        val bubble = thinkingBubble ?: return
+        val label = "Thinking..."
+        thinkingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1850L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            addUpdateListener { animator ->
+                if (thinkingBubble === bubble && !isFinishing) {
+                    val phase = animator.animatedValue as Float
+                    val styled = SpannableStringBuilder(label)
+
+                    // A moving cool-to-warm spectrum travels across the label;
+                    // the three dots pulse in sequence for a more expressive wait state.
+                    for (index in 0 until 8) {
+                        val hue = (190f + phase * 250f + index * 17f) % 360f
+                        val tint = android.graphics.Color.HSVToColor(255, floatArrayOf(hue, 0.72f, 1f))
+                        styled.setSpan(
+                            ForegroundColorSpan(tint),
+                            index,
+                            index + 1,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
+                    for (dot in 0..2) {
+                        val center = dot / 3f
+                        val distance = kotlin.math.abs(phase - center)
+                        val wrappedDistance = minOf(distance, 1f - distance)
+                        val intensity = (1f - wrappedDistance * 3f).coerceIn(0f, 1f)
+                        val hue = (185f + dot * 48f + phase * 90f) % 360f
+                        val tint = android.graphics.Color.HSVToColor(
+                            (150 + intensity * 105).toInt(),
+                            floatArrayOf(hue, 0.88f, 1f)
+                        )
+                        styled.setSpan(
+                            ForegroundColorSpan(tint),
+                            8 + dot,
+                            9 + dot,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                        styled.setSpan(
+                            android.text.style.RelativeSizeSpan(1f + intensity * 0.24f),
+                            8 + dot,
+                            9 + dot,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
+                    bubble.text = styled
+                    val breathe = kotlin.math.sin(phase * 2.0 * Math.PI).toFloat()
+                    bubble.alpha = 0.92f + 0.08f * ((breathe + 1f) / 2f)
+                    bubble.translationY = -dp(7).toFloat() + breathe * dp(1).toFloat()
+                }
+            }
+            start()
+        }
+    }
+
     private fun replaceThinking(answer: String) {
+        thinkingAnimator?.cancel()
+        thinkingAvatar?.let { avatar ->
+            avatar.cancelAnimation()
+            (avatar.parent as? ViewGroup)?.removeView(avatar)
+        }
+        thinkingAvatar = null
+        thinkingAnimator = null
         val bubble = thinkingBubble
-        if (bubble != null) bubble.text = formatAssistantMarkdown(answer) else addMessage(answer, false)
+        if (bubble != null) {
+            bubble.text = formatAssistantMarkdown(answer)
+            bubble.textSize = 15f
+            bubble.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            bubble.letterSpacing = 0f
+            bubble.translationY = 0f
+            bubble.alpha = 0.72f
+            bubble.animate().alpha(1f).setDuration(160L).start()
+            val row = bubble.parent?.parent as? LinearLayout
+            if (row != null) addAssistantActions(row, answer)
+        } else addMessage(answer, false)
         thinkingBubble = null
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
@@ -1012,9 +1606,9 @@ class OfflineAiChatActivity : Activity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_AUDIO && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startDownloadedVoiceInput()
+        if (requestCode == REQUEST_AUDIO && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startGoogleVoiceInput()
         else if (requestCode == REQUEST_AUDIO) status.text = "Microphone permission denied."
         else if (requestCode == REQUEST_WAKE_ASSISTANT && grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
             startWakeWordService()
@@ -1033,7 +1627,13 @@ class OfflineAiChatActivity : Activity() {
         }
     }
 
+    override fun onPause() {
+        chatWorkAppUpdater?.onPause()
+        super.onPause()
+    }
+
     override fun onStop() {
+        if (googleVoiceActive) cancelGoogleVoiceInput()
         if (offlineRecording) {
             discardVoiceCapture = true
             offlineRecording = false
@@ -1045,7 +1645,16 @@ class OfflineAiChatActivity : Activity() {
     }
 
     override fun onDestroy() {
+        ChatWorkUiSoundPlayer.release()
+        chatWorkAppUpdater?.close()
+        chatWorkAppUpdater = null
+        replyTts?.stop()
+        replyTts?.shutdown()
+        replyTts = null
+        thinkingAnimator?.cancel()
+        thinkingAnimator = null
         offlineRecording = false
+        cancelGoogleVoiceInput()
         activeAudioRecord?.let { runCatching { it.stop() }; it.release() }
         val wakeServiceActive = WakeWordAssistantService.isRunning
         if (!wakeServiceActive) worker.execute {
@@ -1064,10 +1673,12 @@ class OfflineAiChatActivity : Activity() {
             private set
         const val EXTRA_VOICE_TEST_MODE = "com.worklyindia.aivoice.EXTRA_VOICE_TEST_MODE"
         const val EXTRA_INITIAL_PROMPT = "com.worklyindia.aivoice.EXTRA_INITIAL_PROMPT"
+        private const val REQUEST_CHARGING_NOTIFICATIONS = 5111
         private const val REQUEST_AUDIO = 5101
         private const val REQUEST_WAKE_ASSISTANT = 5103
         private const val REQUEST_EXPORT_CONVERSATION = 5105
         private const val REQUEST_ATTACH_DOCUMENT = 5106
+        private const val REQUEST_CHAT_MEDIA = 5109
         private const val REQUEST_CALENDAR = 5107
         private const val REQUEST_NOTIFICATION_TEST = 5108
     }

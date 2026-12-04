@@ -13,6 +13,13 @@ import android.media.MediaRecorder
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.View
+import android.widget.FrameLayout
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,12 +39,18 @@ class JarvisCallActivity : ComponentActivity() {
     @Volatile private var activeRecorder: AudioRecord? = null
     @Volatile private var bargeInMonitor: JarvisBargeInMonitor? = null
     private var player: MediaPlayer? = null
+    @Volatile private var micMuted = false
+    @Volatile private var speakerEnabled = true
+    @Volatile private var cameraEnabled = true
+    private var cameraPreview: PreviewView? = null
+    private var cameraProvider: ProcessCameraProvider? = null
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
-    private lateinit var hologram: Jarvis3DAvatarView
+    private lateinit var hologram: JarvisDuixAvatarView
+    private var activeAvatar: Pair<String, String> = "" to ""
     private val history = StringBuilder(
         "System: You are JARVIS, a warm and natural mobile AI companion. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
@@ -62,13 +75,16 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = "JARVIS Setup incomplete. Save an AI provider in AI API Manager or select a downloaded Local Qwen model first."
             return
         }
-        status.text = "Preparing selected speech models…"
+        status.text = if (activeAvatar.second.isBlank()) "No Active Avatar. Open Avatar Downloads and set one active." else "Preparing " + activeAvatar.first + " avatar and speech models…"
+        hologram.prepare()
         if (offerInterruptedTaskRecovery(cfg)) return
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
-        } else {
+        val needed = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.RECORD_AUDIO
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) needed += Manifest.permission.CAMERA
+        if (needed.isEmpty()) {
             startListening()
-        }
+            startFrontCamera()
+        } else requestPermissions(needed.toTypedArray(), REQUEST_MIC)
     }
 
     /** Recover a task interrupted by process death before reopening the microphone. */
@@ -108,6 +124,7 @@ class JarvisCallActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::hologram.isInitialized) hologram.onHostResume()
         if (waitingForManualStep && !ended.get()) {
             waitingForManualStep = false
             status.postDelayed({ startListening() }, 450L)
@@ -142,122 +159,204 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun buildUi() {
-        val bg = 0xFF030B1A.toInt()
-        val cyan = 0xFF27CFFF.toInt()
-        val muted = 0xFF9CB6D5.toInt()
+        val bg = 0xFF050B16.toInt()
+        val cyan = 0xFF39D8F5.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(14), dp(8), dp(14), dp(12))
+            setPadding(dp(18), dp(2), dp(18), dp(14))
             setBackgroundColor(bg)
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), 0, dp(4), 0)
         }
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        brand.addView(TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "ChatWork"
-            textSize = 20f
+            textSize = 19f
             setTextColor(0xFFF4F8FF.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        })
-        brand.addView(TextView(this).apply {
-            text = "VOICE CALL · LISA"
-            textSize = 10f
-            letterSpacing = 0.16f
-            setTextColor(muted)
-        })
-        header.addView(brand, LinearLayout.LayoutParams(0, dp(52), 1f))
+        }, LinearLayout.LayoutParams(0, dp(54), 1f))
         header.addView(TextView(this).apply {
-            text = "●  LIVE"
+            text = "● LIVE CALL"
             textSize = 11f
-            letterSpacing = 0.08f
-            setTextColor(0xFF66F2B0.toInt())
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = callPanel(0xFF0C2330.toInt(), 0xFF176A83.toInt())
+            letterSpacing = 0.05f
+            setTextColor(0xFF69F2B0.toInt())
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(5), 0, 0)
+        }, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.TOP
+            topMargin = dp(1)
         })
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(46)))
 
-        hologram = Jarvis3DAvatarView(this).apply {
-            contentDescription = "Lisa, JARVIS female 3D holographic avatar"
-            setMode(Jarvis3DAvatarView.Mode.IDLE)
+        // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
+        val avatarPrefs = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE)
+        val activeAvatarId = avatarPrefs.getString("active_id", "").orEmpty()
+        activeAvatar = when (activeAvatarId) {
+            "yiyao" -> "Yi Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"
+            "sophie" -> "Sophie" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
+            "murongxiao" -> "Mu Rong Xiao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"
+            "coldflame" -> "Cold Flame" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193451931/lengyan_20240407.zip"
+            "amelia" -> "Amelia" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193625986/amelia_20240411.zip"
+            "zhaoya" -> "Zhao Ya" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194234727/zhaoya_20240411.zip"
+            "xinyan" -> "Xin Yan" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194373660/xinyan_20240411.zip"
+            "xiaoxuan" -> "Xiao Xuan" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194313414/xiaoxuan_20240418.zip"
+            "siyao" -> "Si Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194450521/siyao_20240418.zip"
+            "shiya" -> "Shi Ya" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194516880/shiya_20240409.zip"
+            "dearsister" -> "Dear Sister" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194007931/bendi1_0329.zip"
+            else -> "" to ""
         }
-        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 4.8f))
+        hologram = JarvisDuixAvatarView(
+            this,
+            activeAvatar.second,
+            activeAvatar.first,
+            portraitGender = portraitGenderFor(JarvisSettingsStore.read(this)),
+            onAudioStart = {
+                runOnUiThread {
+                    if (!ended.get()) {
+                        hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+                        status.text = "ChatWork is speaking…"
+                        startBargeInMonitoring()
+                    }
+                }
+            },
+            onAudioEnd = {
+                runOnUiThread {
+                    stopBargeInMonitoring()
+                    val interrupted = JarvisInterruptionSignal.consume()
+                    if (!ended.get()) {
+                        hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                        status.text = if (interrupted) "I heard you. Finish your new instruction now…" else "Listening automatically…"
+                        status.postDelayed({ startListening() }, 350L)
+                    }
+                }
+            },
+            onError = { message -> runOnUiThread { if (!ended.get()) status.text = "Duix avatar: " + message } }
+        ).apply {
+            contentDescription = "Live JARVIS video-call avatar"
+            setMode(JarvisDuixAvatarView.Mode.IDLE)
+        }
+        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1f))
 
         status = TextView(this).apply {
-            text = "Preparing voice session…"
-            textSize = 13f
+            text = "Connecting…"
+            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(cyan)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = callPanel(0xFF0B1B30.toInt(), 0xFF15506C.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        root.addView(status, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(8)
-        })
-
-        val scrollContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            addView(makeBodyText("YOU  ·  Waiting for your voice…").also { transcript = it })
-            addView(makeBodyText("LISA  ·  Your reply will appear here.").also { reply = it })
-        }
-        root.addView(ScrollView(this).apply {
-            isFillViewport = false
-            addView(scrollContent)
-        }, LinearLayout.LayoutParams(-1, 0, 1.7f))
-
-        root.addView(TextView(this).apply {
-            text = "LISTENING AUTOMATICALLY  ·  SPEAK NATURALLY"
-            textSize = 10f
-            letterSpacing = 0.08f
-            gravity = Gravity.CENTER
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(8))
-        }, LinearLayout.LayoutParams(-1, dp(34)))
+        root.addView(status, LinearLayout.LayoutParams(-1, dp(34)))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun actionButton(label: String, onClick: () -> Unit, emphasized: Boolean = false) {
-            val button = android.widget.Button(this).apply {
-                text = label
-                isAllCaps = false
-                textSize = 11f
-                setTextColor(if (emphasized) 0xFFFFFFFF.toInt() else 0xFFDCEBFF.toInt())
-                background = callPanel(
-                    if (emphasized) 0xFF123D65.toInt() else 0xFF101F36.toInt(),
-                    if (emphasized) cyan else 0xFF294A70.toInt()
-                )
+        fun callButton(icon: String, label: String, fill: Int, stroke: Int, onClick: () -> Unit) {
+            val button = TextView(this).apply {
+                text = ""
+                gravity = Gravity.CENTER
+                setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, icon), null, null)
+                setTextColor(0xFFFFFFFF.toInt())
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(fill)
+                    setStroke(dp(1), stroke)
+                }
                 setOnClickListener { onClick() }
-                minHeight = dp(46)
-                minimumHeight = dp(46)
-                setPadding(dp(3), 0, dp(3), 0)
+                val ripple = android.util.TypedValue()
+                if (theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)) {
+                    foreground = ContextCompat.getDrawable(this@JarvisCallActivity, ripple.resourceId)
+                }
             }
-            actions.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+            actions.addView(button, LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                marginStart = dp(10)
+                marginEnd = dp(10)
             })
         }
-        actionButton("AI Vision", {
-            startActivity(android.content.Intent(this@JarvisCallActivity, JarvisAiVisionActivity::class.java))
-        })
-        actionButton("Background", {
+        callButton("mic", "Microphone", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+            micMuted = !micMuted
+            if (micMuted) {
+                runCatching { activeRecorder?.stop() }
+                stopBargeInMonitoring()
+                status.text = "Microphone muted"
+            } else {
+                status.text = "Microphone on · Listening…"
+                if (!turnRunning.get()) startListening()
+            }
+            (actions.getChildAt(0) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (micMuted) "mic_off" else "mic"), null, null)
+        }
+        callButton("camera", "Camera", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+            cameraEnabled = !cameraEnabled
+            if (cameraEnabled) {
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startFrontCamera()
+                else requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+            } else stopFrontCamera()
+            status.text = if (cameraEnabled) "Front camera enabled" else "Camera turned off"
+            (actions.getChildAt(1) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (cameraEnabled) "camera" else "camera_off"), null, null)
+        }
+        callButton("speaker", "Speaker", 0xFF263548.toInt(), 0xFF40546A.toInt()) {
+            speakerEnabled = !speakerEnabled
+            val audio = getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+            @Suppress("DEPRECATION")
+            runCatching { audio.isSpeakerphoneOn = speakerEnabled }
+            status.text = if (speakerEnabled) "Speaker enabled" else "Speaker disabled"
+            (actions.getChildAt(2) as? TextView)?.setCompoundDrawablesWithIntrinsicBounds(null, CallControlDrawable(this@JarvisCallActivity, if (speakerEnabled) "speaker" else "speaker_off"), null, null)
+        }
+        callButton("end", "End call", 0xFFEA4335.toInt(), 0xFFEA4335.toInt()) {
             finishCall()
-            startActivity(android.content.Intent(this@JarvisCallActivity, AssistantToolsActivity::class.java))
+        }
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(66)).apply {
+            topMargin = dp(8)
         })
-        actionButton("End Call", { finishCall() }, emphasized = true)
-        root.addView(actions, LinearLayout.LayoutParams(-1, dp(54)))
-        setContentView(root)
+        val callRoot = FrameLayout(this)
+        callRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
+        cameraPreview = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            background = callPanel(0xFF101B2B.toInt(), 0xFF45DDF5.toInt())
+            contentDescription = "Your live front camera preview"
+            visibility = View.GONE
+        }
+        callRoot.addView(cameraPreview, FrameLayout.LayoutParams(dp(112), dp(158), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(74)
+            marginEnd = dp(14)
+        })
+        setContentView(callRoot)
+        // Keep the existing conversation pipeline, but never render spoken text or AI replies.
+        transcript = TextView(this)
+        reply = TextView(this)
+    }
+
+    private fun startFrontCamera() {
+        if (!cameraEnabled || isFinishing || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+        val view = cameraPreview ?: return
+        view.visibility = View.VISIBLE
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            if (!cameraEnabled || isFinishing) return@addListener
+            runCatching {
+                val provider = future.get()
+                cameraProvider = provider
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview)
+            }.onFailure {
+                status.text = "Front camera unavailable: ${it.message ?: "camera error"}"
+                view.visibility = View.GONE
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun stopFrontCamera() {
+        cameraEnabled = false
+        runCatching { cameraProvider?.unbindAll() }
+        cameraProvider = null
+        cameraPreview?.visibility = View.GONE
     }
 
     private fun callPanel(fill: Int, stroke: Int): android.graphics.drawable.Drawable =
@@ -278,10 +377,10 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun startListening() {
-        if (ended.get() || isFinishing || !turnRunning.compareAndSet(false, true)) return
+        if (ended.get() || isFinishing || micMuted || !turnRunning.compareAndSet(false, true)) return
         val cfg = JarvisSettingsStore.read(this)
         status.text = "Listening automatically · Speak now"
-        hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+        hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
         executor.execute {
             try {
                 val queuedBargeIn = pendingBargeInSamples.also { pendingBargeInSamples = null }
@@ -303,8 +402,8 @@ class JarvisCallActivity : ComponentActivity() {
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            status.text = "I didn't hear clear speech. Listening again…"
-                            status.postDelayed({ startListening() }, 800L)
+                            status.text = if (micMuted) "Microphone muted" else "Listening again…"
+                            if (!micMuted) status.postDelayed({ startListening() }, 800L)
                         }
                     }
                     return@execute
@@ -317,7 +416,7 @@ class JarvisCallActivity : ComponentActivity() {
                         transcript.text = "You: $spoken"
                         status.text = "ChatWork is thinking…"
                         hologram.setEmotion(userEmotion)
-                        hologram.setMode(Jarvis3DAvatarView.Mode.THINKING)
+                        hologram.setMode(JarvisDuixAvatarView.Mode.THINKING)
                     }
                 }
 
@@ -348,7 +447,7 @@ class JarvisCallActivity : ComponentActivity() {
                     runOnUiThread {
                         if (!ended.get()) {
                             status.text = "I heard you. Finish your new instruction now…"
-                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.postDelayed({ startListening() }, 180L)
                         }
                     }
@@ -367,18 +466,43 @@ class JarvisCallActivity : ComponentActivity() {
                         reply.text = "JARVIS: $cleanAnswer"
                         status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
                         hologram.setEmotion(assistantEmotion)
-                        hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
+                        // Mobile TTS must wait for Android's real utterance onStart callback.
+                        hologram.setMode(
+                            if (cfg.ttsEngine == "mobile") JarvisDuixAvatarView.Mode.THINKING
+                            else JarvisDuixAvatarView.Mode.SPEAKING
+                        )
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
                     startBargeInMonitoring()
-                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage, assistantEmotion)
+                    MobileSpeechBridge.speak(
+                        this, cleanAnswer, responseLanguage, assistantEmotion,
+                        voiceGender = cfg.voiceGender,
+                        onPlaybackStart = {
+                            runOnUiThread {
+                                if (!ended.get()) {
+                                    hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+                                    status.text = "ChatWork is speaking…"
+                                }
+                            }
+                        },
+                        onPlaybackEnd = {
+                            runOnUiThread {
+                                if (!ended.get()) hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                            }
+                        },
+                        onVoiceResolved = { resolvedGender ->
+                            runOnUiThread {
+                                if (!ended.get()) hologram.setPortraitGender(resolvedGender)
+                            }
+                        }
+                    )
                     stopBargeInMonitoring()
                     val interruptedDuringSpeech = JarvisInterruptionSignal.consume()
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.text = if (interruptedDuringSpeech) "I heard you. Finish your new instruction now…" else "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
@@ -399,7 +523,7 @@ class JarvisCallActivity : ComponentActivity() {
                 turnRunning.set(false)
                 runOnUiThread {
                     if (!ended.get()) {
-                        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
+                        hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
                         status.text = "Voice error: ${error.message ?: error.javaClass.simpleName}"
                     }
                 }
@@ -460,6 +584,25 @@ class JarvisCallActivity : ComponentActivity() {
         return FloatArray(captured.size) { captured[it].toFloat() / Short.MAX_VALUE.toFloat() }
     }
 
+    private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
+
+    /**
+     * The iTantra packs contain one fixed speaker per language, so the avatar
+     * must follow that bundled speaker rather than the optional gender selector.
+     * Indic/Kokoro and Mobile TTS support explicit male/female selection.
+     */
+    private fun portraitGenderFor(cfg: JarvisSettingsStore.Config): String {
+        if (cfg.ttsEngine == "mobile") return cfg.voiceGender
+        return when (cfg.ttsModel) {
+            "indic", "kokoro" -> cfg.voiceGender
+            else -> when (cfg.primaryLanguage.lowercase()) {
+                "hi" -> "male"   // iTantra Hindi · Pratham
+                "gu", "en" -> "female" // iTantra Gujarati · CMU-Indic; English · Lessac
+                else -> cfg.voiceGender
+            }
+        }
+    }
+
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
         val manager = SpeechPackDownloadManager(this)
         val pack = when (model) {
@@ -473,10 +616,15 @@ class JarvisCallActivity : ComponentActivity() {
         val output = File(cacheDir, "chatwork_call_${System.currentTimeMillis()}.wav")
         when (model) {
             "indic" -> IndicTinyTtsEngine.create(this, language).use { engine ->
-                engine.synthesizeToWav(text, output)
+                engine.synthesizeToWav(text, output, voice = cfgVoiceGender())
             }
             "kokoro" -> {
-                val voice = if (language == "hi") "hf_alpha" else "af_heart"
+                val voice = when {
+                    cfgVoiceGender() == "male" && language == "hi" -> "hm_omega"
+                    cfgVoiceGender() == "male" -> "am_adam"
+                    language == "hi" -> "hf_alpha"
+                    else -> "af_heart"
+                }
                 KokoroTtsEngine(this).use { engine ->
                     engine.synthesizeToWav(pack, manager.modelDirectory(pack), text, voice, output)
                 }
@@ -493,63 +641,63 @@ class JarvisCallActivity : ComponentActivity() {
 
     private fun playReply(
         file: File,
-        lipSyncTimeline: JarvisSpeechTimeline?,
-        emotion: JarvisEmotionEngine.Emotion
+        @Suppress("UNUSED_PARAMETER") lipSyncTimeline: JarvisSpeechTimeline?,
+        @Suppress("UNUSED_PARAMETER") emotion: JarvisEmotionEngine.Emotion
     ) {
         if (ended.get()) return
-        status.text = "Speaking with your selected offline voice model…"
         player?.release()
-        player = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-            )
-            setDataSource(file.absolutePath)
-            setOnPreparedListener { mp ->
-                if (ended.get()) {
-                    mp.release()
-                } else {
-                    runCatching { mp.setPlaybackParams(voicePlaybackParams(emotion)) }
-                    if (lipSyncTimeline != null) hologram.startSpeech(lipSyncTimeline)
-                    else hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
-                    mp.start()
-                    startBargeInMonitoring()
-                    status.text = "ChatWork is speaking…"
+        player = null
+        hologram.setMode(JarvisDuixAvatarView.Mode.SPEAKING)
+        val memory = android.app.ActivityManager.MemoryInfo()
+        (getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memory)
+        if (memory.totalMem < 8L * 1024L * 1024L * 1024L || JarvisSettingsStore.read(this).voiceGender == "male") {
+            // Low-RAM fallback: play the selected TTS WAV directly. Never initialize
+            // Duix or let its memory requirement take down the whole voice call.
+            status.text = "Speaking · lightweight voice mode"
+            runCatching {
+                MediaPlayer().also { audio ->
+                    player = audio
+                    audio.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    audio.setDataSource(file.absolutePath)
+                    audio.setOnCompletionListener {
+                        runCatching { it.release() }
+                        if (player === it) player = null
+                        if (!ended.get()) {
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                            status.text = "Listening automatically…"
+                            status.postDelayed({ startListening() }, 350L)
+                        }
+                    }
+                    audio.setOnErrorListener { mp, _, _ ->
+                        runCatching { mp.release() }
+                        if (player === mp) player = null
+                        if (!ended.get()) {
+                            status.text = "Voice playback failed; listening continues."
+                            startListening()
+                        }
+                        true
+                    }
+                    audio.prepareAsync()
+                    audio.setOnPreparedListener { if (!ended.get()) it.start() else it.release() }
                 }
+            }.onFailure {
+                status.text = "Voice playback unavailable: ${it.message ?: "audio error"}"
+                hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
+                startListening()
             }
-            setOnCompletionListener { mp ->
-                mp.release()
-                if (player === mp) player = null
-                hologram.stopSpeech()
-                stopBargeInMonitoring()
-                val interrupted = JarvisInterruptionSignal.consume()
-                if (!ended.get()) {
-                    hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                    status.text = if (interrupted) "I heard you. Finish your new instruction now…" else "Listening automatically…"
-                    status.postDelayed({ startListening() }, 350L)
-                }
-            }
-            setOnErrorListener { mp, what, extra ->
-                mp.release()
-                if (player === mp) player = null
-                hologram.stopSpeech()
-                stopBargeInMonitoring()
-                JarvisInterruptionSignal.consume()
-                if (!ended.get()) {
-                    status.text = "Audio playback failed ($what/$extra). Listening again…"
-                    status.postDelayed({ startListening() }, 500L)
-                }
-                true
-            }
-            prepareAsync()
+        } else {
+            status.text = "Speaking · Duix avatar"
+            hologram.speakWav(file)
         }
     }
-
     private fun startBargeInMonitoring() {
         stopBargeInMonitoring()
-        if (ended.get() || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        if (ended.get() || micMuted || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
         val config = JarvisSettingsStore.read(this)
         val wakeSession = runCatching {
             WakeWordEngineFactory.open(this, config.wakeWordModel, config.wakeWordPhrase)
@@ -572,7 +720,7 @@ class JarvisCallActivity : ComponentActivity() {
                             runCatching { currentPlayer.release() }
                             if (player === currentPlayer) player = null
                             hologram.stopSpeech()
-                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
                             status.text = "I heard you. Capturing your instruction…"
                         }
                         // If the wake phrase is not followed by a command, resume normal
@@ -687,20 +835,35 @@ class JarvisCallActivity : ComponentActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_MIC) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startListening()
-            else status.text = "Microphone permission is required for a hands-free call."
+            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val cam = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (mic) startListening() else status.text = "Microphone permission is required for the voice call."
+            if (cam && cameraEnabled) startFrontCamera()
+            else if (!cam) status.text = "Allow camera permission to show your live video."
+        } else if (requestCode == REQUEST_CAMERA) {
+            cameraEnabled = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            if (cameraEnabled) startFrontCamera() else {
+                stopFrontCamera()
+                status.text = "Camera permission denied; voice call can continue."
+            }
         }
+    }
+
+    override fun onPause() {
+        if (::hologram.isInitialized) hologram.onHostPause()
+        super.onPause()
     }
 
     private fun finishCall() {
         if (!ended.compareAndSet(false, true)) return
         runCatching { activeRecorder?.stop() }
         stopBargeInMonitoring()
+        stopFrontCamera()
         JarvisInterruptionSignal.clear()
         MobileSpeechBridge.stopAll()
         player?.release()
         player = null
-        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
+        hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
         finish()
     }
 
@@ -712,7 +875,7 @@ class JarvisCallActivity : ComponentActivity() {
         MobileSpeechBridge.stopAll()
         player?.release()
         player = null
-        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
+        hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
         executor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
@@ -723,9 +886,70 @@ class JarvisCallActivity : ComponentActivity() {
     companion object {
         const val EXTRA_VISION_CONTEXT = "com.worklyindia.aivoice.EXTRA_VISION_CONTEXT"
         private const val REQUEST_MIC = 4401
+        private const val REQUEST_CAMERA = 4402
         private const val VOICE_RMS_THRESHOLD = 550.0
         private const val SILENCE_SECONDS = 1.1
         private const val MAX_UTTERANCE_SECONDS = 18
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
+    }
+}
+
+
+/** WhatsApp-style monochrome line icons for the live-call controls. */
+private class CallControlDrawable(context: android.content.Context, private val kind: String) : android.graphics.drawable.Drawable() {
+    private val density = context.resources.displayMetrics.density
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2.1f
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeJoin = android.graphics.Paint.Join.ROUND
+    }
+    override fun getIntrinsicWidth() = (26 * density).toInt()
+    override fun getIntrinsicHeight() = (26 * density).toInt()
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+    @Deprecated("Deprecated by Android")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+    override fun draw(canvas: android.graphics.Canvas) {
+        val save = canvas.save()
+        val b = bounds
+        canvas.translate(b.left.toFloat(), b.top.toFloat())
+        canvas.scale(b.width() / 24f, b.height() / 24f)
+        val p = android.graphics.Path()
+        fun line(vararg xy: Float) {
+            p.reset(); p.moveTo(xy[0], xy[1])
+            var i = 2
+            while (i < xy.size) { p.lineTo(xy[i], xy[i + 1]); i += 2 }
+            canvas.drawPath(p, paint)
+        }
+        when (kind) {
+            "mic", "mic_off" -> {
+                canvas.drawRoundRect(9f, 3f, 15f, 14f, 3f, 3f, paint)
+                line(6f, 11f, 6f, 13f, 7f, 17f, 12f, 19f, 17f, 17f, 18f, 13f, 18f, 11f)
+                line(12f, 19f, 12f, 22f); line(9f, 22f, 15f, 22f)
+                if (kind == "mic_off") line(4f, 4f, 20f, 20f)
+            }
+            "camera", "camera_off" -> {
+                canvas.drawRoundRect(2.5f, 6f, 15.5f, 18f, 2f, 2f, paint)
+                line(15.5f, 10f, 21.5f, 6.5f, 21.5f, 17.5f, 15.5f, 14f)
+                if (kind == "camera_off") line(4f, 4f, 20f, 20f)
+            }
+            "speaker", "speaker_off" -> {
+                line(3f, 9f, 7f, 9f, 12f, 5f, 12f, 19f, 7f, 15f, 3f, 15f, 3f, 9f)
+                if (kind == "speaker") {
+                    p.reset(); p.moveTo(16f, 9f); p.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(p, paint)
+                    p.reset(); p.moveTo(18f, 6f); p.quadTo(24f, 12f, 18f, 18f); canvas.drawPath(p, paint)
+                } else line(16f, 9f, 21f, 15f)
+                if (kind == "speaker_off") line(21f, 9f, 16f, 15f)
+            }
+            "end" -> {
+                // Handset rotated into the familiar hang-up orientation.
+                p.reset(); p.moveTo(4f, 9f); p.quadTo(12f, 2f, 20f, 9f)
+                line(4f, 9f, 6f, 13f, 9f, 12f, 10f, 10f, 14f, 10f, 15f, 12f, 18f, 13f, 20f, 9f)
+                canvas.drawPath(p, paint)
+            }
+        }
+        canvas.restoreToCount(save)
     }
 }

@@ -10,3 +10,6 @@
 [submodule "android-ai-voice/external/sentencepiece"]
 	path = android-ai-voice/external/sentencepiece
 	url = https://github.com/google/sentencepiece.git
+[submodule "android-ai-voice/duix-sdk"]
+	path = android-ai-voice/duix-sdk
+	url = https://github.com/SolvAI/PocketCompanion.git
