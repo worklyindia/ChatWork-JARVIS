@@ -52,7 +52,14 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(24, "Photos and videos", "OPTIONAL", "Allows JARVIS to access photos and videos you choose or grant access to."),
         Row(25, "Music and audio", "OPTIONAL", "Allows JARVIS to access audio files on your device."),
         Row(26, "Location", "OPTIONAL", "Allows location-aware commands when you grant approximate or precise location."),
-        Row(27, "Notifications", "OPTIONAL", "Allows ChatWork to post JARVIS alerts and foreground-service notifications.")
+        Row(27, "Notifications", "OPTIONAL", "Allows ChatWork to post JARVIS alerts and foreground-service notifications."),
+        Row(28, "Access onscreen text", "ASSISTANT ACCESS", "Allow Android to share supported screen text with ChatWork when JARVIS is invoked."),
+        Row(29, "Access screenshots", "ASSISTANT ACCESS", "Allow Android to share a screenshot with ChatWork when JARVIS is invoked."),
+        Row(30, "Flash Screen", "ASSISTANT ACCESS", "Manage the Android visual disclosure effect when screen context is shared."),
+        Row(31, "Diagnostics sharing", "OPTIONAL", "Share limited troubleshooting metadata only; never chat text, screenshots, audio or API keys."),
+        Row(32, "Conversation memory", "LOCAL", "Keep recent conversation context on this phone."),
+        Row(33, "Daily JARVIS briefing", "OPTIONAL", "Daily briefing and upcoming calendar alerts."),
+        Row(34, "Proactive task follow-ups", "OPTIONAL", "Notifications for paused tasks; does not resume actions or start the microphone.")
     ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     private var root: LinearLayout? = null
@@ -114,15 +121,7 @@ class JarvisPermissionSetupActivity : Activity() {
             setPadding(dp(20), dp(12), dp(20), dp(18))
             setOnClickListener { finish() }
         })
-        page.addView(TextView(this).apply {
-            text = "Control JARVIS access from Android settings"
-            textSize = 13f
-            setTextColor(muted)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(20), 0, dp(20), dp(12))
-        })
-        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         permissionSwitches.clear()
         rows.forEach { row ->
@@ -211,6 +210,13 @@ class JarvisPermissionSetupActivity : Activity() {
         25 -> "Access music and audio files"
         26 -> "Use approximate or precise location"
         27 -> "Show JARVIS notifications"
+        28 -> "Share screen text with JARVIS"
+        29 -> "Share screenshots with JARVIS"
+        30 -> "Show screen-sharing visual indicator"
+        31 -> "Share limited diagnostics metadata"
+        32 -> "Keep recent chat context locally"
+        33 -> "Receive a daily JARVIS briefing"
+        34 -> "Receive proactive task follow-ups"
         else -> original
     }
 
@@ -252,6 +258,13 @@ class JarvisPermissionSetupActivity : Activity() {
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        28 -> Settings.Secure.getInt(contentResolver, "assist_structure_enabled", 0) == 1
+        29 -> Settings.Secure.getInt(contentResolver, "assist_screenshot_enabled", 0) == 1
+        30 -> Settings.Secure.getInt(contentResolver, "assist_disclosure_enabled", 1) == 1
+        31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
+        32 -> JarvisConversationMemory.isEnabled(this)
+        33 -> JarvisDailyAwareness.isEnabled(this)
+        34 -> JarvisProactiveAwareness.isEnabled(this)
         else -> false
     }
 
@@ -259,7 +272,7 @@ class JarvisPermissionSetupActivity : Activity() {
         6, 10, 13 -> "Open Android settings"
         14 -> "Enable Accessibility Service"
         15 -> "Grant Phone permission"
-        17 -> "Open digital assistant screen access settings"
+        17, 28, 29, 30 -> "Open digital assistant screen access settings"
         else -> "Open Android settings"
     }
 
@@ -301,6 +314,13 @@ class JarvisPermissionSetupActivity : Activity() {
         25 -> if (permissionEnabled(25)) "Status: Allowed" else "Status: Not allowed"
         26 -> if (permissionEnabled(26)) "Status: Allowed" else "Status: Not allowed"
         27 -> if (permissionEnabled(27)) "Status: Allowed" else "Status: Not allowed"
+        28 -> if (permissionEnabled(28)) "Status: ON" else "Status: OFF"
+        29 -> if (permissionEnabled(29)) "Status: ON" else "Status: OFF"
+        30 -> if (permissionEnabled(30)) "Status: ON" else "Status: OFF"
+        31 -> if (permissionEnabled(31)) "Status: ON" else "Status: OFF"
+        32 -> if (permissionEnabled(32)) "Status: ON" else "Status: OFF"
+        33 -> if (permissionEnabled(33)) "Status: ON" else "Status: OFF"
+        34 -> if (permissionEnabled(34)) "Status: ON" else "Status: OFF"
         17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: ChatWork is default assistant; review screen text and screenshot access" else "Status: Choose ChatWork as the default digital assistant"
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
@@ -329,6 +349,23 @@ class JarvisPermissionSetupActivity : Activity() {
             }
             26 -> if (requested && !permissionEnabled(26)) requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION), 260)
             27 -> if (requested && !permissionEnabled(27) && Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 270)
+            28, 29, 30 -> openSettingsInternal(28)
+            31 -> {
+                if (requested) AlertDialog.Builder(this).setTitle("Enable diagnostics sharing?").setMessage("Only limited app/device version, provider/model, action type/status, error class and timing metadata may be shared. Chat text, AI replies, screen text, screenshots, microphone audio, notification contents, passwords and API keys are excluded.").setNegativeButton("Keep off", null).setPositiveButton("Enable") { _, _ -> JarvisPrivacyControls.setDiagnosticsSharingEnabled(this, true); refreshPermissionSwitches() }.show()
+                else JarvisPrivacyControls.setDiagnosticsSharingEnabled(this, false)
+            }
+            32 -> {
+                if (requested) JarvisConversationMemory.setEnabled(this, true)
+                else AlertDialog.Builder(this).setTitle("Pause conversation memory?").setMessage("This clears recent chat history saved on this phone. Separately saved personal memories are not deleted.").setNegativeButton("Cancel", null).setPositiveButton("Pause and clear") { _, _ -> JarvisConversationMemory.setEnabled(this, false); refreshPermissionSwitches() }.show()
+            }
+            33 -> {
+                JarvisDailyAwareness.setEnabled(this, requested)
+                if (requested) JarvisBackgroundSupervisor.ensureScheduled(this)
+            }
+            34 -> {
+                JarvisProactiveAwareness.setEnabled(this, requested)
+                if (requested) JarvisBackgroundSupervisor.ensureScheduled(this)
+            }
             18 -> {
                 if (requested && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 180)
@@ -392,8 +429,9 @@ class JarvisPermissionSetupActivity : Activity() {
                         if (tryOpen(roleIntent)) return
                     }
                 }
-                Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
             }
+            28, 29, 30 -> Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
             18, 19, 20, 21, 22, 23, 24, 25, 26, 27 -> {
                 val permissionRequest = when (id) {
                     18 -> arrayOf(android.Manifest.permission.RECORD_AUDIO)
