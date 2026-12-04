@@ -879,9 +879,9 @@ private class TalkingPortraitView(context: Context, private val male: Boolean = 
         }
         gaze+=(gazeTarget-gaze)*0.15f
 
-        val scale=min(width/400f,height/560f)
+        val scale=max(width/400f,height/560f)
         val dx=(width-400f*scale)/2f
-        val dy=height-560f*scale
+        val dy=(height-560f*scale)/2f
         canvas.save()
         canvas.translate(dx,dy)
         canvas.scale(scale,scale)
