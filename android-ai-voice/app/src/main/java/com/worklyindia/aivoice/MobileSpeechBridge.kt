@@ -128,7 +128,8 @@ internal object MobileSpeechBridge {
         timeoutMs: Long = 90_000L,
         voiceGender: String = "female",
         onPlaybackStart: () -> Unit = {},
-        onPlaybackEnd: () -> Unit = {}
+        onPlaybackEnd: () -> Unit = {},
+        onVoiceResolved: (String) -> Unit = {}
     ) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile TTS must run off the main thread." }
         val session = generation.get()
@@ -162,39 +163,54 @@ internal object MobileSpeechBridge {
                             current?.setSpeechRate(rate)
                             // Android voice packs often expose gender in their voice IDs.
                             // Prefer a matching local voice when the selected engine provides one.
-                            val expectedGender = voiceGender.lowercase(Locale.ROOT)
-                            require(expectedGender == "male" || expectedGender == "female") {
-                                "Choose a male or female phone voice in JARVIS Setup."
-                            }
-                            val preferredVoice = current?.voices
+                            val requestedGender = voiceGender.lowercase(Locale.ROOT)
+                                .takeIf { it == "male" || it == "female" } ?: "female"
+                            val localeVoices = current?.voices
                                 ?.filter { it.locale.language == locale.language }
-                                ?.firstOrNull { voice ->
-                                    val identity = (voice.name + " " + voice.features.joinToString(" "))
-                                        .lowercase(Locale.ROOT)
-                                        .replace('_', ' ')
-                                        .replace('-', ' ')
-                                    val isMale = Regex("\\bmale\\b").containsMatchIn(identity) &&
-                                        !Regex("\\bfemale\\b").containsMatchIn(identity)
-                                    val isFemale = Regex("\\bfemale\\b").containsMatchIn(identity)
-                                    if (expectedGender == "male") isMale else isFemale
+                                .orEmpty()
+                            fun genderOf(voice: android.speech.tts.Voice): String {
+                                val identity = (voice.name + " " + voice.features.joinToString(" "))
+                                    .lowercase(Locale.ROOT)
+                                    .replace('_', ' ')
+                                    .replace('-', ' ')
+                                val saysFemale = Regex("\\bfemale\\b").containsMatchIn(identity)
+                                val saysMale = Regex("\\bmale\\b").containsMatchIn(identity) && !saysFemale
+                                return when {
+                                    saysFemale -> "female"
+                                    saysMale -> "male"
+                                    else -> "unknown"
+                                }
+                            }
+                            // Respect a positively identified requested voice. If Android does
+                            // not identify the requested gender, prefer a female voice; if its
+                            // metadata is also neutral/unknown, use that voice as the female
+                            // fallback and keep the portrait female instead of guessing male.
+                            val preferredVoice = localeVoices.firstOrNull { genderOf(it) == requestedGender }
+                                ?: if (requestedGender == "male") {
+                                    localeVoices.firstOrNull { genderOf(it) == "female" }
+                                        ?: localeVoices.firstOrNull { genderOf(it) == "unknown" }
+                                } else {
+                                    localeVoices.firstOrNull { genderOf(it) == "female" }
+                                        ?: localeVoices.firstOrNull { genderOf(it) == "unknown" }
                                 }
                             if (preferredVoice == null) {
-                                val available = current?.voices
-                                    ?.filter { it.locale.language == locale.language }
-                                    ?.take(8)?.joinToString { it.name }
-                                    .orEmpty()
+                                val available = localeVoices.take(8).joinToString { it.name }
                                 failure.set(IllegalStateException(
-                                    "No installed $expectedGender ${locale.displayName} voice was found on this phone. Install matching voice data in Android Text-to-Speech settings. Available voices: $available. JARVIS stopped instead of silently speaking in the wrong voice."
+                                    "No female or gender-neutral ${locale.displayName} voice is installed. Install another voice in Android Text-to-Speech settings. Available voices: $available"
                                 ))
                                 initialized.countDown()
                                 spoken.countDown()
                             } else if (current?.setVoice(preferredVoice) != TextToSpeech.SUCCESS) {
                                 failure.set(IllegalStateException(
-                                    "Android could not activate the selected $expectedGender voice. Check Android Text-to-Speech settings."
+                                    "Android could not activate the selected Mobile TTS voice. Check Android Text-to-Speech settings."
                                 ))
                                 initialized.countDown()
                                 spoken.countDown()
                             } else {
+                                val resolvedGender = genderOf(preferredVoice).let {
+                                    if (it == "male") "male" else "female"
+                                }
+                                onVoiceResolved(resolvedGender)
                                 initialized.countDown()
                                 if (generation.get() == session) current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                                 else {
