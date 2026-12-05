@@ -32,7 +32,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RecordVoiceOver
@@ -275,7 +275,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Team chat", Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { showChat = false }) { Icon(Icons.Default.Close, contentDescription = "Close chat", tint = RoomMuted) }
+                    IconButton(onClick = { showChat = false }) { Icon(Icons.Default.ArrowBack, contentDescription = "Close chat", tint = RoomMuted) }
                 }
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(
