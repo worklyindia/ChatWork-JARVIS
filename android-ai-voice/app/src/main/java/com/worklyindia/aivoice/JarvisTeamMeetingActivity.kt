@@ -97,6 +97,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val historyStore = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
     var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
     var speaking by remember { mutableStateOf("") }
+    var currentSpokenReply by remember { mutableStateOf("") }
     var replies by remember { mutableStateOf(listOf<String>()) }
     var meetingStartedAt by remember { mutableStateOf<Long?>(null) }
     var elapsedSeconds by remember { mutableStateOf(0L) }
