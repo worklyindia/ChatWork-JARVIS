@@ -32,4 +32,32 @@ class JarvisMeetingAgentRouterTest {
     @Test fun explicitResearchNameWinsEvenWhenVideoIsMentionedAsContext() {
         assertEquals("research", JarvisMeetingAgentRouter.select("Research, video category mein aajkal kya trend hai?", agents).id)
     }
+
+    @Test fun fullMeetingUsesRepoOrderAndSkipsUnneededVoiceAndVisual() {
+        assertEquals(
+            listOf("research", "script", "growth", "editor"),
+            JarvisMeetingWorkflow.stages("Create a reel about editing", agents).map { it.id }
+        )
+    }
+
+    @Test fun fullMeetingIncludesVoiceForFacelessAiVoiceRequest() {
+        assertEquals(
+            listOf("research", "script", "voice", "growth", "editor"),
+            JarvisMeetingWorkflow.stages("Make a faceless reel with AI voiceover", agents).map { it.id }
+        )
+    }
+
+    @Test fun fullMeetingIncludesVisualWhenBrollIsRequested() {
+        assertEquals(
+            listOf("research", "script", "visual", "growth", "editor"),
+            JarvisMeetingWorkflow.stages("Make a reel with B-roll visuals", agents).map { it.id }
+        )
+    }
+
+    @Test fun fullMeetingRunsAllSixStagesWhenVoiceAndVisualAreNeeded() {
+        assertEquals(
+            listOf("research", "script", "voice", "visual", "growth", "editor"),
+            JarvisMeetingWorkflow.stages("Make a faceless skit with AI voice and thumbnail visuals", agents).map { it.id }
+        )
+    }
 }
