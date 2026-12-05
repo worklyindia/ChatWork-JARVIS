@@ -65,7 +65,9 @@ class MainActivity : ComponentActivity() {
                 onOpenSetup = { startActivity(Intent(this@MainActivity, JarvisSetupActivity::class.java)) },
                 onOpenVoiceToText = { startActivity(Intent(this@MainActivity, VoiceToTextActivity::class.java)) },
                 onOpenTextToVoice = { startActivity(Intent(this@MainActivity, TextToVoiceActivity::class.java)) },
-                onOpenTools = { startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java)) },
+                onOpenMemory = { startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "memory")) },
+                onOpenRoles = { startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "roles")) },
+                onOpenPermissions = { startActivity(Intent(this@MainActivity, JarvisPermissionSetupActivity::class.java)) },
                 onOpenDownloads = { startActivity(Intent(this@MainActivity, SpeechDownloadsActivity::class.java)) },
                 onOpenData = { startActivity(Intent(this@MainActivity, DataCollectionActivity::class.java)) },
                 onOpenVision = { startActivity(Intent(this@MainActivity, JarvisAiVisionActivity::class.java)) },
@@ -73,7 +75,6 @@ class MainActivity : ComponentActivity() {
                 onOpenAgentTeam = { startActivity(Intent(this@MainActivity, JarvisAgentTeamActivity::class.java)) },
                 onOpenMcp = { startActivity(Intent(this@MainActivity, JarvisMcpSettingsActivity::class.java)) },
                 onOpenApi = { startActivity(Intent(this@MainActivity, JarvisApiManagerActivity::class.java)) },
-                onOpenMobileControl = { startActivity(Intent(this@MainActivity, MobileControlActivity::class.java)) },
                 onOpenPiP = { enterJarvisPictureInPicture() },
             )
         }
