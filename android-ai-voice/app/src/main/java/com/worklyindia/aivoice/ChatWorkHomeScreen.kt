@@ -39,6 +39,7 @@ internal fun ChatWorkHomeScreen(
     onOpenVision: () -> Unit,
     onOpenControl: () -> Unit,
     onOpenAgentTeam: () -> Unit,
+    onOpenTeamMeeting: () -> Unit,
     onOpenMcp: () -> Unit,
     onOpenApi: () -> Unit,
     onOpenPiP: () -> Unit,
@@ -87,6 +88,7 @@ internal fun ChatWorkHomeScreen(
                     ChatWorkDrawerRow("AI Roles", ChatWorkIcons.Agent, dark) { scope.launch { drawer.close() }; onOpenRoles() }
                     ChatWorkDrawerRow("Control Center", ChatWorkIcons.Settings, dark) { scope.launch { drawer.close() }; onOpenControl() }
                     ChatWorkDrawerRow("Agent Team", ChatWorkIcons.Agent, dark) { scope.launch { drawer.close() }; onOpenAgentTeam() }
+                    ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawer.close() }; onOpenTeamMeeting() }
                     ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawer.close() }; onOpenMcp() }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = line)
                     Text("MORE", Modifier.padding(start = 22.dp, bottom = 6.dp), color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
