@@ -19,6 +19,11 @@ class MobileControlActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The standalone manual Mobile Control page is retired. Permission
+        // management now lives in the unified System Permissions screen.
+        startActivity(Intent(this, JarvisPermissionSetupActivity::class.java))
+        finish()
+        return
         if (!JarvisDistributionPolicy.allowsAccessibilityAutomation(BuildConfig.FLAVOR)) {
             setContentView(TextView(this).apply {
                 text = "Full autonomous phone-screen control is disabled in the Play Store build. Android Accessibility automation is available only in the separately distributed Direct build after its in-app disclosure and your explicit permission."
