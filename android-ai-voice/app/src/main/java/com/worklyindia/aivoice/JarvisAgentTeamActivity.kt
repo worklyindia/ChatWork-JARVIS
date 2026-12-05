@@ -33,6 +33,14 @@ class JarvisAgentTeamActivity : Activity() {
         })
         root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Create new Agent task"; setOnClickListener { createTask() } }), JarvisUiStyle.buttonParams(this))
         root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Refresh task status"; setOnClickListener { renderTasks() } }), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+            text = "Creator profile setup"
+            setOnClickListener { showCreatorProfileSetup() }
+        }), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+            text = "Start creator meeting / Reel Pack"
+            setOnClickListener { startCreatorMeeting() }
+        }), JarvisUiStyle.buttonParams(this))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(list) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -46,6 +54,118 @@ class JarvisAgentTeamActivity : Activity() {
         AlertDialog.Builder(this).setTitle("New Agent Team task").setView(input)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Assign team") { _, _ -> createTaskInBackground(input.text.toString().trim()) }
+            .show()
+    }
+
+
+    /** Local-only creator profile setup used by the six-stage creator meeting. */
+    private fun showCreatorProfileSetup() {
+        val store = JarvisCreatorProfileStore(this)
+        val profile = store.load()
+        val fields = listOf(
+            EditText(this).apply { hint = "Creator name"; setText(profile.creatorName) },
+            EditText(this).apply { hint = "Niche (e.g. technology)"; setText(profile.niche) },
+            EditText(this).apply { hint = "Target audience"; setText(profile.audience) },
+            EditText(this).apply { hint = "Language"; setText(profile.language) },
+            EditText(this).apply { hint = "Tone (e.g. friendly)"; setText(profile.tone) },
+            EditText(this).apply { hint = "Platforms"; setText(profile.platforms) },
+            EditText(this).apply { hint = "Default call to action"; setText(profile.callToAction) }
+        )
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 8)
+            fields.forEach { field ->
+                field.textSize = 15f
+                addView(field, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+        }
+        val scroll = ScrollView(this).apply { addView(form) }
+        AlertDialog.Builder(this)
+            .setTitle("Creator profile · Saved on this phone")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Clear profile") { _, _ ->
+                store.clear()
+                Toast.makeText(this, "Local creator profile cleared.", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("Save profile") { _, _ ->
+                val saved = store.save(JarvisCreatorProfile(
+                    creatorName = fields[0].text.toString(),
+                    niche = fields[1].text.toString(),
+                    audience = fields[2].text.toString(),
+                    language = fields[3].text.toString(),
+                    tone = fields[4].text.toString(),
+                    platforms = fields[5].text.toString(),
+                    callToAction = fields[6].text.toString()
+                ))
+                Toast.makeText(this, if (saved) "Creator profile saved locally." else "Could not save creator profile.", Toast.LENGTH_LONG).show()
+            }
+            .show()
+    }
+
+    /** Runs the complete Research → Script → Voice → Visual → Editor → DM text workflow. */
+    private fun startCreatorMeeting() {
+        val topic = EditText(this).apply { hint = "Reel / video topic"; minLines = 1 }
+        val goal = EditText(this).apply { hint = "What should the viewer learn?"; minLines = 2; maxLines = 3 }
+        val notes = EditText(this).apply { hint = "Research notes / source URLs (optional)"; minLines = 3; maxLines = 5 }
+        val duration = EditText(this).apply {
+            hint = "Duration in seconds (10–180)"
+            setText("30")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 8)
+            listOf(topic, goal, duration, notes).forEach { field ->
+                field.textSize = 15f
+                addView(field, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Creator meeting · Build Reel Pack")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Run six specialists") { _, _ ->
+                val input = JarvisCreatorMeetingInput(
+                    topic = topic.text.toString(),
+                    goal = goal.text.toString(),
+                    durationSeconds = duration.text.toString().toIntOrNull() ?: 30,
+                    sourceNotes = notes.text.toString(),
+                    profile = JarvisCreatorProfileStore(this).load()
+                )
+                Toast.makeText(this, "Creator specialists are preparing the Reel Pack…", Toast.LENGTH_SHORT).show()
+                executor.execute {
+                    val result = JarvisCreatorProductionPipeline().runMeeting(input)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val report = buildString {
+                            append(result.report)
+                            result.outputs.forEach { output ->
+                                append("\\n\\n════════ ")
+                                append(output.stage.name)
+                                append(" ════════\\n")
+                                append(output.content)
+                            }
+                        }
+                        val view = TextView(this).apply {
+                            text = report
+                            textSize = 14f
+                            setPadding(20, 12, 20, 12)
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle(if (result.completed) "Reel Pack ready" else "Creator meeting stopped")
+                            .setView(ScrollView(this).apply { addView(view) })
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                }
+            }
             .show()
     }
 
