@@ -113,6 +113,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showChat by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
+    var userSpeaking by remember { mutableStateOf(false) }
     var micPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -183,9 +184,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         TeamContinuousSpeechController(
             context,
             when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
-            onSpeech = { phrase -> main.post { submitToTeam(phrase) } },
-            onBargeIn = { main.post { tts.stop(); engine.stop(); speaking = ""; currentSpokenReply = ""; status = "You interrupted · listening" } },
-            onStatus = { message -> main.post { if (listening) status = message } }
+            onSpeech = { phrase -> main.post { userSpeaking = false; submitToTeam(phrase) } },
+            onBargeIn = { main.post { userSpeaking = true; tts.stop(); engine.stop(); speaking = ""; currentSpokenReply = ""; status = "You interrupted · listening" } },
+            onStatus = { message -> main.post { if (listening) { status = message; userSpeaking = message.contains("Hearing you", ignoreCase = true) } } }
         )
     }
     LaunchedEffect(currentSpokenReply) { continuousSpeech.setAssistantSpeech(currentSpokenReply) }
@@ -225,7 +226,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RoomAgentAvatar(RoomPerson("You", "HOST", true), listening, if (listening) pulse else 1f)
+                    RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f)
                     Spacer(Modifier.height(8.dp))
                     Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -414,7 +415,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 } else participants.forEach { person ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoomAgentAvatar(person, speaking == person.name || (person.name == "You" && listening), 1f)
+                        RoomAgentAvatar(person, speaking == person.name || (person.name == "You" && userSpeaking), 1f)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = RoomMuted, fontSize = 10.sp)
