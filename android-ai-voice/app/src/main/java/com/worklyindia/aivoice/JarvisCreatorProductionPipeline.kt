@@ -186,13 +186,17 @@ class JarvisCreatorProductionPipeline(
                     if (idempotencyKey.isBlank()) return JarvisSkillHandlerRegistry.Execution(false, "Missing idempotency key.")
                     if (stageOutputs.containsKey(stage)) return JarvisSkillHandlerRegistry.Execution(false, "Creator stage already ran; duplicate execution blocked.")
                     val previous = stageOutputs.values.lastOrNull().orEmpty()
-                    val output = runCatching { handlers.getValue(stage).execute(input, previous).trim() }
+                    val rawOutput = runCatching { handlers.getValue(stage).execute(input, previous).trim() }
                         .getOrElse { error ->
                             return JarvisSkillHandlerRegistry.Execution(false, "${stage.name} failed: ${error.message ?: error.javaClass.simpleName}")
                         }
-                    if (output.isBlank() || output.length > 12000) {
+                    if (rawOutput.isBlank() || rawOutput.length > 12000) {
                         return JarvisSkillHandlerRegistry.Execution(false, "${stage.name} returned an empty or oversized result.")
                     }
+                    // The shared skill executor caps action evidence at 800 characters.
+                    // Store the same bounded artifact so verification compares identical data.
+                    val output = if (rawOutput.length <= 800) rawOutput
+                        else rawOutput.take(760) + "\n[Stage output shortened to fit the verified skill evidence limit.]"
                     stageOutputs[stage] = output
                     return JarvisSkillHandlerRegistry.Execution(true, output)
                 }
@@ -228,7 +232,7 @@ class JarvisCreatorProductionPipeline(
                 return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "${stage.name} dispatch failed: ${error.message ?: error.javaClass.simpleName}. Earlier verified outputs were preserved.")
             }
             if (!result.accepted) {
-                return JarvisCreatorMeetingResult(false, stage, outputs.toList(), result.detail + " Earlier verified outputs were preserved; later stages were not run.")
+                return JarvisCreatorMeetingResult(false, stage, outputs.toList(), result.detail + " Earlier verified stage outputs were preserved; later stages were not run.")
             }
             val verification = runCatching { executor.verify(descriptor, "{}", result) }
                 .getOrElse { error ->
@@ -244,7 +248,7 @@ class JarvisCreatorProductionPipeline(
             completed = true,
             failedStage = null,
             outputs = outputs,
-            report = "Creator meeting complete: Research → Script → Voice → Visual → Editor → DM. Six native skills were registered, executed and individually verified through JarvisSkillHandlerRegistry. Research source quality must be checked; audio/video rendering, publishing and DM sending are not performed by this text workflow."
+            report = "Creator meeting complete: Research → Script → Voice → Visual → Editor → DM. Six native skills were registered, executed and individually verified through JarvisSkillHandlerRegistry. Research source quality must be checked; audio/video rendering, publishing and DM sending were not performed by this text workflow."
         )
     }
 }
