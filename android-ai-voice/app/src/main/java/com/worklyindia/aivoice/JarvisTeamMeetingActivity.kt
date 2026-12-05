@@ -108,7 +108,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var replies by remember { mutableStateOf(listOf<String>()) }
     // Start elapsed-time counting as soon as the meeting screen is opened.
     var meetingStartedAt by remember { mutableStateOf<Long?>(SystemClock.elapsedRealtime()) }
-    var elapsedSeconds by remember { mutableStateOf(0L) }
+    var elapsedSeconds by remember { mutableStateOf(1L) }
     var showInvite by remember { mutableStateOf(false) }
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
@@ -127,7 +127,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         val startedAt = meetingStartedAt
         if (startedAt == null) elapsedSeconds = 0L
         else while (true) {
-            elapsedSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000L).coerceAtLeast(0L)
+            // Display 01 immediately, then advance once per elapsed second; never flash 00.
+            elapsedSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000L + 1L).coerceAtLeast(1L)
             delay(1000L)
         }
     }
