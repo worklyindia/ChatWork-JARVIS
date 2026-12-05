@@ -34,7 +34,7 @@ class JarvisTeamMeetingEngine(
         check(active?.isDone != false) { "The AI team is already speaking. Wait for this round to finish." }
         cancelled.set(false)
         active = executor.submit {
-            val available = agents.zip(providers.take(agents.size))
+            val available = agents.mapIndexed { index, agent -> agent to providers[index % providers.size] }
             listener.onStatus("JARVIS is moderating " + available.size + " connected AI participant(s).")
             var completed = 0
             for ((agent, provider) in available) {
