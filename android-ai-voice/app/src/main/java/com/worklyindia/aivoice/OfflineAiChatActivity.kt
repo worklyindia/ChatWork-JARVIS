@@ -330,16 +330,15 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ModalDrawerSheet(
                         modifier = Modifier.width(300.dp),
                         drawerContainerColor = surfaceColor,
-                        windowInsets = WindowInsets.statusBars,
+                        // Disable the sheet's implicit inset padding. Add exactly one
+                        // status-bar-height spacer inside the scroll viewport below.
+                        windowInsets = WindowInsets(0, 0, 0, 0),
                     ) {
-                        // The sheet itself owns the status-bar inset, so the scroll
-                        // viewport begins immediately below the real Android status bar.
-                        // Keep the header compact and all destinations inside this
-                        // independently scrolling, fixed-width drawer.
                         Column(
                             Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         ) {
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(40.dp).background(Color(0xFFE4572E).copy(alpha = .14f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                                 Icon(ChatWorkIcons.Sparkles, null, tint = Color(0xFFE4572E), modifier = Modifier.size(22.dp))
                             }
