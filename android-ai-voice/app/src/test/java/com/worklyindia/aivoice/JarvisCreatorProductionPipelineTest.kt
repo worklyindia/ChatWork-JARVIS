@@ -25,6 +25,28 @@ class JarvisCreatorProductionPipelineTest {
         assertTrue(result.output(JarvisCreatorStage.DM).orEmpty().contains("draft only"))
     }
 
+    @Test fun creatorRouteIdsMatchTheActuallyRegisteredStageHandlers() {
+        val pipeline = JarvisCreatorProductionPipeline()
+        val route = JarvisSpecialistSkillHandoff.forSpecialists(setOf("content_voice_visual")).single()
+        assertEquals(route.skillIds, pipeline.registeredSkillIds())
+    }
+
+    @Test fun failedStagePreservesEarlierOutputsAndStopsLaterHandoffs() {
+        val handlers = JarvisCreatorStage.entries.associateWith { stage ->
+            JarvisCreatorProductionPipeline.StageHandler { _, previous ->
+                if (stage == JarvisCreatorStage.VOICE) error("voice runtime unavailable")
+                "${stage.name}:$previous"
+            }
+        }
+        val result = JarvisCreatorProductionPipeline(handlers).runMeeting(
+            JarvisCreatorMeetingInput(topic = "Test topic", goal = "Test goal")
+        )
+        assertFalse(result.completed)
+        assertEquals(JarvisCreatorStage.VOICE, result.failedStage)
+        assertEquals(listOf(JarvisCreatorStage.RESEARCH, JarvisCreatorStage.SCRIPT), result.outputs.map { it.stage })
+        assertTrue(result.report.contains("Earlier verified stage outputs were preserved"))
+    }
+
     @Test fun missingResearchNotesAreExplicitlyMarkedUnverified() {
         val result = JarvisCreatorProductionPipeline().runMeeting(
             JarvisCreatorMeetingInput(topic = "AI news", goal = "Summarize recent changes")
