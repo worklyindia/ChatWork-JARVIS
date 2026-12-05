@@ -72,16 +72,18 @@ internal object JarvisSpecialistProfiles {
     fun forGoal(goal: String): List<Profile> {
         val normalized = goal.lowercase(Locale.ROOT)
         val selected = catalogue.filter { profile ->
-            profile.alwaysInclude || profile.triggers.any { term -> normalized.contains(term) }
+            !profile.alwaysInclude && profile.triggers.any { term -> normalized.contains(term) }
         }.toMutableList()
-        if (selected.none { it.id != "safety_verifier" }) {
-            selected.add(0, Profile(
+        if (selected.isEmpty()) {
+            selected.add(Profile(
                 id = "task_planner",
                 title = "Task Planning Specialist",
                 mission = "Break the request into the smallest useful steps, identify dependencies and define a verifiable completion condition."
             ))
         }
-        return selected.distinctBy { it.id }.take(5)
+        // Reserve one slot for the safety reviewer so broad requests cannot crowd it out.
+        val safety = catalogue.first { it.id == "safety_verifier" }
+        return (selected.distinctBy { it.id }.take(4) + safety)
     }
 
     fun promptContext(goal: String): String =
