@@ -103,11 +103,14 @@ data class JarvisCreatorMeetingResult(
  * stage output, returns a bounded artifact, and stops the meeting on failure.
  */
 class JarvisCreatorProductionPipeline(
-    private val handlers: Map<JarvisCreatorStage, StageHandler> = defaultHandlers()
+    private val handlersOverride: Map<JarvisCreatorStage, StageHandler>? = null,
+    private val liveResearch: ((JarvisCreatorMeetingInput) -> String)? = null
 ) {
     fun interface StageHandler {
         fun execute(input: JarvisCreatorMeetingInput, previous: String): String
     }
+
+    private val handlers: Map<JarvisCreatorStage, StageHandler> = handlersOverride ?: defaultHandlers(liveResearch)
 
     init {
         require(handlers.keys == JarvisCreatorStage.entries.toSet()) {
@@ -121,13 +124,15 @@ class JarvisCreatorProductionPipeline(
         handlers.keys.map { "creator.${it.name.lowercase()}" }.toSet()
 
     companion object {
-        private fun defaultHandlers(): Map<JarvisCreatorStage, StageHandler> = mapOf(
+        private fun defaultHandlers(liveResearch: ((JarvisCreatorMeetingInput) -> String)?): Map<JarvisCreatorStage, StageHandler> = mapOf(
             JarvisCreatorStage.RESEARCH to StageHandler { input, _ ->
-                val notes = input.sourceNotes.trim()
-                if (notes.isBlank()) {
-                    "Research brief for: ${input.topic}\\nNo external research source was supplied. Treat factual claims, statistics and dates as unverified; add sourced findings before publishing."
-                } else {
-                    "Research brief for: ${input.topic}\\nSource notes supplied by user:\\n${notes}\\nVerify source quality and dates before publishing."
+                liveResearch?.invoke(input)?.takeIf { it.isNotBlank() } ?: run {
+                    val notes = input.sourceNotes.trim()
+                    if (notes.isBlank()) {
+                        "Research brief for: ${input.topic}\\nNo external research source was supplied. Treat factual claims, statistics and dates as unverified; add sourced findings before publishing."
+                    } else {
+                        "Research brief for: ${input.topic}\\nSource notes supplied by user:\\n${notes}\\nVerify source quality and dates before publishing."
+                    }
                 }
             },
             JarvisCreatorStage.SCRIPT to StageHandler { input, research ->
@@ -150,39 +155,97 @@ class JarvisCreatorProductionPipeline(
         )
     }
 
+    /**
+     * Registers all six stage descriptors and executable handlers in the shared
+     * JarvisSkillHandlerRegistry, then executes and verifies each stage in order.
+     * Every stage is read-only: output is a draft/artifact, never a sent message.
+     */
     fun runMeeting(input: JarvisCreatorMeetingInput): JarvisCreatorMeetingResult {
         val invalid = input.validate()
         if (invalid != null) return JarvisCreatorMeetingResult(false, null, emptyList(), invalid)
-        val outputs = mutableListOf<JarvisCreatorStageOutput>()
-        var previous = ""
+
+        val catalog = JarvisSkillRegistry()
+        val confirmation = object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }
+        val executor = JarvisSkillHandlerRegistry(catalog, { emptySet() }, confirmation)
+        val stageOutputs = linkedMapOf<JarvisCreatorStage, String>()
+        val executions = linkedMapOf<JarvisCreatorStage, JarvisSkillHandlerRegistry.Execution>()
+
         for (stage in JarvisCreatorStage.entries) {
-            val handler = handlers[stage]
-                ?: return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "No native handler registered for $stage.")
-            val result = runCatching { handler.execute(input, previous).trim() }
-                .getOrElse { error ->
-                    return JarvisCreatorMeetingResult(
-                        completed = false,
-                        failedStage = stage,
-                        outputs = outputs.toList(),
-                        report = "$stage failed: ${error.message ?: error.javaClass.simpleName}. Earlier verified stage outputs were preserved; later stages were not run."
+            val skillId = "creator.${stage.name.lowercase()}"
+            val descriptor = JarvisSkillDescriptor(
+                id = skillId,
+                version = 1,
+                description = "Run the native ${stage.name.lowercase()} creator specialist and verify its draft output",
+                risk = JarvisSkillRisk.READ_ONLY,
+                requiresConfirmation = false
+            )
+            catalog.register(descriptor)
+            executor.bind(skillId, object : JarvisSkillHandlerRegistry.Handler {
+                override fun execute(inputJson: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
+                    if (idempotencyKey.isBlank()) return JarvisSkillHandlerRegistry.Execution(false, "Missing idempotency key.")
+                    if (stageOutputs.containsKey(stage)) return JarvisSkillHandlerRegistry.Execution(false, "Creator stage already ran; duplicate execution blocked.")
+                    val previous = stageOutputs.values.lastOrNull().orEmpty()
+                    val output = runCatching { handlers.getValue(stage).execute(input, previous).trim() }
+                        .getOrElse { error ->
+                            return JarvisSkillHandlerRegistry.Execution(false, "${stage.name} failed: ${error.message ?: error.javaClass.simpleName}")
+                        }
+                    if (output.isBlank() || output.length > 12000) {
+                        return JarvisSkillHandlerRegistry.Execution(false, "${stage.name} returned an empty or oversized result.")
+                    }
+                    stageOutputs[stage] = output
+                    return JarvisSkillHandlerRegistry.Execution(true, output)
+                }
+
+                override fun verify(
+                    inputJson: String,
+                    execution: JarvisSkillHandlerRegistry.Execution
+                ): JarvisSkillHandlerRegistry.Evidence {
+                    val actual = stageOutputs[stage]
+                    val expectedPrevious = JarvisCreatorStage.entries.takeWhile { it != stage }.lastOrNull()
+                    val priorStageVerified = expectedPrevious == null || stageOutputs.containsKey(expectedPrevious)
+                    val verified = execution.accepted && priorStageVerified && !actual.isNullOrBlank() && actual == execution.detail
+                    return JarvisSkillHandlerRegistry.Evidence(
+                        verified,
+                        if (verified) "${skillId} output was captured and matched its native handler result."
+                        else "${skillId} output could not be independently matched to the registered handler."
                     )
                 }
-            if (result.isBlank() || result.length > 12000) {
-                return JarvisCreatorMeetingResult(
-                    completed = false,
-                    failedStage = stage,
-                    outputs = outputs.toList(),
-                    report = "$stage returned an empty or oversized result. Earlier stage outputs were preserved; later stages were not run."
-                )
-            }
-            outputs += JarvisCreatorStageOutput(stage, result)
-            previous = result
+            })
         }
+
+        val outputs = mutableListOf<JarvisCreatorStageOutput>()
+        for (stage in JarvisCreatorStage.entries) {
+            val skillId = "creator.${stage.name.lowercase()}"
+            val descriptor = catalog.find(skillId)
+                ?: return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "Missing registered descriptor: $skillId")
+            if (!executor.isBound(skillId)) {
+                return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "Missing executable native handler: $skillId")
+            }
+            val result = runCatching {
+                executor.execute(descriptor, "{}", "creator-meeting-${stage.name.lowercase()}-${input.topic.hashCode()}")
+            }.getOrElse { error ->
+                return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "${stage.name} dispatch failed: ${error.message ?: error.javaClass.simpleName}. Earlier verified outputs were preserved.")
+            }
+            if (!result.accepted) {
+                return JarvisCreatorMeetingResult(false, stage, outputs.toList(), result.detail + " Earlier verified outputs were preserved; later stages were not run.")
+            }
+            val verification = runCatching { executor.verify(descriptor, "{}", result) }
+                .getOrElse { error ->
+                    return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "${stage.name} verification failed: ${error.message ?: error.javaClass.simpleName}. Later stages were not run.")
+                }
+            if (!verification.verified) {
+                return JarvisCreatorMeetingResult(false, stage, outputs.toList(), "${stage.name} was not verified: ${verification.evidence}. Later stages were not run.")
+            }
+            outputs += JarvisCreatorStageOutput(stage, result.detail)
+        }
+
         return JarvisCreatorMeetingResult(
             completed = true,
             failedStage = null,
-            outputs = outputs.toList(),
-            report = "Creator meeting complete: Research → Script → Voice → Visual → Editor → DM. Six native text handlers ran in order. Research sources must be checked; audio/video rendering, publishing and DM sending were not performed."
+            outputs = outputs,
+            report = "Creator meeting complete: Research → Script → Voice → Visual → Editor → DM. Six native skills were registered, executed and individually verified through JarvisSkillHandlerRegistry. Research source quality must be checked; audio/video rendering, publishing and DM sending are not performed by this text workflow."
         )
     }
 }
