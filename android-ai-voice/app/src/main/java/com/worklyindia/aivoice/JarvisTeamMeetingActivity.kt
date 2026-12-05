@@ -84,6 +84,7 @@ class JarvisTeamMeetingActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TeamMeetingScreen(onBack: () -> Unit) {
     val context = LocalContext.current
