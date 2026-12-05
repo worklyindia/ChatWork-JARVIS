@@ -847,7 +847,9 @@ class AssistantToolsActivity : Activity() {
             "Edit JARVIS AI Role / Personality",
             "Edit My User Role",
             "View / Edit / Enable / Delete Rules",
-            "Add a new Rule"
+            "Add a new Rule",
+            "Reset JARVIS AI Role to default",
+            "Clear My User Role"
         )
         AlertDialog.Builder(this)
             .setTitle("JARVIS Roles & Rules")
@@ -858,6 +860,20 @@ class AssistantToolsActivity : Activity() {
                     1 -> editRole("My User Role", JarvisRoleRules.userRole(this), false)
                     2 -> manageRulesList()
                     3 -> editRule(null)
+                    4 -> AlertDialog.Builder(this)
+                        .setMessage("Reset the JARVIS AI persona to its built-in default?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Reset") { _, _ ->
+                            JarvisRoleRules.setAiRole(this, "")
+                            Toast.makeText(this, "JARVIS AI role reset to default.", Toast.LENGTH_SHORT).show()
+                        }.show()
+                    5 -> AlertDialog.Builder(this)
+                        .setMessage("Clear your saved user role and preferences?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            JarvisRoleRules.setUserRole(this, "")
+                            Toast.makeText(this, "User role cleared.", Toast.LENGTH_SHORT).show()
+                        }.show()
                 }
             }
             .setNegativeButton("Close", null)
