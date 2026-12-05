@@ -64,6 +64,69 @@ class JarvisTeamMeetingEngine(
             listener.onRoundFinished(completed, 1)
         }
     }
+
+    /** Serial Editz Agents meeting: Research -> Script -> optional Voice/Visual -> DM -> Editor. */
+    fun startMeeting(userMessage: String, priorTranscript: String = "") {
+        require(userMessage.isNotBlank()) { "Add a topic after /meeting." }
+        check(providers.isNotEmpty()) { "Add and test AI providers in JARVIS API Manager first." }
+        check(active?.isDone != false) { "The AI team is already speaking. Wait for this round to finish." }
+        cancelled.set(false)
+        active = executor.submit {
+            val topic = userMessage.take(3000)
+            val lower = topic.lowercase(Locale.ROOT)
+            val includeVoice = listOf("voiceover", "voice over", "ai voice", "faceless", "skit", "narration", "voice agent", "आवाज़", "આવાજ").any(lower::contains)
+            val includeVisual = listOf("visual", "b-roll", "thumbnail", "ai image", "ai video", "product ad", "visual agent", "storyboard", "વિઝ્યુઅલ", "विजुअल").any(lower::contains)
+            val stages = buildList {
+                add(agents.first { it.id == "research" })
+                add(agents.first { it.id == "script" })
+                if (includeVoice) add(agents.first { it.id == "voice" })
+                if (includeVisual) add(agents.first { it.id == "visual" })
+                add(agents.first { it.id == "growth" })
+                add(agents.first { it.id == "editor" })
+            }
+            listener.onStatus("Editz AI Team meeting started. ${stages.size} specialists will report one by one.")
+            val handoffs = StringBuilder()
+            if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
+            var completed = 0
+            stages.forEachIndexed { index, agent ->
+                if (cancelled.get() || Thread.currentThread().isInterrupted) return@forEachIndexed
+                val provider = providers[index % providers.size]
+                try {
+                    listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                    val stagePrompt = buildString {
+                        appendLine("You are participating in a structured Editz Agents creator meeting.")
+                        appendLine("Boss's objective: $topic")
+                        appendLine("Your role: ${agent.name} — ${agent.role}.")
+                        appendLine("Follow the role instructions. Use simple Hinglish/Roman Hindi unless the user uses English.")
+                        appendLine("Previous team handoffs (use them; do not repeat them):")
+                        appendLine(handoffs.toString().takeLast(6500))
+                        appendLine("Meeting sequence: Research, Script, optional Voice, optional Visual, DM & Growth, Editor.")
+                        appendLine("Give your own concise contribution, then one explicit handoff to the next specialist.")
+                        appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
+                        append("Start with a one-line meeting report prefixed with your role name. Keep this stage to 90 words maximum.")
+                    }
+                    val result = JarvisProviderInferenceEngine.generate(
+                        provider,
+                        JarvisInferenceRequest(stagePrompt, agent.system + " You are one member of a sequential team. Only provide your own stage contribution.", 0.35, 190, 45_000)
+                    )
+                    if (!cancelled.get()) {
+                        val reply = result.text.trim()
+                        handoffs.appendLine("${agent.name}: $reply")
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, reply)
+                        completed++
+                    }
+                } catch (error: Exception) {
+                    if (!cancelled.get()) {
+                        listener.onAgentError(agent, error.message ?: "Provider request failed.")
+                        handoffs.appendLine("${agent.name}: unavailable; continue with available context.")
+                    }
+                }
+            }
+            listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Team meeting completed. Final Reel Pack discussion is ready.")
+            listener.onRoundFinished(completed, stages.size)
+        }
+    }
+
     fun stop() { cancelled.set(true); active?.cancel(true); listener.onStatus("JARVIS stopped the meeting round.") }
     override fun close() { stop(); executor.shutdownNow() }
 }
