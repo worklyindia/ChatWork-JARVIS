@@ -169,7 +169,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             saveTask(context, planned)
             val outcome = executeSpecialists(context, goal, assigned, config, steps)
             val auditedReport = "Specialist review roles: " + specialistRoles.joinToString { it.title } +
-                "\\n" + outcome.report
+                "\n" + outcome.report
             val updated = planned.copy(status = outcome.status, progress = outcome.progress,
                 completedSteps = outcome.completed, report = auditedReport.take(1800), updatedAt = System.currentTimeMillis())
             saveTask(context, updated)
