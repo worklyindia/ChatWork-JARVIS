@@ -129,28 +129,28 @@ class JarvisCreatorProductionPipeline(
                 liveResearch?.invoke(input)?.takeIf { it.isNotBlank() } ?: run {
                     val notes = input.sourceNotes.trim()
                     if (notes.isBlank()) {
-                        "Research brief for: ${input.topic}\\nNo external research source was supplied. Treat factual claims, statistics and dates as unverified; add sourced findings before publishing."
+                        "Research brief for: ${input.topic}\nNo external research source was supplied. Treat factual claims, statistics and dates as unverified; add sourced findings before publishing."
                     } else {
-                        "Research brief for: ${input.topic}\\nSource notes supplied by user:\\n${notes}\\nVerify source quality and dates before publishing."
+                        "Research brief for: ${input.topic}\nSource notes supplied by user:\n${notes}\nVerify source quality and dates before publishing."
                     }
                 }
             },
             JarvisCreatorStage.SCRIPT to StageHandler { input, research ->
                 val p = input.profile.normalized()
-                "SCRIPT | ${input.durationSeconds}s | ${p.language} | ${p.tone}\\nHook: ${input.topic} — here's what you need to know.\\n\\nCore: ${input.goal}\\n\\nEvidence guard: ${research.lineSequence().firstOrNull().orEmpty()}\\n\\nClose: ${p.callToAction}"
+                "SCRIPT | ${input.durationSeconds}s | ${p.language} | ${p.tone}\nHook: ${input.topic} — here's what you need to know.\n\nCore: ${input.goal}\n\nEvidence guard: ${research.lineSequence().firstOrNull().orEmpty()}\n\nClose: ${p.callToAction}"
             },
             JarvisCreatorStage.VOICE to StageHandler { input, script ->
-                "VOICEOVER DIRECTION | ${input.profile.normalized().language} | ${input.profile.normalized().tone}\\nRead the following script naturally, with a clear opening, measured pacing and a short pause before the call to action.\\n\\n$script\\n\\nAudio rendering is not performed by this text pipeline."
+                "VOICEOVER DIRECTION | ${input.profile.normalized().language} | ${input.profile.normalized().tone}\nRead the following script naturally, with a clear opening, measured pacing and a short pause before the call to action.\n\n$script\n\nAudio rendering is not performed by this text pipeline."
             },
             JarvisCreatorStage.VISUAL to StageHandler { input, script ->
-                "VISUAL STORYBOARD | ${input.durationSeconds}s\\n0–3s: Strong title card for “${input.topic}”.\\n3–${(input.durationSeconds * 0.65).toInt()}s: Demonstrate the main idea with readable on-screen keywords.\\nFinal section: Show the key takeaway and CTA.\\n\\nMatch visuals to this voice track:\\n${script.take(2200)}\\n\\nImage/video assets are not rendered by this text pipeline."
+                "VISUAL STORYBOARD | ${input.durationSeconds}s\n0–3s: Strong title card for “${input.topic}”.\n3–${(input.durationSeconds * 0.65).toInt()}s: Demonstrate the main idea with readable on-screen keywords.\nFinal section: Show the key takeaway and CTA.\n\nMatch visuals to this voice track:\n${script.take(2200)}\n\nImage/video assets are not rendered by this text pipeline."
             },
             JarvisCreatorStage.EDITOR to StageHandler { input, visual ->
-                "EDITOR EDL | Platform: ${input.profile.normalized().platforms}\\n1. Keep the opening hook in the first 3 seconds.\\n2. Cut pauses and repeated phrases; retain the full factual caveats.\\n3. Add captions in ${input.profile.normalized().language}; maintain safe margins.\\n4. Use the storyboard below as the shot order:\\n${visual.take(2400)}\\n\\nNo media file has been edited or exported."
+                "EDITOR EDL | Platform: ${input.profile.normalized().platforms}\n1. Keep the opening hook in the first 3 seconds.\n2. Cut pauses and repeated phrases; retain the full factual caveats.\n3. Add captions in ${input.profile.normalized().language}; maintain safe margins.\n4. Use the storyboard below as the shot order:\n${visual.take(2400)}\n\nNo media file has been edited or exported."
             },
             JarvisCreatorStage.DM to StageHandler { input, editor ->
                 val p = input.profile.normalized()
-                "PUBLISHING COPY DRAFT | ${p.platforms}\\nCaption: ${input.topic}\\n\\n${input.goal}\\n\\n${p.callToAction}\\n\\nHashtags: #${p.niche.replace(Regex("[^A-Za-z0-9]"), "")} #ShortVideo #Creator\\n\\nDM follow-up draft: Thanks for your interest! Here's the key takeaway: ${input.goal}\\n\\nThis is a draft only; no post or DM was sent.\\n\\nEditor handoff received: ${editor.isNotBlank()}"
+                "PUBLISHING COPY DRAFT | ${p.platforms}\nCaption: ${input.topic}\n\n${input.goal}\n\n${p.callToAction}\n\nHashtags: #${p.niche.replace(Regex("[^A-Za-z0-9]"), "")} #ShortVideo #Creator\n\nDM follow-up draft: Thanks for your interest! Here's the key takeaway: ${input.goal}\n\nThis is a draft only; no post or DM was sent.\n\nEditor handoff received: ${editor.isNotBlank()}"
             }
         )
     }
@@ -170,7 +170,6 @@ class JarvisCreatorProductionPipeline(
         }
         val executor = JarvisSkillHandlerRegistry(catalog, { emptySet() }, confirmation)
         val stageOutputs = linkedMapOf<JarvisCreatorStage, String>()
-        val executions = linkedMapOf<JarvisCreatorStage, JarvisSkillHandlerRegistry.Execution>()
 
         for (stage in JarvisCreatorStage.entries) {
             val skillId = "creator.${stage.name.lowercase()}"
