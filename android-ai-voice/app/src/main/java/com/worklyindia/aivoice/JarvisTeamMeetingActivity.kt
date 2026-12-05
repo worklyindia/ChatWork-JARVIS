@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Edit
@@ -282,41 +283,65 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     val lines = transcript.lines().filter { it.isNotBlank() }
                     if (lines.isEmpty()) item { Text("No messages yet. Tap Speak and talk to your AI team.", color = RoomMuted, fontSize = 13.sp) }
                     items(lines) { line ->
-                        val owner = line.substringBefore(":").substringBefore(" · ")
                         val mine = line.startsWith("You:")
+                        val owner = if (mine) "You" else line.substringBefore(" · ").substringBefore(" unavailable:")
+                        val body = when {
+                            mine -> line.substringAfter("You: ")
+                            line.contains(" unavailable: ") -> line.substringAfter(" unavailable: ")
+                            line.contains(" · ") -> line.substringAfter(" · ")
+                            else -> line
+                        }
                         Column(
-                            Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             horizontalAlignment = if (mine) Alignment.End else Alignment.Start
                         ) {
-                            Text(owner, color = if (mine) RoomGreen else RoomBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(owner, color = if (mine) RoomGreen else RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                line.substringAfter(": ", line),
-                                Modifier.clip(RoundedCornerShape(14.dp)).background(if (mine) Color(0xFF203A36) else RoomTile).padding(horizontal = 12.dp, vertical = 9.dp),
-                                color = Color.White, fontSize = 13.sp
+                                body,
+                                Modifier.clip(RoundedCornerShape(17.dp)).background(if (mine) Color(0xFF203A36) else RoomTile).padding(horizontal = 14.dp, vertical = 11.dp),
+                                color = Color.White, fontSize = 14.sp
                             )
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(RoomTile).padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
+                        .background(RoomTile).border(1.dp, Color(0xFF343B4A), RoundedCornerShape(27.dp))
+                        .padding(horizontal = 13.dp, vertical = 9.dp)
                 ) {
                     BasicTextField(
-                        value = composer, onValueChange = { composer = it },
-                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                        textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                        value = composer,
+                        onValueChange = { composer = it },
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp).padding(horizontal = 5.dp, vertical = 8.dp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
                         decorationBox = { inner ->
-                            if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 14.sp)
+                            if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
                             inner()
                         }
                     )
-                    IconButton(onClick = {
-                        val message = composer
-                        if (message.isNotBlank()) { composer = ""; showChat = false; submitToTeam(message) }
-                    }, enabled = composer.isNotBlank()) {
-                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = if (composer.isNotBlank()) RoomBlue else RoomMuted)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { status = "Meeting attachments are coming soon" }, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
+                        }
+                        IconButton(onClick = { startSpeaking() }, modifier = Modifier.size(44.dp)) {
+                            Icon(if (listening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = "Meeting microphone", tint = if (listening) RoomGreen else RoomMuted)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(
+                            onClick = {
+                                val message = composer.trim()
+                                if (message.isNotBlank()) {
+                                    composer = ""
+                                    submitToTeam(message)
+                                }
+                            },
+                            enabled = composer.isNotBlank(),
+                            modifier = Modifier.size(48.dp).background(if (composer.isNotBlank()) RoomBlue else Color(0xFF3A4050), CircleShape)
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
+                        }
                     }
                 }
             }
