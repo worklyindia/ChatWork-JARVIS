@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 
 private val RoomBg = Color(0xFF101116)
 private val RoomTile = Color(0xFF252A36)
@@ -74,13 +76,25 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var transcript by remember { mutableStateOf("") }
     var speaking by remember { mutableStateOf("") }
     var replies by remember { mutableStateOf(listOf<String>()) }
-    var muted by remember { mutableStateOf(false) }
+    var meetingStartedAt by remember { mutableStateOf<Long?>(null) }
+    var elapsedSeconds by remember { mutableStateOf(0L) }
     var showInvite by remember { mutableStateOf(false) }
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var showTopicEntry by remember { mutableStateOf(false) }
     var micPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    LaunchedEffect(meetingStartedAt) {
+        val startedAt = meetingStartedAt
+        if (startedAt == null) {
+            elapsedSeconds = 0L
+        } else {
+            while (true) {
+                elapsedSeconds = ((SystemClock.elapsedRealtime() - startedAt) / 1000L).coerceAtLeast(0L)
+                delay(1000L)
+            }
+        }
     }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { if (it.isNotBlank()) topic = it }
@@ -139,10 +153,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
                 Row(Modifier.clip(CircleShape).background(Color(0xFF202A2B)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(RoomGreen, CircleShape))
-                    Text("  LIVE  00:33", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (meetingStartedAt == null) "  READY" else "  LIVE  %02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(8.dp))
-                IconButton(onClick = { engine.stop(); tts.stop(); onBack() }, modifier = Modifier.size(40.dp).background(Color(0xFFE44848), CircleShape)) {
+                IconButton(onClick = { engine.stop(); tts.stop(); meetingStartedAt = null; onBack() }, modifier = Modifier.size(40.dp).background(Color(0xFFE44848), CircleShape)) {
                     Icon(Icons.Default.CallEnd, contentDescription = "Leave room", tint = Color.White)
                 }
             }
@@ -205,6 +219,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     onClick = {
                         try {
                             engine.startRound(topic, transcript)
+                            if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
                             transcript = (transcript + "\nYou: " + topic).takeLast(9000)
                             topic = ""
                             showTopicEntry = false
@@ -217,12 +232,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
 
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                RoomControl(Icons.Default.Mic, if (muted) "Unmute" else "Mute", muted) { muted = !muted }
+                RoomControl(Icons.Default.Mic, "Speak", false) { showTopicEntry = true }
                 RoomControl(Icons.Default.Group, "People", false) { showPeople = true }
                 RoomControl(Icons.Default.PersonAdd, "Invite", false) { showInvite = true }
                 RoomControl(Icons.Default.ChatBubbleOutline, "Chat", false) { showChat = true }
                 RoomControl(Icons.Default.MoreHoriz, "More", false) { showTopicEntry = !showTopicEntry }
-                IconButton(onClick = { engine.stop(); tts.stop(); speaking = ""; status = "AI discussion stopped." }, modifier = Modifier.size(46.dp).background(Color(0xFFE44848), CircleShape)) {
+                IconButton(onClick = { engine.stop(); tts.stop(); speaking = ""; meetingStartedAt = null; status = "AI discussion stopped." }, modifier = Modifier.size(46.dp).background(Color(0xFFE44848), CircleShape)) {
                     Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White)
                 }
             }
