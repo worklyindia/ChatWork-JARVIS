@@ -112,12 +112,16 @@ object JarvisAgentTeamManager {
         val goal = goalText.trim().take(500)
         if (goal.isBlank()) return "Please tell me what work to assign."
         val assigned = teamsFor(goal)
+        // Editz Agents-inspired specialist roles are selected as focused review lenses
+        // inside the existing JARVIS manager; they do not spawn duplicate runtimes.
+        val specialistRoles = JarvisSpecialistProfiles.forGoal(goal)
+        val specialistContext = JarvisSpecialistProfiles.promptContext(goal)
         val teamLabel = assigned.joinToString(" + ") { it.title }
         val manager = if (assigned.size > 1) "Operations Manager" else assigned.first().manager
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val initial = Task(id, goal, teamLabel, manager, "PLANNING", 0, emptyList(), emptySet(),
-            "Manager assigned ${assigned.size} specialist team(s). Preparing an execution checklist.", now, now)
+            "Manager assigned ${assigned.size} specialist team(s) and ${specialistRoles.size} focused role(s): ${specialistRoles.joinToString { it.title }}. Preparing an execution checklist.", now, now)
         save(context, listOf(initial) + tasks(context))
         return try {
             val localContext = listOf(
@@ -127,8 +131,10 @@ object JarvisAgentTeamManager {
                 JarvisSelfImprovement.context(context)
             ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
             val planPrompt = """
-You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
+You are JARVIS Operations Manager. Coordinate the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
+Apply these task-specific specialist review roles (inspired by Editz Agents). They are coordinated lenses, not separate background processes:
+${specialistContext}
 Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):
 ${JarvisRoleRules.promptContext(context)}
 Relevant local memory and learning context (include personal memories only when the user's AI-context consent is enabled):
@@ -256,8 +262,10 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             JarvisSelfImprovement.context(context)
         ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
         val specialistPrompt = """
-            You are JARVIS Operations Manager coordinating these specialist roles:
+            You are JARVIS Operations Manager coordinating these specialist teams:
             $specialistInstructions
+            Apply these selected specialist review roles (Editz Agents-inspired) without inventing unavailable tools or independent agent execution:
+            $specialistContext
             Original user task: $goal
             Relevant local memory and learning context (personal memories are included only with explicit AI-context consent):
             $localContext
