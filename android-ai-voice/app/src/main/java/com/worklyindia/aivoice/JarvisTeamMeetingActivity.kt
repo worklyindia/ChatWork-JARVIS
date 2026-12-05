@@ -83,7 +83,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val tts = remember { TextToSpeech(context) { ttsReady.value = it == TextToSpeech.SUCCESS } }
     var composer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("READY") }
-    var transcript by remember { mutableStateOf("") }
+    val historyStore = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
+    var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
     var speaking by remember { mutableStateOf("") }
     var replies by remember { mutableStateOf(listOf<String>()) }
     var meetingStartedAt by remember { mutableStateOf<Long?>(null) }
@@ -94,6 +95,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var listening by remember { mutableStateOf(false) }
     var micPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+
+    LaunchedEffect(transcript) {
+        historyStore.edit().putString("transcript", transcript.takeLast(24000)).apply()
     }
 
     LaunchedEffect(meetingStartedAt) {
