@@ -258,6 +258,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
         }
         val researchHandoff = research?.let { "Verified live research handoff:\n" + it.take(6500) }.orEmpty()
+        val specialistContext = JarvisSpecialistProfiles.promptContext(goal)
         val localContext = listOf(
             JarvisVoiceMemory.context(context, goal),
             JarvisKnowledgeRetrieval.context(context, goal),
