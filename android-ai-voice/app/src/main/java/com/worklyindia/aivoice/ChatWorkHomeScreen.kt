@@ -60,8 +60,12 @@ internal fun ChatWorkHomeScreen(
             drawerState = drawer,
             scrimColor = Color.Black.copy(alpha = 0.48f),
             drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = surface) {
-                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 26.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                ModalDrawerSheet(
+                    modifier = Modifier.widthIn(max = 320.dp),
+                    drawerContainerColor = surface,
+                    windowInsets = WindowInsets.statusBars,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 8.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
                             Icon(ChatWorkIcons.Sparkles, null, tint = accent, modifier = Modifier.size(23.dp))
                         }
