@@ -354,11 +354,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         Text("JARVIS CAPABILITIES", Modifier.padding(start = 22.dp, bottom = 5.dp), color = muted, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.sp)
                         ChatWorkDrawerRow("AI Vision", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAiVisionActivity::class.java)) }
-                        ChatWorkDrawerRow("Mobile Control", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, MobileControlActivity::class.java)) }
+                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("Memory", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "memory")) }
+                        ChatWorkDrawerRow("AI Roles", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "roles")) }
                         ChatWorkDrawerRow("Control Center", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisControlCenterActivity::class.java)) }
                         ChatWorkDrawerRow("Agent Team", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAgentTeamActivity::class.java)) }
                         ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
-                        ChatWorkDrawerRow("Assistant Tools", ChatWorkIcons.Tools, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
