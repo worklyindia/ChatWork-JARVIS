@@ -116,6 +116,7 @@ object JarvisAgentTeamManager {
         // inside the existing JARVIS manager; they do not spawn duplicate runtimes.
         val specialistRoles = JarvisSpecialistProfiles.forGoal(goal)
         val specialistContext = JarvisSpecialistProfiles.promptContext(goal)
+        val specialistHandoffContext = JarvisSpecialistSkillHandoff.promptContext(JarvisSpecialistProfiles.forGoal(goal).map { it.id }.toSet())
         val teamLabel = assigned.joinToString(" + ") { it.title }
         val manager = if (assigned.size > 1) "Operations Manager" else assigned.first().manager
         val id = UUID.randomUUID().toString()
@@ -135,6 +136,8 @@ You are JARVIS Operations Manager. Coordinate the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
 Apply these task-specific specialist review roles (inspired by Editz Agents). They are coordinated lenses, not separate background processes:
 ${specialistContext}
+Native specialist-to-skill handoff contracts (dispatch only through existing allow-listed handlers; never execute arbitrary model-generated code):
+${specialistHandoffContext}
 Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):
 ${JarvisRoleRules.promptContext(context)}
 Relevant local memory and learning context (include personal memories only when the user's AI-context consent is enabled):
@@ -270,6 +273,8 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             $specialistInstructions
             Apply these selected specialist review roles (Editz Agents-inspired) without inventing unavailable tools or independent agent execution:
             $specialistContext
+            Native specialist-to-skill handoff contracts (use only existing native handlers; every Android action is dispatched as android.<validated_action_type> by MobileActionEngine and verified before proceeding):
+            $specialistHandoffContext
             Original user task: $goal
             Relevant local memory and learning context (personal memories are included only with explicit AI-context consent):
             $localContext
