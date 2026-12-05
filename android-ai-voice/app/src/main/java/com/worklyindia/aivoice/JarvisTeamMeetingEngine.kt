@@ -36,7 +36,8 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val agent = JarvisMeetingAgentRouter.select(userMessage, agents)
-            val provider = providers.first()
+            val agentIndex = agents.indexOfFirst { it.id == agent.id }.coerceAtLeast(0)
+            val provider = providers[agentIndex % providers.size]
             listener.onStatus("JARVIS selected one speaker: ${agent.name}.")
             var completed = 0
             if (!cancelled.get() && !Thread.currentThread().isInterrupted) {
