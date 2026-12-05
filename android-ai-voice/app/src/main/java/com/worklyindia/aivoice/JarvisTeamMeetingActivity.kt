@@ -327,13 +327,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
 
     if (showPeople || showInvite || showMore) {
-        Dialog(
-            onDismissRequest = { showPeople = false; showInvite = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ModalBottomSheet(
+            onDismissRequest = { showPeople = false; showInvite = false; showMore = false },
+            containerColor = RoomTile,
+            contentColor = Color.White
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(22.dp).clip(RoundedCornerShape(24.dp)).background(RoomTile).padding(18.dp)
-            ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "Meeting participants" }, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 if (showInvite) {
                     Text("Coming soon", color = RoomMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
@@ -357,8 +356,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         Box(Modifier.size(8.dp).background(if (person.online) RoomGreen else Color.Gray, CircleShape))
                     }
                 }
-                Text(
-                    providers.size.coerceAtMost(6).toString() + " of 6 AI provider(s) configured",
+                if (!showInvite && !showMore) Text(
+                    providers.size.coerceAtMost(6).toString() + " configured provider(s) · all six roles can use this provider pool",
                     color = RoomGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
                 )
                 TextButton(onClick = { showPeople = false; showInvite = false; showMore = false }) { Text("Done") }
