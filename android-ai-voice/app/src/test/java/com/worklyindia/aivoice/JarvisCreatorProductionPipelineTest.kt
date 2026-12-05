@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JarvisCreatorProductionPipelineTest {
-    @Test fun allSixSpecialistsAreRegisteredAndRunInOrder() {
+    @Test fun allNineSpecialistsAreRegisteredAndRunInOrder() {
         val pipeline = JarvisCreatorProductionPipeline()
         assertEquals(JarvisCreatorStage.entries.toSet(), pipeline.registeredStages())
         val result = pipeline.runMeeting(
@@ -22,6 +22,9 @@ class JarvisCreatorProductionPipelineTest {
         assertTrue(result.output(JarvisCreatorStage.VOICE).orEmpty().contains("VOICEOVER"))
         assertTrue(result.output(JarvisCreatorStage.VISUAL).orEmpty().contains("STORYBOARD"))
         assertTrue(result.output(JarvisCreatorStage.EDITOR).orEmpty().contains("EDL"))
+        assertTrue(result.output(JarvisCreatorStage.SEO).orEmpty().contains("SEO SPECIALIST"))
+        assertTrue(result.output(JarvisCreatorStage.POSTING_TIME).orEmpty().contains("POSTING TIME STRATEGIST"))
+        assertTrue(result.output(JarvisCreatorStage.PUBLISHING).orEmpty().contains("PUBLISHING MANAGER"))
         assertTrue(result.output(JarvisCreatorStage.DM).orEmpty().contains("draft only"))
     }
 
