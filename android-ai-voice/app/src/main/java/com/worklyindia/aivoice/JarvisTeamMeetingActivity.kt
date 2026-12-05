@@ -345,6 +345,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
+            }
                 Row(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
