@@ -310,7 +310,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
             Box(Modifier.fillMaxSize().background(RoomBg)) {
-                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                     LazyColumn(
                         state = chatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -346,8 +346,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
             }
+                IconButton(
+                    onClick = { showChat = false },
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
+                ) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
+                }
                 Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                    Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .border(1.dp, Color(0xFF596273), RoundedCornerShape(26.dp))
                         .padding(horizontal = 5.dp, vertical = 3.dp),
@@ -368,7 +374,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     )
                     IconButton(onClick = { startSpeaking() }, modifier = Modifier.size(40.dp)) {
-                        Icon(if (listening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = "Meeting microphone", tint = if (listening) RoomGreen else RoomMuted)
+                        Icon(if (listening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = "Meeting microphone", tint = if (listening) RoomGreen else RoomMuted, modifier = Modifier.size(22.dp))
                     }
                     IconButton(
                         onClick = {
@@ -379,17 +385,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             }
                         },
                         enabled = composer.isNotBlank(),
-                        modifier = Modifier.size(44.dp).background(if (composer.isNotBlank()) RoomBlue else Color(0xFF3A4050), CircleShape)
+                        modifier = Modifier.size(40.dp).background(if (composer.isNotBlank()) RoomBlue else Color(0xFF3A4050), CircleShape)
                     ) {
-                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
+                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                 }
-                IconButton(
-                    onClick = { showChat = false },
-                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
-                ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
-                }
+
             }
         }
     }
