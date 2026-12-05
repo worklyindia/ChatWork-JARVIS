@@ -273,7 +273,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     if (showChat) {
         Dialog(
             onDismissRequest = { showChat = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Column(
                 Modifier.fillMaxSize().background(RoomBg).padding(horizontal = 16.dp, vertical = 12.dp)
