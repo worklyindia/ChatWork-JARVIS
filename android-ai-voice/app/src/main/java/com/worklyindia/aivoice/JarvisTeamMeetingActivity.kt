@@ -345,13 +345,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-            }
-                IconButton(
-                    onClick = { showChat = false },
-                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
-                ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
-                }
                 Row(
                     Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -390,6 +383,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                 }
+            }
+                IconButton(
+                    onClick = { showChat = false },
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
+                ) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
+                }
+
 
             }
         }
