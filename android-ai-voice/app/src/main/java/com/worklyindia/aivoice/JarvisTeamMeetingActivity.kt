@@ -274,11 +274,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 Modifier.fillMaxSize().background(RoomBg).padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Team chat", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("Meeting messages and transcript history", color = RoomMuted, fontSize = 11.sp)
-                    }
-                    TextButton(onClick = { showChat = false }) { Text("Close", color = RoomBlue) }
+                    Text("Team chat", Modifier.weight(1f), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { showChat = false }) { Icon(Icons.Default.Close, contentDescription = "Close chat", tint = RoomMuted) }
                 }
                 Spacer(Modifier.height(10.dp))
                 LazyColumn(
@@ -329,7 +326,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    if (showPeople || showInvite) {
+    if (showPeople || showInvite || showMore) {
         Dialog(
             onDismissRequest = { showPeople = false; showInvite = false },
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -337,13 +334,20 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             Column(
                 Modifier.fillMaxWidth().padding(22.dp).clip(RoundedCornerShape(24.dp)).background(RoomTile).padding(18.dp)
             ) {
-                Text(if (showInvite) "Invite AI specialists" else "Meeting participants", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (showInvite) "Configured providers join the room automatically when you speak. Each specialist gets a separate turn; no remote human invite link is available in this private local room."
-                    else "Host and AI specialist microphone status",
-                    color = RoomMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp)
-                )
-                participants.forEach { person ->
+                Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "Meeting participants" }, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                if (showInvite) {
+                    Text("Coming soon", color = RoomMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
+                } else if (showMore) {
+                    listOf("Meeting transcript", "AI provider status", "End meeting").forEach { option ->
+                        TextButton(onClick = {
+                            when (option) {
+                                "Meeting transcript" -> { showMore = false; showChat = true }
+                                "AI provider status" -> { showMore = false; showPeople = true }
+                                else -> { engine.stop(); tts.stop(); speaking = ""; meetingStartedAt = null; listening = false; showMore = false }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(option, color = Color.White) }
+                    }
+                } else participants.forEach { person ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         RoomAgentAvatar(person, speaking == person.name || (person.name == "You" && listening), 1f)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -357,7 +361,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     providers.size.coerceAtMost(6).toString() + " of 6 AI provider(s) configured",
                     color = RoomGreen, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)
                 )
-                TextButton(onClick = { showPeople = false; showInvite = false }) { Text("Done") }
+                TextButton(onClick = { showPeople = false; showInvite = false; showMore = false }) { Text("Done") }
             }
         }
     }
