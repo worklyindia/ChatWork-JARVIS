@@ -31,6 +31,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Mic
@@ -385,12 +392,19 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float) {
             .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        Text(
+        Icon(
             when (person.name) {
-                "You" -> "YOU"; "Research" -> "RE"; "Script" -> "SC"; "Voice" -> "VO"
-                "Visual" -> "VI"; "Editor" -> "ED"; else -> "DM"
+                "You" -> Icons.Default.Person
+                "Research" -> Icons.Default.Search
+                "Script" -> Icons.Default.Edit
+                "Voice" -> Icons.Default.RecordVoiceOver
+                "Visual" -> Icons.Default.Palette
+                "Editor" -> Icons.Default.Tune
+                else -> Icons.Default.Campaign
             },
-            color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold
+            contentDescription = person.name + " avatar",
+            tint = Color.White,
+            modifier = Modifier.size(42.dp)
         )
     }
 }
