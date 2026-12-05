@@ -147,9 +147,9 @@ class JarvisAgentTeamActivity : Activity() {
                         val report = buildString {
                             append(result.report)
                             result.outputs.forEach { output ->
-                                append("\\n\\n════════ ")
+                                append("\n\n════════ ")
                                 append(output.stage.name)
-                                append(" ════════\\n")
+                                append(" ════════\n")
                                 append(output.content)
                             }
                         }
