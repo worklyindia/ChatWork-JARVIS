@@ -106,7 +106,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var speaking by remember { mutableStateOf("") }
     var currentSpokenReply by remember { mutableStateOf("") }
     var replies by remember { mutableStateOf(listOf<String>()) }
-    var meetingStartedAt by remember { mutableStateOf<Long?>(null) }
+    // Start elapsed-time counting as soon as the meeting screen is opened.
+    var meetingStartedAt by remember { mutableStateOf<Long?>(SystemClock.elapsedRealtime()) }
     var elapsedSeconds by remember { mutableStateOf(0L) }
     var showInvite by remember { mutableStateOf(false) }
     var showPeople by remember { mutableStateOf(false) }
