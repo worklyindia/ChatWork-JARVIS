@@ -63,7 +63,7 @@ internal fun ChatWorkHomeScreen(
                 ModalDrawerSheet(
                     modifier = Modifier.widthIn(max = 320.dp),
                     drawerContainerColor = surface,
-                    windowInsets = WindowInsets.statusBars,
+                    windowInsets = WindowInsets.systemBars,
                 ) {
                     Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 8.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
