@@ -62,6 +62,24 @@ internal object JarvisSpecialistProfiles {
             triggers = listOf("reel", "shorts", "video script", "caption", "thumbnail", "voiceover", "voice over", "edit video", "editing", "social post", "content", "thumbnail", "રીલ", "वीडियो", "कैप्शन")
         ),
         Profile(
+            id = "seo",
+            title = "SEO Specialist",
+            mission = "Create platform-specific searchable titles, primary and secondary keywords, accurate descriptions, captions and hashtag sets. Match metadata to the actual content; never keyword-stuff or promise rankings.",
+            triggers = listOf("seo", "keywords", "hashtag", "hashtags", "search title", "description", "rank", "discoverability", "खोज शब्द", "હેશટેગ")
+        ),
+        Profile(
+            id = "posting_time",
+            title = "Posting Time Strategist",
+            mission = "Recommend audience-local posting test windows for each platform. Prefer the creator's own analytics and timezone; label generic windows as hypotheses, never guaranteed best times.",
+            triggers = listOf("best time", "posting time", "upload time", "when to upload", "when to post", "schedule post", "kab upload", "kab post", "कब डाल", "ક્યારે અપલોડ")
+        ),
+        Profile(
+            id = "publishing",
+            title = "Publishing Manager",
+            mission = "Prepare the platform-specific pre-publish checklist, scheduling steps, visibility/audience checks and post-publication URL verification. Draft only unless an authorized publishing integration confirms the post.",
+            triggers = listOf("publish", "publishing", "public", "upload", "schedule upload", "post it", "go live", "public kar", "अपलोड", "प्रकाशित", "પબ્લિશ")
+        ),
+        Profile(
             id = "developer_qa",
             title = "Developer & QA Specialist",
             mission = "Inspect implementation and test evidence, isolate root causes, preserve existing behavior, add focused regression tests and report build/device verification separately.",
