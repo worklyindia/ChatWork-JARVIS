@@ -308,6 +308,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("io.github.sceneview:sceneview:4.18.0")
     // User-started JARVIS AI Vision: CameraX preview + on-device ML Kit analysis.
     implementation("androidx.camera:camera-camera2:1.4.2")
