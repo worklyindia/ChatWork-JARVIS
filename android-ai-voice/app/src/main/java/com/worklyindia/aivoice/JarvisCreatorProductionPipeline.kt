@@ -81,7 +81,7 @@ data class JarvisCreatorMeetingInput(
 }
 
 enum class JarvisCreatorStage {
-    RESEARCH, SCRIPT, VOICE, VISUAL, EDITOR, DM
+    RESEARCH, SCRIPT, VOICE, VISUAL, EDITOR, SEO, POSTING_TIME, PUBLISHING, DM
 }
 
 data class JarvisCreatorStageOutput(
@@ -99,7 +99,7 @@ data class JarvisCreatorMeetingResult(
 }
 
 /**
- * Six explicitly registered native stage handlers. Each stage consumes the prior
+ * Nine explicitly registered native stage handlers. Each stage consumes the prior
  * stage output, returns a bounded artifact, and stops the meeting on failure.
  */
 class JarvisCreatorProductionPipeline(
@@ -148,9 +148,22 @@ class JarvisCreatorProductionPipeline(
             JarvisCreatorStage.EDITOR to StageHandler { input, visual ->
                 "EDITOR EDL | Platform: ${input.profile.normalized().platforms}\n1. Keep the opening hook in the first 3 seconds.\n2. Cut pauses and repeated phrases; retain the full factual caveats.\n3. Add captions in ${input.profile.normalized().language}; maintain safe margins.\n4. Use the storyboard below as the shot order:\n${visual.take(2400)}\n\nNo media file has been edited or exported."
             },
-            JarvisCreatorStage.DM to StageHandler { input, editor ->
+            JarvisCreatorStage.SEO to StageHandler { input, editor ->
                 val p = input.profile.normalized()
-                "PUBLISHING COPY DRAFT | ${p.platforms}\nCaption: ${input.topic}\n\n${input.goal}\n\n${p.callToAction}\n\nHashtags: #${p.niche.replace(Regex("[^A-Za-z0-9]"), "")} #ShortVideo #Creator\n\nDM follow-up draft: Thanks for your interest! Here's the key takeaway: ${input.goal}\n\nThis is a draft only; no post or DM was sent.\n\nEditor handoff received: ${editor.isNotBlank()}"
+                val nicheKeyword = p.niche.replace(Regex("[^A-Za-z0-9 ]"), " ").trim()
+                "SEO SPECIALIST | ${p.platforms}\nPrimary keyword: ${input.topic}\nSupporting keywords: ${nicheKeyword}, ${input.topic} tips, how to ${input.topic}, ${p.audience}\nSearch-friendly title: ${input.topic} | Practical guide\nDescription: ${input.goal} ${p.callToAction}\nHashtag set: #${nicheKeyword.replace(Regex("\\s+"), "")} #${input.topic.replace(Regex("[^A-Za-z0-9]"), "")} #Shorts #Reels\nUse only keywords that accurately match the actual video. Editor handoff received: ${editor.isNotBlank()}"
+            },
+            JarvisCreatorStage.POSTING_TIME to StageHandler { input, seo ->
+                val platforms = input.profile.normalized().platforms
+                "POSTING TIME STRATEGIST | ${platforms}\nRecommend testing two audience-local windows: weekday lunch (12:00–14:00) and evening (18:00–21:00). For India-based audiences, interpret these as IST. Compare reach, retention and saves across at least 2–3 weeks; select the winning day/time from the creator's own analytics. These are test windows, not guaranteed peak times.\nSEO handoff received: ${seo.isNotBlank()}"
+            },
+            JarvisCreatorStage.PUBLISHING to StageHandler { input, timing ->
+                val p = input.profile.normalized()
+                "PUBLISHING MANAGER | ${p.platforms}\nPre-publish checklist: verify final video/audio, captions and spelling; check safe-area crop, cover frame, audience setting, tagged accounts, rights/permissions and destination channel. Add the SEO title/description/keywords, then schedule in the platform's native scheduler for the time selected from audience analytics. After publishing, verify the public URL and visibility from the correct account. No upload or public post was created by this workflow.\nTiming handoff received: ${timing.isNotBlank()}"
+            },
+            JarvisCreatorStage.DM to StageHandler { input, publishing ->
+                val p = input.profile.normalized()
+                "DM & COMMUNITY SPECIALIST | ${p.platforms}\nCaption draft: ${input.topic}\n\n${input.goal}\n\n${p.callToAction}\n\nComment reply draft: Thanks for your interest! Here's the key takeaway: ${input.goal}\n\nThis is a draft only; no post or DM was sent.\n\nPublishing checklist handoff received: ${publishing.isNotBlank()}"
             }
         )
     }
