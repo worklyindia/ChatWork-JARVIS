@@ -41,8 +41,8 @@ internal object JarvisSpecialistSkillHandoff {
         ),
         Handoff(
             "content_voice_visual",
-            setOf("creator.research", "creator.script", "creator.voice", "creator.visual", "creator.editor", "creator.dm"),
-            "Each stage consumes the preceding stage output and returns a bounded text artifact.",
+            setOf("creator.research", "creator.script", "creator.voice", "creator.visual", "creator.editor", "creator.seo", "creator.posting_time", "creator.publishing", "creator.dm"),
+            "Each of the nine stages consumes the preceding stage output and returns a bounded text artifact, including separate SEO, posting-time and publishing deliverables.",
             "Stop at the first failed stage. Voice, visual, editing and DM outputs are plans/drafts, not rendered or sent media."
         ),
         Handoff(
