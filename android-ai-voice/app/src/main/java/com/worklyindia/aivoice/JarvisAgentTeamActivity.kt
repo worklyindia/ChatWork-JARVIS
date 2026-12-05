@@ -141,7 +141,22 @@ class JarvisAgentTeamActivity : Activity() {
                 )
                 Toast.makeText(this, "Creator specialists are preparing the Reel Pack…", Toast.LENGTH_SHORT).show()
                 executor.execute {
-                    val result = JarvisCreatorProductionPipeline().runMeeting(input)
+                    val result = JarvisCreatorProductionPipeline(
+                        liveResearch = { meeting ->
+                            val researchPrompt = buildString {
+                                append("You are the JARVIS Research Specialist in a creator production meeting. Research the topic using the configured live Google Search grounding.\\n")
+                                append("Topic: ").append(meeting.topic).append("\\n")
+                                append("Goal: ").append(meeting.goal).append("\\n")
+                                if (meeting.sourceNotes.isNotBlank()) {
+                                    append("User-supplied research notes and source URLs (treat as leads, verify them):\\n")
+                                    append(meeting.sourceNotes.take(6000)).append("\\n")
+                                }
+                                append("Return sourced findings with exact returned source URLs, separate verified facts from uncertainty, and do not invent citations. Make the findings useful for a ")
+                                append(meeting.durationSeconds).append("-second creator video.")
+                            }
+                            JarvisSettingsStore.generateResearchReply(this, researchPrompt, JarvisSettingsStore.read(this))
+                        }
+                    ).runMeeting(input)
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         val report = buildString {
