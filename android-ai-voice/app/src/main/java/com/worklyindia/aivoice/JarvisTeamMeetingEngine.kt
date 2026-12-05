@@ -3,6 +3,7 @@ package com.worklyindia.aivoice
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.Locale
 
 /** Serializes independent configured AI providers into non-overlapping meeting turns. */
 class JarvisTeamMeetingEngine(
@@ -34,39 +35,61 @@ class JarvisTeamMeetingEngine(
         check(active?.isDone != false) { "The AI team is already speaking. Wait for this round to finish." }
         cancelled.set(false)
         active = executor.submit {
-            val available = agents.mapIndexed { index, agent -> agent to providers[index % providers.size] }
-            listener.onStatus("JARVIS is moderating " + available.size + " connected AI participant(s).")
+            val agent = JarvisMeetingAgentRouter.select(userMessage, agents)
+            val provider = providers.first()
+            listener.onStatus("JARVIS selected one speaker: ${agent.name}.")
             var completed = 0
-            for ((agent, provider) in available) {
-                if (cancelled.get() || Thread.currentThread().isInterrupted) break
-                listener.onAgentStarted(agent, provider.provider.label, provider.model)
+            if (!cancelled.get() && !Thread.currentThread().isInterrupted) {
                 try {
                     val prompt = buildString {
-                        appendLine("Meeting topic / user statement:")
+                        appendLine("User's current message (answer this message only):")
                         appendLine(userMessage.take(3000))
-                        if (priorTranscript.isNotBlank()) {
-                            appendLine()
-                            appendLine("Earlier meeting transcript:")
-                            appendLine(priorTranscript.takeLast(5000))
-                        }
-                        appendLine()
-                        append("Give one concise spoken turn as " + agent.name + ", maximum 90 words. Address the user naturally. Do not claim to be human or imitate another participant.")
+                        appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
+                        if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
+                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 70 words. Do not answer another specialist's topic.")
                     }
                     val result = JarvisProviderInferenceEngine.generate(
                         provider,
-                        JarvisInferenceRequest(prompt, agent.system + " JARVIS moderates. Speak only in your assigned turn.", 0.55, 180, 45_000)
+                        JarvisInferenceRequest(prompt, agent.system + " You are the sole speaker for this user turn. No other agent will reply.", 0.35, 130, 45_000)
                     )
-                    if (cancelled.get()) break
-                    listener.onAgentReply(agent, provider.provider.label, provider.model, result.text.trim())
-                    completed++
+                    if (!cancelled.get()) {
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, result.text.trim())
+                        completed = 1
+                    }
                 } catch (error: Exception) {
-                    if (cancelled.get()) break
-                    listener.onAgentError(agent, error.message ?: "Provider request failed.")
+                    if (!cancelled.get()) listener.onAgentError(agent, error.message ?: "Provider request failed.")
                 }
             }
-            listener.onRoundFinished(completed, available.size)
+            listener.onRoundFinished(completed, 1)
         }
     }
     fun stop() { cancelled.set(true); active?.cancel(true); listener.onStatus("JARVIS stopped the meeting round.") }
     override fun close() { stop(); executor.shutdownNow() }
+}
+
+/** Deterministic single-speaker routing: one user turn maps to exactly one specialist. */
+internal object JarvisMeetingAgentRouter {
+    fun select(message: String, agents: List<JarvisTeamMeetingEngine.Agent>): JarvisTeamMeetingEngine.Agent {
+        val text = message.lowercase(Locale.ROOT)
+        fun has(vararg terms: String) = terms.any { text.contains(it) }
+        val explicit = when {
+            has("research", "રિસર્ચ", "रिसर्च") -> "research"
+            has("script", "સ્ક્રિપ્ટ", "स्क्रिप्ट") -> "script"
+            has("voice", "વોઇસ", "आवाज़", "आवाज़") -> "voice"
+            has("visual", "thumbnail", "વિઝ્યુઅલ", "विजुअल") -> "visual"
+            has("editor", "એડિટર", "एडिटर") -> "editor"
+            has("growth", "dm agent", "dm & growth") -> "growth"
+            else -> null
+        }
+        val selected = explicit ?: when {
+            has("trending", "trend", "latest", "today", "aajkal", "aaj kal", "competitor", "market", "ट्रेंड", "ताज़ा", "आजकल") -> "research"
+            has("video", "edit", "editing", "cut", "transition", "export", "render", "reel ban", "वीडियो", "એડિટ", "વિડિયો") -> "editor"
+            has("script", "hook", "caption", "dialogue", "reel idea", "shorts idea", "कैप्शन", "हुक") -> "script"
+            has("thumbnail", "visual", "image", "poster", "design", "storyboard", "ફોટો", "ડિઝાઇન") -> "visual"
+            has("voiceover", "voice over", "narration", "pronunciation", "tone", "વોઇસઓવર") -> "voice"
+            has("dm", "comment to dm", "follow gate", "distribution", "audience", "growth", "marketing", "reach") -> "growth"
+            else -> "script"
+        }
+        return agents.firstOrNull { it.id == selected } ?: agents.first()
+    }
 }
