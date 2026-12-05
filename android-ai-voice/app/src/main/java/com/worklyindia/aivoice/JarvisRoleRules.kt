@@ -126,7 +126,7 @@ object JarvisRoleRules {
         return runCatching {
             context.startActivity(Intent(context, AssistantToolsActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra("open_role_rules", true))
+                .putExtra("jarvis_page", "roles"))
             "JARVIS Roles & Rules settings khol raha hoon. Yahan aap AI role, apna role aur rules add, edit, enable ya delete kar sakte hain."
         }.getOrElse { "Roles & Rules screen open nahi ho saka: ${it.message ?: "unknown error"}" }
     }
