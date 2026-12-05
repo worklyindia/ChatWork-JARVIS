@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
                 onOpenVision = { startActivity(Intent(this@MainActivity, JarvisAiVisionActivity::class.java)) },
                 onOpenControl = { startActivity(Intent(this@MainActivity, JarvisControlCenterActivity::class.java)) },
                 onOpenAgentTeam = { startActivity(Intent(this@MainActivity, JarvisAgentTeamActivity::class.java)) },
+                onOpenTeamMeeting = { startActivity(Intent(this@MainActivity, JarvisTeamMeetingActivity::class.java)) },
                 onOpenMcp = { startActivity(Intent(this@MainActivity, JarvisMcpSettingsActivity::class.java)) },
                 onOpenApi = { startActivity(Intent(this@MainActivity, JarvisApiManagerActivity::class.java)) },
                 onOpenPiP = { enterJarvisPictureInPicture() },
