@@ -32,6 +32,12 @@ internal object JarvisSpecialistProfiles {
             triggers = listOf("app", "application", "permission", "setting", "settings", "menu", "button", "tap", "open", "launch", "whatsapp", "youtube", "instagram", "फोन", "ऐप", "सेटिंग", "પરમિશન", "એપ")
         ),
         Profile(
+            id = "multi_app_execution",
+            title = "Multi-App Execution Specialist",
+            mission = "Decompose cross-app requests into ordered native Android actions. Hand each action to the existing allow-listed MobileActionEngine skill handler, verify the foreground app and resulting state before continuing, and stop on uncertain side effects.",
+            triggers = listOf("between apps", "multiple apps", "across apps", "multi app", "then open", "after that", "send from", "copy from", "paste into", "ek app se", "dusre app", "do app", "एक ऐप", "दूसरे ऐप", "બે એપ", "એક એપમાંથી")
+        ),
+        Profile(
             id = "voice_language",
             title = "Voice & Language Specialist",
             mission = "Respect the configured conversation language, typing language and script separately. Preserve names and message intent; distinguish speech recognition, translation and text-to-speech requirements.",
