@@ -108,6 +108,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
     var speaking by remember { mutableStateOf("") }
     var currentSpokenReply by remember { mutableStateOf("") }
+    var queueMeetingSpeech by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf(listOf<String>()) }
     // Start elapsed-time counting as soon as the meeting screen is opened.
     var meetingStartedAt by remember { mutableStateOf<Long?>(SystemClock.elapsedRealtime()) }
@@ -153,7 +154,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
                         utteranceAgents[utteranceId] = agent.name
-                        tts.speak(agent.name + ". " + reply, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                        tts.speak(agent.name + ". " + reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     } else speaking = ""
                 }
             }
@@ -166,7 +167,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
             override fun onRoundFinished(completed: Int, total: Int) {
-                main.post { status = if (meetingStartedAt == null) "READY" else "LIVE" }
+                main.post { status = if (meetingStartedAt == null) "READY" else "LIVE"; queueMeetingSpeech = false }
             }
         })
     }
@@ -194,14 +195,24 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     fun submitToTeam(message: String) {
         val clean = message.trim()
         if (clean.isBlank()) return
+        val slashMeeting = clean.startsWith("/meeting", ignoreCase = true)
+        val plainMeeting = clean.startsWith("meeting ", ignoreCase = true)
+        val meetingMode = slashMeeting || plainMeeting
+        val topic = when {
+            slashMeeting -> clean.substringAfter("/meeting", "").trim()
+            plainMeeting -> clean.substringAfter("meeting", "").trim()
+            else -> clean
+        }
         try {
-            if (speaking.isNotBlank()) { engine.stop(); tts.stop(); speaking = "" }
+            if (speaking.isNotBlank()) { engine.stop(); tts.stop(); speaking = ""; queueMeetingSpeech = false }
             currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
             transcript = (transcript + "\nYou: " + clean).takeLast(24000)
             replies = (replies + "You  ·  " + clean).takeLast(100)
-            engine.startRound(clean, transcript)
+            queueMeetingSpeech = meetingMode
+            if (meetingMode) engine.startMeeting(topic, transcript) else engine.startRound(clean, transcript)
         } catch (error: Exception) {
+            queueMeetingSpeech = false
             status = "READY"
             transcript = (transcript + "\nJARVIS: " + (error.message ?: "Could not start the AI team.")).takeLast(24000)
         }
