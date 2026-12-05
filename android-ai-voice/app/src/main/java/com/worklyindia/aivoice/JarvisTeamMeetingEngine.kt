@@ -73,17 +73,7 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val topic = userMessage.take(3000)
-            val lower = topic.lowercase(Locale.ROOT)
-            val includeVoice = listOf("voiceover", "voice over", "ai voice", "faceless", "skit", "narration", "voice agent", "आवाज़", "આવાજ").any(lower::contains)
-            val includeVisual = listOf("visual", "b-roll", "thumbnail", "ai image", "ai video", "product ad", "visual agent", "storyboard", "વિઝ્યુઅલ", "विजुअल").any(lower::contains)
-            val stages = buildList {
-                add(agents.first { it.id == "research" })
-                add(agents.first { it.id == "script" })
-                if (includeVoice) add(agents.first { it.id == "voice" })
-                if (includeVisual) add(agents.first { it.id == "visual" })
-                add(agents.first { it.id == "growth" })
-                add(agents.first { it.id == "editor" })
-            }
+            val stages = JarvisMeetingWorkflow.stages(topic, agents)
             listener.onStatus("Editz AI Team meeting started. ${stages.size} specialists will report one by one.")
             val handoffs = StringBuilder()
             if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
@@ -129,6 +119,24 @@ class JarvisTeamMeetingEngine(
 
     fun stop() { cancelled.set(true); active?.cancel(true); listener.onStatus("JARVIS stopped the meeting round.") }
     override fun close() { stop(); executor.shutdownNow() }
+}
+
+
+/** Mirrors the source repo's conditional Voice/Visual attendance and fixed handoff order. */
+internal object JarvisMeetingWorkflow {
+    fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
+        val lower = topic.lowercase(Locale.ROOT)
+        val includeVoice = listOf("voiceover", "voice over", "ai voice", "faceless", "skit", "narration", "voice agent", "आवाज़", "આવાજ").any(lower::contains)
+        val includeVisual = listOf("visual", "b-roll", "thumbnail", "ai image", "ai video", "product ad", "visual agent", "storyboard", "વિઝ્યુઅલ", "विजुअल").any(lower::contains)
+        return buildList {
+            add(agents.first { it.id == "research" })
+            add(agents.first { it.id == "script" })
+            if (includeVoice) add(agents.first { it.id == "voice" })
+            if (includeVisual) add(agents.first { it.id == "visual" })
+            add(agents.first { it.id == "growth" })
+            add(agents.first { it.id == "editor" })
+        }
+    }
 }
 
 /** Deterministic single-speaker routing: one user turn maps to exactly one specialist. */
