@@ -210,17 +210,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = RoomBg) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-            Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
                     elapsedSeconds < 60L -> "%02d".format(elapsedSeconds)
                     elapsedSeconds < 3600L -> "%02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L)
                     else -> "%02d:%02d:%02d".format(elapsedSeconds / 3600L, (elapsedSeconds % 3600L) / 60L, elapsedSeconds % 60L)
                 }
-                Text(timerText, modifier = Modifier.align(Alignment.CenterStart), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.align(Alignment.CenterEnd).clip(RoundedCornerShape(50)).background(Color(0xFFD92D3A)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                // Timer and LIVE badge sit in their own top row, directly below Android's status bar.
+                Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(timerText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFD92D3A)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     RoomAgentAvatar(RoomPerson("You", "HOST", true), listening, if (listening) pulse else 1f)
                     Spacer(Modifier.height(8.dp))
                     Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -338,14 +342,20 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Column(
+                Row(
                     Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(26.dp))
+                        .padding(horizontal = 5.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(onClick = { status = "Meeting attachments are coming soon" }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
+                    }
                     BasicTextField(
                         value = composer,
                         onValueChange = { composer = it },
-                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp).padding(horizontal = 5.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 42.dp).padding(horizontal = 5.dp, vertical = 8.dp),
                         textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
                         decorationBox = { inner ->
@@ -353,28 +363,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             inner()
                         }
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { status = "Meeting attachments are coming soon" }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
-                        }
-                        IconButton(onClick = { startSpeaking() }, modifier = Modifier.size(44.dp)) {
-                            Icon(if (listening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = "Meeting microphone", tint = if (listening) RoomGreen else RoomMuted)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        IconButton(
-                            onClick = {
-                                val message = composer.trim()
-                                if (message.isNotBlank()) {
-                                    composer = ""
-                                    submitToTeam(message)
-                                }
-                            },
-                            enabled = composer.isNotBlank(),
-                            modifier = Modifier.size(48.dp).background(if (composer.isNotBlank()) RoomBlue else Color(0xFF3A4050), CircleShape)
-                        ) {
-                            Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
-                        }
+                    IconButton(onClick = { startSpeaking() }, modifier = Modifier.size(40.dp)) {
+                        Icon(if (listening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = "Meeting microphone", tint = if (listening) RoomGreen else RoomMuted)
                     }
+                    IconButton(
+                        onClick = {
+                            val message = composer.trim()
+                            if (message.isNotBlank()) {
+                                composer = ""
+                                submitToTeam(message)
+                            }
+                        },
+                        enabled = composer.isNotBlank(),
+                        modifier = Modifier.size(44.dp).background(if (composer.isNotBlank()) RoomBlue else Color(0xFF3A4050), CircleShape)
+                    ) {
+                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
                     }
                 }
                 IconButton(
@@ -438,12 +441,24 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float, a
         "Editor" -> R.drawable.team_avatar_editor
         else -> R.drawable.team_avatar_growth
     }
-    Image(
-        painter = painterResource(avatar),
-        contentDescription = person.name + " custom profile portrait",
-        modifier = Modifier.size(avatarSize).scale(pulse).clip(CircleShape)
-            .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
-    )
+    Box(Modifier.size(avatarSize), contentAlignment = Alignment.Center) {
+        Image(
+            painter = painterResource(avatar),
+            contentDescription = person.name + " custom profile portrait",
+            modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
+                .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
+        )
+        if (active) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
+                    .background(RoomGreen, CircleShape).border(2.dp, RoomBg, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Mic, contentDescription = "Microphone on", tint = Color(0xFF101116),
+                    modifier = Modifier.size(if (avatarSize < 50.dp) 11.dp else 15.dp))
+            }
+        }
+    }
 }
 
 @Composable
