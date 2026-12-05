@@ -100,6 +100,7 @@
         <activity android:name=".ChatWorkAgentActivity" android:exported="false" />
         <activity android:name=".JarvisControlCenterActivity" android:exported="false" />
         <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
+        <activity android:name=".JarvisTeamMeetingActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
         <activity android:name=".TextToVoiceActivity" android:exported="false" />
         <activity android:name=".VoiceToTextActivity" android:exported="false" />
