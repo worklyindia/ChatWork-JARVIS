@@ -272,7 +272,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
-                        onClick = { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY" },
+                        onClick = { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
                         modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
                     Text("End", color = RoomMuted, fontSize = 9.sp)
@@ -298,19 +298,17 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     WindowCompat.setDecorFitsSystemWindows(window, false)
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                     WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
                 }
             }
             Box(Modifier.fillMaxSize().background(RoomBg)) {
-                Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     LazyColumn(
                         state = chatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 8.dp)
                     ) {
-                    if (lines.isEmpty()) item {
-                        Text("No messages yet. Tap Speak and talk to your AI team.", color = RoomMuted, fontSize = 13.sp)
-                    }
                     items(lines) { line ->
                         val mine = line.startsWith("You:")
                         val owner = if (mine) "You" else line.substringBefore(" · ").substringBefore(" unavailable:")
@@ -341,10 +339,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(27.dp))
-                        .background(RoomTile).border(1.dp, Color(0xFF343B4A), RoundedCornerShape(27.dp))
-                        .padding(horizontal = 13.dp, vertical = 9.dp)
+                    Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     BasicTextField(
                         value = composer,
@@ -383,7 +379,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
                 IconButton(
                     onClick = { showChat = false },
-                    modifier = Modifier.align(Alignment.TopStart).padding(top = 30.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
                 ) {
                     Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
                 }
