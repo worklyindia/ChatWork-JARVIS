@@ -133,6 +133,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     transcript = (transcript + "\n" + line).takeLast(24000)
                     replies = (replies + line).takeLast(100)
                     speaking = agent.name
+                    currentSpokenReply = reply
                     if (ttsReady.value) tts.speak(agent.name + ". " + reply, TextToSpeech.QUEUE_ADD, null, "meeting-" + agent.id + "-" + System.currentTimeMillis())
                 }
             }
@@ -166,40 +167,27 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        listening = false
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            ?.takeIf { it.isNotBlank() }?.let { submitToTeam(it) }
+    val continuousSpeech = remember(context, config.primaryLanguage) {
+        TeamContinuousSpeechController(
+            context,
+            when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
+            onSpeech = { phrase -> main.post { submitToTeam(phrase) } },
+            onBargeIn = { main.post { tts.stop(); engine.stop(); speaking = ""; currentSpokenReply = ""; status = "You interrupted · listening" } },
+            onStatus = { message -> main.post { if (listening) status = message } }
+        )
     }
+    LaunchedEffect(currentSpokenReply) { continuousSpeech.setAssistantSpeech(currentSpokenReply) }
+    DisposableEffect(continuousSpeech) { onDispose { continuousSpeech.close() } }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micPermission = granted
-        if (granted) {
-            listening = true
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" })
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to your AI team")
-            }
-            runCatching { speechLauncher.launch(intent) }.onFailure { listening = false }
-        }
+        if (granted) { listening = true; runCatching { continuousSpeech.start() }.onFailure { listening = false; status = it.message ?: "Microphone unavailable" } }
+        else status = "Microphone permission is required"
     }
-
     fun startSpeaking() {
-        // A user turn takes priority: stop queued AI audio and cancel the current provider turn.
-        tts.stop()
-        engine.stop()
-        speaking = ""
-        if (micPermission) {
-            listening = true
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" })
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to your AI team")
-            }
-            runCatching { speechLauncher.launch(intent) }.onFailure { listening = false }
-        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        if (listening) { listening = false; continuousSpeech.stop(); status = "MIC OFF"; return }
+        if (micPermission) { listening = true; runCatching { continuousSpeech.start() }.onFailure { listening = false; status = it.message ?: "Microphone unavailable" } }
+        else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-
     val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
@@ -263,7 +251,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
-                        onClick = { engine.stop(); tts.stop(); speaking = ""; meetingStartedAt = null; status = "READY"; listening = false },
+                        onClick = { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY" },
                         modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
                     Text("End", color = RoomMuted, fontSize = 9.sp)
@@ -349,7 +337,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             when (option) {
                                 "Meeting transcript" -> { showMore = false; showChat = true }
                                 "AI provider status" -> { showMore = false; showPeople = true }
-                                else -> { engine.stop(); tts.stop(); speaking = ""; meetingStartedAt = null; listening = false; showMore = false }
+                                else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text(option, color = Color.White) }
                     }
