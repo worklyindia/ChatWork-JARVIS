@@ -1,66 +1,40 @@
 package com.worklyindia.aivoice
 
-import android.app.Activity
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
-import androidx.activity.compose.setContent
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.PhoneInTalk
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import java.util.Locale
 
-/**
- * ChatWork Team Meeting visual refresh.
- * Layout is a clean-room recreation inspired by the public Google Meet Kotlin UI reference.
- * The reference repository does not publish a license, so its source code and image assets
- * are not copied. Material icons are used for consistent native controls.
- *
- * This screen is a UI preview. It does not claim that remote AI audio is connected.
- */
 class JarvisTeamMeetingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,257 +47,173 @@ class JarvisTeamMeetingActivity : ComponentActivity() {
     }
 }
 
-private data class MeetingMember(
-    val name: String,
-    val role: String,
-    val initials: String,
-    val tint: Color,
-    val host: Boolean = false
-)
-
 @Composable
 private fun TeamMeetingScreen(onBack: () -> Unit) {
-    val members = remember {
-        listOf(
-            MeetingMember("JARVIS", "Meeting host", "J", Color(0xFF4285F4), true),
-            MeetingMember("Research", "Facts & sources", "R", Color(0xFF34A853)),
-            MeetingMember("Script", "Ideas & writing", "S", Color(0xFFEA4335)),
-            MeetingMember("Voice", "Voice direction", "V", Color(0xFF9334E6)),
-            MeetingMember("Visual", "Visual concepts", "Vi", Color(0xFF00897B)),
-            MeetingMember("Editor", "Editing strategy", "E", Color(0xFFF9AB00)),
-            MeetingMember("DM & Growth", "Publishing strategy", "D", Color(0xFF5F6368))
-        )
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    val main = remember { Handler(Looper.getMainLooper()) }
+    val providers = remember { JarvisApiStore.entries(context) }
+    val config = remember { JarvisSettingsStore.read(context) }
+    val ttsReady = remember { mutableStateOf(false) }
+    val tts = remember {
+        TextToSpeech(context) { status ->
+            ttsReady.value = status == TextToSpeech.SUCCESS
+            if (status == TextToSpeech.SUCCESS) {
+                val locale = when (config.primaryLanguage) {
+                    "gu" -> Locale("gu", "IN")
+                    "en" -> Locale.US
+                    else -> Locale("hi", "IN")
+                }
+                // Keep the system's closest installed voice; never silently claim a missing voice.
+                runCatching { ttsLanguageResult = ttsLanguageResult }
+                main.post { }
+            }
+        }
     }
     var inRoom by remember { mutableStateOf(false) }
-    var muted by remember { mutableStateOf(false) }
-    var showJoin by remember { mutableStateOf(false) }
-    var showInfo by remember { mutableStateOf(false) }
-    var roomCode by remember { mutableStateOf("") }
-
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        if (!inRoom) {
-            Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 30.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-                    Text("Meet", fontSize = 25.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { showInfo = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
+    var topic by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Ready. Connect AI providers in JARVIS API Manager.") }
+    var transcript by remember { mutableStateOf("") }
+    var speaking by remember { mutableStateOf("") }
+    var replies by remember { mutableStateOf(listOf<String>()) }
+    var micPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+    }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+        if (spoken.isNotBlank()) topic = spoken
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micPermission = granted
+        if (granted) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, when (config.primaryLanguage) {
+                    "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN"
+                })
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to your AI team")
+            }
+            runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech recognition is unavailable on this device." }
+        }
+    }
+    val engine = remember(providers) {
+        JarvisTeamMeetingEngine(providers, object : JarvisTeamMeetingEngine.Listener {
+            override fun onStatus(message: String) { main.post { status = message; speaking = "" } }
+            override fun onAgentStarted(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String) {
+                main.post { speaking = agent.name; status = agent.name + " is preparing its turn." }
+            }
+            override fun onAgentReply(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String, reply: String) {
+                main.post {
+                    val line = agent.name + " (" + providerLabel + " · " + model + "): " + reply
+                    transcript = (transcript + "\n" + line).takeLast(9000)
+                    replies = (replies + line).takeLast(20)
+                    speaking = agent.name
+                    if (ttsReady.value) tts.speak(agent.name + ". " + reply, TextToSpeech.QUEUE_ADD, null, "meeting-" + agent.id + "-" + System.currentTimeMillis())
                 }
-                Text("Start a meeting", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Bring your AI teammates together in one audio room.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 24.dp)
-                )
-                Button(
-                    onClick = { inRoom = true },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
-                ) {
-                    Icon(Icons.Default.PhoneInTalk, contentDescription = null)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Start an audio meeting", fontSize = 16.sp)
+            }
+            override fun onAgentError(agent: JarvisTeamMeetingEngine.Agent, message: String) {
+                main.post { replies = (replies + (agent.name + " unavailable: " + message)).takeLast(20); speaking = "" }
+            }
+            override fun onRoundFinished(completed: Int, total: Int) {
+                main.post { speaking = ""; status = "Round finished: " + completed + " of " + total + " AI turns completed." }
+            }
+        })
+    }
+    DisposableEffect(engine, tts) {
+        onDispose { engine.close(); tts.stop(); tts.shutdown() }
+    }
+    val roles = engine.agents
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
+                Column(Modifier.weight(1f)) {
+                    Text("Team audio meeting", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("JARVIS moderator · private room", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Spacer(Modifier.height(12.dp))
-                OutlinedMeetingAction(
-                    icon = Icons.Default.Link,
-                    title = "Get a meeting link to share",
-                    subtitle = "Invite people to this room",
-                    onClick = { showInfo = true }
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedMeetingAction(
-                    icon = Icons.Default.Group,
-                    title = "Join with a code",
-                    subtitle = "Enter an existing room code",
-                    onClick = { showJoin = true }
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedMeetingAction(
-                    icon = Icons.Default.CalendarMonth,
-                    title = "Schedule a meeting",
-                    subtitle = "Plan a team discussion",
-                    onClick = { showInfo = true }
-                )
-                Spacer(Modifier.height(34.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant).padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier.size(84.dp).clip(CircleShape).background(Color(0xFFE8F0FE)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.PhoneInTalk, contentDescription = null, tint = Color(0xFF1A73E8), modifier = Modifier.size(42.dp))
+                IconButton(onClick = { inRoom = false; engine.stop(); tts.stop() }) { Icon(Icons.Default.CallEnd, contentDescription = "Leave meeting", tint = Color(0xFFE53935)) }
+            }
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(if (providers.isEmpty()) "NO AI PROVIDERS CONNECTED" else providers.take(6).size.toString() + " AI PROVIDER(S) AVAILABLE", color = Color(0xFF1A73E8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(status, modifier = Modifier.padding(top = 6.dp), fontSize = 13.sp)
+                    if (speaking.isNotBlank()) Text("🔊 " + speaking + " speaking", color = Color(0xFF188038), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            Text("AI participants", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                item {
+                    MeetingSeat("JARVIS", "Moderator · manages speaking turns", true, speaking == "JARVIS")
+                }
+                items(roles) { agent ->
+                    val index = roles.indexOf(agent)
+                    val connected = index < providers.size
+                    MeetingSeat(agent.name, agent.role + if (connected) " · " + providers[index].provider.label else " · Add API provider", connected, speaking == agent.name)
+                }
+                item {
+                    if (replies.isNotEmpty()) {
+                        Text("Live transcript", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                        replies.forEach { line ->
+                            Text(line, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                            HorizontalDivider()
                         }
-                        Text("Your team, one conversation", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-                        Text(
-                            "Start the room when you are ready. AI specialists will join when their audio connections are configured.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
                     }
                 }
             }
-        } else {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { inRoom = false }) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Team audio room", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                        Text("ChatWork · Private meeting", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { showInfo = true }) { Icon(Icons.Default.MoreVert, contentDescription = "More") }
-                }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("AI TEAM CONFERENCE", color = Color(0xFF1A73E8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("One room. Independent teammates.", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                        Text(
-                            "Each specialist will get a speaking turn. Audio connections are not configured yet.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFFF9AB00)))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Preview room · AI audio not connected", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("People", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text("7 participants", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    members.chunked(2).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                            pair.forEach { member ->
-                                Card(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.size(58.dp).clip(CircleShape).background(member.tint),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(member.initials, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Text(member.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 9.dp))
-                                        Text(member.role, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                                        Text(
-                                            if (member.host) "You · Host" else "Not connected",
-                                            fontSize = 10.sp,
-                                            color = if (member.host) Color(0xFF188038) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 5.dp)
-                                        )
-                                    }
-                                }
+            OutlinedTextField(
+                value = topic, onValueChange = { topic = it }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("Say or type your message to the team") }, minLines = 1, maxLines = 3,
+                trailingIcon = {
+                    IconButton(onClick = {
+                        if (micPermission) {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" })
                             }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
+                            runCatching { speechLauncher.launch(intent) }.onFailure { status = "Speech recognition is unavailable." }
+                        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }) { Icon(Icons.Default.Mic, contentDescription = "Speak") }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MeetingControl(Icons.Default.People, "People", false) { showInfo = true }
-                    MeetingControl(if (muted) Icons.Default.MicOff else Icons.Default.Mic, if (muted) "Unmute" else "Mute", muted) { muted = !muted }
-                    MeetingControl(Icons.Default.Chat, "Transcript", false) { showInfo = true }
-                    MeetingControl(Icons.Default.VolumeUp, "Audio", false) { showInfo = true }
-                    MeetingControl(Icons.Default.CallEnd, "Leave", true) { inRoom = false; muted = false }
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        try {
+                            engine.startRound(topic, transcript)
+                            transcript = (transcript + "\nYou: " + topic).takeLast(9000)
+                            topic = ""
+                            inRoom = true
+                        } catch (error: Exception) { status = error.message ?: "Could not start the AI round." }
+                    },
+                    enabled = providers.isNotEmpty() && topic.isNotBlank() && speaking.isBlank(),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Start AI discussion") }
+                OutlinedButton(onClick = { engine.stop(); tts.stop(); speaking = "" }) {
+                    Icon(Icons.Default.Stop, contentDescription = "Stop")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Stop")
                 }
-                Text(
-                    "Mic button is a UI preview; live microphone/audio routing is not connected.",
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                )
             }
-        }
-    }
-
-    if (showJoin) {
-        AlertDialog(
-            onDismissRequest = { showJoin = false },
-            title = { Text("Join with a code") },
-            text = {
-                OutlinedTextField(value = roomCode, onValueChange = { roomCode = it }, label = { Text("Meeting code") }, singleLine = true)
-            },
-            confirmButton = {
-                TextButton(onClick = { showJoin = false; inRoom = true }) { Text("Join preview") }
-            },
-            dismissButton = { TextButton(onClick = { showJoin = false }) { Text("Cancel") } }
-        )
-    }
-    if (showInfo) {
-        AlertDialog(
-            onDismissRequest = { showInfo = false },
-            title = { Text("Meeting preview") },
-            text = { Text("This screen recreates the Google Meet-style layout. Live AI audio, meeting links, transcript and scheduling still need their service connections.") },
-            confirmButton = { TextButton(onClick = { showInfo = false }) { Text("OK") } }
-        )
-    }
-}
-
-@Composable
-private fun OutlinedMeetingAction(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFE8F0FE)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Color(0xFF1A73E8))
-            }
-            Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("AI turns use the saved provider entries in order. Each response is spoken in sequence; unconfigured seats remain disconnected.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
         }
     }
 }
 
 @Composable
-private fun MeetingControl(icon: ImageVector, label: String, danger: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 3.dp)) {
-        Box(
-            modifier = Modifier.size(48.dp).clip(CircleShape)
-                .background(if (danger) Color(0xFFEA4335) else MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, contentDescription = label, tint = if (danger) Color.White else MaterialTheme.colorScheme.onSurface)
+private fun MeetingSeat(name: String, role: String, connected: Boolean, speaking: Boolean) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(
+        containerColor = if (speaking) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    )) {
+        Row(Modifier.fillMaxWidth().padding(11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).background(if (connected) Color(0xFF1A73E8) else Color.Gray, CircleShape), contentAlignment = Alignment.Center) {
+                Text(name.take(1), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(role, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(if (speaking) "Speaking" else if (connected) "Ready" else "Offline", fontSize = 11.sp,
+                color = if (speaking) Color(0xFF188038) else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(label, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
     }
 }
