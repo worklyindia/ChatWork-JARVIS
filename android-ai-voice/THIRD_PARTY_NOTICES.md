@@ -69,3 +69,36 @@ https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B
 ## Kokoro-82M
 
 ChatWork downloads the `kokoro_int8_fp16.litertlm` multilingual speech bundle from [litert-community/Kokoro-82M](https://huggingface.co/litert-community/Kokoro-82M). The model bundle is licensed under Apache-2.0. Android inference uses the MediaPipe Tasks Audio TextToSpeech API; MediaPipe Tasks are Apache-2.0. Retain upstream notices when redistributing.
+
+
+## Editz Agents — specialist orchestration concepts
+
+ChatWork's JARVIS specialist-role catalogue is an original Android-focused adaptation inspired by the role separation and team-coordination approach in:
+
+- Project: https://github.com/aiwalakapil/editz-agents
+- Copyright: Copyright (c) 2026 AI Wala Kapil
+- Upstream license: MIT
+
+The upstream project defines Research, Script, Voice, Visual, Editor and DM agent roles plus meeting/setup commands for a creator workflow. ChatWork does not copy its Claude Code installer or creator-specific execution scripts. The adapted JARVIS roles are implemented for mobile screen understanding, app/UI knowledge, voice and language, local-memory curation, research, content production, developer QA, and safety/verification. They run as bounded role guidance inside ChatWork's existing Operations Manager; they do not create independent agent processes or extra API calls.
+
+### MIT License
+
+Copyright (c) 2026 AI Wala Kapil
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -40,6 +40,34 @@ class AssistantToolsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 24))
         }
+        val requestedPage = when {
+            intent.getBooleanExtra("open_add_memory", false) ||
+                intent.getBooleanExtra("open_review_memory", false) -> "memory"
+            intent.getBooleanExtra("open_role_rules", false) ||
+                intent.getBooleanExtra("open_import_documents", false) ||
+                intent.getBooleanExtra("open_manage_documents", false) -> "roles"
+            else -> intent.getStringExtra("jarvis_page").orEmpty()
+        }
+        val hasInternalWorkflow = intent.extras?.keySet()?.any { it.startsWith("open_") } == true
+        if (requestedPage.isBlank() && !hasInternalWorkflow) {
+            // The former Assistant Tools hub is retired. Keep this legacy Activity
+            // as an internal workflow host, but route direct launches to Permissions.
+            startActivity(Intent(this, JarvisPermissionSetupActivity::class.java))
+            finish()
+            return
+        }
+        if (requestedPage.isNotBlank()) {
+            renderDedicatedPage(requestedPage)
+            setContentView(JarvisUiStyle.scrollView(this, root))
+            when {
+                intent.getBooleanExtra("open_add_memory", false) -> addMemory()
+                intent.getBooleanExtra("open_review_memory", false) -> reviewMemory()
+                intent.getBooleanExtra("open_role_rules", false) -> manageRoleRules()
+                intent.getBooleanExtra("open_import_documents", false) -> chooseFile()
+                intent.getBooleanExtra("open_manage_documents", false) -> manageImportedDocuments()
+            }
+            return
+        }
         root.addView(TextView(this).apply {
             text = "JARVIS Assistant Tools"
             textSize = 24f
@@ -104,6 +132,44 @@ class AssistantToolsActivity : Activity() {
         }
     }
 
+
+    private fun renderDedicatedPage(page: String) {
+        val title = when (page) {
+            "memory" -> "JARVIS Memory"
+            "roles" -> "JARVIS AI Roles & User Rules"
+            else -> "JARVIS"
+        }
+        root.addView(TextView(this).apply {
+            text = "‹   $title"
+            textSize = 23f
+            setOnClickListener { finish() }
+        })
+        root.addView(TextView(this).apply {
+            text = when (page) {
+                "memory" -> "Your personal memories stay on this phone. Review and manage what JARVIS can remember."
+                "roles" -> "Configure JARVIS persona, your user role, behavior rules and local reference documents."
+                else -> ""
+            }
+            setPadding(0, 10, 0, 16)
+        })
+        when (page) {
+            "memory" -> {
+                addButton("Add Memory") { addMemory() }
+                addButton("Search Semantic Memories") { searchSemanticMemories() }
+                addButton("Review / Edit / Delete / Clear Memory") { reviewMemory() }
+                addButton("Semantic Memory Model") { startActivity(Intent(this, JarvisDownloadModelActivity::class.java)) }
+            }
+            "roles" -> {
+                addButton("Add / Edit JARVIS AI Role") { editRole("JARVIS AI Role", JarvisRoleRules.aiRole(this), true) }
+                addButton("Add / Edit My User Role") { editRole("My User Role", JarvisRoleRules.userRole(this), false) }
+                addButton("Add / Edit / Delete Rules") { manageRoleRules() }
+                addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
+                addButton("Review / Delete imported documents") { manageImportedDocuments() }
+            }
+            else -> finish()
+        }
+        addButton("Back") { finish() }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -803,7 +869,9 @@ class AssistantToolsActivity : Activity() {
             "Edit JARVIS AI Role / Personality",
             "Edit My User Role",
             "View / Edit / Enable / Delete Rules",
-            "Add a new Rule"
+            "Add a new Rule",
+            "Reset JARVIS AI Role to default",
+            "Clear My User Role"
         )
         AlertDialog.Builder(this)
             .setTitle("JARVIS Roles & Rules")
@@ -814,6 +882,20 @@ class AssistantToolsActivity : Activity() {
                     1 -> editRole("My User Role", JarvisRoleRules.userRole(this), false)
                     2 -> manageRulesList()
                     3 -> editRule(null)
+                    4 -> AlertDialog.Builder(this)
+                        .setMessage("Reset the JARVIS AI persona to its built-in default?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Reset") { _, _ ->
+                            JarvisRoleRules.setAiRole(this, "")
+                            Toast.makeText(this, "JARVIS AI role reset to default.", Toast.LENGTH_SHORT).show()
+                        }.show()
+                    5 -> AlertDialog.Builder(this)
+                        .setMessage("Clear your saved user role and preferences?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            JarvisRoleRules.setUserRole(this, "")
+                            Toast.makeText(this, "User role cleared.", Toast.LENGTH_SHORT).show()
+                        }.show()
                 }
             }
             .setNegativeButton("Close", null)

@@ -29,61 +29,76 @@ class JarvisMcpSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val dark = ChatWorkTheme.isDark(this)
+        val ink = if (dark) 0xFFF1F4F7.toInt() else 0xFF1D2935.toInt()
+        val muted = if (dark) 0xFFB6C2D2.toInt() else 0xFF65748B.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 20, 20, 24)
+            setPadding(dp(16), dp(14), dp(16), dp(18))
+            setBackgroundColor(if (dark) 0xFF171A1F.toInt() else 0xFFF8FAFC.toInt())
         }
         root.addView(TextView(this).apply {
             text = "JARVIS MCP Connections"
-            textSize = 22f
+            textSize = 21f
+            setTextColor(ink)
         })
         root.addView(TextView(this).apply {
             text = "Only add servers you trust. Save with an empty allow-list to discover tool names, then enter only the tools you want JARVIS to use. Remote descriptions and outputs are untrusted data."
-            textSize = 14f
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(0, dp(4), 0, dp(10))
         })
-        endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp")
-        toolsInput = field("Allowed tool names, comma separated")
-        tokenInput = field("Optional bearer token (encrypted with Android Keystore)", true)
+        endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp", ink, muted, dark)
+        toolsInput = field("Allowed tool names, comma separated", ink, muted, dark)
+        tokenInput = field("Optional bearer token (encrypted with Android Keystore)", ink, muted, dark, true)
         root.addView(endpointInput)
         root.addView(toolsInput)
         root.addView(tokenInput)
         root.addView(TextView(this).apply {
             text = "Optional OAuth 2.0 PKCE (public client). Register this redirect URI with your identity provider: ${JarvisMcpOAuthPkce.REDIRECT_URI}"
             textSize = 13f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(4))
         })
-        oauthAuthorizationInput = field("OAuth authorization endpoint (HTTPS)")
-        oauthTokenEndpointInput = field("OAuth token endpoint (HTTPS)")
-        oauthClientIdInput = field("OAuth public client ID")
-        oauthScopeInput = field("OAuth scopes (space separated)")
+        oauthAuthorizationInput = field("OAuth authorization endpoint (HTTPS)", ink, muted, dark)
+        oauthTokenEndpointInput = field("OAuth token endpoint (HTTPS)", ink, muted, dark)
+        oauthClientIdInput = field("OAuth public client ID", ink, muted, dark)
+        oauthScopeInput = field("OAuth scopes (space separated)", ink, muted, dark)
         root.addView(oauthAuthorizationInput)
         root.addView(oauthTokenEndpointInput)
         root.addView(oauthClientIdInput)
         root.addView(oauthScopeInput)
-        root.addView(button("Connect with OAuth (PKCE)") { startOAuth() })
-        root.addView(button("Save server and test connection") { saveAndTest() })
-        root.addView(button("Pair trusted PC MCP server") { pairPcServer() })
-        root.addView(button("Refresh saved servers") { refreshServers() })
-        status = TextView(this).apply { textSize = 14f }
+        root.addView(button("Connect with OAuth (PKCE)") { startOAuth() }, JarvisUiStyle.buttonParams(this))
+        root.addView(button("Save server and test connection") { saveAndTest() }, JarvisUiStyle.buttonParams(this))
+        root.addView(button("Pair trusted PC MCP server") { pairPcServer() }, JarvisUiStyle.buttonParams(this))
+        root.addView(button("Refresh saved servers") { refreshServers() }, JarvisUiStyle.buttonParams(this))
+        status = TextView(this).apply { textSize = 13f; setTextColor(muted); setPadding(0, dp(8), 0, dp(8)) }
         root.addView(status)
         serverList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(serverList)
-        root.addView(button("Back") { finish() })
+        root.addView(button("Back") { finish() }, JarvisUiStyle.buttonParams(this))
         setContentView(JarvisUiStyle.scrollView(this, root))
         refreshServers()
     }
 
-    private fun field(hintText: String, secret: Boolean = false) = EditText(this).apply {
+    private fun field(hintText: String, ink: Int, muted: Int, dark: Boolean, secret: Boolean = false) = EditText(this).apply {
         hint = hintText
         textSize = 14f
         if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         else inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
         setSingleLine(!secret)
+        setTextColor(ink)
+        setHintTextColor(muted)
+        backgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt())
+        setPadding(dp(4), dp(8), dp(4), dp(8))
     }
 
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
+    private fun button(label: String, action: () -> Unit) = JarvisUiStyle.styleButton(this, Button(this).apply {
         text = label
         setOnClickListener { action() }
-    }
+    })
+
+    private fun dp(value: Int): Int = JarvisUiStyle.dp(this, value)
 
     private fun saveAndTest() {
         val endpoint = endpointInput.text.toString().trim()
@@ -190,7 +205,7 @@ class JarvisMcpSettingsActivity : Activity() {
         serverList.removeAllViews()
         val entries = JarvisMcpServerStore.list(this)
         if (entries.isEmpty()) {
-            serverList.addView(TextView(this).apply { text = "No MCP servers trusted yet." })
+            serverList.addView(TextView(this).apply { text = "No MCP servers trusted yet."; setTextColor(if (ChatWorkTheme.isDark(this@JarvisMcpSettingsActivity)) 0xFFB6C2D2.toInt() else 0xFF65748B.toInt()); textSize = 14f })
             return
         }
         entries.forEach { entry ->

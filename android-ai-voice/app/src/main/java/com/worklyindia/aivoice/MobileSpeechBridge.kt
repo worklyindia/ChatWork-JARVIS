@@ -129,7 +129,8 @@ internal object MobileSpeechBridge {
         voiceGender: String = "female",
         onPlaybackStart: () -> Unit = {},
         onPlaybackEnd: () -> Unit = {},
-        onVoiceResolved: (String) -> Unit = {}
+        onVoiceResolved: (String) -> Unit = {},
+        onWord: (String) -> Unit = {}
     ) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile TTS must run off the main thread." }
         val session = generation.get()
@@ -227,6 +228,14 @@ internal object MobileSpeechBridge {
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {
                         if (id == utteranceId && generation.get() == session) onPlaybackStart()
+                    }
+                    override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+                        if (id == utteranceId && generation.get() == session &&
+                            start >= 0 && end > start && end <= text.length
+                        ) {
+                            val spokenWord = text.substring(start, end).trim()
+                            if (spokenWord.isNotEmpty()) onWord(spokenWord)
+                        }
                     }
                     override fun onDone(id: String?) {
                         if (id == utteranceId) {
