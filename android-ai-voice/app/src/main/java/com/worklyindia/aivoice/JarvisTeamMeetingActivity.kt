@@ -9,6 +9,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.concurrent.ConcurrentHashMap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -99,6 +101,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val config = remember { JarvisSettingsStore.read(context) }
     val ttsReady = remember { mutableStateOf(false) }
     val tts = remember { TextToSpeech(context) { ttsReady.value = it == TextToSpeech.SUCCESS } }
+    val utteranceAgents = remember { ConcurrentHashMap<String, String>() }
     var composer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("READY") }
     val historyStore = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
@@ -139,16 +142,19 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 main.post { status = if (meetingStartedAt == null) "READY" else "LIVE"; if (message.contains("stopped", true)) speaking = "" }
             }
             override fun onAgentStarted(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String) {
-                main.post { speaking = agent.name; status = "LIVE" }
+                main.post { status = "LIVE" }
             }
             override fun onAgentReply(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String, reply: String) {
                 main.post {
                     val line = agent.name + "  ·  " + reply
                     transcript = (transcript + "\n" + line).takeLast(24000)
                     replies = (replies + line).takeLast(100)
-                    speaking = agent.name
-                    currentSpokenReply = (currentSpokenReply + " " + reply).takeLast(5000)
-                    if (ttsReady.value) tts.speak(agent.name + ". " + reply, TextToSpeech.QUEUE_ADD, null, "meeting-" + agent.id + "-" + System.currentTimeMillis())
+                    currentSpokenReply = reply.take(5000)
+                    if (ttsReady.value) {
+                        val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
+                        utteranceAgents[utteranceId] = agent.name
+                        tts.speak(agent.name + ". " + reply, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    } else speaking = ""
                 }
             }
             override fun onAgentError(agent: JarvisTeamMeetingEngine.Agent, message: String) {
@@ -160,9 +166,28 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
             override fun onRoundFinished(completed: Int, total: Int) {
-                main.post { speaking = ""; status = if (meetingStartedAt == null) "READY" else "LIVE" }
+                main.post { status = if (meetingStartedAt == null) "READY" else "LIVE" }
             }
         })
+    }
+    DisposableEffect(tts) {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                val name = utteranceId?.let { utteranceAgents[it] } ?: return
+                main.post { speaking = name }
+            }
+            override fun onDone(utteranceId: String?) {
+                val name = utteranceId?.let { utteranceAgents.remove(it) } ?: return
+                main.post { if (speaking == name) speaking = "" }
+            }
+            @Deprecated("Deprecated by Android")
+            override fun onError(utteranceId: String?) {
+                val name = utteranceId?.let { utteranceAgents.remove(it) } ?: return
+                main.post { if (speaking == name) speaking = "" }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
+        })
+        onDispose { tts.setOnUtteranceProgressListener(null) }
     }
     DisposableEffect(engine, tts) { onDispose { engine.close(); tts.stop(); tts.shutdown() } }
 
