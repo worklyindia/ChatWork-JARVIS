@@ -47,6 +47,35 @@ class JarvisCreatorProductionPipelineTest {
         assertTrue(result.report.contains("Earlier verified stage outputs were preserved"))
     }
 
+    @Test fun liveResearchHandlerIsCalledAndItsOutputFlowsIntoScript() {
+        var researchCalls = 0
+        val pipeline = JarvisCreatorProductionPipeline(
+            liveResearch = { meeting ->
+                researchCalls++
+                "Verified source findings for ${meeting.topic}: source URL supplied by live search."
+            }
+        )
+        val result = pipeline.runMeeting(
+            JarvisCreatorMeetingInput(topic = "Android updates", goal = "Explain verified changes")
+        )
+        assertTrue(result.report, result.completed)
+        assertEquals(1, researchCalls)
+        assertTrue(result.output(JarvisCreatorStage.RESEARCH).orEmpty().contains("Verified source findings"))
+        assertTrue(result.output(JarvisCreatorStage.SCRIPT).orEmpty().contains("Verified source findings"))
+    }
+
+    @Test fun liveResearchFailureStopsThePipelineBeforeScript() {
+        val pipeline = JarvisCreatorProductionPipeline(
+            liveResearch = { error("Research provider unavailable") }
+        )
+        val result = pipeline.runMeeting(
+            JarvisCreatorMeetingInput(topic = "Current AI news", goal = "Summarize sourced updates")
+        )
+        assertFalse(result.completed)
+        assertEquals(JarvisCreatorStage.RESEARCH, result.failedStage)
+        assertTrue(result.outputs.isEmpty())
+    }
+
     @Test fun missingResearchNotesAreExplicitlyMarkedUnverified() {
         val result = JarvisCreatorProductionPipeline().runMeeting(
             JarvisCreatorMeetingInput(topic = "AI news", goal = "Summarize recent changes")
