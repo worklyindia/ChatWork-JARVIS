@@ -137,7 +137,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     transcript = (transcript + "\n" + line).takeLast(24000)
                     replies = (replies + line).takeLast(100)
                     speaking = agent.name
-                    currentSpokenReply = reply
+                    currentSpokenReply = (currentSpokenReply + " " + reply).takeLast(5000)
                     if (ttsReady.value) tts.speak(agent.name + ". " + reply, TextToSpeech.QUEUE_ADD, null, "meeting-" + agent.id + "-" + System.currentTimeMillis())
                 }
             }
@@ -161,6 +161,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         if (clean.isBlank()) return
         try {
             if (speaking.isNotBlank()) { engine.stop(); tts.stop(); speaking = "" }
+            currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
             transcript = (transcript + "\nYou: " + clean).takeLast(24000)
             replies = (replies + "You  ·  " + clean).takeLast(100)
@@ -393,15 +394,6 @@ private data class RoomPerson(val name: String, val role: String, val online: Bo
 
 @Composable
 private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float) {
-    val palette = when (person.name) {
-        "You" -> Color(0xFF2458A6)
-        "Research" -> Color(0xFF7052A4)
-        "Script" -> Color(0xFF8A4771)
-        "Voice" -> Color(0xFFB05A8C)
-        "Visual" -> Color(0xFF1E7772)
-        "Editor" -> Color(0xFF495E83)
-        else -> Color(0xFF8A5A38)
-    }
     val avatar = when (person.name) {
         "You" -> R.drawable.team_avatar_you
         "Research" -> R.drawable.team_avatar_research
