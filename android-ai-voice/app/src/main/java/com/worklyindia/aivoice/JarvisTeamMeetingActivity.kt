@@ -55,6 +55,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -286,19 +291,23 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             LaunchedEffect(lines.size) {
                 if (lines.isNotEmpty()) chatListState.animateScrollToItem(lines.lastIndex)
             }
-            Column(
-                Modifier.fillMaxSize().background(RoomBg).imePadding().navigationBarsPadding()
-            ) {
-                Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
-                    IconButton(onClick = { showChat = false }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
-                    }
+            val dialogView = LocalView.current
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            SideEffect {
+                dialogWindow?.let { window ->
+                    WindowCompat.setDecorFitsSystemWindows(window, false)
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
                 }
-                LazyColumn(
-                    state = chatListState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                ) {
+            }
+            Box(Modifier.fillMaxSize().background(RoomBg)) {
+                Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
+                    LazyColumn(
+                        state = chatListState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 8.dp)
+                    ) {
                     if (lines.isEmpty()) item {
                         Text("No messages yet. Tap Speak and talk to your AI team.", color = RoomMuted, fontSize = 13.sp)
                     }
@@ -311,16 +320,23 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             line.contains(" · ") -> line.substringAfter(" · ")
                             else -> line
                         }
-                        Column(
-                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                         ) {
-                            Text(owner, color = if (mine) RoomGreen else RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(
-                                body,
-                                Modifier.clip(RoundedCornerShape(17.dp)).background(if (mine) Color(0xFF203A36) else RoomTile).padding(horizontal = 14.dp, vertical = 11.dp),
-                                color = Color.White, fontSize = 14.sp
-                            )
+                            if (!mine) {
+                                RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 34.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
+                                Text(owner, color = if (mine) RoomGreen else RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(body, Modifier.clip(RoundedCornerShape(17.dp)).background(if (mine) Color(0xFF203A36) else RoomTile).padding(horizontal = 14.dp, vertical = 11.dp), color = Color.White, fontSize = 14.sp)
+                            }
+                            if (mine) {
+                                Spacer(Modifier.width(8.dp))
+                                RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 34.dp)
+                            }
                         }
                     }
                 }
@@ -363,6 +379,13 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White)
                         }
                     }
+                    }
+                }
+                IconButton(
+                    onClick = { showChat = false },
+                    modifier = Modifier.align(Alignment.TopStart).padding(top = 30.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
+                ) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
                 }
             }
         }
@@ -409,7 +432,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
 private data class RoomPerson(val name: String, val role: String, val online: Boolean)
 
 @Composable
-private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float) {
+private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float, avatarSize: androidx.compose.ui.unit.Dp = 92.dp) {
     val avatar = when (person.name) {
         "You" -> R.drawable.team_avatar_you
         "Research" -> R.drawable.team_avatar_research
@@ -422,7 +445,7 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float) {
     Image(
         painter = painterResource(avatar),
         contentDescription = person.name + " custom profile portrait",
-        modifier = Modifier.size(92.dp).scale(pulse).clip(CircleShape)
+        modifier = Modifier.size(avatarSize).scale(pulse).clip(CircleShape)
             .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
     )
 }
