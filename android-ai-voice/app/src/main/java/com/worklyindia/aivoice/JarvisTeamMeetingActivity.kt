@@ -19,6 +19,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -374,27 +376,21 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float) {
         "Editor" -> Color(0xFF495E83)
         else -> Color(0xFF8A5A38)
     }
-    Box(
-        Modifier.size(92.dp).scale(pulse).clip(CircleShape)
-            .background(palette)
-            .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            when (person.name) {
-                "You" -> Icons.Default.Person
-                "Research" -> Icons.Default.Search
-                "Script" -> Icons.Default.Edit
-                "Voice" -> Icons.Default.RecordVoiceOver
-                "Visual" -> Icons.Default.Palette
-                "Editor" -> Icons.Default.Tune
-                else -> Icons.Default.Campaign
-            },
-            contentDescription = person.name + " avatar",
-            tint = Color.White,
-            modifier = Modifier.size(42.dp)
-        )
+    val avatar = when (person.name) {
+        "You" -> R.drawable.team_avatar_you
+        "Research" -> R.drawable.team_avatar_research
+        "Script" -> R.drawable.team_avatar_script
+        "Voice" -> R.drawable.team_avatar_voice
+        "Visual" -> R.drawable.team_avatar_visual
+        "Editor" -> R.drawable.team_avatar_editor
+        else -> R.drawable.team_avatar_growth
     }
+    Image(
+        painter = painterResource(avatar),
+        contentDescription = person.name + " custom profile portrait",
+        modifier = Modifier.size(92.dp).scale(pulse).clip(CircleShape)
+            .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
+    )
 }
 
 @Composable
