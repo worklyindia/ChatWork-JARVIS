@@ -59,14 +59,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         TextToSpeech(context) { status ->
             ttsReady.value = status == TextToSpeech.SUCCESS
             if (status == TextToSpeech.SUCCESS) {
-                val locale = when (config.primaryLanguage) {
-                    "gu" -> Locale("gu", "IN")
-                    "en" -> Locale.US
-                    else -> Locale("hi", "IN")
-                }
-                // Keep the system's closest installed voice; never silently claim a missing voice.
-                runCatching { ttsLanguageResult = ttsLanguageResult }
-                main.post { }
+                // Use the device's configured default TTS voice.
             }
         }
     }
