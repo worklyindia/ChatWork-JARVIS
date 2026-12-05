@@ -142,6 +142,7 @@ $localContext
 Live Android capability and permission snapshot (sampled now; do not assume unavailable capabilities):
 ${JarvisMobileCapabilitySnapshot.read(context)}
 User task: $goal
+Run a compact specialist review: each selected role checks only its domain, the Operations Manager resolves conflicts using observed evidence, and the Safety & Verification Reviewer checks risk and completion criteria.
 Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
@@ -167,8 +168,10 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                 report = "Plan prepared and self-reviewed. Non-essential ambiguity will use conservative defaults; only essential blockers will be escalated.", updatedAt = System.currentTimeMillis())
             saveTask(context, planned)
             val outcome = executeSpecialists(context, goal, assigned, config, steps)
+            val auditedReport = "Specialist review roles: " + specialistRoles.joinToString { it.title } +
+                "\\n" + outcome.report
             val updated = planned.copy(status = outcome.status, progress = outcome.progress,
-                completedSteps = outcome.completed, report = outcome.report.take(1800), updatedAt = System.currentTimeMillis())
+                completedSteps = outcome.completed, report = auditedReport.take(1800), updatedAt = System.currentTimeMillis())
             saveTask(context, updated)
             val statusLine = when (outcome.status) {
                 "COMPLETED" -> "Kaam complete ho gaya."
@@ -270,6 +273,8 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             Relevant local memory and learning context (personal memories are included only with explicit AI-context consent):
             $localContext
             $researchHandoff
+            Use a short meeting-style review: Operations Manager frames the goal; each selected role contributes only its specialist checks; Safety & Verification reviews risks and evidence; Operations Manager resolves conflicts and delivers one consensus result.
+            This is a single coordinated inference, not a claim that independent background agents ran.
             Produce one consolidated, useful result in the user's language. Do the actual requested reasoning, not a plan to do it later.
             Keep it concise but complete. State real limitations or required user input. Do not invent completed actions, tool access, citations or verification.
         """.trimIndent()
