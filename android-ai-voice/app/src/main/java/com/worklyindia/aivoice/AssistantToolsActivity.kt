@@ -40,10 +40,32 @@ class AssistantToolsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 24))
         }
-        val dedicatedPage = intent.getStringExtra("jarvis_page").orEmpty()
-        if (dedicatedPage.isNotBlank()) {
-            renderDedicatedPage(dedicatedPage)
+        val requestedPage = when {
+            intent.getBooleanExtra("open_add_memory", false) ||
+                intent.getBooleanExtra("open_review_memory", false) -> "memory"
+            intent.getBooleanExtra("open_role_rules", false) ||
+                intent.getBooleanExtra("open_import_documents", false) ||
+                intent.getBooleanExtra("open_manage_documents", false) -> "roles"
+            else -> intent.getStringExtra("jarvis_page").orEmpty()
+        }
+        val hasInternalWorkflow = intent.extras?.keySet()?.any { it.startsWith("open_") } == true
+        if (requestedPage.isBlank() && !hasInternalWorkflow) {
+            // The former Assistant Tools hub is retired. Keep this legacy Activity
+            // as an internal workflow host, but route direct launches to Permissions.
+            startActivity(Intent(this, JarvisPermissionSetupActivity::class.java))
+            finish()
+            return
+        }
+        if (requestedPage.isNotBlank()) {
+            renderDedicatedPage(requestedPage)
             setContentView(JarvisUiStyle.scrollView(this, root))
+            when {
+                intent.getBooleanExtra("open_add_memory", false) -> addMemory()
+                intent.getBooleanExtra("open_review_memory", false) -> reviewMemory()
+                intent.getBooleanExtra("open_role_rules", false) -> manageRoleRules()
+                intent.getBooleanExtra("open_import_documents", false) -> chooseFile()
+                intent.getBooleanExtra("open_manage_documents", false) -> manageImportedDocuments()
+            }
             return
         }
         root.addView(TextView(this).apply {
