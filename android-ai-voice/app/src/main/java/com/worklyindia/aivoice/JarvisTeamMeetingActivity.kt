@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Mic
@@ -92,6 +93,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showInvite by remember { mutableStateOf(false) }
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var micPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -191,9 +193,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    val participants = listOf(RoomPerson("You", "HOST", true)) + engine.agents.mapIndexed { index, agent ->
-        RoomPerson(agent.name, agent.role, index < providers.size)
-    }
+    val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -203,25 +203,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = RoomBg) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-            // Compact status/timer row replaces the title header and room banner.
-            Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(if (meetingStartedAt == null) RoomMuted else RoomGreen, CircleShape))
-                        Text(
-                            if (meetingStartedAt == null) "  READY" else "  LIVE  %02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L),
-                            color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Text(status, color = RoomMuted, fontSize = 10.sp, modifier = Modifier.padding(start = 86.dp, top = 2.dp))
-                }
-                IconButton(
-                    onClick = { engine.stop(); tts.stop(); meetingStartedAt = null; speaking = ""; onBack() },
-                    modifier = Modifier.size(54.dp).background(Color(0xFFE44848), CircleShape)
-                ) { Icon(Icons.Default.CallEnd, contentDescription = "End call", tint = Color.White, modifier = Modifier.size(25.dp)) }
+            Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                RoomAgentAvatar(RoomPerson("You", "HOST", true), listening, if (listening) pulse else 1f)
+                Spacer(Modifier.height(8.dp))
+                Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (listening) "Listening" else "Your microphone is off", color = if (listening) RoomGreen else RoomMuted, fontSize = 11.sp)
+                if (meetingStartedAt != null) Text("LIVE  %02d:%02d".format(elapsedSeconds / 60L, elapsedSeconds % 60L), color = RoomGreen, fontSize = 12.sp)
             }
 
             // No participant cards: each role has its own distinct avatar/logo and live-speaker halo.
@@ -233,9 +220,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 items(participants.chunked(3)) { group ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         group.forEach { person ->
-                            val active = if (person.name == "You") listening else speaking == person.name
+                            val active = speaking == person.name
                             Column(
-                                modifier = Modifier.weight(1f).clickable { if (person.name == "You") startSpeaking() },
+                                modifier = Modifier.weight(1f),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 RoomAgentAvatar(
@@ -246,7 +233,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 Spacer(Modifier.height(9.dp))
                                 Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    when { active && person.name == "You" -> "Your microphone"; active -> "Speaking"; person.online -> "Mic muted"; else -> "Not connected" },
+                                    when { active -> "Speaking"; person.online -> "Connected · muted"; else -> "Add API provider" },
                                     color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
                                 )
                             }
@@ -266,11 +253,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.Group, "People", false) { showPeople = true }
                 RoomControl(Icons.Default.PersonAdd, "Invite", false) { showInvite = true }
                 RoomControl(Icons.Default.ChatBubbleOutline, "Chat", false) { showChat = true }
-                RoomControl(Icons.Default.MoreHoriz, "More", false) { showInvite = true }
-                IconButton(
-                    onClick = { engine.stop(); tts.stop(); speaking = ""; meetingStartedAt = null; status = "READY" },
-                    modifier = Modifier.size(54.dp).background(Color(0xFFE44848), CircleShape)
-                ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(25.dp)) }
+                RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
+                    IconButton(
+                        onClick = { engine.stop(); tts.stop(); speaking = ""; meetingStartedAt = null; status = "READY"; listening = false },
+                        modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
+                    ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
+                    Text("End", color = RoomMuted, fontSize = 9.sp)
+                }
             }
         }
     }
