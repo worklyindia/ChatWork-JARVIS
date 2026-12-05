@@ -40,6 +40,12 @@ class AssistantToolsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 20), JarvisUiStyle.dp(this@AssistantToolsActivity, 24))
         }
+        val dedicatedPage = intent.getStringExtra("jarvis_page").orEmpty()
+        if (dedicatedPage.isNotBlank()) {
+            renderDedicatedPage(dedicatedPage)
+            setContentView(JarvisUiStyle.scrollView(this, root))
+            return
+        }
         root.addView(TextView(this).apply {
             text = "JARVIS Assistant Tools"
             textSize = 24f
@@ -104,6 +110,44 @@ class AssistantToolsActivity : Activity() {
         }
     }
 
+
+    private fun renderDedicatedPage(page: String) {
+        val title = when (page) {
+            "memory" -> "JARVIS Memory"
+            "roles" -> "JARVIS AI Roles & User Rules"
+            else -> "JARVIS"
+        }
+        root.addView(TextView(this).apply {
+            text = "‹   $title"
+            textSize = 23f
+            setOnClickListener { finish() }
+        })
+        root.addView(TextView(this).apply {
+            text = when (page) {
+                "memory" -> "Your personal memories stay on this phone. Review and manage what JARVIS can remember."
+                "roles" -> "Configure JARVIS persona, your user role, behavior rules and local reference documents."
+                else -> ""
+            }
+            setPadding(0, 10, 0, 16)
+        })
+        when (page) {
+            "memory" -> {
+                addButton("Add Memory") { addMemory() }
+                addButton("Search Semantic Memories") { searchSemanticMemories() }
+                addButton("Review / Edit / Delete / Clear Memory") { reviewMemory() }
+                addButton("Semantic Memory Model") { startActivity(Intent(this, JarvisDownloadModelActivity::class.java)) }
+            }
+            "roles" -> {
+                addButton("Add / Edit JARVIS AI Role") { editRole("JARVIS AI Role", JarvisRoleRules.aiRole(this), true) }
+                addButton("Add / Edit My User Role") { editRole("My User Role", JarvisRoleRules.userRole(this), false) }
+                addButton("Add / Edit / Delete Rules") { manageRoleRules() }
+                addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
+                addButton("Review / Delete imported documents") { manageImportedDocuments() }
+            }
+            else -> finish()
+        }
+        addButton("Back") { finish() }
+    }
 
     override fun onResume() {
         super.onResume()
