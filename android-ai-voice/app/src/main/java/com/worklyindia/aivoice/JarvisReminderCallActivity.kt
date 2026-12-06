@@ -128,7 +128,7 @@ class JarvisReminderCallActivity : Activity() {
             textSize = 48f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif", Typeface.MEDIUM)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(91, 151, 239), Color.rgb(48, 91, 177))
