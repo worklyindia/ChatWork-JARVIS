@@ -391,6 +391,15 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
             Box(Modifier.fillMaxSize().background(RoomBg)) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+                    Row(
+                        Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 34.dp, showMicBadge = false)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Meeting Chat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     LazyColumn(
                         state = chatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -422,9 +431,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     if (mine) {
                                         Text(owner, color = RoomGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         Spacer(Modifier.width(7.dp))
-                                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 25.dp)
+                                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 25.dp, showMicBadge = false)
                                     } else {
-                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp)
+                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp, showMicBadge = false)
                                         Spacer(Modifier.width(7.dp))
                                         Text(owner, color = RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -447,10 +456,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 Row(
                     Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(28.dp))
-                        .padding(horizontal = 5.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(26.dp))
+                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(26.dp))
+                        .background(Color.Transparent)
+                        .padding(horizontal = 5.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
                     IconButton(onClick = { status = "Meeting attachments are coming soon" }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
@@ -519,19 +529,27 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text(option, color = Color.White) }
                     }
-                } else participants.forEach { person ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoomAgentAvatar(
-                            person,
-                            speaking == person.name || (person.name == "You" && userSpeaking),
-                            1f,
-                            micOn = if (person.name == "You") listening else speaking == person.name
-                        )
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = RoomMuted, fontSize = 10.sp)
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(participants) { person ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RoomAgentAvatar(
+                                    person,
+                                    speaking == person.name || (person.name == "You" && userSpeaking),
+                                    1f,
+                                    micOn = if (person.name == "You") listening else speaking == person.name
+                                )
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = RoomMuted, fontSize = 10.sp)
+                                }
+                                Box(Modifier.size(8.dp).background(if (person.online) RoomGreen else Color.Gray, CircleShape))
+                            }
                         }
-                        Box(Modifier.size(8.dp).background(if (person.online) RoomGreen else Color.Gray, CircleShape))
                     }
                 }
 
@@ -548,7 +566,8 @@ private fun RoomAgentAvatar(
     active: Boolean,
     pulse: Float,
     avatarSize: androidx.compose.ui.unit.Dp = 92.dp,
-    micOn: Boolean = active
+    micOn: Boolean = active,
+    showMicBadge: Boolean = true
 ) {
     val avatar = when (person.name) {
         "You" -> R.drawable.team_avatar_you
@@ -569,18 +588,20 @@ private fun RoomAgentAvatar(
             modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
                 .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
         )
-        Box(
-            Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
-                .background(if (micOn) RoomGreen else Color(0xFF596273), CircleShape)
-                .border(2.dp, RoomBg, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                if (micOn) Icons.Default.Mic else Icons.Default.MicOff,
-                contentDescription = if (micOn) "Microphone on" else "Microphone muted",
-                tint = Color.White,
-                modifier = Modifier.size(if (avatarSize < 50.dp) 11.dp else 15.dp)
-            )
+        if (showMicBadge) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
+                    .background(if (micOn) RoomGreen else Color(0xFF596273), CircleShape)
+                    .border(2.dp, RoomBg, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (micOn) Icons.Default.Mic else Icons.Default.MicOff,
+                    contentDescription = if (micOn) "Microphone on" else "Microphone muted",
+                    tint = Color.White,
+                    modifier = Modifier.size(if (avatarSize < 50.dp) 11.dp else 15.dp)
+                )
+            }
         }
     }
 }
