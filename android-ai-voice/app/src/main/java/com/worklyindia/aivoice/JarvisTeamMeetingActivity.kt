@@ -489,7 +489,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Keep the meeting composer directly on the chat page: one transparent
+                // outlined container only, with no separate left/right/footer surface.
+                BoxWithConstraints(Modifier.fillMaxWidth().background(Color.Transparent)) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
                     val compactTextWidth = with(density) {
@@ -527,7 +529,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         )
                         IconButton(
                             onClick = { status = "Meeting attachments are coming soon" },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(40.dp),
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = RoomMuted
+                            )
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
                         }
@@ -540,6 +546,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 }
                             },
                             enabled = composer.isNotBlank(),
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = Color.White
+                            ),
                             modifier = Modifier.size(44.dp)
                                 .background(
                                     if (composer.isBlank()) Color(0xFF0A84FF) else Color(0xFFE4572E),
