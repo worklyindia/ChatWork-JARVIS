@@ -10,7 +10,10 @@ class JarvisMeetingAgentRouterTest {
         JarvisTeamMeetingEngine.Agent("voice", "Voice", "Delivery", ""),
         JarvisTeamMeetingEngine.Agent("visual", "Visual", "Visuals", ""),
         JarvisTeamMeetingEngine.Agent("editor", "Editor", "Editing", ""),
-        JarvisTeamMeetingEngine.Agent("growth", "DM & Growth", "Distribution", "")
+        JarvisTeamMeetingEngine.Agent("seo", "SEO", "Search metadata", ""),
+        JarvisTeamMeetingEngine.Agent("posting_time", "Posting Time", "Audience timing", ""),
+        JarvisTeamMeetingEngine.Agent("publishing", "Publishing", "Release checklist", ""),
+        JarvisTeamMeetingEngine.Agent("growth", "DM & Growth", "Community", "")
     )
 
     @Test fun videoEditingQuestionSelectsOnlyEditor() {
@@ -33,31 +36,14 @@ class JarvisMeetingAgentRouterTest {
         assertEquals("research", JarvisMeetingAgentRouter.select("Research, video category mein aajkal kya trend hai?", agents).id)
     }
 
-    @Test fun fullMeetingUsesRepoOrderAndSkipsUnneededVoiceAndVisual() {
+    @Test fun fullMeetingAlwaysRunsAllNineSpecialistsInFixedOrder() {
         assertEquals(
-            listOf("research", "script", "growth", "editor"),
+            listOf("research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth"),
             JarvisMeetingWorkflow.stages("Create a reel about editing", agents).map { it.id }
         )
     }
 
-    @Test fun fullMeetingIncludesVoiceForFacelessAiVoiceRequest() {
-        assertEquals(
-            listOf("research", "script", "voice", "growth", "editor"),
-            JarvisMeetingWorkflow.stages("Make a faceless reel with AI voiceover", agents).map { it.id }
-        )
-    }
-
-    @Test fun fullMeetingIncludesVisualWhenBrollIsRequested() {
-        assertEquals(
-            listOf("research", "script", "visual", "growth", "editor"),
-            JarvisMeetingWorkflow.stages("Make a reel with B-roll visuals", agents).map { it.id }
-        )
-    }
-
-    @Test fun fullMeetingRunsAllSixStagesWhenVoiceAndVisualAreNeeded() {
-        assertEquals(
-            listOf("research", "script", "voice", "visual", "growth", "editor"),
-            JarvisMeetingWorkflow.stages("Make a faceless skit with AI voice and thumbnail visuals", agents).map { it.id }
-        )
+    @Test fun normalMessageStillSelectsOnlyOneSpecialist() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Please edit my video", agents).id)
     }
 }
