@@ -269,6 +269,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f)
                     Spacer(Modifier.height(8.dp))
                     Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (userSpeaking) "Speaking" else "Listening", color = if (userSpeaking) RoomGreen else RoomMuted, fontSize = 11.sp)
                 }
             }
 
@@ -294,7 +295,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             Spacer(Modifier.height(9.dp))
                             Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                when { active -> "Speaking"; person.online -> "Connected · muted"; else -> "Add API provider" },
+                                if (active) "Speaking" else "Listening",
                                 color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
                             )
                         }
@@ -424,8 +425,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(28.dp))
-                        .background(Color(0xFF151820))
-                        .border(1.dp, Color(0xFF343B49), RoundedCornerShape(28.dp))
+                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(28.dp))
                         .padding(horizontal = 5.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -446,27 +446,19 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             inner()
                         }
                     )
-                    IconButton(onClick = { startSpeaking() }, modifier = Modifier.size(40.dp)) {
-                        Icon(if (listening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = "Meeting microphone", tint = if (listening) RoomGreen else RoomMuted, modifier = Modifier.size(22.dp))
-                    }
                     IconButton(
                         onClick = {
                             val message = composer.trim()
                             if (message.isNotBlank()) {
                                 composer = ""
                                 submitToTeam(message)
-                            } else {
-                                startSpeaking()
                             }
                         },
-                        modifier = Modifier.size(48.dp).background(Color(0xFF1685F8), CircleShape)
+                        enabled = composer.isNotBlank(),
+                        modifier = Modifier.align(Alignment.Top).padding(top = 2.dp).size(44.dp)
+                            .background(if (composer.isNotBlank()) Color(0xFF1685F8) else Color(0xFF343B49), CircleShape)
                     ) {
-                        Icon(
-                            if (composer.isNotBlank()) Icons.Default.Send else Icons.Default.GraphicEq,
-                            contentDescription = if (composer.isNotBlank()) "Send message" else "Start voice conversation",
-                            tint = Color.White,
-                            modifier = Modifier.size(25.dp)
-                        )
+                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -543,15 +535,18 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float, a
             modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
                 .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
         )
-        if (active) {
-            Box(
-                Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
-                    .background(RoomGreen, CircleShape).border(2.dp, RoomBg, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Mic, contentDescription = "Microphone on", tint = Color(0xFF101116),
-                    modifier = Modifier.size(if (avatarSize < 50.dp) 11.dp else 15.dp))
-            }
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
+                .background(if (active) RoomGreen else Color(0xFF596273), CircleShape)
+                .border(2.dp, RoomBg, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (active) Icons.Default.Mic else Icons.Default.MicOff,
+                contentDescription = if (active) "Microphone on" else "Microphone muted",
+                tint = Color.White,
+                modifier = Modifier.size(if (avatarSize < 50.dp) 11.dp else 15.dp)
+            )
         }
     }
 }
