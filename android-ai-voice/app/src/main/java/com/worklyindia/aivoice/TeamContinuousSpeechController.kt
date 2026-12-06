@@ -86,16 +86,16 @@ class TeamContinuousSpeechController(
         startRecognition()
     }
 
-    /** Keep the user's mic preference ON, but do not capture while AI audio plays. */
+    /** Pause recognition internally during AI audio; keep the meeting mic control visually ON. */
     fun pauseForAssistant() {
         if (!active || pausedForAssistant) return
         pausedForAssistant = true
         onPartialSpeech("")
-        onStatus("AI speaking · microphone paused")
+        onStatus("AI speaking")
         runCatching { recognizer?.cancel() }
     }
 
-    /** Resume only if the user originally enabled the meeting microphone. */
+    /** Resume only when the recognizer is still active; stop() means the user explicitly turned mic OFF. */
     fun resumeAfterAssistant() {
         if (!active || !pausedForAssistant) return
         pausedForAssistant = false
