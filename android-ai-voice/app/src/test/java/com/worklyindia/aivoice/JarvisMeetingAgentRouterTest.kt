@@ -17,7 +17,7 @@ class JarvisMeetingAgentRouterTest {
     )
 
     @Test fun videoEditingQuestionSelectsOnlyEditor() {
-        assertEquals("editor", JarvisMeetingAgentRouter.select("Video ban gaya, video kaise banana hai?", agents).id)
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Video editing kaise karu?", agents).id)
     }
 
     @Test fun explicitResearchNameSelectsResearch() {
@@ -36,11 +36,15 @@ class JarvisMeetingAgentRouterTest {
         assertEquals("research", JarvisMeetingAgentRouter.select("Research, video category mein aajkal kya trend hai?", agents).id)
     }
 
-    @Test fun fullMeetingAlwaysRunsAllNineSpecialistsInFixedOrder() {
+    @Test fun meetingOnlyInvitesSpecialistsRelevantToTheObjective() {
         assertEquals(
-            listOf("research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth"),
-            JarvisMeetingWorkflow.stages("Create a reel about editing", agents).map { it.id }
+            listOf("editor"),
+            JarvisMeetingWorkflow.stages("Create a reel about video editing", agents).map { it.id }
         )
+    }
+
+    @Test fun unclearMessageRoutesToHostForClarification() {
+        assertEquals("host", JarvisMeetingAgentRouter.select("Can you help me?", agents).id)
     }
 
     @Test fun normalMessageStillSelectsOnlyOneSpecialist() {
