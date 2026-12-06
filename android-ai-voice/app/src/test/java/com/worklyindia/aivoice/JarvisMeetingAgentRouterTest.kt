@@ -46,4 +46,16 @@ class JarvisMeetingAgentRouterTest {
     @Test fun normalMessageStillSelectsOnlyOneSpecialist() {
         assertEquals("editor", JarvisMeetingAgentRouter.select("Please edit my video", agents).id)
     }
+
+    @Test fun seoRequestRoutesToSeoSpecialist() {
+        assertEquals("seo", JarvisMeetingAgentRouter.select("SEO keywords and hashtags for my reel", agents).id)
+    }
+
+    @Test fun postingTimeRequestRoutesToPostingStrategist() {
+        assertEquals("posting_time", JarvisMeetingAgentRouter.select("Best time to post this reel", agents).id)
+    }
+
+    @Test fun publishingRequestRoutesToPublishingManager() {
+        assertEquals("publishing", JarvisMeetingAgentRouter.select("Prepare the publishing checklist", agents).id)
+    }
 }
