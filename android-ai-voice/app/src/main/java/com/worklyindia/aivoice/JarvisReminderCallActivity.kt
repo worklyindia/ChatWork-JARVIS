@@ -156,16 +156,33 @@ class JarvisReminderCallActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val reject = actionButton("Decline", Color.rgb(220, 62, 73))
+        val reject = actionButton("×", Color.rgb(220, 62, 73))
         reject.setOnClickListener { rejectReminder() }
-        answerButton = actionButton("Answer", Color.rgb(25, 166, 104)).apply {
+        answerButton = actionButton("☎", Color.rgb(25, 166, 104)).apply {
             alpha = 0.48f
             isEnabled = false
             setOnClickListener { answerReminder() }
         }
-        actions.addView(reject, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginEnd = dp(12) })
-        actions.addView(answerButton, LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginStart = dp(12) })
+        actions.addView(reject, LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginEnd = dp(54) })
+        actions.addView(answerButton, LinearLayout.LayoutParams(dp(76), dp(76)))
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val actionLabels = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actionLabels.addView(TextView(this).apply {
+            text = "Decline"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+        }, LinearLayout.LayoutParams(dp(76), -2).apply { marginEnd = dp(54) })
+        actionLabels.addView(TextView(this).apply {
+            text = "Answer"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+        }, LinearLayout.LayoutParams(dp(76), -2))
+        root.addView(actionLabels, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
 
         val bottomSpacer = TextView(this)
         root.addView(bottomSpacer, LinearLayout.LayoutParams(1, 0, 0.7f))
@@ -259,18 +276,23 @@ class JarvisReminderCallActivity : Activity() {
 
     private fun actionButton(label: String, color: Int) = TextView(this).apply {
         text = label
-        textSize = 16f
+        textSize = 32f
         gravity = Gravity.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply {
             setColor(color)
-            cornerRadius = dp(32).toFloat()
+            shape = GradientDrawable.OVAL
         }
         elevation = dp(5).toFloat()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    @Deprecated("Deprecated by Android")
+    override fun onBackPressed() {
+        rejectReminder()
+    }
 
     override fun onDestroy() {
         runCatching { player?.release() }
