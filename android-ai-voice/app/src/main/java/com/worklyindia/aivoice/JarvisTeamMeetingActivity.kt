@@ -470,6 +470,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
+                        // Transparent like the JARVIS chat page: only the outline is visible;
+                        // the meeting page/ambient background remains visible around and inside it.
+                        .background(Color.Transparent)
                         .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
