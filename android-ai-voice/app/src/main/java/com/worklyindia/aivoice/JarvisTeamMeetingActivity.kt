@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.layout.Layout
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.res.painterResource
@@ -374,6 +375,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             val lines = transcript.lines().filter { it.isNotBlank() }
+            var composerLineCount by remember { mutableStateOf(1) }
             val chatListState = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(lines.size) {
                 if (lines.isNotEmpty()) chatListState.animateScrollToItem(lines.lastIndex)
@@ -390,6 +392,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
             Box(Modifier.fillMaxSize().background(RoomBg)) {
+                ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
                 Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                     Row(
                         Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
@@ -453,48 +456,85 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding()
+                val expandedComposer = composerLineCount > 1
+                Layout(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(26.dp))
-                        .background(Color.Transparent)
-                        .padding(horizontal = 5.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    IconButton(onClick = { status = "Meeting attachments are coming soon" }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
-                    }
-                    BasicTextField(
-                        value = composer,
-                        onValueChange = { composer = it },
-                        modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 132.dp)
-                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                            .padding(horizontal = 5.dp, vertical = 8.dp),
-                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 23.sp),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
-                        maxLines = 5,
-                        decorationBox = { inner ->
-                            if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
-                            inner()
-                        }
-                    )
-                    IconButton(
-                        onClick = {
-                            val message = composer.trim()
-                            if (message.isNotBlank()) {
-                                composer = ""
-                                submitToTeam(message)
+                        .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
+                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    content = {
+                        BasicTextField(
+                            value = composer,
+                            onValueChange = { composer = it },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 132.dp)
+                                .padding(horizontal = 5.dp, vertical = 8.dp),
+                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
+                            maxLines = 6,
+                            onTextLayout = { layoutResult -> composerLineCount = layoutResult.lineCount },
+                            decorationBox = { inner ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
+                                    inner()
+                                }
                             }
-                        },
-                        enabled = composer.isNotBlank(),
-                        modifier = Modifier.align(Alignment.Top).padding(top = 2.dp).size(44.dp)
-                            .background(if (composer.isNotBlank()) Color(0xFF1685F8) else Color(0xFF343B49), CircleShape)
-                    ) {
-                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(22.dp))
+                        )
+                        IconButton(
+                            onClick = { status = "Meeting attachments are coming soon" },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
+                        }
+                        IconButton(
+                            onClick = {
+                                val message = composer.trim()
+                                if (message.isNotBlank()) {
+                                    composer = ""
+                                    composerLineCount = 1
+                                    submitToTeam(message)
+                                }
+                            },
+                            enabled = composer.isNotBlank(),
+                            modifier = Modifier.size(44.dp)
+                                .background(
+                                    if (composer.isBlank()) Color(0xFF0A84FF) else Color(0xFFE4572E),
+                                    CircleShape
+                                )
+                        ) {
+                            Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(25.dp))
+                        }
+                    }
+                ) { measurables, constraints ->
+                    val maxW = constraints.maxWidth
+                    val attach = measurables[1].measure(androidx.compose.ui.unit.Constraints.fixed(40.dp.roundToPx(), 40.dp.roundToPx()))
+                    val send = measurables[2].measure(androidx.compose.ui.unit.Constraints.fixed(44.dp.roundToPx(), 44.dp.roundToPx()))
+                    val fieldWidth = if (expandedComposer) {
+                        maxW.coerceAtLeast(40.dp.roundToPx())
+                    } else {
+                        (maxW - attach.width - send.width).coerceAtLeast(40.dp.roundToPx())
+                    }
+                    val field = measurables[0].measure(
+                        androidx.compose.ui.unit.Constraints(
+                            minWidth = fieldWidth,
+                            maxWidth = fieldWidth,
+                            minHeight = 40.dp.roundToPx(),
+                            maxHeight = 132.dp.roundToPx()
+                        )
+                    )
+                    val contentHeight = if (expandedComposer) field.height + 44.dp.roundToPx() else maxOf(44.dp.roundToPx(), field.height)
+                    layout(maxW, contentHeight) {
+                        if (expandedComposer) {
+                            field.place(0, 0)
+                            attach.place(0, field.height)
+                            send.place(maxW - send.width, field.height)
+                        } else {
+                            attach.place(0, (contentHeight - attach.height) / 2)
+                            field.place(attach.width, (contentHeight - field.height) / 2)
+                            send.place(maxW - send.width, (contentHeight - send.height) / 2)
+                        }
                     }
                 }
-            }
                 IconButton(
                     onClick = { showChat = false },
                     modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp)
