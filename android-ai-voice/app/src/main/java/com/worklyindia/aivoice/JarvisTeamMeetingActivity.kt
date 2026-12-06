@@ -366,17 +366,32 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
                         ) {
-                            if (!mine) {
-                                RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 34.dp)
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 290.dp)) {
-                                Text(owner, color = if (mine) RoomGreen else RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Text(body, Modifier.clip(RoundedCornerShape(17.dp)).background(if (mine) Color(0xFF203A36) else RoomTile).padding(horizontal = 14.dp, vertical = 11.dp), color = Color.White, fontSize = 14.sp)
-                            }
-                            if (mine) {
-                                Spacer(Modifier.width(8.dp))
-                                RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 34.dp)
+                            Column(
+                                horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+                                modifier = Modifier.widthIn(max = 310.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                                    modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 5.dp)
+                                ) {
+                                    if (mine) {
+                                        Text(owner, color = RoomGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.width(7.dp))
+                                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 25.dp)
+                                    } else {
+                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp)
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(owner, color = RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text(
+                                    body,
+                                    Modifier.clip(RoundedCornerShape(17.dp))
+                                        .background(if (mine) Color(0xFF203A36) else RoomTile)
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    color = Color.White, fontSize = 14.sp, lineHeight = 22.sp
+                                )
                             }
                         }
                     }
@@ -394,9 +409,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     BasicTextField(
                         value = composer,
                         onValueChange = { composer = it },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 42.dp).padding(horizontal = 5.dp, vertical = 8.dp),
-                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp, max = 132.dp)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(horizontal = 5.dp, vertical = 8.dp),
+                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 23.sp),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
+                        maxLines = 5,
                         decorationBox = { inner ->
                             if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
                             inner()
@@ -481,6 +499,9 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float, a
         "Voice" -> R.drawable.team_avatar_voice
         "Visual" -> R.drawable.team_avatar_visual
         "Editor" -> R.drawable.team_avatar_editor
+        "SEO" -> R.drawable.team_avatar_seo
+        "Posting Time" -> R.drawable.team_avatar_posting_time
+        "Publishing" -> R.drawable.team_avatar_publishing
         else -> R.drawable.team_avatar_growth
     }
     Box(Modifier.size(avatarSize), contentAlignment = Alignment.Center) {
