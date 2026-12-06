@@ -266,17 +266,16 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f)
+                    RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f, micOn = listening)
                     Spacer(Modifier.height(8.dp))
                     Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(if (userSpeaking) "Speaking" else "Listening", color = if (userSpeaking) RoomGreen else RoomMuted, fontSize = 11.sp)
                 }
             }
 
-            // Keep all nine profiles stationary when their complete grid fits.
-            // Enable vertical scrolling only on compact screens where rows would be clipped.
+            // Compact 3-column grid: LazyColumn only scrolls naturally when its content
+            // exceeds the available height; when all nine fit, there is no scroll range.
             val participantGroups = participants.chunked(3)
-            val estimatedGridHeight = (participantGroups.size * 130 + (participantGroups.size - 1).coerceAtLeast(0) * 22 + 20).dp
 
             @Composable
             fun ParticipantGroupRow(group: List<RoomPerson>) {
@@ -290,13 +289,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             RoomAgentAvatar(
                                 person = person,
                                 active = active,
-                                pulse = if (active) pulse else 1f
+                                pulse = if (active) pulse else 1f,
+                                avatarSize = 72.dp
                             )
-                            Spacer(Modifier.height(9.dp))
-                            Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(4.dp))
+                            Text(person.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (active) "Speaking" else "Listening",
-                                color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
+                                color = if (active) RoomGreen else RoomMuted, fontSize = 9.sp, maxLines = 1
                             )
                         }
                     }
@@ -305,21 +305,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
 
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                if (maxHeight >= estimatedGridHeight) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(22.dp)
-                    ) {
-                        participantGroups.forEach { group -> ParticipantGroupRow(group) }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(22.dp)
-                    ) {
-                        items(participantGroups) { group -> ParticipantGroupRow(group) }
-                    }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(participantGroups) { group -> ParticipantGroupRow(group) }
                 }
             }
 
@@ -498,7 +489,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 } else participants.forEach { person ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoomAgentAvatar(person, speaking == person.name || (person.name == "You" && userSpeaking), 1f)
+                        RoomAgentAvatar(
+                            person,
+                            speaking == person.name || (person.name == "You" && userSpeaking),
+                            1f,
+                            micOn = if (person.name == "You") listening else speaking == person.name
+                        )
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = RoomMuted, fontSize = 10.sp)
@@ -515,7 +511,13 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
 private data class RoomPerson(val name: String, val role: String, val online: Boolean)
 
 @Composable
-private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float, avatarSize: androidx.compose.ui.unit.Dp = 92.dp) {
+private fun RoomAgentAvatar(
+    person: RoomPerson,
+    active: Boolean,
+    pulse: Float,
+    avatarSize: androidx.compose.ui.unit.Dp = 92.dp,
+    micOn: Boolean = active
+) {
     val avatar = when (person.name) {
         "You" -> R.drawable.team_avatar_you
         "Research" -> R.drawable.team_avatar_research
@@ -537,13 +539,13 @@ private fun RoomAgentAvatar(person: RoomPerson, active: Boolean, pulse: Float, a
         )
         Box(
             Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
-                .background(if (active) RoomGreen else Color(0xFF596273), CircleShape)
+                .background(if (micOn) RoomGreen else Color(0xFF596273), CircleShape)
                 .border(2.dp, RoomBg, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                if (active) Icons.Default.Mic else Icons.Default.MicOff,
-                contentDescription = if (active) "Microphone on" else "Microphone muted",
+                if (micOn) Icons.Default.Mic else Icons.Default.MicOff,
+                contentDescription = if (micOn) "Microphone on" else "Microphone muted",
                 tint = Color.White,
                 modifier = Modifier.size(if (avatarSize < 50.dp) 11.dp else 15.dp)
             )
