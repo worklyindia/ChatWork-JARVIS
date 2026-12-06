@@ -96,7 +96,7 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
             builder.addAction(android.R.drawable.ic_menu_call, "Answer", answer)
         }
         val notification = builder.build()
-
+        manager.notify(id, notification)
     }
     private fun rescheduleAfterBoot(context: Context) {
         val prefs = context.getSharedPreferences("chatwork_assistant_tools", Context.MODE_PRIVATE)
