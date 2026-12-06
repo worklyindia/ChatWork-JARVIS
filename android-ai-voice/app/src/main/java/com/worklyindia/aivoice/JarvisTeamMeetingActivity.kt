@@ -459,7 +459,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
                     val compactTextWidth = with(density) {
-                        (maxWidth - 40.dp - 44.dp - 24.dp).coerceAtLeast(40.dp).roundToPx()
+                        (maxWidth - 40.dp - 44.dp - 32.dp - 12.dp - 10.dp).coerceAtLeast(40.dp).roundToPx()
                     }
                     val expandedComposer = composer.contains('\n') || textMeasurer.measure(
                         text = androidx.compose.ui.text.AnnotatedString(composer),
