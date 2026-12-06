@@ -7,66 +7,73 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import java.util.Locale
 
 /**
- * Foreground full-duplex meeting input. Restarts Android ASR after each utterance
- * and exposes partial user speech so the activity can stop the current AI turn.
- * The controller is active only while the user has explicitly enabled the room mic.
+ * Half-duplex meeting voice input.
+ * Partial results are shown live in the meeting composer. A final result is
+ * emitted after Android detects the end of the user's utterance. During AI TTS,
+ * recognition is cancelled and held until the complete queued reply finishes.
  */
 class TeamContinuousSpeechController(
     context: Context,
     private val languageTag: String,
     private val onSpeech: (String) -> Unit,
-    private val onBargeIn: () -> Unit,
+    private val onPartialSpeech: (String) -> Unit,
     private val onStatus: (String) -> Unit
 ) : AutoCloseable {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val recognizer: SpeechRecognizer? =
         if (SpeechRecognizer.isRecognitionAvailable(appContext)) SpeechRecognizer.createSpeechRecognizer(appContext) else null
+
     @Volatile private var active = false
-    @Volatile private var assistantSpeech = ""
-    @Volatile private var bargeInSent = false
+    @Volatile private var pausedForAssistant = false
 
     init {
         recognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: android.os.Bundle?) {
-                if (active) onStatus("MIC ON · Listening continuously")
+                if (active && !pausedForAssistant) onStatus("MIC ON · Listening continuously")
             }
+
             override fun onBeginningOfSpeech() {
-                if (active) onStatus("Hearing you…")
+                if (active && !pausedForAssistant) onStatus("Hearing you…")
             }
+
             override fun onRmsChanged(rmsdB: Float) = Unit
             override fun onBufferReceived(buffer: ByteArray?) = Unit
+
             override fun onEndOfSpeech() {
-                if (active) onStatus("Processing voice…")
+                if (active && !pausedForAssistant) onStatus("Processing voice…")
             }
+
             override fun onError(error: Int) {
-                if (active) {
+                if (active && !pausedForAssistant) {
                     onStatus("MIC ON · Reconnecting…")
-                    main.postDelayed({ if (active) startRecognition() }, if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 900L else 450L)
+                    main.postDelayed(
+                        { if (active && !pausedForAssistant) startRecognition() },
+                        if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 900L else 450L
+                    )
                 }
             }
+
             override fun onResults(results: android.os.Bundle?) {
-                val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                if (active && phrase.isNotBlank() && !isAssistantEcho(phrase)) {
-                    assistantSpeech = ""
-                    bargeInSent = false
+                if (!active || pausedForAssistant) return
+                val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull().orEmpty().trim()
+                if (phrase.isNotBlank()) {
+                    onPartialSpeech("")
                     onSpeech(phrase)
                 }
-                if (active) main.postDelayed({ if (active) startRecognition() }, 280L)
+                main.postDelayed({ if (active && !pausedForAssistant) startRecognition() }, 280L)
             }
+
             override fun onPartialResults(partialResults: android.os.Bundle?) {
-                val phrase = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                if (active && phrase.isNotBlank() && assistantSpeech.isNotBlank() &&
-                    !isAssistantEcho(phrase) && !bargeInSent
-                ) {
-                    bargeInSent = true
-                    assistantSpeech = ""
-                    onBargeIn()
-                }
+                if (!active || pausedForAssistant) return
+                val phrase = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull().orEmpty().trim()
+                if (phrase.isNotBlank()) onPartialSpeech(phrase)
             }
+
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
         })
     }
@@ -75,23 +82,37 @@ class TeamContinuousSpeechController(
         check(recognizer != null) { "Speech recognition is unavailable on this device." }
         if (active) return
         active = true
+        pausedForAssistant = false
+        startRecognition()
+    }
+
+    /** Keep the user's mic preference ON, but do not capture while AI audio plays. */
+    fun pauseForAssistant() {
+        if (!active || pausedForAssistant) return
+        pausedForAssistant = true
+        onPartialSpeech("")
+        onStatus("AI speaking · microphone paused")
+        runCatching { recognizer?.cancel() }
+    }
+
+    /** Resume only if the user originally enabled the meeting microphone. */
+    fun resumeAfterAssistant() {
+        if (!active || !pausedForAssistant) return
+        pausedForAssistant = false
+        onStatus("MIC ON · Listening continuously")
         startRecognition()
     }
 
     fun stop() {
         active = false
-        bargeInSent = false
+        pausedForAssistant = false
+        onPartialSpeech("")
         runCatching { recognizer?.cancel() }
-    }
-
-    fun setAssistantSpeech(text: String) {
-        assistantSpeech = text.lowercase(Locale.ROOT)
-        bargeInSent = false
     }
 
     private fun startRecognition() {
         val current = recognizer ?: return
-        if (!active) return
+        if (!active || pausedForAssistant) return
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
@@ -99,20 +120,15 @@ class TeamContinuousSpeechController(
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+            // Ask Android ASR to finalize promptly after the user pauses.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 250L)
         }
         runCatching { current.startListening(intent) }.onFailure {
             onStatus("Reconnecting microphone…")
-            main.postDelayed({ if (active) startRecognition() }, 650L)
+            main.postDelayed({ if (active && !pausedForAssistant) startRecognition() }, 650L)
         }
-    }
-
-    private fun isAssistantEcho(phrase: String): Boolean {
-        val spoken = assistantSpeech.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
-        val heard = phrase.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
-        if (spoken.isBlank() || heard.isBlank()) return false
-        if (spoken.contains(heard) || heard.contains(spoken)) return true
-        val words = heard.split(Regex("\\s+")).filter { it.length > 2 }
-        return words.isNotEmpty() && words.count { spoken.contains(it) }.toFloat() / words.size >= 0.72f
     }
 
     override fun close() {
