@@ -58,7 +58,7 @@ class JarvisTeamMeetingEngine(
                         appendLine(userMessage.take(3000))
                         appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
                         if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
-                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 70 words. Do not answer another specialist's topic. Use recent context only to resolve references or speech-to-text errors. If the intent is still unclear, do not guess; ask exactly one short clarification question. Output only natural spoken sentences: no role name, no 'Team reply' label, no markdown, no asterisks, no bold markers, no decorative symbols.")
+                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 100 words. Understand the user's intent from the current message, prior conversation, common Hinglish/Hindi/Gujarati phrasing and likely speech-to-text mistakes. Do not ask what the user wants when a reasonable interpretation is available. Make sensible, low-risk assumptions and state them briefly only when useful. Give the best practical result immediately: a clear recommendation, concrete steps, examples, or ready-to-use output as appropriate. Ask at most ONE short clarification question only when a missing essential detail makes a correct/useful answer impossible; otherwise proceed. Do not answer another specialist's topic. Output only natural spoken sentences: no role name, no 'Team reply' label, no markdown, no asterisks, no bold markers, no decorative symbols.")
                     }
                     val result = JarvisProviderInferenceEngine.generate(
                         provider,
@@ -139,8 +139,8 @@ class JarvisTeamMeetingEngine(
                         appendLine("Previous team handoffs (use them only when relevant; do not repeat or contradict them):")
                         appendLine(handoffs.toString().takeLast(6500))
                         appendLine("Only the specialists selected for this objective may contribute. Unselected specialists must remain completely silent. Do not invent work merely to fill a nine-person sequence.")
-                        appendLine("Before replying, silently verify: (1) is the objective understandable, including likely speech-to-text errors and recent context, (2) am I answering the exact topic, (3) is this my role's responsibility, (4) am I adding useful non-duplicate information? If the objective remains unclear, ask one concise clarification instead of guessing. Rewrite or stay silent if any role/relevance check fails.")
-                        appendLine("Give only your own concise, actionable contribution. Mention or hand off to another role only when the objective contains a real task for that role; never change the meeting topic.")
+                        appendLine("Before replying, silently infer the most likely intent from the wording, recent context, language mix and likely speech-to-text errors. Do not interrupt the user with questions for details that can reasonably be assumed. If minor details are missing, choose sensible low-risk defaults and deliver a complete practical answer. Ask at most ONE concise question only if an essential missing fact prevents a useful/correct result; otherwise state the assumption briefly and proceed. Verify that every sentence answers the locked objective, belongs to your specialist role and adds non-duplicate value.")
+                        appendLine("Give your own result-first contribution: lead with the answer/recommendation, then exact actionable steps or a usable example. Avoid generic commentary, repeated summaries and unnecessary questions. Mention or hand off to another role only when the objective contains a real task for that role; never change the meeting topic.")
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
                         append("Write only your own natural spoken answer, maximum 90 words. Do not include your role name, speaker label, 'Team reply', markdown, asterisks, bold markers, or decorative symbols. The app displays the speaker name separately.")
                     }
@@ -179,7 +179,10 @@ class JarvisTeamMeetingEngine(
 internal object JarvisMeetingWorkflow {
     fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
         val ids = JarvisMeetingAgentRouter.selectRelevantIds(topic)
-        return ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }
+        val selected = ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }
+        // If deterministic topic matching misses a natural-language request, keep the team helpful:
+        // Research handles broad/general questions and uses context rather than asking the user to pick a role.
+        return selected.ifEmpty { listOfNotNull(agents.firstOrNull { it.id == "research" }) }
     }
 }
 
@@ -321,7 +324,8 @@ internal object JarvisMeetingAgentRouter {
     fun select(message: String, agents: List<JarvisTeamMeetingEngine.Agent>): JarvisTeamMeetingEngine.Agent {
         val id = selectRelevantIds(message).firstOrNull()
         return id?.let { selected -> agents.firstOrNull { it.id == selected } }
-            ?: JarvisTeamMeetingEngine.Agent("host", "Host", "Meeting coordinator", "Ask one concise clarification question when no specialist matches confidently.")
+            ?: agents.firstOrNull { it.id == "research" }
+            ?: JarvisTeamMeetingEngine.Agent("research", "Research", "General problem solving", "Infer intent from context and provide a practical result.")
     }
 }
 
