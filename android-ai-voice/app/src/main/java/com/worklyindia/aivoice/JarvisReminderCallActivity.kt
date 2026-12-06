@@ -80,125 +80,193 @@ class JarvisReminderCallActivity : Activity() {
         val night = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val navy = if (night) Color.rgb(7, 16, 32) else Color.rgb(241, 246, 252)
-        val primary = if (night) Color.WHITE else Color.rgb(19, 35, 54)
-        val secondary = if (night) Color.rgb(177, 194, 214) else Color.rgb(93, 111, 132)
+        val backgroundTop = if (night) Color.rgb(12, 18, 30) else Color.rgb(224, 232, 243)
+        val backgroundBottom = if (night) Color.rgb(4, 9, 18) else Color.rgb(244, 247, 251)
+        val primary = if (night) Color.rgb(248, 249, 252) else Color.rgb(20, 28, 40)
+        val secondary = if (night) Color.rgb(178, 188, 204) else Color.rgb(91, 103, 120)
+        val surface = if (night) Color.argb(116, 255, 255, 255) else Color.argb(176, 255, 255, 255)
+        val outline = if (night) Color.argb(38, 255, 255, 255) else Color.argb(120, 255, 255, 255)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(30), dp(28), dp(34))
+            setPadding(dp(24), dp(24), dp(24), dp(30))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                if (night) intArrayOf(navy, Color.rgb(15, 39, 68), Color.rgb(6, 18, 36))
-                else intArrayOf(navy, Color.rgb(225, 236, 249), Color.rgb(245, 248, 252))
+                intArrayOf(backgroundTop, if (night) Color.rgb(27, 39, 59) else Color.rgb(205, 220, 238), backgroundBottom)
             )
         }
+
         root.addView(TextView(this).apply {
             text = "CHATWORK  ·  JARVIS"
             textSize = 12f
-            letterSpacing = 0.18f
+            letterSpacing = 0.16f
             gravity = Gravity.CENTER
             setTextColor(secondary)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        }, LinearLayout.LayoutParams(-1, dp(36)))
+        }, LinearLayout.LayoutParams(-1, dp(38)))
 
-        val spacerTop = TextView(this)
-        root.addView(spacerTop, LinearLayout.LayoutParams(1, 0, 0.9f))
+        root.addView(TextView(this).apply {
+            text = "Reminder call"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(8), 0, dp(12))
+        }, LinearLayout.LayoutParams(-1, -2))
 
+        val topSpacer = TextView(this)
+        root.addView(topSpacer, LinearLayout.LayoutParams(1, 0, 0.75f))
+
+        val avatarHalo = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = rounded(surface, dp(42), outline)
+            elevation = dp(10).toFloat()
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+        }
         val avatar = TextView(this).apply {
             text = "J"
             textSize = 48f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = Typeface.create("sans-serif", Typeface.MEDIUM)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(77, 142, 245), Color.rgb(47, 83, 176))
+                intArrayOf(Color.rgb(91, 151, 239), Color.rgb(48, 91, 177))
             ).apply { shape = GradientDrawable.OVAL }
-            elevation = dp(12).toFloat()
         }
-        root.addView(avatar, LinearLayout.LayoutParams(dp(116), dp(116)))
+        avatarHalo.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
+        root.addView(avatarHalo, LinearLayout.LayoutParams(-2, -2))
 
         root.addView(TextView(this).apply {
-            text = "JARVIS Reminder"
-            textSize = 29f
+            text = "JARVIS"
+            textSize = 30f
             gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            typeface = Typeface.create("sans-serif", Typeface.MEDIUM)
             setTextColor(primary)
-            setPadding(0, dp(25), 0, dp(7))
+            setPadding(0, dp(26), 0, dp(4))
         }, LinearLayout.LayoutParams(-1, -2))
 
         root.addView(TextView(this).apply {
             text = "INCOMING REMINDER"
-            textSize = 12f
-            letterSpacing = 0.16f
+            textSize = 11f
+            letterSpacing = 0.18f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(3), 0, dp(18))
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val reminderCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(surface, dp(24), outline)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            elevation = dp(3).toFloat()
+        }
+        reminderCard.addView(TextView(this).apply {
+            text = "REMINDER"
+            textSize = 10f
+            letterSpacing = 0.14f
             gravity = Gravity.CENTER
             setTextColor(secondary)
         }, LinearLayout.LayoutParams(-1, -2))
-
-        root.addView(TextView(this).apply {
+        reminderCard.addView(TextView(this).apply {
             text = reminderTitle
-            textSize = 19f
+            textSize = 18f
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(primary)
-            setLineSpacing(dp(4).toFloat(), 1f)
-            setPadding(dp(8), dp(20), dp(8), dp(12))
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(0, dp(8), 0, dp(3))
         }, LinearLayout.LayoutParams(-1, -2))
+        root.addView(reminderCard, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
 
         statusView = TextView(this).apply {
             text = "Preparing reminder voice…"
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(secondary)
-            setPadding(0, dp(8), 0, dp(12))
+            setPadding(0, dp(14), 0, dp(4))
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
 
-        root.addView(TextView(this).apply {
-            text = "Answer to hear your reminder"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(secondary)
-            setPadding(0, dp(8), 0, dp(22))
-        }, LinearLayout.LayoutParams(-1, -2))
+        val spacer = TextView(this)
+        root.addView(spacer, LinearLayout.LayoutParams(1, 0, 0.85f))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val reject = actionButton("×", Color.rgb(220, 62, 73))
-        reject.setOnClickListener { rejectReminder() }
-        answerButton = actionButton("☎", Color.rgb(25, 166, 104)).apply {
+        val decline = callAction("Decline", "×", Color.rgb(218, 70, 78), outline).apply {
+            setOnClickListener { rejectReminder() }
+        }
+        answerButton = callAction("Answer", "↗", Color.rgb(34, 157, 103), outline).apply {
             alpha = 0.48f
             isEnabled = false
             setOnClickListener { answerReminder() }
         }
-        actions.addView(reject, LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginEnd = dp(54) })
-        actions.addView(answerButton, LinearLayout.LayoutParams(dp(76), dp(76)))
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        val actionLabels = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        actionLabels.addView(TextView(this).apply {
-            text = "Decline"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(secondary)
-        }, LinearLayout.LayoutParams(dp(76), -2).apply { marginEnd = dp(54) })
-        actionLabels.addView(TextView(this).apply {
-            text = "Answer"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(secondary)
-        }, LinearLayout.LayoutParams(dp(76), -2))
-        root.addView(actionLabels, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        actions.addView(decline, LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+            marginEnd = dp(12)
+        })
+        actions.addView(answerButton, LinearLayout.LayoutParams(0, dp(82), 1f).apply {
+            marginStart = dp(12)
+        })
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
 
-        val bottomSpacer = TextView(this)
-        root.addView(bottomSpacer, LinearLayout.LayoutParams(1, 0, 0.7f))
+        root.addView(TextView(this).apply {
+            text = "Answer to hear your reminder"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(15), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
+
         setContentView(root)
+        root.alpha = 0f
+        root.animate().alpha(1f).setDuration(260L).start()
     }
+
+    private fun rounded(fill: Int, radius: Int, stroke: Int) =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radius.toFloat()
+            setStroke(dp(1), stroke)
+        }
+
+    private fun callAction(label: String, symbol: String, color: Int, stroke: Int) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(38, 255, 255, 255)),
+                GradientDrawable().apply {
+                    setColor(color)
+                    cornerRadius = dp(25).toFloat()
+                    setStroke(dp(1), stroke)
+                },
+                null
+            )
+            elevation = dp(4).toFloat()
+            isClickable = true
+            isFocusable = true
+            addView(TextView(this@JarvisReminderCallActivity).apply {
+                text = symbol
+                textSize = 27f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(-1, dp(42)))
+            addView(TextView(this@JarvisReminderCallActivity).apply {
+                text = label
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(-1, dp(22)))
+        }
 
     private fun prepareReminderAudio() {
         ready.set(false)
