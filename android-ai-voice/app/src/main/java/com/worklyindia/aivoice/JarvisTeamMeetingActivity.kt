@@ -375,7 +375,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             val lines = transcript.lines().filter { it.isNotBlank() }
-            var composerLineCount by remember { mutableStateOf(1) }
             val chatListState = androidx.compose.foundation.lazy.rememberLazyListState()
             LaunchedEffect(lines.size) {
                 if (lines.isNotEmpty()) chatListState.animateScrollToItem(lines.lastIndex)
@@ -456,8 +455,18 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                val expandedComposer = composerLineCount > 1
-                Layout(
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val compactTextWidth = with(density) {
+                        (maxWidth - 40.dp - 44.dp - 24.dp).coerceAtLeast(40.dp).roundToPx()
+                    }
+                    val expandedComposer = composer.contains('\n') || textMeasurer.measure(
+                        text = androidx.compose.ui.text.AnnotatedString(composer),
+                        style = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                        constraints = androidx.compose.ui.unit.Constraints(maxWidth = compactTextWidth)
+                    ).lineCount > 1
+                    Layout(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
@@ -472,7 +481,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
                             maxLines = 6,
-                            onTextLayout = { layoutResult -> composerLineCount = layoutResult.lineCount },
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
                                     if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
@@ -491,7 +499,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 val message = composer.trim()
                                 if (message.isNotBlank()) {
                                     composer = ""
-                                    composerLineCount = 1
                                     submitToTeam(message)
                                 }
                             },
@@ -534,6 +541,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             send.place(maxW - send.width, (contentHeight - send.height) / 2)
                         }
                     }
+                }
                 }
                 IconButton(
                     onClick = { showChat = false },
