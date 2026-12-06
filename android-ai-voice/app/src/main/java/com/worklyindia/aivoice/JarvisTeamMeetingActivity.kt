@@ -277,7 +277,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     )
 
     Surface(Modifier.fillMaxSize(), color = RoomBg) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        Box(Modifier.fillMaxSize()) {
+            // Reuse the same subtle moving particle constellation and ambient color fields
+            // as the AI chat screen, kept behind all meeting controls and labels.
+            ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
+            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
                     elapsedSeconds < 60L -> "%02d".format(elapsedSeconds)
@@ -317,7 +321,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 person = person,
                                 active = active,
                                 pulse = if (active) pulse else 1f,
-                                avatarSize = 80.dp
+                                avatarSize = 86.dp
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(person.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -359,6 +363,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
                     Text("End", color = RoomMuted, fontSize = 9.sp)
                 }
+            }
             }
         }
     }
