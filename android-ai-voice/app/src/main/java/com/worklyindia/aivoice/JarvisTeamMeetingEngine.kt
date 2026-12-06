@@ -68,6 +68,19 @@ class JarvisTeamMeetingEngine(
         }
     }
 
+    private fun roleDirective(id: String): String = when (id) {
+        "research" -> "Establish only the facts, assumptions, audience and constraints needed for this exact topic. Separate verified facts from estimates; do not invent research."
+        "script" -> "Turn the agreed objective into the core idea, structure, hook or wording needed. Do not drift into SEO, visuals or publishing unless the objective explicitly asks."
+        "voice" -> "Explain how the content or response should sound: language, tone, pacing, pronunciation and audience clarity. Stay anchored to this topic."
+        "visual" -> "Give visual direction that directly supports this topic: scene, layout, framing, color or thumbnail concept. Do not rewrite the whole script."
+        "editor" -> "Check the proposed solution for correctness, missing steps, contradictions and practical risks. Correct only issues relevant to this objective."
+        "seo" -> "Provide discoverability elements only when applicable: accurate title, keywords, description and hashtags. If not applicable, give a short useful note rather than forcing SEO."
+        "posting_time" -> "Address timing, scheduling and measurement only if distribution or publishing is part of the objective. Never invent guaranteed peak times."
+        "publishing" -> "Give the exact release, upload or completion checklist only when the objective requires delivery or publishing. Never claim an action was performed."
+        "growth" -> "Cover audience response, community, comments, DM or distribution only where it advances the objective. Never claim to send messages."
+        else -> "Contribute only information directly relevant to the locked objective."
+    }
+
     /** Serial creator meeting: all nine specialists contribute in a fixed handoff order. */
     fun startMeeting(userMessage: String, priorTranscript: String = "") {
         require(userMessage.isNotBlank()) { "Add a topic after /meeting." }
@@ -90,11 +103,15 @@ class JarvisTeamMeetingEngine(
                         appendLine("You are participating in a structured Editz Agents creator meeting.")
                         appendLine("Boss's objective: $topic")
                         appendLine("Your role: ${agent.name} — ${agent.role}.")
-                        appendLine("Follow the role instructions. Use simple Hinglish/Roman Hindi unless the user uses English.")
-                        appendLine("Previous team handoffs (use them; do not repeat them):")
+                        appendLine("LOCKED TOPIC: Answer only the Boss's objective stated above. Treat earlier transcript and handoffs as supporting context, never as a new question or a replacement topic.")
+                        appendLine("ROLE-OWNED CONTRIBUTION: ${roleDirective(agent.id)}")
+                        appendLine("Relevance test: every sentence must directly help achieve the locked objective from your specialist role. If a detail is outside your role, do not guess or take over another specialist's work.")
+                        appendLine("Use simple Hinglish/Roman Hindi unless the user uses English. Keep names, numbers and requested constraints consistent with earlier handoffs.")
+                        appendLine("Previous team handoffs (use them only when relevant; do not repeat or contradict them):")
                         appendLine(handoffs.toString().takeLast(6500))
-                        appendLine("Meeting sequence: Research → Script → Voice → Visual → Editor → SEO → Posting Time → Publishing → DM & Growth. All nine specialists must contribute once in this exact order.")
-                        appendLine("Give your own concise contribution, then one explicit handoff to the next specialist.")
+                        appendLine("Meeting sequence: Research → Script → Voice → Visual → Editor → SEO → Posting Time → Publishing → DM & Growth. All nine specialists contribute once in this exact order, but each must add a different role-specific piece to the SAME locked objective.")
+                        appendLine("Before replying, silently verify: (1) am I answering the Boss's exact topic, (2) is this my role's responsibility, (3) am I adding new useful information instead of repeating a previous member? Rewrite if any answer is no.")
+                        appendLine("Give only your own concise, actionable contribution. Handoff must name the next role and the specific unresolved subtask they should address; never change the meeting topic.")
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
                         append("Start with a one-line meeting report prefixed with your role name. Keep this stage to 90 words maximum.")
                     }
@@ -159,7 +176,10 @@ internal object JarvisMeetingAgentRouter {
             has("best time to post", "posting time", "post timing", "when should i post", "schedule time") -> "posting_time"
             has("publish", "upload post", "publishing checklist", "schedule post") -> "publishing"
             has("dm", "comment to dm", "follow gate", "distribution", "audience", "growth", "marketing", "reach") -> "growth"
-            else -> "script"
+            has("why", "what is", "how does", "explain", "compare", "difference", "કેમ", "શું છે", "કેવી રીતે", "क्यों", "क्या है", "कैसे") -> "research"
+            has("fix", "bug", "error", "not working", "problem", "issue", "સુધારો", "ખામી", "ठीक", "समस्या") -> "editor"
+            has("write", "draft", "make", "create", "prepare", "બનાવો", "લખો", "बनाओ", "लिखो") -> "script"
+            else -> "research"
         }
         return agents.firstOrNull { it.id == selected } ?: agents.first()
     }
