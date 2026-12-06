@@ -265,8 +265,12 @@ internal object JarvisMeetingAgentRouter {
         "posting_time" to listOf(
             "posting time", "post time", "best time to post", "when should i post",
             "post schedule", "schedule timing", "audience active", "upload timing",
-            "ક્યારે પોસ્ટ", "પોસ્ટ કરવાનો સમય", "पोस्ट कब", "पोस्ट करने का समय",
-            "किस समय पोस्ट"
+            "video public", "public karun", "public karu", "kab public", "kis time public",
+            "video publish", "publish time", "when to publish", "what time to publish",
+            "video kab dalu", "video kab upload karu", "kis time upload", "kab upload karun",
+            "ક્યારે પોસ્ટ", "પોસ્ટ કરવાનો સમય", "વિડિયો ક્યારે મૂકવો", "કયા સમયે પબ્લિશ",
+            "पोस्ट कब", "पोस्ट करने का समय", "किस समय पोस्ट", "वीडियो कब पब्लिक",
+            "किस समय पब्लिक", "कब पब्लिश करूं", "वीडियो कब डालूं", "किस समय अपलोड"
         ),
         "publishing" to listOf(
             "publish", "publishing", "upload post", "upload video", "release checklist",
