@@ -179,9 +179,7 @@ class JarvisTeamMeetingEngine(
 internal object JarvisMeetingWorkflow {
     fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
         val ids = JarvisMeetingAgentRouter.selectRelevantIds(topic)
-        return ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }.ifEmpty {
-            listOfNotNull(agents.firstOrNull { it.id == "research" })
-        }
+        return ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }
     }
 }
 
@@ -222,7 +220,7 @@ internal object JarvisMeetingAgentRouter {
             "growth" to "growth"
         )
         for ((label, id) in aliases) {
-            val callPattern = Regex("^(hey |hello )?$label(?:$|[,!:]|\\s+(suno|please|batao|reply|answer|help|listen|ji|karo|bol|tell me)\\b)")
+            val callPattern = Regex("^(hey |hello )?$label(?:$|[,!:]|\\s+(suno|please|batao|reply|answer|help|listen|ji|ko|karo|bol|tell me)\\b)")
             if (callPattern.containsMatchIn(text)) return id
         }
         return null
@@ -230,7 +228,7 @@ internal object JarvisMeetingAgentRouter {
 
     private val terms: Map<String, List<String>> = mapOf(
         "research" to listOf(
-            "research", "fact", "facts", "evidence", "statistics", "survey", "source", "data",
+            "fact", "facts", "evidence", "statistics", "survey", "source", "data", "research karo", "research on", "research about",
             "compare", "comparison", "difference", "trend", "trending", "latest", "competitor",
             "market", "સંશોધન", "તથ્યો", "માહિતી", "રિસર્ચ", "जानकारी", "तथ्य", "रिसर्च", "तुलना", "ट्रेंड"
         ),
