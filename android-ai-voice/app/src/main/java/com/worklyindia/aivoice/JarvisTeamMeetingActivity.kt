@@ -253,7 +253,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
             onSpeech = { phrase -> main.post { userSpeaking = false; submitToTeam(phrase) } },
             onBargeIn = { main.post { userSpeaking = true; tts.stop(); engine.stop(); speaking = ""; currentSpokenReply = ""; status = "You interrupted · listening" } },
-            onStatus = { message -> main.post { if (listening) { status = message; userSpeaking = message.contains("Hearing you", ignoreCase = true) } } }
+            onStatus = { message -> main.post { status = message; userSpeaking = message.contains("Hearing you", ignoreCase = true) } }
         )
     }
     LaunchedEffect(currentSpokenReply) { continuousSpeech.setAssistantSpeech(currentSpokenReply) }
@@ -264,7 +264,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         else status = "Microphone permission is required"
     }
     fun startSpeaking() {
-        if (listening) { listening = false; continuousSpeech.stop(); status = "MIC OFF"; return }
+        if (listening) { listening = false; userSpeaking = false; continuousSpeech.stop(); status = "MIC OFF"; return }
         if (micPermission) { listening = true; runCatching { continuousSpeech.start() }.onFailure { listening = false; status = it.message ?: "Microphone unavailable" } }
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -296,7 +296,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f, micOn = listening)
                     Spacer(Modifier.height(8.dp))
                     Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (userSpeaking) "Speaking" else "Listening", color = if (userSpeaking) RoomGreen else RoomMuted, fontSize = 11.sp)
+                    Text(if (!listening) "Mic off" else if (userSpeaking) "Speaking" else "Listening", color = if (listening && userSpeaking) RoomGreen else RoomMuted, fontSize = 11.sp)
                 }
             }
 
@@ -317,13 +317,13 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 person = person,
                                 active = active,
                                 pulse = if (active) pulse else 1f,
-                                avatarSize = 72.dp
+                                avatarSize = 80.dp
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(person.name, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(person.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (active) "Speaking" else "Listening",
-                                color = if (active) RoomGreen else RoomMuted, fontSize = 9.sp, maxLines = 1
+                                color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
                             )
                         }
                     }
@@ -354,7 +354,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
-                        onClick = { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
+                        onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
                         modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
                     Text("End", color = RoomMuted, fontSize = 9.sp)
