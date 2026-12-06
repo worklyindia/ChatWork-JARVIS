@@ -47,9 +47,10 @@ class JarvisTeamMeetingEngine(
             var completed = 0
             if (!cancelled.get() && !Thread.currentThread().isInterrupted) {
                 try {
-                    if (greeting != null) {
+                    if (greeting != null || agent.id == "host") {
+                        val hostReply = greeting ?: "Boss, is message ka specialist topic clear nahi hua. Aap bataiye—Research, Script, Voice, Visual, Editing, SEO, Posting, Publishing ya Growth mein kis kaam par help chahiye?"
                         listener.onAgentStarted(agent, provider.provider.label, provider.model)
-                        listener.onAgentReply(agent, provider.provider.label, provider.model, greeting)
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, hostReply)
                         completed = 1
                     } else {
                     val prompt = buildString {
@@ -57,14 +58,14 @@ class JarvisTeamMeetingEngine(
                         appendLine(userMessage.take(3000))
                         appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
                         if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
-                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 70 words. Do not answer another specialist's topic. Use recent context only to resolve references or speech-to-text errors. If the intent is still unclear, do not guess; ask exactly one short clarification question.")
+                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 70 words. Do not answer another specialist's topic. Use recent context only to resolve references or speech-to-text errors. If the intent is still unclear, do not guess; ask exactly one short clarification question. Output only natural spoken sentences: no role name, no 'Team reply' label, no markdown, no asterisks, no bold markers, no decorative symbols.")
                     }
                     val result = JarvisProviderInferenceEngine.generate(
                         provider,
                         JarvisInferenceRequest(prompt, agent.system + " You are the sole speaker for this user turn. No other agent will reply.", 0.35, 130, 45_000)
                     )
                     if (!cancelled.get()) {
-                        listener.onAgentReply(agent, provider.provider.label, provider.model, result.text.trim())
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, JarvisTeamReplyFormatter.clean(result.text))
                         completed = 1
                     }
                     }
@@ -109,6 +110,15 @@ class JarvisTeamMeetingEngine(
                 return@submit
             }
             val stages = JarvisMeetingWorkflow.stages(topic, agents)
+            if (stages.isEmpty()) {
+                val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host.")
+                val provider = providers.first()
+                listener.onStatus("No specialist matched confidently; Host is asking for clarification.")
+                listener.onAgentStarted(host, provider.provider.label, provider.model)
+                if (!cancelled.get()) listener.onAgentReply(host, provider.provider.label, provider.model, "Boss, topic clear nahi hua. Aap thoda specific bataiye, kis kaam par discussion chahiye?")
+                listener.onRoundFinished(if (cancelled.get()) 0 else 1, 1)
+                return@submit
+            }
             listener.onStatus("JARVIS selected ${stages.size} role-relevant specialist(s). Unrelated members will stay silent.")
             val handoffs = StringBuilder()
             if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
@@ -132,14 +142,15 @@ class JarvisTeamMeetingEngine(
                         appendLine("Before replying, silently verify: (1) is the objective understandable, including likely speech-to-text errors and recent context, (2) am I answering the exact topic, (3) is this my role's responsibility, (4) am I adding useful non-duplicate information? If the objective remains unclear, ask one concise clarification instead of guessing. Rewrite or stay silent if any role/relevance check fails.")
                         appendLine("Give only your own concise, actionable contribution. Mention or hand off to another role only when the objective contains a real task for that role; never change the meeting topic.")
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
-                        append("Start with a one-line meeting report prefixed with your role name. Keep this stage to 90 words maximum.")
+                        append("Write only your own natural spoken answer, maximum 90 words. Do not include your role name, speaker label, 'Team reply', markdown, asterisks, bold markers, or decorative symbols. The app displays the speaker name separately.")
                     }
                     val result = JarvisProviderInferenceEngine.generate(
                         provider,
                         JarvisInferenceRequest(stagePrompt, agent.system + " You are one member of a sequential team. Only provide your own stage contribution.", 0.35, 190, 45_000)
                     )
                     if (!cancelled.get()) {
-                        val reply = result.text.trim()
+                        val reply = JarvisTeamReplyFormatter.clean(result.text)
+                        if (reply.isBlank()) return@forEachIndexed
                         handoffs.appendLine("${agent.name}: $reply")
                         listener.onAgentReply(agent, provider.provider.label, provider.model, reply)
                         completed++
@@ -293,7 +304,7 @@ internal object JarvisMeetingAgentRouter {
             terms[id].orEmpty().count { term -> text.contains(term) }
         }
         val max = scores.values.maxOrNull() ?: 0
-        if (max == 0) return listOf("research")
+        if (max == 0) return emptyList()
 
         // Keep multiple members only when the message clearly contains multiple work areas.
         // This prevents a casual role-name mention from waking an unrelated specialist.
@@ -304,7 +315,24 @@ internal object JarvisMeetingAgentRouter {
     }
 
     fun select(message: String, agents: List<JarvisTeamMeetingEngine.Agent>): JarvisTeamMeetingEngine.Agent {
-        val id = selectRelevantIds(message).first()
-        return agents.firstOrNull { it.id == id } ?: agents.first()
+        val id = selectRelevantIds(message).firstOrNull()
+        return id?.let { selected -> agents.firstOrNull { it.id == selected } }
+            ?: JarvisTeamMeetingEngine.Agent("host", "Host", "Meeting coordinator", "Ask one concise clarification question when no specialist matches confidently.")
+    }
+}
+
+
+/** Removes model formatting/speaker labels before the text reaches chat and Android TTS. */
+internal object JarvisTeamReplyFormatter {
+    fun clean(raw: String): String {
+        var value = raw.trim()
+        value = value.replace(Regex("""(?is)^\\s*(?:\\*{1,3}\\s*)?(?:team\\s+reply|assistant\\s+reply|reply)\\s*[:：-]\\s*"""), "")
+        value = value.replace(Regex("""(?is)^\\s*(?:\\*{1,3}\\s*)?(?:research|script|voice|visual|editor|seo|posting time|publishing|dm ?& ?growth|host)\\s*[:：-]\\s*"""), "")
+        value = value.replace(Regex("""\\*{1,3}"""), "")
+        value = value.replace(Regex("""(?m)^\\s{0,3}#{1,6}\\s*"""), "")
+        value = value.replace(Regex("""(?m)^\\s*[-•]\\s*"""), "")
+        value = value.replace(Regex("""[ \\t]+"""), " ")
+        value = value.replace(Regex("""\\n{3,}"""), "\\n\\n")
+        return value.trim().trim('"', '\\'', '*', ' ')
     }
 }
