@@ -38,13 +38,20 @@ class JarvisTeamMeetingEngine(
         check(active?.isDone != false) { "The AI team is already speaking. Wait for this round to finish." }
         cancelled.set(false)
         active = executor.submit {
-            val agent = JarvisMeetingAgentRouter.select(userMessage, agents)
+            val greeting = JarvisMeetingAgentRouter.greetingReply(userMessage)
+            val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host. Welcome the user and invite the topic.")
+            val agent = if (greeting != null) host else JarvisMeetingAgentRouter.select(userMessage, agents)
             val agentIndex = agents.indexOfFirst { it.id == agent.id }.coerceAtLeast(0)
             val provider = providers[agentIndex % providers.size]
-            listener.onStatus("JARVIS selected one speaker: ${agent.name}.")
+            listener.onStatus(if (greeting != null) "JARVIS Host is welcoming the team." else "JARVIS selected one speaker: ${agent.name}.")
             var completed = 0
             if (!cancelled.get() && !Thread.currentThread().isInterrupted) {
                 try {
+                    if (greeting != null) {
+                        listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, greeting)
+                        completed = 1
+                    } else {
                     val prompt = buildString {
                         appendLine("User's current message (answer this message only):")
                         appendLine(userMessage.take(3000))
@@ -59,6 +66,7 @@ class JarvisTeamMeetingEngine(
                     if (!cancelled.get()) {
                         listener.onAgentReply(agent, provider.provider.label, provider.model, result.text.trim())
                         completed = 1
+                    }
                     }
                 } catch (error: Exception) {
                     if (!cancelled.get()) listener.onAgentError(agent, error.message ?: "Provider request failed.")
@@ -89,6 +97,17 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val topic = userMessage.take(3000)
+            val greeting = JarvisMeetingAgentRouter.greetingReply(topic)
+            if (greeting != null) {
+                val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host.")
+                val provider = providers.first()
+                listener.onStatus("JARVIS Host is welcoming the team.")
+                listener.onAgentStarted(host, provider.provider.label, provider.model)
+                if (!cancelled.get()) listener.onAgentReply(host, provider.provider.label, provider.model, greeting)
+                listener.onStatus("Host is ready. Waiting for the meeting topic.")
+                listener.onRoundFinished(if (cancelled.get()) 0 else 1, 1)
+                return@submit
+            }
             val stages = JarvisMeetingWorkflow.stages(topic, agents)
             listener.onStatus("JARVIS selected ${stages.size} role-relevant specialist(s). Unrelated members will stay silent.")
             val handoffs = StringBuilder()
@@ -251,8 +270,22 @@ internal object JarvisMeetingAgentRouter {
         )
     )
 
+    /** Pure greetings are handled by the Host, not routed to a specialist. */
+    fun greetingReply(message: String): String? {
+        val text = normalize(message)
+        val greetings = setOf(
+            "hello", "hello everyone", "hello team", "hi", "hi everyone", "hi team",
+            "hey", "hey everyone", "hey team", "good morning", "good morning everyone",
+            "good morning team", "good afternoon", "good afternoon everyone", "good afternoon team",
+            "good evening", "good evening everyone", "good evening team", "namaste", "kem cho"
+        )
+        if (text !in greetings) return null
+        return "Hello Boss! Team ready hai. Bataiye, aaj kya discuss karna hai?"
+    }
+
     fun selectRelevantIds(message: String): List<String> {
         val text = normalize(message)
+        if (greetingReply(message) != null) return emptyList()
         val addressed = directAddress(text)
         if (addressed != null) return listOf(addressed)
 
