@@ -27,7 +27,10 @@ class JarvisTeamMeetingEngine(
         Agent("voice", "Voice", "Delivery and clarity", "You are the Voice specialist. Assess clarity, tone, audience understanding and spoken delivery."),
         Agent("visual", "Visual", "Visual concepts", "You are the Visual specialist. Suggest concrete visual concepts that support the goal."),
         Agent("editor", "Editor", "Quality and risks", "You are the Editor specialist. Identify gaps, challenge assumptions and suggest precise improvements."),
-        Agent("growth", "DM & Growth", "Audience and distribution", "You are the DM & Growth specialist. Focus on audience, distribution and measurable next steps.")
+        Agent("seo", "SEO", "Search metadata", "You are the SEO specialist. Create platform-specific searchable titles, accurate keywords, descriptions and hashtags. Never promise rankings or stuff keywords."),
+        Agent("posting_time", "Posting Time", "Audience timing", "You are the Posting Time Strategist. Recommend audience-local test windows and explain how to validate them with analytics; never claim generic peak times are guaranteed."),
+        Agent("publishing", "Publishing", "Release checklist", "You are the Publishing Manager. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
+        Agent("growth", "DM & Growth", "Audience and community", "You are the DM & Community specialist. Draft captions, comment replies and community engagement ideas; never claim to send DMs.")
     )
     fun startRound(userMessage: String, priorTranscript: String = "") {
         require(userMessage.isNotBlank()) { "Speak or enter a meeting topic first." }
@@ -65,7 +68,7 @@ class JarvisTeamMeetingEngine(
         }
     }
 
-    /** Serial Editz Agents meeting: Research -> Script -> optional Voice/Visual -> DM -> Editor. */
+    /** Serial creator meeting: all nine specialists contribute in a fixed handoff order. */
     fun startMeeting(userMessage: String, priorTranscript: String = "") {
         require(userMessage.isNotBlank()) { "Add a topic after /meeting." }
         check(providers.isNotEmpty()) { "Add and test AI providers in JARVIS API Manager first." }
@@ -74,7 +77,7 @@ class JarvisTeamMeetingEngine(
         active = executor.submit {
             val topic = userMessage.take(3000)
             val stages = JarvisMeetingWorkflow.stages(topic, agents)
-            listener.onStatus("Editz AI Team meeting started. ${stages.size} specialists will report one by one.")
+            listener.onStatus("Creator AI Team meeting started. ${stages.size} specialists will report one by one.")
             val handoffs = StringBuilder()
             if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
             var completed = 0
@@ -90,7 +93,7 @@ class JarvisTeamMeetingEngine(
                         appendLine("Follow the role instructions. Use simple Hinglish/Roman Hindi unless the user uses English.")
                         appendLine("Previous team handoffs (use them; do not repeat them):")
                         appendLine(handoffs.toString().takeLast(6500))
-                        appendLine("Meeting sequence: Research, Script, optional Voice, optional Visual, DM & Growth, Editor.")
+                        appendLine("Meeting sequence: Research → Script → Voice → Visual → Editor → SEO → Posting Time → Publishing → DM & Growth. All nine specialists must contribute once in this exact order.")
                         appendLine("Give your own concise contribution, then one explicit handoff to the next specialist.")
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
                         append("Start with a one-line meeting report prefixed with your role name. Keep this stage to 90 words maximum.")
@@ -112,7 +115,7 @@ class JarvisTeamMeetingEngine(
                     }
                 }
             }
-            listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Team meeting completed. Final Reel Pack discussion is ready.")
+            listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Team meeting completed. Nine-specialist Creator Pack discussion is ready.")
             listener.onRoundFinished(completed, stages.size)
         }
     }
@@ -122,21 +125,11 @@ class JarvisTeamMeetingEngine(
 }
 
 
-/** Mirrors the source repo's conditional Voice/Visual attendance and fixed handoff order. */
+/** Fixed nine-specialist creator order; all roles attend every full /meeting request. */
 internal object JarvisMeetingWorkflow {
-    fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
-        val lower = topic.lowercase(Locale.ROOT)
-        val includeVoice = listOf("voiceover", "voice over", "ai voice", "faceless", "skit", "narration", "voice agent", "आवाज़", "આવાજ").any(lower::contains)
-        val includeVisual = listOf("visual", "b-roll", "thumbnail", "ai image", "ai video", "product ad", "visual agent", "storyboard", "વિઝ્યુઅલ", "विजुअल").any(lower::contains)
-        return buildList {
-            add(agents.first { it.id == "research" })
-            add(agents.first { it.id == "script" })
-            if (includeVoice) add(agents.first { it.id == "voice" })
-            if (includeVisual) add(agents.first { it.id == "visual" })
-            add(agents.first { it.id == "growth" })
-            add(agents.first { it.id == "editor" })
-        }
-    }
+    fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> =
+        listOf("research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth")
+            .map { id -> agents.first { it.id == id } }
 }
 
 /** Deterministic single-speaker routing: one user turn maps to exactly one specialist. */
