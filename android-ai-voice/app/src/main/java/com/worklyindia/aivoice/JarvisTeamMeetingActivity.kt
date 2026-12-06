@@ -355,17 +355,27 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(
-                            Modifier.size(76.dp).clip(CircleShape)
-                                .background(Color(0xFF265DA8))
-                                .border(2.dp, Color(0xFF6C9EFF), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Person, contentDescription = "JARVIS Manager", tint = Color.White, modifier = Modifier.size(42.dp))
+                        Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.fillMaxSize().clip(CircleShape)
+                                    .background(Color(0xFF265DA8))
+                                    .border(2.dp, Color(0xFF6C9EFF), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Group, contentDescription = "Manager profile", tint = Color.White, modifier = Modifier.size(42.dp))
+                            }
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).size(25.dp)
+                                    .background(RoomGreen, CircleShape)
+                                    .border(2.dp, RoomBg, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = "Manager listening", tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text("Manager", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Ready · Coordinator", color = RoomGreen, fontSize = 10.sp)
+                        Text("Listening", color = RoomGreen, fontSize = 10.sp)
                     }
                 }
             }
@@ -467,11 +477,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(10.dp))
                         Text("Meeting Chat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = chatListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp)
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
                     ) {
                     items(lines) { line ->
                         val mine = line.startsWith("You:")
@@ -521,9 +531,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                // Keep the meeting composer directly on the chat page: one transparent
-                // outlined container only, with no separate left/right/footer surface.
-                BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Transparent)) {
+                // Composer is a fixed sibling below the scrolling message list.
+                // Opaque fill prevents chat text from showing through the input surface.
+                Spacer(Modifier.height(8.dp))
+                BoxWithConstraints(Modifier.fillMaxWidth().background(Color.Transparent)) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
                     val compactTextWidth = with(density) {
@@ -538,9 +549,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
-                        // Transparent like the JARVIS chat page: only the outline is visible;
-                        // the meeting page/ambient background remains visible around and inside it.
-                        .background(Color.Transparent)
+                        // Solid inner surface keeps scrolling chat messages from showing through.
+                        .background(Color(0xFF191C25))
                         .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
