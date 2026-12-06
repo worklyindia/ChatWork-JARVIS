@@ -470,8 +470,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
-                        .background(Color(0xFF171A1F))
-                        .border(1.dp, Color(0xFF303640), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
+                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
                         BasicTextField(
