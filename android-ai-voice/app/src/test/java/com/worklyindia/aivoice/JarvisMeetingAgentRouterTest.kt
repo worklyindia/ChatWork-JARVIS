@@ -43,8 +43,9 @@ class JarvisMeetingAgentRouterTest {
         )
     }
 
-    @Test fun unclearMessageRoutesToHostForClarification() {
-        assertEquals("host", JarvisMeetingAgentRouter.select("Can you help me?", agents).id)
+    @Test fun broadMessageGetsHelpfulResearchFallbackInsteadOfRolePickerQuestion() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Can you help me?", agents).id)
+        assertEquals(listOf("research"), JarvisMeetingWorkflow.stages("Can you help me?", agents).map { it.id })
     }
 
     @Test fun normalMessageStillSelectsOnlyOneSpecialist() {
