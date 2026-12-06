@@ -230,14 +230,14 @@ internal object JarvisMeetingAgentRouter {
 
     private val terms: Map<String, List<String>> = mapOf(
         "research" to listOf(
-            "research", "fact", "facts", "information", "inform", "explain", "what is",
-            "why", "how does", "compare", "comparison", "difference", "trend", "trending",
-            "latest", "competitor", "market", "data", "source", "સંશોધન", "માહિતી",
-            "સમજાવો", "શા માટે", "जानकारी", "समझाओ", "क्यों", "तुलना", "ट्रेंड"
+            "research", "fact", "facts", "evidence", "statistics", "survey", "source", "data",
+            "compare", "comparison", "difference", "trend", "trending", "latest", "competitor",
+            "market", "સંશોધન", "તથ્યો", "માહિતી", "રિસર્ચ", "जानकारी", "तथ्य", "रिसर्च", "तुलना", "ट्रेंड"
         ),
         "script" to listOf(
             "script", "story", "storyline", "hook", "dialogue", "reel idea", "shorts idea",
-            "write a", "write this", "draft", "caption", "content idea", "કથા", "સ્ક્રિપ્ટ",
+            "write a", "write this", "draft", "caption", "content idea", "script likho",
+            "kahani", "dialogue likho", "likh do", "લખી આપ", "કથા", "સ્ક્રિપ્ટ",
             "લખી આપ", "संवाद", "स्क्रिप्ट", "लिखो", "कैप्शन", "कहानी"
         ),
         "voice" to listOf(
@@ -251,11 +251,13 @@ internal object JarvisMeetingAgentRouter {
             "દ્રશ્ય", "ચિત્ર", "ફોટો", "ડિઝાઇન", "थंबनेल", "तस्वीर", "पोस्टर", "डिजाइन"
         ),
         "editor" to listOf(
-            "video edit", "edit video", "editing", "edit this video", "cut", "trim",
-            "transition", "timeline", "render", "export", "effects", "color grade",
-            "subtitles", "sync audio", "remove background noise", "fix the edit", "check script", "review script", "proofread", "quality check", "editing mistakes",
-            "એડિટિંગ", "વિડિયો કાપ", "ટ્રાન્ઝિશન", "એક્સપોર્ટ", "वीडियो एडिट",
-            "कट", "ट्रांजिशन", "एडिटिंग", "रेंडर", "एक्सपोर्ट"
+            "video edit", "edit video", "editing", "edit this video", "edit", "video ko edit",
+            "video editing", "video kaat", "edit kar", "editing kar", "cut", "cutting", "trim",
+            "transition", "timeline", "render", "export", "effects", "color grade", "clip",
+            "crop", "merge video", "subtitles", "sync audio", "remove background noise",
+            "fix the edit", "check script", "review script", "proofread", "quality check", "editing mistakes",
+            "એડિટિંગ", "વિડિયો એડિટ", "વિડિયો કાપ", "ટ્રાન્ઝિશન", "એક્સપોર્ટ", "वीडियो एडिट",
+            "वीडियो काट", "कट", "ट्रांजिशन", "एडिटिंग", "रेंडर", "एक्सपोर्ट"
         ),
         "seo" to listOf(
             "seo", "hashtag", "hashtags", "keyword", "keywords", "searchable title",
@@ -326,13 +328,13 @@ internal object JarvisMeetingAgentRouter {
 internal object JarvisTeamReplyFormatter {
     fun clean(raw: String): String {
         var value = raw.trim()
-        value = value.replace(Regex("""(?is)^\\s*(?:\\*{1,3}\\s*)?(?:team\\s+reply|assistant\\s+reply|reply)\\s*[:：-]\\s*"""), "")
-        value = value.replace(Regex("""(?is)^\\s*(?:\\*{1,3}\\s*)?(?:research|script|voice|visual|editor|seo|posting time|publishing|dm ?& ?growth|host)\\s*[:：-]\\s*"""), "")
-        value = value.replace(Regex("""\\*{1,3}"""), "")
-        value = value.replace(Regex("""(?m)^\\s{0,3}#{1,6}\\s*"""), "")
-        value = value.replace(Regex("""(?m)^\\s*[-•]\\s*"""), "")
-        value = value.replace(Regex("""[ \\t]+"""), " ")
-        value = value.replace(Regex("""\\n{3,}"""), "\\n\\n")
-        return value.trim().trim('"', '\\'', '*', ' ')
+        value = value.replace(Regex("""(?is)^\s*(?:\*{1,3}\s*)?(?:team\s+reply|assistant\s+reply|reply)\s*\*{0,3}\s*[:：-]?\s*"""), "")
+        value = value.replace(Regex("""(?is)^\s*(?:\*{1,3}\s*)?(?:research|script|voice|visual|editor|seo|posting time|publishing|dm ?& ?growth|host)\s*\*{0,3}\s*[:：-]?\s*"""), "")
+        value = value.replace(Regex("""\*{1,3}"""), "")
+        value = value.replace(Regex("""(?m)^\s{0,3}#{1,6}\s*"""), "")
+        value = value.replace(Regex("""(?m)^\s*[-•]\s*"""), "")
+        value = value.replace(Regex("""[ \t]+"""), " ")
+        value = value.replace(Regex("""\n{3,}"""), "\n\n")
+        return value.trim().removeSurrounding("\"").removeSurrounding("'").trim()
     }
 }
