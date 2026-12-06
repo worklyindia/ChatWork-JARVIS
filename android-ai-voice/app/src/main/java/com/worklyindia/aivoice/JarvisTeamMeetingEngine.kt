@@ -192,7 +192,7 @@ internal object JarvisMeetingAgentRouter {
             "growth" to "growth"
         )
         for ((label, id) in aliases) {
-            val callPattern = Regex("^(hey |hello )?$label(?:$|[,!:]|\\\\s+(suno|please|batao|reply|answer|help|listen|ji|karo|bol|tell me)\\\\b)")
+            val callPattern = Regex("^(hey |hello )?$label(?:$|[,!:]|\\s+(suno|please|batao|reply|answer|help|listen|ji|karo|bol|tell me)\\b)")
             if (callPattern.containsMatchIn(text)) return id
         }
         return null
@@ -223,7 +223,7 @@ internal object JarvisMeetingAgentRouter {
         "editor" to listOf(
             "video edit", "edit video", "editing", "edit this video", "cut", "trim",
             "transition", "timeline", "render", "export", "effects", "color grade",
-            "subtitles", "sync audio", "remove background noise", "fix the edit",
+            "subtitles", "sync audio", "remove background noise", "fix the edit", "check script", "review script", "proofread", "quality check", "editing mistakes",
             "એડિટિંગ", "વિડિયો કાપ", "ટ્રાન્ઝિશન", "એક્સપોર્ટ", "वीडियो एडिट",
             "कट", "ट्रांजिशन", "एडिटिंग", "रेंडर", "एक्सपोर्ट"
         ),
