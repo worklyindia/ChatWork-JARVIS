@@ -143,6 +143,9 @@ internal object JarvisMeetingAgentRouter {
             has("voice", "વોઇસ", "आवाज़", "आवाज़") -> "voice"
             has("visual", "thumbnail", "વિઝ્યુઅલ", "विजुअल") -> "visual"
             has("editor", "એડિટર", "एडिटर") -> "editor"
+            has("seo", "search engine", "hashtags", "keywords") -> "seo"
+            has("posting time", "post time", "best time to post", "ક્યારે પોસ્ટ", "पोस्ट कब") -> "posting_time"
+            has("publishing", "publish manager", "upload checklist", "publish post") -> "publishing"
             has("growth", "dm agent", "dm & growth") -> "growth"
             else -> null
         }
@@ -152,6 +155,9 @@ internal object JarvisMeetingAgentRouter {
             has("script", "hook", "caption", "dialogue", "reel idea", "shorts idea", "कैप्शन", "हुक") -> "script"
             has("thumbnail", "visual", "image", "poster", "design", "storyboard", "ફોટો", "ડિઝાઇન") -> "visual"
             has("voiceover", "voice over", "narration", "pronunciation", "tone", "વોઇસઓવર") -> "voice"
+            has("hashtags", "keywords", "seo title", "searchable title", "description for search") -> "seo"
+            has("best time to post", "posting time", "post timing", "when should i post", "schedule time") -> "posting_time"
+            has("publish", "upload post", "publishing checklist", "schedule post") -> "publishing"
             has("dm", "comment to dm", "follow gate", "distribution", "audience", "growth", "marketing", "reach") -> "growth"
             else -> "script"
         }
