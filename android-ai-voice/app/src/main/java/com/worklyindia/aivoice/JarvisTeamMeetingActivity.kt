@@ -111,6 +111,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
     var speaking by remember { mutableStateOf("") }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
+    var meetingRoundFinished by remember { mutableStateOf(true) }
+    var pauseMeetingMic: (() -> Unit)? = null
+    var resumeMeetingMic: (() -> Unit)? = null
     var currentSpokenReply by remember { mutableStateOf("") }
     var queueMeetingSpeech by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf(listOf<String>()) }
@@ -155,6 +158,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     transcript = (transcript + "\n" + line).takeLast(24000)
                     replies = (replies + line).takeLast(100)
                     currentSpokenReply = reply.take(5000)
+                    meetingRoundFinished = false
+                    pauseMeetingMic?.invoke()
                     if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
                         utteranceAgents[utteranceId] = agent.name
@@ -171,7 +176,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
             override fun onRoundFinished(completed: Int, total: Int) {
-                main.post { status = if (meetingStartedAt == null) "READY" else "LIVE"; queueMeetingSpeech = false }
+                main.post {
+                    status = if (meetingStartedAt == null) "READY" else "LIVE"
+                    queueMeetingSpeech = false
+                    meetingRoundFinished = true
+                    if (utteranceAgents.isEmpty()) resumeMeetingMic?.invoke()
+                }
             }
         })
     }
@@ -193,6 +203,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished) resumeMeetingMic?.invoke()
                 }
             }
             @Deprecated("Deprecated by Android")
@@ -204,6 +215,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished) resumeMeetingMic?.invoke()
                 }
             }
             override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
@@ -215,6 +227,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished) resumeMeetingMic?.invoke()
                 }
             }
         })
@@ -252,10 +265,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         TeamContinuousSpeechController(
             context,
             when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
-            onSpeech = { phrase -> main.post { userSpeaking = false; submitToTeam(phrase) } },
-            onBargeIn = { main.post { userSpeaking = true; tts.stop(); engine.stop(); speaking = ""; currentSpokenReply = ""; status = "You interrupted · listening" } },
-            onStatus = { message -> main.post { status = message; userSpeaking = message.contains("Hearing you", ignoreCase = true) } }
+            onSpeech = { phrase -> main.post { composer = ""; userSpeaking = false; submitToTeam(phrase) } },
+            onPartialSpeech = { partial -> main.post { composer = partial; userSpeaking = partial.isNotBlank() } },
+            onStatus = { message -> main.post { status = message; if (message.contains("AI speaking", true)) userSpeaking = false else if (message.contains("Hearing you", ignoreCase = true)) userSpeaking = true } }
         )
+    }
+    SideEffect {
+        pauseMeetingMic = { continuousSpeech.pauseForAssistant() }
+        resumeMeetingMic = { continuousSpeech.resumeAfterAssistant() }
     }
     LaunchedEffect(currentSpokenReply) { continuousSpeech.setAssistantSpeech(currentSpokenReply) }
     DisposableEffect(continuousSpeech) { onDispose { continuousSpeech.close() } }
