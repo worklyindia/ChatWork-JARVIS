@@ -405,7 +405,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     LazyColumn(
                         state = chatListState,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 8.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 2.dp)
                     ) {
                     items(lines) { line ->
                         val mine = line.startsWith("You:")
@@ -468,7 +468,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     ).lineCount > 1
                     Layout(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -509,7 +509,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     CircleShape
                                 )
                         ) {
-                            Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(25.dp))
+                            Icon(ChatWorkIcons.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(25.dp))
                         }
                     }
                 ) { measurables, constraints ->
