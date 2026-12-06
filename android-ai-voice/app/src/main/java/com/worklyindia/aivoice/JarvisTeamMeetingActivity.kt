@@ -126,6 +126,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showMore by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var userSpeaking by remember { mutableStateOf(false) }
+    var assistantAudioActive by remember { mutableStateOf(false) }
     var micPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
@@ -159,6 +160,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     replies = (replies + line).takeLast(100)
                     currentSpokenReply = reply.take(5000)
                     meetingRoundFinished = false
+                    assistantAudioActive = true
                     pauseMeetingMic?.invoke()
                     if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
@@ -180,7 +182,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     status = if (meetingStartedAt == null) "READY" else "LIVE"
                     queueMeetingSpeech = false
                     meetingRoundFinished = true
-                    if (utteranceAgents.isEmpty()) resumeMeetingMic?.invoke()
+                    if (utteranceAgents.isEmpty()) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
                 }
             }
         })
@@ -203,7 +208,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) resumeMeetingMic?.invoke()
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
                 }
             }
             @Deprecated("Deprecated by Android")
@@ -215,7 +223,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) resumeMeetingMic?.invoke()
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
                 }
             }
             override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
@@ -227,7 +238,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) resumeMeetingMic?.invoke()
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
                 }
             }
         })
@@ -314,10 +328,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f, micOn = listening)
+                    RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f, micOn = listening && !assistantAudioActive)
                     Spacer(Modifier.height(8.dp))
                     Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (!listening) "Mic off" else if (userSpeaking) "Speaking" else "Listening", color = if (listening && userSpeaking) RoomGreen else RoomMuted, fontSize = 11.sp)
+                    Text(
+                        when { !listening -> "Mic off"; assistantAudioActive -> "AI speaking · Mic paused"; userSpeaking -> "Speaking"; else -> "Listening" },
+                        color = if (listening && (userSpeaking || assistantAudioActive)) RoomGreen else RoomMuted,
+                        fontSize = 11.sp
+                    )
                 }
             }
 
