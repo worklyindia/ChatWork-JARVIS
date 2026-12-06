@@ -169,7 +169,7 @@ class JarvisCreatorProductionPipeline(
     }
 
     /**
-     * Registers all six stage descriptors and executable handlers in the shared
+     * Registers all nine stage descriptors and executable handlers in the shared
      * JarvisSkillHandlerRegistry, then executes and verifies each stage in order.
      * Every stage is read-only: output is a draft/artifact, never a sent message.
      */
@@ -208,8 +208,9 @@ class JarvisCreatorProductionPipeline(
                     }
                     // The shared skill executor caps action evidence at 800 characters.
                     // Store the same bounded artifact so verification compares identical data.
+                    val truncationNote = "\n[Stage output shortened to fit the verified skill evidence limit.]"
                     val output = if (rawOutput.length <= 800) rawOutput
-                        else rawOutput.take(760) + "\n[Stage output shortened to fit the verified skill evidence limit.]"
+                        else rawOutput.take(800 - truncationNote.length) + truncationNote
                     stageOutputs[stage] = output
                     return JarvisSkillHandlerRegistry.Execution(true, output)
                 }
@@ -261,7 +262,7 @@ class JarvisCreatorProductionPipeline(
             completed = true,
             failedStage = null,
             outputs = outputs,
-            report = "Creator meeting complete: Research → Script → Voice → Visual → Editor → DM. Six native skills were registered, executed and individually verified through JarvisSkillHandlerRegistry. Research source quality must be checked; audio/video rendering, publishing and DM sending were not performed by this text workflow."
+            report = "Creator meeting complete: Research → Script → Voice → Visual → Editor → SEO → Posting Time → Publishing → DM. Nine native skills were registered, executed and individually verified through JarvisSkillHandlerRegistry. Research source quality must be checked; audio/video rendering, publishing and DM sending were not performed by this text workflow."
         )
     }
 }
