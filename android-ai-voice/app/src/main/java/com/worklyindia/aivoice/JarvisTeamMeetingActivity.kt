@@ -272,34 +272,52 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
 
-            // No participant cards: each role has its own distinct avatar/logo and live-speaker halo.
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
-            ) {
-                items(participants.chunked(3)) { group ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        group.forEach { person ->
-                            val active = speaking == person.name
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                RoomAgentAvatar(
-                                    person = person,
-                                    active = active,
-                                    pulse = if (active) pulse else 1f
-                                )
-                                Spacer(Modifier.height(9.dp))
-                                Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    when { active -> "Speaking"; person.online -> "Connected · muted"; else -> "Add API provider" },
-                                    color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
-                                )
-                            }
+            // Keep all nine profiles stationary when their complete grid fits.
+            // Enable vertical scrolling only on compact screens where rows would be clipped.
+            val participantGroups = participants.chunked(3)
+            val estimatedGridHeight = (participantGroups.size * 130 + (participantGroups.size - 1).coerceAtLeast(0) * 22 + 20).dp
+
+            @Composable
+            fun ParticipantGroupRow(group: List<RoomPerson>) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    group.forEach { person ->
+                        val active = speaking == person.name
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            RoomAgentAvatar(
+                                person = person,
+                                active = active,
+                                pulse = if (active) pulse else 1f
+                            )
+                            Spacer(Modifier.height(9.dp))
+                            Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                when { active -> "Speaking"; person.online -> "Connected · muted"; else -> "Add API provider" },
+                                color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
+                            )
                         }
-                        repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                if (maxHeight >= estimatedGridHeight) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp)
+                    ) {
+                        participantGroups.forEach { group -> ParticipantGroupRow(group) }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(22.dp)
+                    ) {
+                        items(participantGroups) { group -> ParticipantGroupRow(group) }
                     }
                 }
             }
