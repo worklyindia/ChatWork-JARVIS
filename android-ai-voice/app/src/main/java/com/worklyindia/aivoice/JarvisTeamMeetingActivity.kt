@@ -543,6 +543,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
                 }
+                }
                 IconButton(
                     onClick = { showChat = false },
                     modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp)
