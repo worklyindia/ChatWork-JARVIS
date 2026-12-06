@@ -50,7 +50,7 @@ class JarvisTeamMeetingEngine(
                         appendLine(userMessage.take(3000))
                         appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
                         if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
-                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 70 words. Do not answer another specialist's topic.")
+                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 70 words. Do not answer another specialist's topic. Use recent context only to resolve references or speech-to-text errors. If the intent is still unclear, do not guess; ask exactly one short clarification question.")
                     }
                     val result = JarvisProviderInferenceEngine.generate(
                         provider,
@@ -110,7 +110,7 @@ class JarvisTeamMeetingEngine(
                         appendLine("Previous team handoffs (use them only when relevant; do not repeat or contradict them):")
                         appendLine(handoffs.toString().takeLast(6500))
                         appendLine("Only the specialists selected for this objective may contribute. Unselected specialists must remain completely silent. Do not invent work merely to fill a nine-person sequence.")
-                        appendLine("Before replying, silently verify: (1) am I answering the Boss's exact topic, (2) is this my role's responsibility, (3) am I adding new useful information instead of repeating a previous member? Rewrite if any answer is no.")
+                        appendLine("Before replying, silently verify: (1) is the objective understandable, including likely speech-to-text errors and recent context, (2) am I answering the exact topic, (3) is this my role's responsibility, (4) am I adding useful non-duplicate information? If the objective remains unclear, ask one concise clarification instead of guessing. Rewrite or stay silent if any role/relevance check fails.")
                         appendLine("Give only your own concise, actionable contribution. Mention or hand off to another role only when the objective contains a real task for that role; never change the meeting topic.")
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
                         append("Start with a one-line meeting report prefixed with your role name. Keep this stage to 90 words maximum.")
