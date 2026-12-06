@@ -104,7 +104,6 @@ class JarvisReminderCallActivity : Activity() {
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(77, 142, 245), Color.rgb(47, 83, 176))
             ).apply { shape = GradientDrawable.OVAL }
-                .also { background = it }
             elevation = dp(12).toFloat()
         }
         root.addView(avatar, LinearLayout.LayoutParams(dp(116), dp(116)))
@@ -209,7 +208,10 @@ class JarvisReminderCallActivity : Activity() {
                 override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
             })
             val params = Bundle()
-            engine.synthesizeToFile(speech, params, file, "jarvis-reminder-$reminderId")
+            val synthResult = engine.synthesizeToFile(speech, params, file, "jarvis-reminder-$reminderId")
+            if (synthResult == TextToSpeech.ERROR) {
+                runOnUiThread { statusView?.text = "Could not prepare reminder audio." }
+            }
         }
     }
 
