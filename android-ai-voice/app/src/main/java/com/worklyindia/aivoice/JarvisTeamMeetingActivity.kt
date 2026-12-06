@@ -109,6 +109,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val historyStore = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
     var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
     var speaking by remember { mutableStateOf("") }
+    var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     var currentSpokenReply by remember { mutableStateOf("") }
     var queueMeetingSpeech by remember { mutableStateOf(false) }
     var replies by remember { mutableStateOf(listOf<String>()) }
@@ -176,19 +177,45 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     DisposableEffect(tts) {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                val name = utteranceId?.let { utteranceAgents[it] } ?: return
-                main.post { speaking = name }
+                val id = utteranceId ?: return
+                val name = utteranceAgents[id] ?: return
+                main.post {
+                    activeUtteranceId = id
+                    speaking = name
+                }
             }
             override fun onDone(utteranceId: String?) {
-                val name = utteranceId?.let { utteranceAgents.remove(it) } ?: return
-                main.post { if (speaking == name) speaking = "" }
+                val id = utteranceId ?: return
+                utteranceAgents.remove(id)
+                main.post {
+                    if (activeUtteranceId == id) {
+                        activeUtteranceId = null
+                        speaking = ""
+                    }
+                }
             }
             @Deprecated("Deprecated by Android")
             override fun onError(utteranceId: String?) {
-                val name = utteranceId?.let { utteranceAgents.remove(it) } ?: return
-                main.post { if (speaking == name) speaking = "" }
+                val id = utteranceId ?: return
+                utteranceAgents.remove(id)
+                main.post {
+                    if (activeUtteranceId == id) {
+                        activeUtteranceId = null
+                        speaking = ""
+                    }
+                }
             }
             override fun onError(utteranceId: String?, errorCode: Int) = onError(utteranceId)
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                val id = utteranceId ?: return
+                utteranceAgents.remove(id)
+                main.post {
+                    if (activeUtteranceId == id) {
+                        activeUtteranceId = null
+                        speaking = ""
+                    }
+                }
+            }
         })
         onDispose { tts.setOnUtteranceProgressListener(null) }
     }
