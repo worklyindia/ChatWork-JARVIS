@@ -37,11 +37,18 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel("chatwork_reminders", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH)
+                NotificationChannel("chatwork_reminders", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Incoming JARVIS reminder calls and reminder alerts"
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                }
             )
         }
+        val callScreen = Intent(context, JarvisReminderCallActivity::class.java)
+            .putExtra(JarvisReminderCallActivity.EXTRA_ID, id)
+            .putExtra(JarvisReminderCallActivity.EXTRA_TITLE, title)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(
-            context, id, Intent(context, OfflineAiChatActivity::class.java),
+            context, id, callScreen,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         @Suppress("DEPRECATION")
@@ -50,9 +57,22 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         } else {
             Notification.Builder(context)
         }
-        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title).setContentText("Reminder from ChatWork")
-            .setAutoCancel(true).setContentIntent(open).build()
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setContentTitle("JARVIS Reminder")
+            .setContentText(title)
+            .setSubText("Tap to answer your reminder call")
+            .setTicker("Incoming JARVIS reminder")
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+            .build()
         manager.notify(id, notification)
     }
     private fun rescheduleAfterBoot(context: Context) {
