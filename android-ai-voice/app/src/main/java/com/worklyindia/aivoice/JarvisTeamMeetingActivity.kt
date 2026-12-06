@@ -274,7 +274,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         pauseMeetingMic = { continuousSpeech.pauseForAssistant() }
         resumeMeetingMic = { continuousSpeech.resumeAfterAssistant() }
     }
-    LaunchedEffect(currentSpokenReply) { continuousSpeech.setAssistantSpeech(currentSpokenReply) }
     DisposableEffect(continuousSpeech) { onDispose { continuousSpeech.close() } }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micPermission = granted
