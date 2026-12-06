@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -388,10 +389,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 }
                                 Text(
                                     body,
-                                    Modifier.clip(RoundedCornerShape(17.dp))
-                                        .background(if (mine) Color(0xFF203A36) else RoomTile)
-                                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                                    color = Color.White, fontSize = 14.sp, lineHeight = 22.sp
+                                    modifier = if (mine) {
+                                        Modifier.clip(RoundedCornerShape(20.dp))
+                                            .background(Color(0xFFE6532D))
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    } else {
+                                        Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                                    },
+                                    color = Color.White, fontSize = 16.sp, lineHeight = 24.sp
                                 )
                             }
                         }
@@ -400,7 +405,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 Row(
                     Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xFF151820))
+                        .border(1.dp, Color(0xFF343B49), RoundedCornerShape(28.dp))
                         .padding(horizontal = 5.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -430,18 +437,24 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             if (message.isNotBlank()) {
                                 composer = ""
                                 submitToTeam(message)
+                            } else {
+                                startSpeaking()
                             }
                         },
-                        enabled = composer.isNotBlank(),
-                        modifier = Modifier.size(40.dp).background(if (composer.isNotBlank()) RoomBlue else Color(0xFF3A4050), CircleShape)
+                        modifier = Modifier.size(48.dp).background(Color(0xFF1685F8), CircleShape)
                     ) {
-                        Icon(Icons.Default.Send, contentDescription = "Send message", tint = Color.White, modifier = Modifier.size(22.dp))
+                        Icon(
+                            if (composer.isNotBlank()) Icons.Default.Send else Icons.Default.GraphicEq,
+                            contentDescription = if (composer.isNotBlank()) "Send message" else "Start voice conversation",
+                            tint = Color.White,
+                            modifier = Modifier.size(25.dp)
+                        )
                     }
                 }
             }
                 IconButton(
                     onClick = { showChat = false },
-                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp).background(RoomBg.copy(alpha = 0.78f), CircleShape)
+                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp)
                 ) {
                     Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
                 }
