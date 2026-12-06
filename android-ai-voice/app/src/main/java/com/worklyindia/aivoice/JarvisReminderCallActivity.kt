@@ -30,11 +30,17 @@ class JarvisReminderCallActivity : Activity() {
     private val finished = AtomicBoolean(false)
     private var reminderId = 0
     private var reminderTitle = "Your reminder"
+    private var autoAnswerWhenReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         reminderId = intent.getIntExtra(EXTRA_ID, 0)
         reminderTitle = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Your reminder"
+        autoAnswerWhenReady = intent.getBooleanExtra(EXTRA_AUTO_ANSWER, false)
+        if (intent.getBooleanExtra(EXTRA_REJECT, false)) {
+            rejectReminder()
+            return
+        }
         showOverLockScreen()
         renderIncomingCall()
         prepareReminderAudio()
@@ -45,6 +51,11 @@ class JarvisReminderCallActivity : Activity() {
         setIntent(intent)
         reminderId = intent.getIntExtra(EXTRA_ID, reminderId)
         reminderTitle = intent.getStringExtra(EXTRA_TITLE) ?: reminderTitle
+        autoAnswerWhenReady = intent.getBooleanExtra(EXTRA_AUTO_ANSWER, false)
+        if (intent.getBooleanExtra(EXTRA_REJECT, false)) {
+            rejectReminder()
+            return
+        }
         renderIncomingCall()
         prepareReminderAudio()
     }
@@ -215,6 +226,7 @@ class JarvisReminderCallActivity : Activity() {
                             answerButton?.isEnabled = true
                             answerButton?.alpha = 1f
                             statusView?.text = "Voice ready"
+                            if (autoAnswerWhenReady) answerReminder()
                         } else statusView?.text = "Could not prepare reminder audio."
                     }
                 }
@@ -305,5 +317,7 @@ class JarvisReminderCallActivity : Activity() {
     companion object {
         const val EXTRA_ID = "jarvis_reminder_id"
         const val EXTRA_TITLE = "jarvis_reminder_title"
+        const val EXTRA_AUTO_ANSWER = "jarvis_reminder_auto_answer"
+        const val EXTRA_REJECT = "jarvis_reminder_reject"
     }
 }
