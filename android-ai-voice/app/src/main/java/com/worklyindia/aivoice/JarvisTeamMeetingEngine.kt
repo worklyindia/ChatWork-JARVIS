@@ -90,7 +90,7 @@ class JarvisTeamMeetingEngine(
         active = executor.submit {
             val topic = userMessage.take(3000)
             val stages = JarvisMeetingWorkflow.stages(topic, agents)
-            listener.onStatus("Creator AI Team meeting started. ${stages.size} specialists will report one by one.")
+            listener.onStatus("JARVIS selected ${stages.size} role-relevant specialist(s). Unrelated members will stay silent.")
             val handoffs = StringBuilder()
             if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
             var completed = 0
@@ -109,9 +109,9 @@ class JarvisTeamMeetingEngine(
                         appendLine("Use simple Hinglish/Roman Hindi unless the user uses English. Keep names, numbers and requested constraints consistent with earlier handoffs.")
                         appendLine("Previous team handoffs (use them only when relevant; do not repeat or contradict them):")
                         appendLine(handoffs.toString().takeLast(6500))
-                        appendLine("Meeting sequence: Research → Script → Voice → Visual → Editor → SEO → Posting Time → Publishing → DM & Growth. All nine specialists contribute once in this exact order, but each must add a different role-specific piece to the SAME locked objective.")
+                        appendLine("Only the specialists selected for this objective may contribute. Unselected specialists must remain completely silent. Do not invent work merely to fill a nine-person sequence.")
                         appendLine("Before replying, silently verify: (1) am I answering the Boss's exact topic, (2) is this my role's responsibility, (3) am I adding new useful information instead of repeating a previous member? Rewrite if any answer is no.")
-                        appendLine("Give only your own concise, actionable contribution. Handoff must name the next role and the specific unresolved subtask they should address; never change the meeting topic.")
+                        appendLine("Give only your own concise, actionable contribution. Mention or hand off to another role only when the objective contains a real task for that role; never change the meeting topic.")
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
                         append("Start with a one-line meeting report prefixed with your role name. Keep this stage to 90 words maximum.")
                     }
@@ -132,7 +132,7 @@ class JarvisTeamMeetingEngine(
                     }
                 }
             }
-            listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Team meeting completed. Nine-specialist Creator Pack discussion is ready.")
+            listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Role-relevant team discussion completed. Unrelated specialists stayed silent.")
             listener.onRoundFinished(completed, stages.size)
         }
     }
@@ -142,45 +142,138 @@ class JarvisTeamMeetingEngine(
 }
 
 
-/** Fixed nine-specialist creator order; all roles attend every full /meeting request. */
+/**
+ * Role-aware workflow: only roles with a clear, relevant task are invited.
+ * A generic/unclear request is handled by Research rather than waking all nine members.
+ */
 internal object JarvisMeetingWorkflow {
-    fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> =
-        listOf("research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth")
-            .map { id -> agents.first { it.id == id } }
+    fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
+        val ids = JarvisMeetingAgentRouter.selectRelevantIds(topic)
+        return ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }.ifEmpty {
+            listOfNotNull(agents.firstOrNull { it.id == "research" })
+        }
+    }
 }
 
-/** Deterministic single-speaker routing: one user turn maps to exactly one specialist. */
+/**
+ * Deterministic intent router with a separate direct-address check and role-topic scoring.
+ * A role name mentioned as context is not automatically treated as a command to that role.
+ */
 internal object JarvisMeetingAgentRouter {
+    private val roleOrder = listOf(
+        "research", "script", "voice", "visual", "editor",
+        "seo", "posting_time", "publishing", "growth"
+    )
+
+    private fun normalize(input: String): String {
+        var value = input.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}\\s&'-]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        // Common speech-to-text spellings and phonetic variants.
+        val corrections = mapOf(
+            "editer" to "editor", "edit or" to "editor", "editerr" to "editor",
+            "scipt" to "script", "scrip" to "script", "skript" to "script",
+            "visuel" to "visual", "vizual" to "visual", "thumbnil" to "thumbnail",
+            "hash tag" to "hashtag", "key word" to "keyword",
+            "postng" to "posting", "publising" to "publishing",
+            "vois" to "voice", "voicover" to "voiceover"
+        )
+        corrections.forEach { (wrong, right) -> value = value.replace(wrong, right) }
+        return value
+    }
+
+    private fun directAddress(text: String): String? {
+        val aliases = listOf(
+            "posting time" to "posting_time", "dm and growth" to "growth",
+            "dm & growth" to "growth", "research" to "research",
+            "script" to "script", "voice" to "voice", "visual" to "visual",
+            "editor" to "editor", "seo" to "seo", "publishing" to "publishing",
+            "growth" to "growth"
+        )
+        for ((label, id) in aliases) {
+            if (text == label || text.startsWith("$label ") || text.startsWith("$label,") ||
+                text.startsWith("$label:") || text.startsWith("$label!") ||
+                text.startsWith("hey $label ") || text.startsWith("hey $label,") ||
+                text.startsWith("hello $label ")) return id
+        }
+        return null
+    }
+
+    private val terms: Map<String, List<String>> = mapOf(
+        "research" to listOf(
+            "research", "fact", "facts", "information", "inform", "explain", "what is",
+            "why", "how does", "compare", "comparison", "difference", "trend", "trending",
+            "latest", "competitor", "market", "data", "source", "સંશોધન", "માહિતી",
+            "સમજાવો", "શા માટે", "जानकारी", "समझाओ", "क्यों", "तुलना", "ट्रेंड"
+        ),
+        "script" to listOf(
+            "script", "story", "storyline", "hook", "dialogue", "reel idea", "shorts idea",
+            "write a", "write this", "draft", "caption", "content idea", "કથા", "સ્ક્રિપ્ટ",
+            "લખી આપ", "संवाद", "स्क्रिप्ट", "लिखो", "कैप्शन", "कहानी"
+        ),
+        "voice" to listOf(
+            "voiceover", "voice over", "narration", "pronunciation", "speaking style",
+            "voice tone", "tone of voice", "pacing", "dub", "audio delivery",
+            "અવાજ", "ઉચ્ચાર", "વોઇસઓવર", "आवाज़", "आवाज़", "उच्चारण", "वॉइसओवर"
+        ),
+        "visual" to listOf(
+            "visual", "thumbnail", "image", "picture", "poster", "graphic", "design",
+            "color palette", "layout", "frame", "framing", "storyboard", "scene",
+            "દ્રશ્ય", "ચિત્ર", "ફોટો", "ડિઝાઇન", "थंबनेल", "तस्वीर", "पोस्टर", "डिजाइन"
+        ),
+        "editor" to listOf(
+            "video edit", "edit video", "editing", "edit this video", "cut", "trim",
+            "transition", "timeline", "render", "export", "effects", "color grade",
+            "subtitles", "sync audio", "remove background noise", "fix the edit",
+            "એડિટિંગ", "વિડિયો કાપ", "ટ્રાન્ઝિશન", "એક્સપોર્ટ", "वीडियो एडिट",
+            "कट", "ट्रांजिशन", "एडिटिंग", "रेंडर", "एक्सपोर्ट"
+        ),
+        "seo" to listOf(
+            "seo", "hashtag", "hashtags", "keyword", "keywords", "searchable title",
+            "meta title", "meta description", "search ranking", "search optimization",
+            "કીવર્ડ", "હેશટેગ", "એસઇઓ", "कीवर्ड", "हैशटैग", "एसईओ"
+        ),
+        "posting_time" to listOf(
+            "posting time", "post time", "best time to post", "when should i post",
+            "post schedule", "schedule timing", "audience active", "upload timing",
+            "ક્યારે પોસ્ટ", "પોસ્ટ કરવાનો સમય", "पोस्ट कब", "पोस्ट करने का समय",
+            "किस समय पोस्ट"
+        ),
+        "publishing" to listOf(
+            "publish", "publishing", "upload post", "upload video", "release checklist",
+            "publish checklist", "schedule post", "go live", "post is ready to upload",
+            "પ્રકાશિત", "અપલોડ કરો", "પબ્લિશ", "अपलोड", "पब्लिश", "प्रकाशित"
+        ),
+        "growth" to listOf(
+            "dm", "direct message", "comment reply", "reply to comments", "community",
+            "audience growth", "grow audience", "reach", "engagement", "marketing",
+            "followers", "follow up", "પ્રેક્ષક", "વિકાસ", "કોમેન્ટ", "ફોલોઅર્સ",
+            "दर्शक", "ग्रोथ", "कमेंट", "फॉलोअर्स", "मार्केटिंग"
+        )
+    )
+
+    fun selectRelevantIds(message: String): List<String> {
+        val text = normalize(message)
+        val addressed = directAddress(text)
+        if (addressed != null) return listOf(addressed)
+
+        val scores = roleOrder.associateWith { id ->
+            terms[id].orEmpty().count { term -> text.contains(term) }
+        }
+        val max = scores.values.maxOrNull() ?: 0
+        if (max == 0) return listOf("research")
+
+        // Keep multiple members only when the message clearly contains multiple work areas.
+        // This prevents a casual role-name mention from waking an unrelated specialist.
+        return roleOrder.filter { id ->
+            val score = scores[id] ?: 0
+            score > 0 && (score == max || score >= 2)
+        }.ifEmpty { listOf(roleOrder.first { scores[it] == max }) }
+    }
+
     fun select(message: String, agents: List<JarvisTeamMeetingEngine.Agent>): JarvisTeamMeetingEngine.Agent {
-        val text = message.lowercase(Locale.ROOT)
-        fun has(vararg terms: String) = terms.any { text.contains(it) }
-        val explicit = when {
-            has("research", "રિસર્ચ", "रिसर्च") -> "research"
-            has("script", "સ્ક્રિપ્ટ", "स्क्रिप्ट") -> "script"
-            has("voice", "વોઇસ", "आवाज़", "आवाज़") -> "voice"
-            has("visual", "thumbnail", "વિઝ્યુઅલ", "विजुअल") -> "visual"
-            has("editor", "એડિટર", "एडिटर") -> "editor"
-            has("seo", "search engine", "hashtags", "keywords") -> "seo"
-            has("posting time", "post time", "best time to post", "ક્યારે પોસ્ટ", "पोस्ट कब") -> "posting_time"
-            has("publishing", "publish manager", "upload checklist", "publish post") -> "publishing"
-            has("growth", "dm agent", "dm & growth") -> "growth"
-            else -> null
-        }
-        val selected = explicit ?: when {
-            has("trending", "trend", "latest", "today", "aajkal", "aaj kal", "competitor", "market", "ट्रेंड", "ताज़ा", "आजकल") -> "research"
-            has("video", "edit", "editing", "cut", "transition", "export", "render", "reel ban", "वीडियो", "એડિટ", "વિડિયો") -> "editor"
-            has("script", "hook", "caption", "dialogue", "reel idea", "shorts idea", "कैप्शन", "हुक") -> "script"
-            has("thumbnail", "visual", "image", "poster", "design", "storyboard", "ફોટો", "ડિઝાઇન") -> "visual"
-            has("voiceover", "voice over", "narration", "pronunciation", "tone", "વોઇસઓવર") -> "voice"
-            has("hashtags", "keywords", "seo title", "searchable title", "description for search") -> "seo"
-            has("best time to post", "posting time", "post timing", "when should i post", "schedule time") -> "posting_time"
-            has("publish", "upload post", "publishing checklist", "schedule post") -> "publishing"
-            has("dm", "comment to dm", "follow gate", "distribution", "audience", "growth", "marketing", "reach") -> "growth"
-            has("why", "what is", "how does", "explain", "compare", "difference", "કેમ", "શું છે", "કેવી રીતે", "क्यों", "क्या है", "कैसे") -> "research"
-            has("fix", "bug", "error", "not working", "problem", "issue", "સુધારો", "ખામી", "ठीक", "समस्या") -> "editor"
-            has("write", "draft", "make", "create", "prepare", "બનાવો", "લખો", "बनाओ", "लिखो") -> "script"
-            else -> "research"
-        }
-        return agents.firstOrNull { it.id == selected } ?: agents.first()
+        val id = selectRelevantIds(message).first()
+        return agents.firstOrNull { it.id == id } ?: agents.first()
     }
 }
