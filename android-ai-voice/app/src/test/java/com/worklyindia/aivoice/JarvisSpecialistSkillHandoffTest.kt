@@ -18,10 +18,10 @@ class JarvisSpecialistSkillHandoffTest {
         assertTrue(routes.first { it.specialistId == "multi_app_execution" }.stopCondition.contains("never replay"))
     }
 
-    @Test fun creatorRolesMapToSixRegisteredNativePipelineStages() {
+    @Test fun creatorRolesMapToNineRegisteredNativePipelineStages() {
         val route = JarvisSpecialistSkillHandoff.forSpecialists(setOf("content_voice_visual")).single()
         assertEquals(
-            setOf("creator.research", "creator.script", "creator.voice", "creator.visual", "creator.editor", "creator.dm"),
+            setOf("creator.research", "creator.script", "creator.voice", "creator.visual", "creator.editor", "creator.seo", "creator.posting_time", "creator.publishing", "creator.dm"),
             route.skillIds
         )
     }
