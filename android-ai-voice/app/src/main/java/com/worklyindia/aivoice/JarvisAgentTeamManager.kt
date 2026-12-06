@@ -112,12 +112,17 @@ object JarvisAgentTeamManager {
         val goal = goalText.trim().take(500)
         if (goal.isBlank()) return "Please tell me what work to assign."
         val assigned = teamsFor(goal)
+        // Editz Agents-inspired specialist roles are selected as focused review lenses
+        // inside the existing JARVIS manager; they do not spawn duplicate runtimes.
+        val specialistRoles = JarvisSpecialistProfiles.forGoal(goal)
+        val specialistContext = JarvisSpecialistProfiles.promptContext(goal)
+        val specialistHandoffContext = JarvisSpecialistSkillHandoff.promptContext(JarvisSpecialistProfiles.forGoal(goal).map { it.id }.toSet())
         val teamLabel = assigned.joinToString(" + ") { it.title }
         val manager = if (assigned.size > 1) "Operations Manager" else assigned.first().manager
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val initial = Task(id, goal, teamLabel, manager, "PLANNING", 0, emptyList(), emptySet(),
-            "Manager assigned ${assigned.size} specialist team(s). Preparing an execution checklist.", now, now)
+            "Manager assigned ${assigned.size} specialist team(s) and ${specialistRoles.size} focused role(s): ${specialistRoles.joinToString { it.title }}. Preparing an execution checklist.", now, now)
         save(context, listOf(initial) + tasks(context))
         return try {
             val localContext = listOf(
@@ -127,8 +132,12 @@ object JarvisAgentTeamManager {
                 JarvisSelfImprovement.context(context)
             ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
             val planPrompt = """
-You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
+You are JARVIS Operations Manager. Coordinate the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
+Apply these task-specific specialist review roles (inspired by Editz Agents). They are coordinated lenses, not separate background processes:
+${specialistContext}
+Native specialist-to-skill handoff contracts (dispatch only through existing allow-listed handlers; never execute arbitrary model-generated code):
+${specialistHandoffContext}
 Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):
 ${JarvisRoleRules.promptContext(context)}
 Relevant local memory and learning context (include personal memories only when the user's AI-context consent is enabled):
@@ -136,6 +145,7 @@ $localContext
 Live Android capability and permission snapshot (sampled now; do not assume unavailable capabilities):
 ${JarvisMobileCapabilitySnapshot.read(context)}
 User task: $goal
+Run a compact specialist review: each selected role checks only its domain, the Operations Manager resolves conflicts using observed evidence, and the Safety & Verification Reviewer checks risk and completion criteria.
 Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
@@ -161,8 +171,10 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                 report = "Plan prepared and self-reviewed. Non-essential ambiguity will use conservative defaults; only essential blockers will be escalated.", updatedAt = System.currentTimeMillis())
             saveTask(context, planned)
             val outcome = executeSpecialists(context, goal, assigned, config, steps)
+            val auditedReport = "Specialist review roles: " + specialistRoles.joinToString { it.title } +
+                "\n" + outcome.report
             val updated = planned.copy(status = outcome.status, progress = outcome.progress,
-                completedSteps = outcome.completed, report = outcome.report.take(1800), updatedAt = System.currentTimeMillis())
+                completedSteps = outcome.completed, report = auditedReport.take(1800), updatedAt = System.currentTimeMillis())
             saveTask(context, updated)
             val statusLine = when (outcome.status) {
                 "COMPLETED" -> "Kaam complete ho gaya."
@@ -249,6 +261,8 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
         }
         val researchHandoff = research?.let { "Verified live research handoff:\n" + it.take(6500) }.orEmpty()
+        val specialistContext = JarvisSpecialistProfiles.promptContext(goal)
+        val specialistHandoffContext = JarvisSpecialistSkillHandoff.promptContext(JarvisSpecialistProfiles.forGoal(goal).map { it.id }.toSet())
         val localContext = listOf(
             JarvisVoiceMemory.context(context, goal),
             JarvisKnowledgeRetrieval.context(context, goal),
@@ -256,12 +270,18 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             JarvisSelfImprovement.context(context)
         ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
         val specialistPrompt = """
-            You are JARVIS Operations Manager coordinating these specialist roles:
+            You are JARVIS Operations Manager coordinating these specialist teams:
             $specialistInstructions
+            Apply these selected specialist review roles (Editz Agents-inspired) without inventing unavailable tools or independent agent execution:
+            $specialistContext
+            Native specialist-to-skill handoff contracts (use only existing native handlers; every Android action is dispatched as android.<validated_action_type> by MobileActionEngine and verified before proceeding):
+            $specialistHandoffContext
             Original user task: $goal
             Relevant local memory and learning context (personal memories are included only with explicit AI-context consent):
             $localContext
             $researchHandoff
+            Use a short meeting-style review: Operations Manager frames the goal; each selected role contributes only its specialist checks; Safety & Verification reviews risks and evidence; Operations Manager resolves conflicts and delivers one consensus result.
+            This is a single coordinated inference, not a claim that independent background agents ran.
             Produce one consolidated, useful result in the user's language. Do the actual requested reasoning, not a plan to do it later.
             Keep it concise but complete. State real limitations or required user input. Do not invent completed actions, tool access, citations or verification.
         """.trimIndent()

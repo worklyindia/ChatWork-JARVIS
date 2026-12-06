@@ -31,15 +31,17 @@ internal fun ChatWorkHomeScreen(
     onOpenSetup: () -> Unit,
     onOpenVoiceToText: () -> Unit,
     onOpenTextToVoice: () -> Unit,
-    onOpenTools: () -> Unit,
+    onOpenMemory: () -> Unit,
+    onOpenRoles: () -> Unit,
+    onOpenPermissions: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenData: () -> Unit,
     onOpenVision: () -> Unit,
     onOpenControl: () -> Unit,
     onOpenAgentTeam: () -> Unit,
+    onOpenTeamMeeting: () -> Unit,
     onOpenMcp: () -> Unit,
     onOpenApi: () -> Unit,
-    onOpenMobileControl: () -> Unit,
     onOpenPiP: () -> Unit,
 ) {
     val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
@@ -60,8 +62,12 @@ internal fun ChatWorkHomeScreen(
             drawerState = drawer,
             scrimColor = Color.Black.copy(alpha = 0.48f),
             drawerContent = {
-                ModalDrawerSheet(drawerContainerColor = surface) {
-                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 26.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                ModalDrawerSheet(
+                    modifier = Modifier.widthIn(max = 320.dp),
+                    drawerContainerColor = surface,
+                    windowInsets = WindowInsets.systemBars,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 8.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
                             Icon(ChatWorkIcons.Sparkles, null, tint = accent, modifier = Modifier.size(23.dp))
                         }
@@ -77,11 +83,13 @@ internal fun ChatWorkHomeScreen(
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = line)
                     Text("PHONE & ASSISTANT", Modifier.padding(start = 22.dp, bottom = 6.dp), color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                     ChatWorkDrawerRow("AI Vision", ChatWorkIcons.Vision, dark) { scope.launch { drawer.close() }; onOpenVision() }
-                    ChatWorkDrawerRow("Mobile Control", ChatWorkIcons.Phone, dark) { scope.launch { drawer.close() }; onOpenMobileControl() }
+                    ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawer.close() }; onOpenPermissions() }
+                    ChatWorkDrawerRow("Memory", ChatWorkIcons.History, dark) { scope.launch { drawer.close() }; onOpenMemory() }
+                    ChatWorkDrawerRow("AI Roles", ChatWorkIcons.Agent, dark) { scope.launch { drawer.close() }; onOpenRoles() }
                     ChatWorkDrawerRow("Control Center", ChatWorkIcons.Settings, dark) { scope.launch { drawer.close() }; onOpenControl() }
                     ChatWorkDrawerRow("Agent Team", ChatWorkIcons.Agent, dark) { scope.launch { drawer.close() }; onOpenAgentTeam() }
+                    ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawer.close() }; onOpenTeamMeeting() }
                     ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawer.close() }; onOpenMcp() }
-                    ChatWorkDrawerRow("Assistant Tools", ChatWorkIcons.Tools, dark) { scope.launch { drawer.close() }; onOpenTools() }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = line)
                     Text("MORE", Modifier.padding(start = 22.dp, bottom = 6.dp), color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                     ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawer.close() }; onOpenDownloads() }
@@ -146,15 +154,19 @@ internal fun ChatWorkHomeScreen(
                         Column(Modifier.padding(top = 9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 HomeAction("AI Vision", "Understand your screen", ChatWorkIcons.Vision, ink, muted, surface, line, Modifier.weight(1f), onOpenVision)
-                                HomeAction("Mobile Control", "Control phone actions", ChatWorkIcons.Phone, ink, muted, surface, line, Modifier.weight(1f), onOpenMobileControl)
+                                HomeAction("System Permissions", "Manage Android access", ChatWorkIcons.Shield, ink, muted, surface, line, Modifier.weight(1f), onOpenPermissions)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                HomeAction("Memory", "Personal memories & search", ChatWorkIcons.History, ink, muted, surface, line, Modifier.weight(1f), onOpenMemory)
+                                HomeAction("AI Roles", "Roles, rules & files", ChatWorkIcons.Agent, ink, muted, surface, line, Modifier.weight(1f), onOpenRoles)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 HomeAction("Voice to Text", "Speech recognition", ChatWorkIcons.Voice, ink, muted, surface, line, Modifier.weight(1f), onOpenVoiceToText)
                                 HomeAction("Text to Voice", "Natural voice output", ChatWorkIcons.Voice, ink, muted, surface, line, Modifier.weight(1f), onOpenTextToVoice)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                HomeAction("Assistant Tools", "Connected capabilities", ChatWorkIcons.Tools, ink, muted, surface, line, Modifier.weight(1f), onOpenTools)
                                 HomeAction("AI Model Downloads", "Speech & memory models", ChatWorkIcons.Models, ink, muted, surface, line, Modifier.weight(1f), onOpenDownloads)
+                                HomeAction("Control Center", "JARVIS capabilities", ChatWorkIcons.Settings, ink, muted, surface, line, Modifier.weight(1f), onOpenControl)
                             }
                         }
                     }

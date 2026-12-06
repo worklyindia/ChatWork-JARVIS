@@ -1,0 +1,61 @@
+package com.worklyindia.aivoice
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class JarvisMeetingAgentRouterTest {
+    private val agents = listOf(
+        JarvisTeamMeetingEngine.Agent("research", "Research", "Facts", ""),
+        JarvisTeamMeetingEngine.Agent("script", "Script", "Writing", ""),
+        JarvisTeamMeetingEngine.Agent("voice", "Voice", "Delivery", ""),
+        JarvisTeamMeetingEngine.Agent("visual", "Visual", "Visuals", ""),
+        JarvisTeamMeetingEngine.Agent("editor", "Editor", "Editing", ""),
+        JarvisTeamMeetingEngine.Agent("seo", "SEO", "Search metadata", ""),
+        JarvisTeamMeetingEngine.Agent("posting_time", "Posting Time", "Audience timing", ""),
+        JarvisTeamMeetingEngine.Agent("publishing", "Publishing", "Release checklist", ""),
+        JarvisTeamMeetingEngine.Agent("growth", "DM & Growth", "Community", "")
+    )
+
+    @Test fun videoEditingQuestionSelectsOnlyEditor() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Video ban gaya, video kaise banana hai?", agents).id)
+    }
+
+    @Test fun explicitResearchNameSelectsResearch() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Research tum bolo, aajkal trending kya hai?", agents).id)
+    }
+
+    @Test fun trendingQuestionSelectsResearchWithoutExplicitName() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Aaj kal trending kya chal raha hai?", agents).id)
+    }
+
+    @Test fun explicitEditorNameOverridesOtherTopicWords() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Editor, video ke liye kya karna hai?", agents).id)
+    }
+
+    @Test fun explicitResearchNameWinsEvenWhenVideoIsMentionedAsContext() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Research, video category mein aajkal kya trend hai?", agents).id)
+    }
+
+    @Test fun fullMeetingAlwaysRunsAllNineSpecialistsInFixedOrder() {
+        assertEquals(
+            listOf("research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth"),
+            JarvisMeetingWorkflow.stages("Create a reel about editing", agents).map { it.id }
+        )
+    }
+
+    @Test fun normalMessageStillSelectsOnlyOneSpecialist() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Please edit my video", agents).id)
+    }
+
+    @Test fun seoRequestRoutesToSeoSpecialist() {
+        assertEquals("seo", JarvisMeetingAgentRouter.select("SEO keywords and hashtags for my reel", agents).id)
+    }
+
+    @Test fun postingTimeRequestRoutesToPostingStrategist() {
+        assertEquals("posting_time", JarvisMeetingAgentRouter.select("Best time to post this reel", agents).id)
+    }
+
+    @Test fun publishingRequestRoutesToPublishingManager() {
+        assertEquals("publishing", JarvisMeetingAgentRouter.select("Prepare the publishing checklist", agents).id)
+    }
+}
