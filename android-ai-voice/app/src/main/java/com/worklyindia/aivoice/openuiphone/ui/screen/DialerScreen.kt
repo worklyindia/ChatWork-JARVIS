@@ -172,20 +172,12 @@ fun DialerScreen(
   }
 
   LaunchedEffect(Unit) {
-    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALL_LOG) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
-        androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-      permissionLauncher.launch(
-        arrayOf(
-          android.Manifest.permission.READ_CALL_LOG,
-          android.Manifest.permission.WRITE_CALL_LOG,
-          android.Manifest.permission.READ_CONTACTS,
-          android.Manifest.permission.WRITE_CONTACTS,
-          android.Manifest.permission.READ_PHONE_STATE,
-          android.Manifest.permission.CALL_PHONE
-        )
-      )
-    } else {
+    // Permission prompts are sequenced by OpenUiPhoneActivity: default dialer role first,
+    // then Android runtime permissions. This screen only loads data already authorized.
+    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
       viewModel.loadCallLogs(context)
+    }
+    if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
       viewModel.loadContacts(context)
     }
   }
@@ -371,7 +363,6 @@ fun DialerScreen(
                 permissionLauncher.launch(
                   arrayOf(
                     android.Manifest.permission.READ_CALL_LOG,
-                    android.Manifest.permission.WRITE_CALL_LOG,
                     android.Manifest.permission.READ_CONTACTS,
                     android.Manifest.permission.WRITE_CONTACTS,
                     android.Manifest.permission.READ_PHONE_STATE,
@@ -404,7 +395,6 @@ fun DialerScreen(
                 permissionLauncher.launch(
                   arrayOf(
                     android.Manifest.permission.READ_CALL_LOG,
-                    android.Manifest.permission.WRITE_CALL_LOG,
                     android.Manifest.permission.READ_CONTACTS,
                     android.Manifest.permission.WRITE_CONTACTS,
                     android.Manifest.permission.READ_PHONE_STATE,
