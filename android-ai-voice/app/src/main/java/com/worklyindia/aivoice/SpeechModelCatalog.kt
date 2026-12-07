@@ -254,4 +254,33 @@ object SpeechModelCatalog {
         )
     }
 
+
+    /** Supertonic 3 multilingual ONNX core and all ten preset voice styles. */
+    fun supertonic3(): Pack {
+        val base = "https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/main"
+        val files = mutableListOf(
+            ModelFile("onnx/duration_predictor.onnx", "$base/onnx/duration_predictor.onnx", 3_700_147L),
+            ModelFile("onnx/text_encoder.onnx", "$base/onnx/text_encoder.onnx", 36_416_150L),
+            ModelFile("onnx/vector_estimator.onnx", "$base/onnx/vector_estimator.onnx", 256_534_781L),
+            ModelFile("onnx/vocoder.onnx", "$base/onnx/vocoder.onnx", 101_424_195L),
+            ModelFile("onnx/tts.json", "$base/onnx/tts.json", 8_253L),
+            ModelFile("onnx/unicode_indexer.json", "$base/onnx/unicode_indexer.json", 277_676L)
+        )
+        val voices = listOf(
+            "M1" to 291_748L, "M2" to 292_055L, "M3" to 290_198L, "M4" to 291_522L, "M5" to 291_469L,
+            "F1" to 292_046L, "F2" to 292_423L, "F3" to 290_794L, "F4" to 291_808L, "F5" to 291_479L
+        )
+        voices.forEach { (voice, size) ->
+            files += ModelFile("voice_styles/$voice.json", "$base/voice_styles/$voice.json", size)
+        }
+        return Pack(
+            id = "supertonic-v3",
+            title = "Supertonic V3 · 10 voices",
+            languageCode = "hi",
+            license = "OpenRAIL-M model; MIT sample implementation",
+            repository = "supertone-oss-archive/supertonic-3",
+            files = files
+        )
+    }
+
 }
