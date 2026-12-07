@@ -236,15 +236,15 @@ fun DialerScreen(
             modifier = Modifier
               .fillMaxWidth()
               .statusBarsPadding()
-              .height(56.dp)
-              .padding(start = 24.dp, end = 8.dp),
+              .height(48.dp)
+              .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
             Text(
               text = "Phone",
               color = MaterialTheme.colorScheme.onBackground,
-              fontSize = 22.sp,
-              lineHeight = 26.sp,
+              fontSize = 20.sp,
+              lineHeight = 24.sp,
               fontWeight = FontWeight.Bold
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -277,7 +277,7 @@ fun DialerScreen(
               Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = stringResource(R.string.opui_search_contacts),
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
                 tint = MaterialTheme.colorScheme.onBackground
               )
             }
