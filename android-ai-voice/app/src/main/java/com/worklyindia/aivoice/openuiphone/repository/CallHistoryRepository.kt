@@ -27,7 +27,7 @@ object CallHistoryRepository {
 
     val result = mutableListOf<ContactCallHistoryEntry>()
     val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-    val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale("ru"))
+    val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
 
     val now = Calendar.getInstance()
     val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
@@ -63,8 +63,8 @@ object CallHistoryRepository {
 
           val date = Calendar.getInstance().apply { timeInMillis = timestamp }
           val dateLabel = when {
-            sameDay(now, date) -> "Сегодня"
-            sameDay(yesterday, date) -> "Вчера"
+            sameDay(now, date) -> "Today"
+            sameDay(yesterday, date) -> "Yesterday"
             else -> dateFormat.format(date.time)
           }
 
@@ -72,12 +72,12 @@ object CallHistoryRepository {
             ContactCallHistoryEntry(
               id = if (idIdx >= 0) cursor.getLong(idIdx) else timestamp,
               typeLabel = when (type) {
-                CallLog.Calls.INCOMING_TYPE -> "Входящий"
-                CallLog.Calls.OUTGOING_TYPE -> "Исходящий"
-                CallLog.Calls.MISSED_TYPE -> "Пропущенный"
-                CallLog.Calls.REJECTED_TYPE -> "Отклонённый"
-                CallLog.Calls.BLOCKED_TYPE -> "Заблокированный"
-                else -> "Вызов"
+                CallLog.Calls.INCOMING_TYPE -> "Incoming"
+                CallLog.Calls.OUTGOING_TYPE -> "Outgoing"
+                CallLog.Calls.MISSED_TYPE -> "Missed"
+                CallLog.Calls.REJECTED_TYPE -> "Rejected"
+                CallLog.Calls.BLOCKED_TYPE -> "Blocked"
+                else -> "Call"
               },
               isMissed = type == CallLog.Calls.MISSED_TYPE || type == CallLog.Calls.REJECTED_TYPE ||
                 type == CallLog.Calls.BLOCKED_TYPE,
@@ -97,7 +97,7 @@ object CallHistoryRepository {
     if (seconds <= 0) return ""
     val minutes = seconds / 60
     val rest = seconds % 60
-    return if (minutes > 0) "$minutes мин $rest сек" else "$rest сек"
+    return if (minutes > 0) "$minutes min $rest sec" else "$rest сек"
   }
 
   private fun digits(value: String): String = value.filter { it.isDigit() }
