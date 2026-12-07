@@ -234,10 +234,10 @@ class JarvisReminderCallActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val decline = callAction("Decline", "✕", Color.rgb(218, 70, 78), outline).apply {
+        val decline = callAction("Decline", "☎", Color.rgb(218, 70, 78), outline).apply {
             setOnClickListener { rejectReminder() }
         }
-        answerButton = callAction("Answer", "✓", Color.rgb(34, 157, 103), outline).apply {
+        answerButton = callAction("Answer", "☎", Color.rgb(34, 157, 103), outline).apply {
             alpha = 0.48f
             isEnabled = false
             setOnClickListener { answerReminder() }
@@ -312,6 +312,7 @@ class JarvisReminderCallActivity : Activity() {
                 )
                 elevation = dp(5).toFloat()
             }
+            actionCircle.rotation = if (label == "Decline") 135f else 0f
             addView(actionCircle, LinearLayout.LayoutParams(dp(68), dp(68)))
             addView(TextView(this@JarvisReminderCallActivity).apply {
                 text = label
