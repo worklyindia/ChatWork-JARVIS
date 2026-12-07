@@ -32,10 +32,10 @@ object CallNotificationManager {
 
         val incomingChannel = NotificationChannel(
           INCOMING_CHANNEL_ID,
-          "Входящие вызовы",
+          "Incoming calls",
           NotificationManager.IMPORTANCE_HIGH
         ).apply {
-          description = "Уведомления о входящих звонках"
+          description = "Notifications for incoming calls"
           setSound(null, null)
           enableVibration(true)
           lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
@@ -43,10 +43,10 @@ object CallNotificationManager {
 
         val silentChannel = NotificationChannel(
           INCOMING_SILENT_CHANNEL_ID,
-          "Входящие вызовы (тихо)",
+          "Incoming calls (silent)",
           NotificationManager.IMPORTANCE_LOW
         ).apply {
-          description = "Фоновая карточка вызова уже показана на экране"
+          description = "The floating call card is already visible"
           setSound(null, null)
           setShowBadge(false)
           lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
@@ -54,20 +54,20 @@ object CallNotificationManager {
 
         val activeChannel = NotificationChannel(
           ACTIVE_CHANNEL_ID,
-          "Текущий вызов",
+          "Ongoing call",
           NotificationManager.IMPORTANCE_LOW
         ).apply {
-          description = "Уведомления о текущем разговоре"
+          description = "Notifications for the active call"
           setSound(null, null)
           lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
 
         val missedChannel = NotificationChannel(
           MISSED_CHANNEL_ID,
-          "Пропущенные вызовы",
+          "Missed calls",
           NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-          description = "Уведомления о пропущенных звонках"
+          description = "Notifications for missed calls"
           lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
 
@@ -98,7 +98,7 @@ object CallNotificationManager {
         ?: return
 
       val displayName = if (name.isNotBlank() && name != number) name else number
-      val displaySub = if (name.isNotBlank() && name != number) number else "Входящий вызов"
+      val displaySub = if (name.isNotBlank() && name != number) number else "Incoming call"
 
       val fullScreenIntent = Intent(context, OpenUiPhoneActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -149,7 +149,7 @@ object CallNotificationManager {
         setTextViewText(R.id.notif_title, displayName)
         setTextViewText(
           R.id.notif_subtitle,
-          if (name.isNotBlank() && name != number) number else "Входящий вызов"
+          if (name.isNotBlank() && name != number) number else "Incoming call"
         )
         setTextViewText(R.id.notif_avatar, initials)
         setOnClickPendingIntent(R.id.notif_answer, answerPendingIntent)
@@ -193,7 +193,7 @@ object CallNotificationManager {
     val mins = durationSec / 60
     val secs = durationSec % 60
     val durationText = String.format("%02d:%02d", mins, secs)
-    val textToDisplay = statusLabel ?: "Разговор ($durationText)"
+    val textToDisplay = statusLabel ?: "Call ($durationText)"
 
     val contentIntent = Intent(context, OpenUiPhoneActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -223,7 +223,7 @@ object CallNotificationManager {
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)
       .setContentIntent(pendingContentIntent)
-      .addAction(R.drawable.ic_stat_phone, "Завершить", endCallPendingIntent)
+      .addAction(R.drawable.ic_stat_phone, "End call", endCallPendingIntent)
       .build()
   }
 
@@ -268,7 +268,7 @@ object CallNotificationManager {
       cancelIncomingNotification(context)
 
       val displayName = if (name.isNotBlank() && name != number) name else number
-      val subText = if (name.isNotBlank() && name != number) number else "Пропущенный вызов"
+      val subText = if (name.isNotBlank() && name != number) number else "Missed call"
 
       val callbackIntent = Intent(context, CallActionReceiver::class.java).apply {
         action = CallActionReceiver.ACTION_CALLBACK
@@ -296,13 +296,13 @@ object CallNotificationManager {
 
       val builder = NotificationCompat.Builder(context, MISSED_CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_stat_phone)
-        .setContentTitle("Пропущенный вызов")
+        .setContentTitle("Missed call")
         .setContentText("$displayName • $subText")
         .setCategory(NotificationCompat.CATEGORY_CALL)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         .setAutoCancel(true)
-        .addAction(R.drawable.ic_stat_phone, "Перезвонить", callbackPendingIntent)
-        .addAction(R.drawable.ic_stat_phone, "Сообщение", smsPendingIntent)
+        .addAction(R.drawable.ic_stat_phone, "Call back", callbackPendingIntent)
+        .addAction(R.drawable.ic_stat_phone, "Message", smsPendingIntent)
 
       val notifId = MISSED_NOTIFICATION_BASE_ID + (System.currentTimeMillis() % 100).toInt()
       notificationManager.notify(notifId, builder.build())
