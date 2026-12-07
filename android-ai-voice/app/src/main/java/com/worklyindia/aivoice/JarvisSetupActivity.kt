@@ -23,7 +23,7 @@ import android.widget.Toast
 /** JARVIS provider and downloaded speech-model setup. */
 class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
- private val sttCatalog=listOf(Language("as","Assamese"),Language("bn","Bengali"),Language("brx","Bodo"),Language("doi","Dogri"),Language("gu","Gujarati"),Language("hi","Hindi"),Language("kn","Kannada"),Language("kok","Konkani"),Language("ks","Kashmiri"),Language("mai","Maithili"),Language("ml","Malayalam"),Language("mni","Manipuri"),Language("mr","Marathi"),Language("ne","Nepali"),Language("or","Odia"),Language("pa","Punjabi"),Language("sa","Sanskrit"),Language("sat","Santali"),Language("sd","Sindhi"),Language("ta","Tamil"),Language("te","Telugu"),Language("ur","Urdu"),Language("en","English"))
+ private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
  private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var voiceGender:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -94,7 +94,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
   c.addView(button("Open Text To Voice Studio"){startActivity(Intent(this,TextToVoiceActivity::class.java))},match())
   c.addView(button("Download / Manage TTS Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
-  c.addView(hint("Voice matching: Indic Tiny TTS, Kokoro and Supertonic V3 support male/female voices. Supertonic has 5 male + 5 female presets in Text To Voice Studio; JARVIS uses M1/F1 based on this setting. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
+  c.addView(hint("Voice matching: Indic Tiny TTS and Supertonic V3 support male/female voices. Supertonic has 5 male + 5 female presets in Text To Voice Studio; JARVIS uses M1/F1 based on this setting. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
   voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
   c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
@@ -153,16 +153,16 @@ class JarvisSetupActivity:Activity(){
  private fun sttEngineValue()=selectedSttEngine
  private fun ttsEngineValue()=selectedTtsEngine
  private fun availableStt()=sttCatalog.filter{it.code in if(selectedSttEngine=="shruti") setOf("hi","gu") else sttCatalog.map{entry->entry.code}.toSet()}.filter{runCatching{if(selectedSttEngine=="shruti"){val p=SpeechModelCatalog.shruti(it.code);packs.snapshot(p).state==SpeechPackDownloadManager.State.COMPLETE&&p.files.all{file->java.io.File(packs.modelDirectory(p),file.relativePath).let{it.isFile&&it.length()>0L}}}else{val p=SpeechModelCatalog.indicConformer(it.code);packs.snapshot(p).files.all{f->f.state==SpeechPackDownloadManager.State.COMPLETE}&&OfflineSpeechEngineFactory.isReady(this,p)}}.getOrDefault(false)}
- private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"kokoro"->SpeechModelCatalog.kokoro82m();"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
- private fun ttsLanguagesForModel()=if(selectedTtsModel=="kokoro")listOf(Language("hi","Hindi · हिन्दी"),Language("en","English")) else ttsCatalog
+ private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
+ private fun ttsLanguagesForModel()=ttsCatalog
  private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"indic"->SpeechModelCatalog.indicTinyTts(code);"kokoro"->SpeechModelCatalog.kokoro82m();"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
-  private fun availableTtsModels()=listOf("itantra","indic","kokoro","supertonic").filter{model->(if(model=="kokoro")listOf("hi","en") else listOf("gu","hi","en")).any{code->isTtsPackReady(model,code)}}
+  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(if(model=="kokoro")listOf("hi","en") else listOf("gu","hi","en")).any{code->isTtsPackReady(model,code)}}
   private fun availableTts()=ttsLanguagesForModel().filter{isTtsPackReady(selectedTtsModel,it.code)}
  private fun refreshAvailability(){
   if(!::status.isInitialized)return
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
-  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","kokoro" to "Kokoro-82M","supertonic" to "Supertonic V3 · 10 voices")
+  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
   val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} + listOf("mobile" to "Mobile TTS · Phone voice")
   if(selectedTtsEngine=="offline" && selectedTtsModel !in availableTtsModelIds && availableTtsModelIds.isNotEmpty()) selectedTtsModel=availableTtsModelIds.first()
   ttsModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,ttsChoices.map{it.second})
