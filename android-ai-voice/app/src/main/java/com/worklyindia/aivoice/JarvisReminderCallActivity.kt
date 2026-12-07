@@ -9,6 +9,8 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
@@ -29,6 +31,7 @@ class JarvisReminderCallActivity : Activity() {
     private var preparedAudio: File? = null
     private var answerButton: LinearLayout? = null
     private var statusView: TextView? = null
+    private var fullScreenAccessHint: TextView? = null
     private val ready = AtomicBoolean(false)
     private val finished = AtomicBoolean(false)
     private val avatarAnimations = mutableListOf<ObjectAnimator>()
@@ -208,6 +211,22 @@ class JarvisReminderCallActivity : Activity() {
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
 
+        fullScreenAccessHint = TextView(this).apply {
+            text = "Enable full-screen reminder access"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(if (night) Color.rgb(155, 190, 255) else Color.rgb(44, 94, 174))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(surface, dp(18), outline)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openFullScreenAccessSettings() }
+            visibility = if (needsFullScreenAccess()) View.VISIBLE else View.GONE
+        }
+        root.addView(fullScreenAccessHint, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(6)
+        })
+
         val spacer = TextView(this)
         root.addView(spacer, LinearLayout.LayoutParams(1, 0, 0.85f))
 
@@ -244,6 +263,23 @@ class JarvisReminderCallActivity : Activity() {
         setContentView(root)
         root.alpha = 0f
         root.animate().alpha(1f).setDuration(260L).start()
+    }
+
+    private fun needsFullScreenAccess(): Boolean =
+        Build.VERSION.SDK_INT >= 34 &&
+            !(getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+                .canUseFullScreenIntent()
+
+    private fun openFullScreenAccessSettings() {
+        if (Build.VERSION.SDK_INT < 34) return
+        runCatching {
+            startActivity(
+                android.content.Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        }.onFailure {
+            statusView?.text = "Open Settings > Apps > ChatWork > Special app access."
+        }
     }
 
     private fun rounded(fill: Int, radius: Int, stroke: Int) =
