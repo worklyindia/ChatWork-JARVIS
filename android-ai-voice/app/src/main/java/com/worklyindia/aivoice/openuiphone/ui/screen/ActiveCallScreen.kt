@@ -117,8 +117,8 @@ fun ActiveCallScreen(
 
   val formattedDuration = remember(call.durationSeconds, call.state) {
     when (call.state) {
-      Call.STATE_DIALING, Call.STATE_CONNECTING -> "HD+ Вызов..."
-      Call.STATE_RINGING -> "Входящий вызов"
+      Call.STATE_DIALING, Call.STATE_CONNECTING -> "HD+ Calling..."
+      Call.STATE_RINGING -> "Incoming call"
       Call.STATE_ACTIVE -> {
         val mins = call.durationSeconds / 60
         val secs = call.durationSeconds % 60
@@ -129,7 +129,7 @@ fun ActiveCallScreen(
           String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
         }
       }
-      else -> "Завершение вызова..."
+      else -> "Ending call..."
     }
   }
 
@@ -263,8 +263,8 @@ fun ActiveCallScreen(
         Spacer(modifier = Modifier.weight(1f))
 
         val isRu = java.util.Locale.getDefault().language == "ru"
-        val declineText = if (isRu) "Отклонить" else "Decline"
-        val answerText = if (isRu) "Ответить" else "Answer"
+        val declineText = "Decline"
+        val answerText = "Answer"
 
         // Large Decline and Answer Buttons for Incoming Call
         Row(
@@ -755,7 +755,7 @@ private fun InCallDtmfDialpad(
         contentAlignment = Alignment.Center
       ) {
         Text(
-          text = dtmfDigits.ifEmpty { "Наберите номер..." },
+          text = dtmfDigits.ifEmpty { "Enter number..." },
           color = if (dtmfDigits.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f),
           fontSize = 24.sp,
           fontWeight = FontWeight.Bold,
