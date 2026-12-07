@@ -204,7 +204,7 @@ fun UnknownNumberView(
               putExtra(Intent.EXTRA_TEXT, number)
             }
             try {
-              context.startActivity(Intent.createChooser(intent, "Share номером"))
+              context.startActivity(Intent.createChooser(intent, "Share number"))
             } catch (_: Exception) {}
           }
         )
