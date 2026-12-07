@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -172,8 +171,6 @@ fun DialerScreen(
   }
 
   LaunchedEffect(Unit) {
-    // Permission prompts are sequenced by OpenUiPhoneActivity: default dialer role first,
-    // then Android runtime permissions. This screen only loads data already authorized.
     if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
       viewModel.loadCallLogs(context)
     }
@@ -185,8 +182,6 @@ fun DialerScreen(
   val themeMode = LocalAppThemeMode.current
   val isM3E = themeMode == AppThemeMode.MATERIAL_3_EXPRESSIVE
 
-  // Full screen contact card (view/edit/unknown) hosted above the tabs so the
-  // bottom navigation hides and back transitions stay animated.
   var contactCard by remember { mutableStateOf<com.worklyindia.aivoice.openuiphone.ui.components.ContactCardTarget?>(null) }
   val tabsAlpha by animateFloatAsState(
     targetValue = if (contactCard == null) 1f else 0f,
@@ -198,8 +193,6 @@ fun DialerScreen(
     contactCard = null
   }
 
-  // Bottom UI (floating island or Material 3 navigation bar) is measured so that
-  // screen content can reserve exactly as much space as it occupies.
   val density = LocalDensity.current
   var navigationBarHeightPx by remember { mutableStateOf(0) }
   val navigationBarHeight = with(density) { navigationBarHeightPx.toDp() }
@@ -216,7 +209,10 @@ fun DialerScreen(
     else -> PureBlackBackground
   }
 
-  Box(modifier = modifier.fillMaxSize().background(backgroundColor).statusBarsPadding()) {
+  // Android's edge-to-edge window already places this activity's content below
+  // the status bar on the supported Phone launch path. Do not add a second
+  // status-bar inset here; all three tabs share this root container.
+  Box(modifier = modifier.fillMaxSize().background(backgroundColor)) {
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -227,15 +223,12 @@ fun DialerScreen(
         .fillMaxSize()
         .background(backgroundColor),
       containerColor = backgroundColor,
-      // Each Phone screen owns its status-bar inset explicitly. Do not also
-      // apply Scaffold's safeDrawing insets, which can stack with the page header.
       contentWindowInsets = WindowInsets(0, 0, 0, 0),
       topBar = {
         if (selectedTab == DialerTab.DIALPAD) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              
               .height(44.dp)
               .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -345,8 +338,8 @@ fun DialerScreen(
             RecentsScreen(
               recents = recents,
               bottomContentPadding = bottomUiPadding,
-              onCallClick = { number, name, photoUri -> 
-                viewModel.initiateCall(number = number, name = name, photoUri = photoUri, context = context) 
+              onCallClick = { number, name, photoUri ->
+                viewModel.initiateCall(number = number, name = name, photoUri = photoUri, context = context)
               },
               onRequestPermissions = {
                 permissionLauncher.launch(
@@ -359,9 +352,7 @@ fun DialerScreen(
                   )
                 )
               },
-              onRefresh = {
-                viewModel.loadCallLogs(context)
-              },
+              onRefresh = { viewModel.loadCallLogs(context) },
               onOpenContactCard = { contact ->
                 contactCard = com.worklyindia.aivoice.openuiphone.ui.components.ContactCardTarget.View(contact)
               },
@@ -377,7 +368,7 @@ fun DialerScreen(
             ContactsScreen(
               contacts = contacts,
               bottomContentPadding = bottomUiPadding,
-              onContactClick = { number, name, photoUri -> 
+              onContactClick = { number, name, photoUri ->
                 viewModel.initiateCall(number = number, name = name, photoUri = photoUri, context = context)
               },
               onRequestPermissions = {
@@ -391,9 +382,7 @@ fun DialerScreen(
                   )
                 )
               },
-              onRefresh = {
-                viewModel.loadContacts(context)
-              },
+              onRefresh = { viewModel.loadContacts(context) },
               onOpenContactCard = { contact ->
                 contactCard = com.worklyindia.aivoice.openuiphone.ui.components.ContactCardTarget.View(contact)
               },
@@ -442,9 +431,7 @@ fun DialerScreen(
         Box(
           modifier = Modifier
             .fillMaxSize()
-            
         ) {
-          // Touch shield so taps never reach the dimmed tabs.
           Box(
             modifier = Modifier
               .fillMaxSize()
@@ -676,7 +663,7 @@ private fun DialpadContent(
       modifier = Modifier
         .fillMaxWidth()
         .weight(1f),
-      contentAlignment = Alignment.BottomCenter
+    contentAlignment = Alignment.BottomCenter
     ) {
       NumberDisplayArea(number = number)
     }
@@ -823,7 +810,6 @@ private fun ReturnToCallChip(
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     shadowElevation = 10.dp,
     modifier = modifier
-      
       .padding(top = 8.dp)
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
