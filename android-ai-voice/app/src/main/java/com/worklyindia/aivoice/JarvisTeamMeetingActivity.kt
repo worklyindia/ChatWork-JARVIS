@@ -703,7 +703,7 @@ private fun RoomAgentAvatar(
 ) {
     val avatar = when (person.name) {
         "You" -> R.drawable.team_avatar_you
-        "Manager" -> R.drawable.team_avatar_editor
+        "Manager" -> R.drawable.team_avatar_manager
         "Research" -> R.drawable.team_avatar_research
         "Script" -> R.drawable.team_avatar_script
         "Voice" -> R.drawable.team_avatar_voice
