@@ -46,8 +46,6 @@ class TextToVoiceActivity : Activity() {
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
     private var cachedTinyEngine: IndicTinyTtsEngine? = null
     private var cachedTinyLanguage: String? = null
-    private var cachedKokoroEngine: KokoroTtsEngine? = null
-    private var cachedKokoroModelPath: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
     private lateinit var modelSpinner: Spinner
@@ -60,9 +58,9 @@ class TextToVoiceActivity : Activity() {
     private lateinit var saveButton: Button
     private lateinit var textInput: EditText
     private val models = listOf(
-        ModelChoice("Kokoro-82M", "kokoro"),
         ModelChoice("Indic Tiny TTS", "indic"),
-        ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra")
+        ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra"),
+        ModelChoice("Supertonic V3 · 10 voices", "supertonic")
     )
     private val languages = mapOf(
         "indic" to listOf(
@@ -70,19 +68,16 @@ class TextToVoiceActivity : Activity() {
             Language("Hindi", "hi", "नमस्ते! यह इंडिक टाइनी हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is an Indic Tiny English voice test.")
         ),
-        "kokoro" to listOf(
-            Language("English", "en-US", "Hello! This is a Kokoro English voice test."),
-            Language("Hindi", "hi", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।")
+        "supertonic" to listOf(
+            Language("Gujarati · iTantra fallback", "gu", "નમસ્તે! આ ગુજરાતી અવાજની કસોટી છે."),
+            Language("Hindi", "hi", "नमस्ते! यह Supertonic V3 हिंदी आवाज़ का परीक्षण है।"),
+            Language("English", "en", "Hello! This is a Supertonic V3 English voice test.")
         ),
         "itantra" to listOf(
             Language("Gujarati", "gu", "નમસ્તે! આ iTantra ગુજરાતી અવાજની કસોટી છે."),
             Language("Hindi", "hi", "नमस्ते! यह iTantra हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is the iTantra English voice test.")
         )
-    )
-    private val kokoroVoices = mapOf(
-        "en-US" to listOf("af_heart · Female","af_bella · Female","af_nicole · Female","af_sarah · Female","af_sky · Female","am_adam · Male","am_michael · Male","am_puck · Male"),
-        "hi" to listOf("hf_alpha · Female","hf_beta · Female","hm_omega · Male","hm_psi · Male")
     )
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
@@ -198,8 +193,8 @@ class TextToVoiceActivity : Activity() {
         val language=langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
         val voices=when(key) {
             "indic" -> listOf("Female","Male")
-            "kokoro" -> kokoroVoices[language.code] ?: emptyList()
             "itantra" -> listOf("Default voice")
+            "supertonic" -> if (language.code == "gu") listOf("Default Gujarati voice · iTantra") else listOf("M1 · Male","M2 · Male","M3 · Male","M4 · Male","M5 · Male","F1 · Female","F2 · Female","F3 · Female","F4 · Female","F5 · Female")
             else -> emptyList()
         }
         voiceSpinner.adapter=adapter(voices)
@@ -214,8 +209,8 @@ class TextToVoiceActivity : Activity() {
         val language=languages[key]!![languageSpinner.selectedItemPosition.coerceIn(languages[key]!!.indices)]
         return when(key) {
             "indic" -> SpeechModelCatalog.indicTinyTts(language.code)
-            "kokoro" -> SpeechModelCatalog.kokoro82m()
             "itantra" -> SpeechModelCatalog.itantraVits(language.code)
+            "supertonic" -> if (language.code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3()
             else -> SpeechModelCatalog.indicTinyTts(language.code)
         }
     }
@@ -370,22 +365,24 @@ class TextToVoiceActivity : Activity() {
                         }
                         engine.synthesizeToWav(text, output)
                     }
-                    "kokoro" -> {
-                        val id = voice.substringBefore(" ·")
-                        val modelDirectory = manager.modelDirectory(pack)
-                        val modelPath = File(modelDirectory, "kokoro_int8_fp16.litertlm").absolutePath
-                        val engine = if (cachedKokoroModelPath == modelPath && cachedKokoroEngine != null) {
-                            cachedKokoroEngine!!
+                    "supertonic" -> {
+                        if (language.code == "gu") {
+                            val engine = SherpaVitsTtsEngine.create(this, pack)
+                            try { engine.synthesizeToWav(text, output) } finally { engine.close() }
                         } else {
-                            cachedKokoroEngine?.close()
-                            KokoroTtsEngine(this).also {
-                                cachedKokoroEngine = it
-                                cachedKokoroModelPath = modelPath
+                            val voiceId = voice.substringBefore(" ·")
+                            val modelDirectory = manager.modelDirectory(pack)
+                            check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
+                            try {
+                                SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
+                                    engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                                        runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                                    }
+                                }
+                            } finally {
+                                JarvisRuntimeArbiter.releaseSpeech()
                             }
                         }
-                        engine.synthesizeToWav(pack, modelDirectory, text, id, output, onProgress = { done, total ->
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" }
-                        })
                     }
                 }
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
@@ -522,5 +519,5 @@ class TextToVoiceActivity : Activity() {
         override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
         override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
     }
-    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedKokoroEngine?.close() }; cachedKokoroEngine=null; cachedKokoroModelPath=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; super.onDestroy() }
+    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; super.onDestroy() }
 }
