@@ -42,7 +42,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
     viewModel.loadCallLogs(this)
     viewModel.loadContacts(this)
     viewModel.registerContentObservers(this)
-    if (isDefaultDialer()) requestRequiredPermissions() else requestDefaultDialerRole(forcePrompt = false)
+    if (!isDefaultDialer()) requestDefaultDialerRole(forcePrompt = false)
     checkOverlayPermission()
   }
 
@@ -53,7 +53,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
     viewModel.loadContacts(this)
     if (isDefaultDialer()) {
       android.widget.Toast.makeText(this, getString(R.string.opui_app_set_default_success), android.widget.Toast.LENGTH_SHORT).show()
-      requestRequiredPermissions()
+      requestCallLogPermissionIfNeeded()
     }
     checkOverlayPermission()
   }
@@ -89,7 +89,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
           if (!hasBasicPhonePermissions()) {
             requestRequiredPermissions()
           } else if (isDefaultDialer()) {
-            if (!hasRequiredPermissions()) requestRequiredPermissions()
+            requestCallLogPermissionIfNeeded()
           } else {
             requestDefaultDialerRole(forcePrompt = false)
           }
@@ -219,6 +219,14 @@ class OpenUiPhoneActivity : ComponentActivity() {
       )
     if (ongoing && state != null) {
       com.worklyindia.aivoice.openuiphone.service.IncomingCallOverlay.showActive(this, state)
+    }
+  }
+
+  private fun requestCallLogPermissionIfNeeded() {
+    if (isDefaultDialer() &&
+      ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED
+    ) {
+      requestPermissionsLauncher.launch(arrayOf(Manifest.permission.READ_CALL_LOG))
     }
   }
 
