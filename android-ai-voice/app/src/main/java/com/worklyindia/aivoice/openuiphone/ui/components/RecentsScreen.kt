@@ -227,7 +227,7 @@ fun RecentsScreen(
             modifier = Modifier.background(MaterialTheme.colorScheme.surface)
           ) {
             DropdownMenuItem(
-              text = { Text("Настройки", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
+              text = { Text("Settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
               onClick = {
                 isMenuExpanded = false
                 showSettingsDialog = true
