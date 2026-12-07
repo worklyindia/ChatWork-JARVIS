@@ -35,6 +35,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * ChatWork's Samsung One UI-inspired SIM dialer.
@@ -106,6 +109,16 @@ class JarvisPhoneActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
         }
+        // Android 15+ enforces edge-to-edge for modern target SDKs. Apply the
+        // actual system-bar insets once at the root so every Phone tab shares
+        // exactly the same header baseline (and the bottom bar clears gestures).
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            windowInsets
+        }
         headerTitle = TextView(this).apply {
             textSize = 30f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -124,7 +137,7 @@ class JarvisPhoneActivity : Activity() {
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(22), dp(22), dp(12))
+            setPadding(dp(22), 0, dp(22), dp(12))
             addView(headerTitle)
             addView(headerSubtitle)
         }
@@ -137,6 +150,7 @@ class JarvisPhoneActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(0, 0, 1f))
         root.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(68)))
         setContentView(root)
+        ViewCompat.requestApplyInsets(root)
         render()
         if (isDefaultDialer()) handleDialIntent(intent)
     }
@@ -170,6 +184,7 @@ class JarvisPhoneActivity : Activity() {
     }
 
     private fun applySystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         if (Build.VERSION.SDK_INT >= 23) {
