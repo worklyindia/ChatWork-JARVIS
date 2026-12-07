@@ -97,7 +97,7 @@ class DialerViewModel : ViewModel() {
         )
 
         val rawList = mutableListOf<RecentCall>()
-        val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("h:mm a", Locale.ENGLISH)
         val dateFormat = SimpleDateFormat("EEEE, d MMMM", Locale.US)
         val todayStr = "Today"
         val yesterdayStr = "Yesterday"
