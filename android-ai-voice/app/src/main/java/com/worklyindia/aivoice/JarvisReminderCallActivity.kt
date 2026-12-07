@@ -3,6 +3,9 @@ package com.worklyindia.aivoice
 import android.app.Activity
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
@@ -112,7 +115,7 @@ class JarvisReminderCallActivity : Activity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "CHATWORK  ·  JARVIS"
+            text = "Incoming reminder call"
             textSize = 12f
             letterSpacing = 0.16f
             gravity = Gravity.CENTER
@@ -121,7 +124,7 @@ class JarvisReminderCallActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(38)))
 
         root.addView(TextView(this).apply {
-            text = "Incoming call"
+            text = "JARVIS · Reminder"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(secondary)
@@ -298,12 +301,11 @@ class JarvisReminderCallActivity : Activity() {
             gravity = Gravity.CENTER
             isClickable = true
             isFocusable = true
-            val actionCircle = TextView(this@JarvisReminderCallActivity).apply {
-                text = symbol
-                textSize = 31f
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            val actionCircle = HandsetGlyphView(
+                this@JarvisReminderCallActivity,
+                Color.WHITE,
+                if (label == "Decline") 135f else 0f
+            ).apply {
                 background = android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(Color.argb(52, 255, 255, 255)),
                     GradientDrawable().apply {
@@ -314,9 +316,9 @@ class JarvisReminderCallActivity : Activity() {
                     null
                 )
                 elevation = dp(5).toFloat()
+                contentDescription = label
             }
-            actionCircle.rotation = if (label == "Decline") 135f else 0f
-            addView(actionCircle, LinearLayout.LayoutParams(dp(68), dp(68)))
+            addView(actionCircle, LinearLayout.LayoutParams(dp(76), dp(76)))
             addView(TextView(this@JarvisReminderCallActivity).apply {
                 text = label
                 textSize = 13f
@@ -326,6 +328,41 @@ class JarvisReminderCallActivity : Activity() {
                 setPadding(0, dp(10), 0, 0)
             }, LinearLayout.LayoutParams(-1, dp(34)))
         }
+
+    private class HandsetGlyphView(
+        context: Context,
+        private val tint: Int,
+        private val rotationDegrees: Float
+    ) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = tint
+            style = Paint.Style.STROKE
+            strokeWidth = 9f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val side = minOf(width, height).toFloat()
+            canvas.save()
+            canvas.translate((width - side) / 2f, (height - side) / 2f)
+            canvas.rotate(rotationDegrees, side / 2f, side / 2f)
+            canvas.scale(side / 100f, side / 100f)
+            val handset = Path().apply {
+                moveTo(25f, 17f)
+                cubicTo(18f, 19f, 15f, 28f, 20f, 39f)
+                cubicTo(29f, 59f, 45f, 75f, 65f, 82f)
+                cubicTo(76f, 86f, 85f, 82f, 87f, 72f)
+                moveTo(25f, 17f)
+                lineTo(39f, 31f)
+                moveTo(65f, 82f)
+                lineTo(78f, 68f)
+            }
+            canvas.drawPath(handset, paint)
+            canvas.restore()
+        }
+    }
 
     private fun prepareReminderAudio() {
         ready.set(false)
