@@ -92,10 +92,19 @@ class JarvisInCallService : InCallService() {
     fun switchCall() {
         val current = activeCall ?: return
         val other = synchronized(calls) {
-            calls.lastOrNull { it !== current && it.state != Call.STATE_DISCONNECTED }
+            calls.lastOrNull { it !== current && it.state != Call.STATE_DISCONNECTED && it.state != Call.STATE_NEW }
         } ?: return
         runCatching {
-            if (current.state == Call.STATE_ACTIVE) current.hold()
+            when (current.state) {
+                Call.STATE_ACTIVE -> current.hold()
+                Call.STATE_RINGING -> {
+                    // Answering the waiting call lets Telecom hold the existing active call.
+                    current.answer(VideoProfile.STATE_AUDIO_ONLY)
+                    activeCall = current
+                    publish(current)
+                    return
+                }
+            }
             when (other.state) {
                 Call.STATE_HOLDING -> other.unhold()
                 Call.STATE_RINGING -> other.answer(VideoProfile.STATE_AUDIO_ONLY)
