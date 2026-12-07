@@ -190,7 +190,7 @@ class JarvisSetupActivity:Activity(){
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
     selectedSttEngine=sttChoices.getOrNull(position)?.first ?: "offline"
-    val ready=if(selectedSttEngine=="mobile")sttCatalog else availableSttModels
+    val ready=if(selectedSttEngine=="mobile")sttCatalog else availableStt()
     if(selectedSttEngine=="offline")selectedStt.retainAll(ready.map{it.code}.toSet())
     if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
     if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
