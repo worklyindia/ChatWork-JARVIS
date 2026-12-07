@@ -88,6 +88,8 @@ class JarvisReminderCallActivity : Activity() {
     }
 
     private fun renderIncomingCall() {
+        avatarAnimations.forEach { runCatching { it.cancel() } }
+        avatarAnimations.clear()
         val night = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
