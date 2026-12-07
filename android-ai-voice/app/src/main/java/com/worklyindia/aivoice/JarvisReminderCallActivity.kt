@@ -529,12 +529,6 @@ class JarvisReminderCallActivity : Activity() {
                 setColor(if (night) Color.argb(62, 255, 255, 255) else Color.argb(190, 255, 255, 255))
                 shape = GradientDrawable.OVAL
             }
-            /* One UI-style circular playback control */
-            val unusedShape = rounded(
-                if (night) Color.argb(46, 255, 255, 255) else Color.argb(170, 255, 255, 255),
-                dp(20),
-                if (night) Color.argb(40, 255, 255, 255) else Color.argb(100, 60, 75, 95)
-            )
             setOnClickListener {
                 val current = player ?: return@setOnClickListener
                 if (current.isPlaying) {
@@ -543,7 +537,7 @@ class JarvisReminderCallActivity : Activity() {
                     statusView?.text = "Connected · Paused"
                 } else {
                     current.start()
-                    text = "Ⅱ\nPause"
+                    text = "Ⅱ"
                     statusView?.text = "Connected · Playing reminder"
                 }
             }
@@ -552,6 +546,12 @@ class JarvisReminderCallActivity : Activity() {
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(82)).apply {
             topMargin = dp(12)
         })
+        root.addView(TextView(this).apply {
+            text = "Pause"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+        }, LinearLayout.LayoutParams(-1, -2))
 
         val end = TextView(this).apply {
             text = "☎"
