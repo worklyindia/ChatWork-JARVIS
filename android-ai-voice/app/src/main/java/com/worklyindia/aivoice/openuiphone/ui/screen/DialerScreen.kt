@@ -227,10 +227,14 @@ fun DialerScreen(
         .fillMaxSize()
         .background(backgroundColor),
       containerColor = backgroundColor,
-      contentWindowInsets = WindowInsets.safeDrawing,
+      // Each Phone screen owns its status-bar inset explicitly. Do not also
+      // apply Scaffold's safeDrawing insets, which can stack with the page header.
+      contentWindowInsets = WindowInsets(0, 0, 0, 0),
       topBar = {
         if (selectedTab == DialerTab.DIALPAD) {
           TopAppBar(
+            modifier = Modifier.statusBarsPadding(),
+            windowInsets = WindowInsets(0, 0, 0, 0),
             title = {
               Text(
                 text = "Phone",
