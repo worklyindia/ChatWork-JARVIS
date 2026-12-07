@@ -64,21 +64,21 @@ object IncomingCallOverlay {
     fun dp(value: Int): Int = (value * density).roundToInt()
 
     title?.text = state.name.ifBlank { state.number }
-    subtitle?.text = if (state.name.isNotBlank() && state.name != state.number) state.number else "Входящий вызов"
+    subtitle?.text = if (state.name.isNotBlank() && state.name != state.number) state.number else "Incoming call"
     avatar?.text = initials(state.name.ifBlank { state.number })
 
     if (mode != Mode.RINGING) {
       mode = Mode.RINGING
       buttons?.removeAllViews()
       buttons?.addView(
-        roundButton(ctx, R.drawable.ic_call_decline, "#FF453A", "Отклонить", ::dp) {
+        roundButton(ctx, R.drawable.ic_call_decline, "#FF453A", "Decline", ::dp) {
           InCallManager.rejectCall()
           hide()
         },
         LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) }
       )
       buttons?.addView(
-        roundButton(ctx, R.drawable.ic_call_answer, "#34C759", "Ответить", ::dp) {
+        roundButton(ctx, R.drawable.ic_call_answer, "#34C759", "Answer", ::dp) {
           InCallManager.answerCall()
         },
         LinearLayout.LayoutParams(dp(44), dp(44))
@@ -109,7 +109,7 @@ object IncomingCallOverlay {
           ctx,
           if (state.isSpeakerOn) R.drawable.ic_volume_up else R.drawable.ic_volume_off,
           if (state.isSpeakerOn) "#2E7D32" else "#26FFFFFF",
-          "Динамик",
+          "Speaker",
           ::dp
         ) { InCallManager.toggleSpeaker() },
         LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(6) }
@@ -119,13 +119,13 @@ object IncomingCallOverlay {
           ctx,
           if (state.isMuted) R.drawable.ic_mic_off else R.drawable.ic_mic,
           if (state.isMuted) "#8E2A2A" else "#26FFFFFF",
-          "Микрофон",
+          "Microphone",
           ::dp
         ) { InCallManager.toggleMute() },
         LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(6) }
       )
       buttons?.addView(
-        roundButton(ctx, R.drawable.ic_call_decline, "#FF453A", "Завершить", ::dp) {
+        roundButton(ctx, R.drawable.ic_call_decline, "#FF453A", "End call", ::dp) {
           InCallManager.endCall()
           hide()
         },
@@ -141,7 +141,7 @@ object IncomingCallOverlay {
     if (mode != Mode.ACTIVE && mode != Mode.RINGING) return
     title?.text = state.name.ifBlank { state.number }
     subtitle?.text = if (mode == Mode.RINGING) {
-      if (state.name.isNotBlank() && state.name != state.number) state.number else "Входящий вызов"
+      if (state.name.isNotBlank() && state.name != state.number) state.number else "Incoming call"
     } else {
       durationText(state)
     }
