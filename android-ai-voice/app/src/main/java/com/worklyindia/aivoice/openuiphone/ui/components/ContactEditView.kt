@@ -125,7 +125,7 @@ fun ContactEditView(
   val displayName = listOf(givenName, familyName)
     .filter { it.isNotBlank() }
     .joinToString(" ")
-    .ifBlank { contact?.name ?: "Новый контакт" }
+    .ifBlank { contact?.name ?: "New contact" }
 
   fun save() {
     if (!canSave) return
@@ -148,20 +148,20 @@ fun ContactEditView(
       )
       when (created) {
         com.worklyindia.aivoice.openuiphone.repository.CreateContactResult.SAVED_LOCAL_AND_SIM -> {
-          Toast.makeText(context, "Сохранено на SIM и в телефонной книге", Toast.LENGTH_LONG).show()
+          Toast.makeText(context, "Saved to SIM and contacts", Toast.LENGTH_LONG).show()
           onSaved()
         }
         com.worklyindia.aivoice.openuiphone.repository.CreateContactResult.SAVED_LOCAL -> {
           val message = if (storage == ContactsStorage.SIM) {
-            "SIM отклонила запись — контакт сохранён локально"
+            "SIM declined the save — contact saved on this phone"
           } else {
-            "Контакт сохранён"
+            "Contact saved"
           }
           Toast.makeText(context, message, Toast.LENGTH_LONG).show()
           onSaved()
         }
         com.worklyindia.aivoice.openuiphone.repository.CreateContactResult.FAILED -> {
-          Toast.makeText(context, "Не удалось сохранить контакт", Toast.LENGTH_SHORT).show()
+          Toast.makeText(context, "Could not save contact", Toast.LENGTH_SHORT).show()
         }
       }
       return
@@ -204,14 +204,14 @@ fun ContactEditView(
         cleanPhones.firstOrNull()?.number?.let { AppContactPhotoStore.delete(context, it) }
       }
       val message = when {
-        updatedOnSim -> "Сохранено на SIM и в телефонной книге"
+        updatedOnSim -> "Saved to SIM and contacts"
         storage == ContactsStorage.SIM -> "SIM отклонила запись — сохранено локально"
-        else -> "Контакт сохранён"
+        else -> "Contact saved"
       }
       Toast.makeText(context, message, Toast.LENGTH_LONG).show()
       onSaved()
     } else {
-      Toast.makeText(context, "Не удалось сохранить контакт", Toast.LENGTH_SHORT).show()
+      Toast.makeText(context, "Could not save contact", Toast.LENGTH_SHORT).show()
     }
   }
 
@@ -239,12 +239,12 @@ fun ContactEditView(
     IconButton(onClick = onCancel, modifier = Modifier.testTag("contact_edit_cancel_top")) {
       Icon(
         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-        contentDescription = "Отмена",
+        contentDescription = "Cancel",
         tint = MaterialTheme.colorScheme.onBackground
       )
     }
     Text(
-      text = if (contact == null) "Новый контакт" else "Изменить контакт",
+      text = if (contact == null) "New contact" else "Edit contact",
       fontSize = 18.sp,
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.onBackground,
@@ -254,7 +254,7 @@ fun ContactEditView(
     )
     if (isM3E) {
       TextButton(onClick = { save() }, enabled = canSave) {
-        Text("Сохранить", fontWeight = FontWeight.Bold)
+        Text("Save", fontWeight = FontWeight.Bold)
       }
     }
   }
@@ -289,14 +289,14 @@ fun ContactEditView(
       horizontalArrangement = Arrangement.Center
     ) {
       TextButton(onClick = { photoPicker.launch("image/*") }) {
-        Text("Сменить фото")
+        Text("Change photo")
       }
       if (previewPhoto != null) {
         TextButton(onClick = {
           pickedPhoto = null
           removePhoto = true
         }) {
-          Text("Удалить фото", color = MaterialTheme.colorScheme.error)
+          Text("Remove photo", color = MaterialTheme.colorScheme.error)
         }
       }
     }
@@ -306,7 +306,7 @@ fun ContactEditView(
     OutlinedTextField(
       value = givenName,
       onValueChange = { givenName = it },
-      label = { Text("Имя") },
+      label = { Text("First name") },
       singleLine = true,
       shape = RoundedCornerShape(16.dp),
       modifier = Modifier
@@ -319,7 +319,7 @@ fun ContactEditView(
     OutlinedTextField(
       value = familyName,
       onValueChange = { familyName = it },
-      label = { Text("Фамилия") },
+      label = { Text("Last name") },
       singleLine = true,
       shape = RoundedCornerShape(16.dp),
       modifier = Modifier
@@ -330,7 +330,7 @@ fun ContactEditView(
     Spacer(modifier = Modifier.height(18.dp))
 
     Text(
-      text = "Телефоны",
+      text = "Phone numbers",
       fontSize = 13.sp,
       fontWeight = FontWeight.SemiBold,
       color = MaterialTheme.colorScheme.primary
@@ -353,7 +353,7 @@ fun ContactEditView(
               list[index] = list[index].copy(number = value)
             }
           },
-          label = { Text(if (index == 0) "Номер телефона" else "Доп. номер") },
+          label = { Text(if (index == 0) "Phone number" else "Additional number") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
           shape = RoundedCornerShape(16.dp),
@@ -369,7 +369,7 @@ fun ContactEditView(
           ) {
             Icon(
               imageVector = Icons.Rounded.DeleteOutline,
-              contentDescription = "Удалить номер",
+              contentDescription = "Remove number",
               tint = MaterialTheme.colorScheme.error
             )
           }
@@ -387,7 +387,7 @@ fun ContactEditView(
         modifier = Modifier.size(18.dp)
       )
       Spacer(modifier = Modifier.width(6.dp))
-      Text("Добавить номер")
+      Text("Add number")
     }
 
     Spacer(modifier = Modifier.height(6.dp))
@@ -395,7 +395,7 @@ fun ContactEditView(
     OutlinedTextField(
       value = email,
       onValueChange = { email = it },
-      label = { Text("Электронная почта") },
+      label = { Text("Email") },
       singleLine = true,
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
       shape = RoundedCornerShape(16.dp),
@@ -416,7 +416,7 @@ fun ContactEditView(
           shape = RoundedCornerShape(20.dp),
           modifier = Modifier.weight(1f)
         ) {
-          Text("Отмена")
+          Text("Cancel")
         }
         Button(
           onClick = { save() },
@@ -426,7 +426,7 @@ fun ContactEditView(
             .weight(1f)
             .testTag("contact_edit_save")
         ) {
-          Text("Сохранить")
+          Text("Save")
         }
       }
     }
