@@ -85,7 +85,8 @@ fun UnknownNumberView(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 6.dp, vertical = 6.dp),
+          .height(48.dp)
+          .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         IconButton(onClick = onBack) {
