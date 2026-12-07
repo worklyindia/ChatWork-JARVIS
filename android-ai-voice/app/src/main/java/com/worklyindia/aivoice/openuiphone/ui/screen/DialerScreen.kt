@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -210,10 +209,10 @@ fun DialerScreen(
     else -> PureBlackBackground
   }
 
-  // enableEdgeToEdge() draws Compose content behind system bars. Apply the
-  // status-bar inset exactly once at this shared root so Keypad, Contacts,
-  // Recents, and nested contact views all begin below the status bar.
-  Box(modifier = modifier.fillMaxSize().background(backgroundColor).statusBarsPadding()) {
+  // The Phone Activity's content is already laid out below the status bar
+  // on the supported device window configuration. Do not add another top
+  // inset here: it creates a second blank strip above every Phone tab.
+  Box(modifier = modifier.fillMaxSize().background(backgroundColor)) {
     Box(
       modifier = Modifier
         .fillMaxSize()
