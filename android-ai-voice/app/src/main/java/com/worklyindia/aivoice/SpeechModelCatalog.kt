@@ -52,17 +52,11 @@ object SpeechModelCatalog {
     private const val TINY_HI = "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-hindi/resolve/main"
     private const val TINY_EN = "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english/resolve/main"
 
-    // IndicConformer CTC INT8 exports: all 22 scheduled Indian languages plus English.
-    // Each Indian-language ONNX file is approximately 197.6 MB; shared tokens are 67,605 bytes.
+    // ChatWork exposes only Gujarati, Hindi and English IndicConformer packs.
     private val indicConformerBytes = mapOf(
-        "as" to 197_595_509L, "bn" to 197_595_578L, "brx" to 197_584_960L,
-        "doi" to 197_584_880L, "gu" to 197_595_461L, "hi" to 197_595_593L,
-        "kn" to 197_595_728L, "kok" to 197_585_030L, "ks" to 197_584_968L,
-        "mai" to 197_585_045L, "ml" to 197_595_555L, "mni" to 197_585_042L,
-        "mr" to 197_595_593L, "ne" to 197_585_135L, "or" to 197_584_928L,
-        "pa" to 197_595_548L, "sa" to 197_585_030L, "sat" to 197_584_818L,
-        "sd" to 197_584_945L, "ta" to 197_595_513L, "te" to 197_595_693L,
-        "ur" to 197_585_089L, "en" to 174_610_057L
+        "gu" to 197_595_461L,
+        "hi" to 197_595_593L,
+        "en" to 174_610_057L
     )
 
     fun indicConformer(language: String): Pack {
