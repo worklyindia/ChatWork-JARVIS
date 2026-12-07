@@ -750,7 +750,6 @@ class JarvisCallActivity : ComponentActivity() {
         val pack = when (model) {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
             else -> SpeechModelCatalog.itantraVits(language)
-            else -> SpeechModelCatalog.itantraVits(language)
         }
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
             "Selected Text To Voice model is not fully downloaded: ${pack.title}. Open JARVIS Setup."
