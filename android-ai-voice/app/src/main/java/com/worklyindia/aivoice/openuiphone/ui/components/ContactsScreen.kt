@@ -511,8 +511,8 @@ fun ContactsScreen(
 
   if (showCreateGroupDialog) {
     GroupNameDialog(
-      dialogTitle = "Новая группа",
-      confirmLabel = "Создать",
+      dialogTitle = "New group",
+      confirmLabel = "Create",
       isM3E = isM3E,
       onDismiss = { showCreateGroupDialog = false },
       onConfirm = { title ->
@@ -529,9 +529,9 @@ fun ContactsScreen(
   if (showRenameGroupDialog) {
     val group = groups.firstOrNull { it.id == selectedGroupId }
     GroupNameDialog(
-      dialogTitle = "Переименовать группу",
+      dialogTitle = "Rename group",
       initialTitle = group?.title ?: "",
-      confirmLabel = "Сохранить",
+      confirmLabel = "Save",
       isM3E = isM3E,
       onDismiss = { showRenameGroupDialog = false },
       onConfirm = { title ->
@@ -546,8 +546,8 @@ fun ContactsScreen(
 
   if (showFavoritesPicker) {
     ContactPickerDialog(
-      title = "Избранные контакты",
-      subtitle = "Нажмите на контакт, чтобы добавить или убрать его из избранного",
+      title = "Favorite contacts",
+      subtitle = "Tap a contact to add or remove it from favorites",
       contacts = uniqueContacts,
       selectedIds = favorites.map { it.id }.toSet(),
       isM3E = isM3E,
@@ -565,8 +565,8 @@ fun ContactsScreen(
 
   groupToDelete?.let { group ->
     ConfirmActionDialog(
-      title = "Удалить группу?",
-      message = "Группа «${group.title}» будет удалена. Контакты останутся в телефонной книге.",
+      title = "Delete group?",
+      message = "The group “${group.title}” will be deleted. Contacts will remain in your address book.",
       onConfirm = {
         ContactGroupsStore.delete(context, group.id)
         if (selectedGroupId == group.id) {
@@ -680,7 +680,7 @@ private fun MainContactsView(
         ) {
           Icon(
             imageVector = Icons.Rounded.SimCard,
-            contentDescription = "Куда сохранять новые контакты",
+            contentDescription = "Save new contacts to",
             tint = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.size(22.dp)
           )
@@ -692,7 +692,7 @@ private fun MainContactsView(
           modifier = Modifier.background(MaterialTheme.colorScheme.surface)
         ) {
           DropdownMenuItem(
-            text = { Text("Локально на телефоне", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
+            text = { Text("On this phone", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
             leadingIcon = {
               if (storage == com.worklyindia.aivoice.openuiphone.util.ContactsStorage.DEVICE) {
                 Icon(
@@ -717,7 +717,7 @@ private fun MainContactsView(
                 text = if (simAvailable) {
                   "SIM" + (simOperatorName?.let { " · $it" } ?: "")
                 } else {
-                  "SIM недоступна"
+                  "SIM unavailable"
                 },
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 14.sp
@@ -781,7 +781,7 @@ private fun MainContactsView(
           DropdownMenuItem(
             text = {
               Text(
-                text = "Настройки",
+                text = "Settings",
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 14.sp
               )
@@ -892,7 +892,7 @@ private fun MainContactsView(
 
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Избранные контакты",
+                text = "Favorite contacts",
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
@@ -938,7 +938,7 @@ private fun MainContactsView(
 
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Группы контактов",
+                text = "Contact groups",
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
@@ -984,7 +984,7 @@ private fun MainContactsView(
 
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Корзина",
+                text = "Trash",
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
@@ -1122,7 +1122,7 @@ private fun FavoritesContactsView(
       IconButton(onClick = onBack) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = "Назад",
+          contentDescription = "Back",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1130,7 +1130,7 @@ private fun FavoritesContactsView(
       Spacer(modifier = Modifier.width(6.dp))
 
       Text(
-        text = "Избранные контакты",
+        text = "Favorite contacts",
         color = MaterialTheme.colorScheme.onBackground,
         fontSize = 22.sp,
         fontWeight = FontWeight.Bold,
@@ -1157,7 +1157,7 @@ private fun FavoritesContactsView(
       ) {
         Icon(
           imageVector = Icons.Rounded.PersonAdd,
-          contentDescription = "Добавить в избранное",
+          contentDescription = "Add to favorites",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1185,14 +1185,14 @@ private fun FavoritesContactsView(
           )
           Spacer(modifier = Modifier.height(16.dp))
           Text(
-            text = "В избранном пока пусто",
+            text = "No favorite contacts yet",
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Нажмите на кнопку ниже и отметьте контакты для быстрого доступа",
+            text = "Tap below and choose contacts for quick access",
             fontSize = 13.sp,
             color = textMuted,
             textAlign = TextAlign.Center
@@ -1203,7 +1203,7 @@ private fun FavoritesContactsView(
             shape = RoundedCornerShape(20.dp),
             colors = ButtonDefaults.buttonColors(containerColor = callPrimary)
           ) {
-            Text("Добавить контакты", fontWeight = FontWeight.SemiBold)
+            Text("Add contacts", fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -1281,7 +1281,7 @@ private fun GroupsListView(
       IconButton(onClick = onBack) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = "Назад",
+          contentDescription = "Back",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1289,7 +1289,7 @@ private fun GroupsListView(
       Spacer(modifier = Modifier.width(6.dp))
 
       Text(
-        text = "Группы контактов",
+        text = "Contact groups",
         color = MaterialTheme.colorScheme.onBackground,
         fontSize = 22.sp,
         fontWeight = FontWeight.Bold,
@@ -1302,7 +1302,7 @@ private fun GroupsListView(
       ) {
         Icon(
           imageVector = Icons.Rounded.Add,
-          contentDescription = "Создать группу",
+          contentDescription = "Create группу",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1330,21 +1330,21 @@ private fun GroupsListView(
           )
           Spacer(modifier = Modifier.height(14.dp))
           Text(
-            text = "Групп пока нет",
+            text = "No groups yet",
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Создайте группу, например «Семья» или «Работа», и добавьте в неё контакты",
+            text = "Create a group, such as “Family” or “Work”, and add contacts to it",
             fontSize = 13.sp,
             color = textMuted,
             textAlign = TextAlign.Center
           )
           Spacer(modifier = Modifier.height(18.dp))
           Button(onClick = onCreateGroup, shape = RoundedCornerShape(20.dp)) {
-            Text("Создать группу", fontWeight = FontWeight.SemiBold)
+            Text("Create группу", fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -1391,7 +1391,7 @@ private fun GroupsListView(
                   color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                  text = "${group.memberCount} контактов",
+                  text = "${group.memberCount} contacts",
                   fontSize = 13.sp,
                   color = textMuted
                 )
@@ -1403,7 +1403,7 @@ private fun GroupsListView(
               ) {
                 Icon(
                   imageVector = Icons.Rounded.Edit,
-                  contentDescription = "Переименовать группу",
+                  contentDescription = "Rename group",
                   tint = MaterialTheme.colorScheme.onSurfaceVariant,
                   modifier = Modifier.size(20.dp)
                 )
@@ -1415,7 +1415,7 @@ private fun GroupsListView(
               ) {
                 Icon(
                   imageVector = Icons.Rounded.Delete,
-                  contentDescription = "Удалить группу",
+                  contentDescription = "Delete group",
                   tint = MaterialTheme.colorScheme.error,
                   modifier = Modifier.size(20.dp)
                 )
@@ -1454,7 +1454,7 @@ private fun GroupDetailView(
   onOpenDetails: (ContactItem) -> Unit
 ) {
   val context = LocalContext.current
-  val groupTitle = group?.title ?: "Группа"
+  val groupTitle = group?.title ?: "Group"
 
   Column(
     modifier = Modifier
@@ -1470,7 +1470,7 @@ private fun GroupDetailView(
       IconButton(onClick = onBack) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = "Назад",
+          contentDescription = "Back",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1502,7 +1502,7 @@ private fun GroupDetailView(
       IconButton(onClick = onAddMembers, modifier = Modifier.testTag("group_add_members")) {
         Icon(
           imageVector = Icons.Rounded.PersonAdd,
-          contentDescription = "Добавить контакты",
+          contentDescription = "Add contacts",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1510,7 +1510,7 @@ private fun GroupDetailView(
       IconButton(onClick = onRename, modifier = Modifier.testTag("group_detail_rename")) {
         Icon(
           imageVector = Icons.Rounded.Edit,
-          contentDescription = "Переименовать группу",
+          contentDescription = "Rename group",
           tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
       }
@@ -1518,7 +1518,7 @@ private fun GroupDetailView(
       IconButton(onClick = onDeleteGroup, modifier = Modifier.testTag("group_detail_delete")) {
         Icon(
           imageVector = Icons.Rounded.Delete,
-          contentDescription = "Удалить группу",
+          contentDescription = "Delete group",
           tint = MaterialTheme.colorScheme.error
         )
       }
@@ -1546,7 +1546,7 @@ private fun GroupDetailView(
           )
           Spacer(modifier = Modifier.height(14.dp))
           Text(
-            text = "В группе «$groupTitle» нет контактов",
+            text = "There are no contacts in “$groupTitle”",
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
@@ -1554,7 +1554,7 @@ private fun GroupDetailView(
           )
           Spacer(modifier = Modifier.height(16.dp))
           Button(onClick = onAddMembers, shape = RoundedCornerShape(20.dp)) {
-            Text("Добавить контакты", fontWeight = FontWeight.SemiBold)
+            Text("Add contacts", fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -1587,7 +1587,7 @@ private fun GroupDetailView(
                   IconButton(onClick = { onRemoveMember(contact) }) {
                     Icon(
                       imageVector = Icons.Rounded.Close,
-                      contentDescription = "Убрать из группы",
+                      contentDescription = "Remove из группы",
                       tint = textMuted,
                       modifier = Modifier.size(18.dp)
                     )
@@ -1663,7 +1663,7 @@ private fun GroupMembersPickerView(
       IconButton(onClick = onBack, modifier = Modifier.testTag("group_members_back")) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = "Назад",
+          contentDescription = "Back",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1672,13 +1672,13 @@ private fun GroupMembersPickerView(
 
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = group?.title ?: "Группа",
+          text = group?.title ?: "Group",
           color = MaterialTheme.colorScheme.onBackground,
           fontSize = 20.sp,
           fontWeight = FontWeight.Bold
         )
         Text(
-          text = "Отметьте контакты и нажмите «Добавить» или «Убрать»",
+          text = "Select contacts, then tap “Add” or “Remove”",
           color = textMuted,
           fontSize = 12.sp
         )
@@ -1702,7 +1702,7 @@ private fun GroupMembersPickerView(
     OutlinedTextField(
       value = query,
       onValueChange = { query = it },
-      placeholder = { Text("Поиск контактов", color = textMuted, fontSize = 14.sp) },
+      placeholder = { Text("Search contacts", color = textMuted, fontSize = 14.sp) },
       leadingIcon = {
         Icon(imageVector = Icons.Rounded.Search, contentDescription = null, tint = textMuted)
       },
@@ -1739,7 +1739,7 @@ private fun GroupMembersPickerView(
         modifier = Modifier.fillMaxWidth()
       ) {
         Text(
-          text = "Контакты не найдены",
+          text = "No contacts found",
           fontSize = 14.sp,
           color = textMuted,
           textAlign = TextAlign.Center,
@@ -1804,7 +1804,7 @@ private fun GroupMembersPickerView(
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                     ) {
                       Text(
-                        text = "в группе",
+                        text = "in group",
                         fontSize = 10.sp,
                         color = callPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -1816,7 +1816,7 @@ private fun GroupMembersPickerView(
 
               Icon(
                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = if (isSelected) "Выбран" else "Не выбран",
+                contentDescription = if (isSelected) "Selected" else "Not selected",
                 tint = if (isSelected) callPrimary else textMuted,
                 modifier = Modifier.size(24.dp)
               )
@@ -1850,7 +1850,7 @@ private fun GroupMembersPickerView(
           modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Добавить" + if (toAdd.isNotEmpty()) " (${toAdd.size})" else "")
+        Text("Add" + if (toAdd.isNotEmpty()) " (${toAdd.size})" else "")
       }
 
       Button(
@@ -1874,7 +1874,7 @@ private fun GroupMembersPickerView(
           modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Убрать" + if (toRemove.isNotEmpty()) " (${toRemove.size})" else "")
+        Text("Remove" + if (toRemove.isNotEmpty()) " (${toRemove.size})" else "")
       }
     }
   }
@@ -1911,7 +1911,7 @@ private fun TrashView(
       IconButton(onClick = onBack) {
         Icon(
           imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-          contentDescription = "Назад",
+          contentDescription = "Back",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1919,7 +1919,7 @@ private fun TrashView(
       Spacer(modifier = Modifier.width(6.dp))
 
       Text(
-        text = "Корзина",
+        text = "Trash",
         color = MaterialTheme.colorScheme.onBackground,
         fontSize = 22.sp,
         fontWeight = FontWeight.Bold,
@@ -1947,7 +1947,7 @@ private fun TrashView(
         ) {
           Icon(
             imageVector = Icons.Rounded.Delete,
-            contentDescription = "Очистить корзину",
+            contentDescription = "Empty trash",
             tint = MaterialTheme.colorScheme.error
           )
         }
@@ -1976,14 +1976,14 @@ private fun TrashView(
           )
           Spacer(modifier = Modifier.height(14.dp))
           Text(
-            text = "Корзина пуста",
+            text = "Trash пуста",
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
           )
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Удалённые контакты будут храниться здесь, и их можно будет восстановить",
+            text = "Deleted contacts stay here until you restore them",
             fontSize = 13.sp,
             color = textMuted,
             textAlign = TextAlign.Center
@@ -2036,7 +2036,7 @@ private fun TrashView(
                   ) {
                     Icon(
                       imageVector = Icons.Rounded.Restore,
-                      contentDescription = "Восстановить",
+                      contentDescription = "Restore",
                       tint = callPrimary,
                       modifier = Modifier.size(22.dp)
                     )
@@ -2048,7 +2048,7 @@ private fun TrashView(
                   ) {
                     Icon(
                       imageVector = Icons.Rounded.Delete,
-                      contentDescription = "Удалить навсегда",
+                      contentDescription = "Delete permanently",
                       tint = MaterialTheme.colorScheme.error,
                       modifier = Modifier.size(20.dp)
                     )
@@ -2077,8 +2077,8 @@ private fun TrashView(
 
   if (showClearDialog) {
     ConfirmActionDialog(
-      title = "Очистить корзину?",
-      message = "Все удалённые контакты будут стёрты без возможности восстановления.",
+      title = "Empty trash?",
+      message = "All deleted contacts will be permanently erased.",
       confirmLabel = "Очистить",
       onConfirm = { onClear() },
       onDismiss = { showClearDialog = false }
