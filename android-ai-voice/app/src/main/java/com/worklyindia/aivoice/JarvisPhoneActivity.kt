@@ -30,6 +30,7 @@ class JarvisPhoneActivity : Activity() {
     private lateinit var number: TextView
     private lateinit var actions: LinearLayout
     private var currentNumber = ""
+    private var pendingDialNumber = ""
     private var currentState = Call.STATE_DISCONNECTED
     private var incoming = false
     private var muted = false
@@ -136,6 +137,8 @@ class JarvisPhoneActivity : Activity() {
                     hint = "Phone number"; setHintTextColor(0xFF9BAAC0.toInt())
                     setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER
                     inputType = android.text.InputType.TYPE_CLASS_PHONE
+                    setText(pendingDialNumber)
+                    setSelection(text.length)
                 }
                 actions.addView(input, LinearLayout.LayoutParams(-1, dp(58)))
                 addAction("Call", 0xFF159B68.toInt()) {
@@ -151,7 +154,11 @@ class JarvisPhoneActivity : Activity() {
     }
     private fun handleDialIntent(intent: Intent?) {
         val uri = intent?.data ?: return
-        if (uri.scheme == "tel") currentNumber = uri.schemeSpecificPart.orEmpty()
+        if (uri.scheme == "tel") {
+            pendingDialNumber = uri.schemeSpecificPart.orEmpty()
+            currentNumber = pendingDialNumber
+            render()
+        }
     }
     private fun requestDialerRole() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
