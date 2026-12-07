@@ -36,7 +36,7 @@ class ShrutiEngine(modelDirectory: File, threads: Int = 2) : AutoCloseable {
         }
         val stream = recognizer.createStream()
         try {
-            stream.acceptWaveform(samples16k, SAMPLE_RATE.toFloat())
+            stream.acceptWaveform(samples16k, SAMPLE_RATE)
             recognizer.decode(stream)
             return recognizer.getResult(stream).text.trim()
         } finally {
