@@ -355,27 +355,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                            Box(
-                                Modifier.fillMaxSize().clip(CircleShape)
-                                    .background(Color(0xFF265DA8))
-                                    .border(2.dp, Color(0xFF6C9EFF), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Group, contentDescription = "Manager profile", tint = Color.White, modifier = Modifier.size(42.dp))
-                            }
-                            Box(
-                                Modifier.align(Alignment.BottomEnd).size(25.dp)
-                                    .background(RoomGreen, CircleShape)
-                                    .border(2.dp, RoomBg, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Mic, contentDescription = "Manager listening", tint = Color.White, modifier = Modifier.size(15.dp))
-                            }
-                        }
+                        val managerSpeaking = speaking == "Manager"
+                        RoomAgentAvatar(
+                            person = RoomPerson("Manager", "Team coordinator", providers.isNotEmpty()),
+                            active = managerSpeaking,
+                            pulse = if (managerSpeaking) pulse else 1f,
+                            avatarSize = 76.dp,
+                            micOn = managerSpeaking
+                        )
                         Spacer(Modifier.height(6.dp))
                         Text("Manager", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Listening", color = RoomGreen, fontSize = 10.sp)
+                        Text(
+                            if (managerSpeaking) "Speaking" else "Listening",
+                            color = RoomMuted,
+                            fontSize = 10.sp
+                        )
                     }
                 }
             }
@@ -708,7 +702,8 @@ private fun RoomAgentAvatar(
     showMicBadge: Boolean = true
 ) {
     val avatar = when (person.name) {
-        "You", "Manager" -> R.drawable.team_avatar_you
+        "You" -> R.drawable.team_avatar_you
+        "Manager" -> R.drawable.team_avatar_editor
         "Research" -> R.drawable.team_avatar_research
         "Script" -> R.drawable.team_avatar_script
         "Voice" -> R.drawable.team_avatar_voice
