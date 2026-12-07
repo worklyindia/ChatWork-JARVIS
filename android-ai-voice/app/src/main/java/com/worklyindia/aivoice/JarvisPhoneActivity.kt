@@ -1,34 +1,47 @@
 package com.worklyindia.aivoice
 
+import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.database.Cursor
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CallLog
+import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.TelecomManager
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 
-/** Default-dialer surface backed by Android Telecom for real SIM calls. */
+/**
+ * ChatWork's Samsung One UI-inspired SIM dialer.
+ * Uses Android Telecom for carrier calls and the system CallLog/Contacts providers.
+ * This is an original implementation; it does not contain Samsung proprietary assets.
+ */
 class JarvisPhoneActivity : Activity() {
     private lateinit var root: LinearLayout
-    private lateinit var subtitle: TextView
-    private lateinit var number: TextView
-    private lateinit var actions: LinearLayout
+    private lateinit var headerTitle: TextView
+    private lateinit var headerSubtitle: TextView
+    private lateinit var content: LinearLayout
+    private lateinit var bottomBar: LinearLayout
+    private lateinit var numberInput: EditText
     private var currentNumber = ""
     private var pendingDialNumber = ""
     private var currentState = Call.STATE_DISCONNECTED
@@ -36,6 +49,14 @@ class JarvisPhoneActivity : Activity() {
     private var muted = false
     private var speaker = false
     private var held = false
+    private var selectedTab = TAB_KEYPAD
+    private var pendingCallAfterPermission = false
+    private val dark: Boolean get() = (resources.configuration.uiMode and 0x30) == 0x20
+    private val bg: Int get() = if (dark) Color.rgb(17, 18, 20) else Color.rgb(248, 249, 251)
+    private val surface: Int get() = if (dark) Color.rgb(31, 32, 35) else Color.WHITE
+    private val primary: Int get() = if (dark) Color.WHITE else Color.rgb(24, 27, 32)
+    private val secondary: Int get() = if (dark) 0xFFB9BDC5.toInt() else 0xFF6B7078.toInt()
+    private val accent: Int get() = if (dark) 0xFFB5D5FF.toInt() else 0xFF1769C2.toInt()
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != JarvisInCallService.ACTION_CALL_CHANGED) return
@@ -45,40 +66,58 @@ class JarvisPhoneActivity : Activity() {
             render()
         }
     }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.rgb(13, 18, 29)
-        window.navigationBarColor = Color.rgb(13, 18, 29)
+            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        applySystemBars()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(26), dp(28), dp(26), dp(24))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(35, 43, 61), Color.rgb(17, 24, 39), Color.rgb(9, 13, 22)))
+            setBackgroundColor(bg)
         }
-        subtitle = TextView(this).apply {
-            textSize = 15f; gravity = Gravity.CENTER
-            setTextColor(0xFFCFD8E6.toInt()); setPadding(0, dp(20), 0, dp(8))
-        }
-        number = TextView(this).apply {
-            textSize = 27f; gravity = Gravity.CENTER
+        headerTitle = TextView(this).apply {
+            textSize = 30f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setTextColor(Color.WHITE); setPadding(0, dp(8), 0, dp(18))
+            setTextColor(primary)
         }
-        actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        root.addView(TextView(this).apply {
-            text = "CHATWORK PHONE"; textSize = 12f; letterSpacing = .15f
-            gravity = Gravity.CENTER; setTextColor(0xFFB7C5D9.toInt())
-        }, LinearLayout.LayoutParams(-1, -2))
-        root.addView(subtitle, LinearLayout.LayoutParams(-1, -2))
-        root.addView(number, LinearLayout.LayoutParams(-1, -2))
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        headerSubtitle = TextView(this).apply {
+            textSize = 13f
+            setTextColor(secondary)
+        }
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(surface)
+            elevation = dp(8).toFloat()
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(12))
+            addView(headerTitle)
+            addView(headerSubtitle)
+        }
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(content)
+        }
+        root.addView(scroll, LinearLayout.LayoutParams(0, 0, 1f))
+        root.addView(bottomBar, LinearLayout.LayoutParams(-1, dp(68)))
         setContentView(root)
         render()
         if (isDefaultDialer()) handleDialIntent(intent)
     }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDialIntent(intent)
+        render()
+    }
+
     override fun onStart() {
         super.onStart()
         ContextCompat.registerReceiver(this, receiver,
@@ -90,76 +129,361 @@ class JarvisPhoneActivity : Activity() {
         }
         render()
     }
-    override fun onStop() { runCatching { unregisterReceiver(receiver) }; super.onStop() }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(receiver) }
+        super.onStop()
+    }
+
+    private fun applySystemBars() {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        if (Build.VERSION.SDK_INT >= 23) {
+            window.decorView.systemUiVisibility =
+                if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
+    }
+
     private fun isDefaultDialer() =
         (getSystemService(TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName
 
     private fun render() {
-        actions.removeAllViews()
+        content.removeAllViews()
+        bottomBar.removeAllViews()
         if (!isDefaultDialer()) {
-            subtitle.text = "Choose ChatWork as your default Phone app to manage SIM calls."
-            number.text = "Your current dialer stays unchanged until you approve."
-            addAction("Set as default Phone app", 0xFF168C65.toInt()) { requestDialerRole() }
-            addAction("Not now", 0xFF4B5B70.toInt()) { finish() }
+            headerTitle.text = "Phone"
+            headerSubtitle.text = "Make ChatWork your default Phone app"
+            addPanel(content, "Use ChatWork for SIM calls",
+                "Android requires your approval before ChatWork can manage incoming and outgoing cellular calls.")
+            addPrimaryButton(content, "Set as default Phone app") { requestDialerRole() }
+            addTextButton(content, "Not now") { finish() }
             return
         }
         when (currentState) {
-            Call.STATE_RINGING -> {
-                subtitle.text = "Incoming SIM call"
-                number.text = currentNumber.ifBlank { "Unknown caller" }
-                addAction("Answer", 0xFF159B68.toInt()) { JarvisInCallService.instance?.answer() }
-                addAction("Decline", 0xFFD94452.toInt()) { JarvisInCallService.instance?.reject() }
-            }
-            Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING -> {
-                subtitle.text = when (currentState) {
-                    Call.STATE_ACTIVE -> "Connected"
-                    Call.STATE_HOLDING -> "On hold"
-                    Call.STATE_DIALING -> "Calling…"
-                    else -> "Connecting…"
-                }
-                number.text = currentNumber.ifBlank { "SIM call" }
-                addAction(if (muted) "Unmute microphone" else "Mute microphone", 0xFF43566F.toInt()) {
-                    muted = !muted; JarvisInCallService.instance?.mute(muted); render()
-                }
-                addAction(if (speaker) "Speaker off" else "Speaker on", 0xFF43566F.toInt()) {
-                    speaker = !speaker; JarvisInCallService.instance?.speaker(speaker); render()
-                }
-                addAction(if (held) "Resume call" else "Hold call", 0xFF43566F.toInt()) {
-                    held = !held
-                    if (held) JarvisInCallService.instance?.hold() else JarvisInCallService.instance?.unhold()
-                }
-                addAction("End call", 0xFFD94452.toInt()) { JarvisInCallService.instance?.disconnect() }
-            }
+            Call.STATE_RINGING -> renderIncoming()
+            Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING -> renderOngoing()
             else -> {
-                subtitle.text = "SIM calling"
-                number.text = "Enter a phone number"
-                val input = EditText(this).apply {
-                    hint = "Phone number"; setHintTextColor(0xFF9BAAC0.toInt())
-                    setTextColor(Color.WHITE); textSize = 20f; gravity = Gravity.CENTER
-                    inputType = android.text.InputType.TYPE_CLASS_PHONE
-                    setText(pendingDialNumber)
-                    setSelection(text.length)
+                when (selectedTab) {
+                    TAB_RECENTS -> renderRecents()
+                    TAB_CONTACTS -> renderContacts()
+                    else -> renderKeypad()
                 }
-                actions.addView(input, LinearLayout.LayoutParams(-1, dp(58)))
-                addAction("Call", 0xFF159B68.toInt()) {
-                    val dial = input.text.toString().trim()
-                    if (dial.isBlank()) Toast.makeText(this, "Enter a phone number first.", Toast.LENGTH_SHORT).show()
-                    else runCatching {
-                        (getSystemService(TELECOM_SERVICE) as TelecomManager)
-                            .placeCall(Uri.fromParts("tel", dial, null), Bundle())
-                    }.onFailure { Toast.makeText(this, "Could not start call: " + (it.message ?: "permission required"), Toast.LENGTH_LONG).show() }
-                }
+                renderBottomBar()
             }
         }
     }
+
+    private fun renderKeypad() {
+        headerTitle.text = "Keypad"
+        headerSubtitle.text = "Enter a number to make a SIM call"
+        numberInput = EditText(this).apply {
+            hint = "Enter number"
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            setHintTextColor(secondary)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+            setPadding(dp(12), dp(14), dp(12), dp(14))
+            background = rounded(surface, 18)
+            setText(pendingDialNumber)
+            setSelection(text.length)
+            showSoftInputOnFocus = false
+        }
+        content.addView(numberInput, LinearLayout.LayoutParams(-1, dp(68)).apply {
+            setMargins(dp(18), dp(12), dp(18), dp(12))
+        })
+        val keys = listOf(
+            listOf("1" to "", "2" to "ABC", "3" to "DEF"),
+            listOf("4" to "GHI", "5" to "JKL", "6" to "MNO"),
+            listOf("7" to "PQRS", "8" to "TUV", "9" to "WXYZ"),
+            listOf("*" to "", "0" to "+", "#" to "")
+        )
+        keys.forEach { row ->
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            row.forEach { (digit, letters) ->
+                val key = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = rounded(surface, 50)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        numberInput.append(digit)
+                        pendingDialNumber = numberInput.text.toString()
+                    }
+                    addView(TextView(this@JarvisPhoneActivity).apply {
+                        text = digit; textSize = 27f; gravity = Gravity.CENTER
+                        setTextColor(primary)
+                    })
+                    if (letters.isNotEmpty()) addView(TextView(this@JarvisPhoneActivity).apply {
+                        text = letters; textSize = 9f; letterSpacing = .12f
+                        gravity = Gravity.CENTER; setTextColor(secondary)
+                    })
+                }
+                line.addView(key, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                    setMargins(dp(8), dp(5), dp(8), dp(5))
+                })
+            }
+            content.addView(line, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(12), 0, dp(12), 0)
+            })
+        }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val erase = roundButton("⌫", surface, primary) {
+            val value = numberInput.text.toString()
+            if (value.isNotEmpty()) numberInput.setText(value.dropLast(1))
+            numberInput.setSelection(numberInput.text.length)
+            pendingDialNumber = numberInput.text.toString()
+        }
+        controls.addView(erase, LinearLayout.LayoutParams(dp(58), dp(58)).apply { setMargins(dp(12), dp(8), dp(12), dp(8)) })
+        val call = roundButton("☎", 0xFF159B68.toInt(), Color.WHITE) {
+            pendingDialNumber = numberInput.text.toString().trim()
+            startSimCall(pendingDialNumber)
+        }
+        controls.addView(call, LinearLayout.LayoutParams(dp(68), dp(58)).apply { setMargins(dp(12), dp(8), dp(12), dp(8)) })
+        val addContact = roundButton("+", surface, primary) {
+            Toast.makeText(this, "Save contacts in your phone Contacts app.", Toast.LENGTH_SHORT).show()
+        }
+        controls.addView(addContact, LinearLayout.LayoutParams(dp(58), dp(58)).apply { setMargins(dp(12), dp(8), dp(12), dp(8)) })
+        content.addView(controls)
+    }
+
+    private fun renderRecents() {
+        headerTitle.text = "Recents"
+        headerSubtitle.text = "Your recent SIM calls"
+        if (!hasPermission(Manifest.permission.READ_CALL_LOG)) {
+            addPanel(content, "Allow call history access", "ChatWork needs Call log permission to show recent incoming, outgoing and missed calls.")
+            addPrimaryButton(content, "Allow call history") { requestPermissions(arrayOf(Manifest.permission.READ_CALL_LOG), REQ_CALL_LOG) }
+            return
+        }
+        val rows = queryCallLog()
+        if (rows.isEmpty()) addPanel(content, "No recent calls", "Your call history will appear here.")
+        rows.forEach { item ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), dp(13), dp(18), dp(13))
+                background = rounded(surface, 18)
+            }
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            info.addView(TextView(this).apply {
+                text = item.first; textSize = 17f; setTextColor(primary)
+            })
+            info.addView(TextView(this).apply {
+                text = item.second; textSize = 12f; setTextColor(secondary)
+            })
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            val call = TextView(this).apply {
+                text = "☎"; textSize = 23f; gravity = Gravity.CENTER
+                setTextColor(accent); setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener { startSimCall(item.third) }
+            }
+            row.addView(call)
+            row.setOnClickListener {
+                pendingDialNumber = item.third
+                selectedTab = TAB_KEYPAD
+                render()
+            }
+            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(16), dp(5), dp(16), dp(5))
+            })
+        }
+    }
+
+    private fun renderContacts() {
+        headerTitle.text = "Contacts"
+        headerSubtitle.text = "People saved on your phone"
+        if (!hasPermission(Manifest.permission.READ_CONTACTS)) {
+            addPanel(content, "Allow contacts access", "ChatWork needs Contacts permission to show names and phone numbers.")
+            addPrimaryButton(content, "Allow contacts") { requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS) }
+            return
+        }
+        val search = EditText(this).apply {
+            hint = "Search contacts"; textSize = 16f
+            setTextColor(primary); setHintTextColor(secondary)
+            background = rounded(surface, 16)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    renderContactRows(s?.toString().orEmpty())
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        content.addView(search, LinearLayout.LayoutParams(-1, dp(54)).apply {
+            setMargins(dp(16), dp(8), dp(16), dp(12))
+        })
+        renderContactRows("")
+    }
+
+    private fun renderContactRows(filter: String) {
+        content.removeViews(1, (content.childCount - 1).coerceAtLeast(0))
+        val contacts = queryContacts().filter {
+            it.first.contains(filter, true) || it.second.contains(filter, true)
+        }
+        if (contacts.isEmpty()) addPanel(content, "No contacts found", "Try another name or number.")
+        contacts.forEach { (name, phone) ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), dp(12), dp(18), dp(12))
+                background = rounded(surface, 18)
+            }
+            val avatar = TextView(this).apply {
+                text = name.firstOrNull()?.uppercase() ?: "?"
+                textSize = 18f; gravity = Gravity.CENTER
+                setTextColor(if (dark) Color.BLACK else Color.WHITE)
+                background = rounded(accent, 40)
+            }
+            row.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            info.addView(TextView(this).apply { text = name; textSize = 16f; setTextColor(primary) })
+            info.addView(TextView(this).apply { text = phone; textSize = 12f; setTextColor(secondary) })
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(13) })
+            row.addView(TextView(this).apply {
+                text = "☎"; textSize = 22f; setTextColor(accent); setPadding(dp(10), 0, dp(4), 0)
+                setOnClickListener { startSimCall(phone) }
+            })
+            content.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(16), dp(4), dp(16), dp(4))
+            })
+        }
+    }
+
+    private fun renderIncoming() {
+        headerTitle.text = "Incoming call"
+        headerSubtitle.text = "SIM · Mobile network"
+        addPanel(content, currentNumber.ifBlank { "Unknown caller" }, "Incoming cellular call")
+        addPrimaryButton(content, "Answer") { JarvisInCallService.instance?.answer() }
+        addDangerButton(content, "Decline") { JarvisInCallService.instance?.reject() }
+    }
+
+    private fun renderOngoing() {
+        headerTitle.text = when (currentState) {
+            Call.STATE_HOLDING -> "Call on hold"
+            Call.STATE_DIALING -> "Calling…"
+            Call.STATE_CONNECTING -> "Connecting…"
+            else -> "Call"
+        }
+        headerSubtitle.text = "SIM · Mobile network"
+        addPanel(content, currentNumber.ifBlank { "Unknown number" },
+            if (currentState == Call.STATE_ACTIVE) "Connected" else headerTitle.text.toString())
+        addPrimaryButton(content, if (muted) "Unmute" else "Mute") {
+            muted = !muted; JarvisInCallService.instance?.mute(muted); render()
+        }
+        addSecondaryButton(content, if (speaker) "Speaker off" else "Speaker on") {
+            speaker = !speaker; JarvisInCallService.instance?.speaker(speaker); render()
+        }
+        addSecondaryButton(content, if (held) "Resume" else "Hold") {
+            held = !held
+            if (held) JarvisInCallService.instance?.hold() else JarvisInCallService.instance?.unhold()
+        }
+        addDangerButton(content, "End call") { JarvisInCallService.instance?.disconnect() }
+    }
+
+    private fun renderBottomBar() {
+        listOf(
+            Triple(TAB_RECENTS, "◷", "Recents"),
+            Triple(TAB_CONTACTS, "♙", "Contacts"),
+            Triple(TAB_KEYPAD, "▦", "Keypad")
+        ).forEach { (tab, glyph, label) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setOnClickListener {
+                    selectedTab = tab
+                    render()
+                    if (tab == TAB_RECENTS && hasPermission(Manifest.permission.READ_CALL_LOG).not()) {
+                        // Permission is requested from the tab content.
+                    }
+                }
+                addView(TextView(this@JarvisPhoneActivity).apply {
+                    text = glyph; textSize = 22f; gravity = Gravity.CENTER
+                    setTextColor(if (selectedTab == tab) accent else secondary)
+                })
+                addView(TextView(this@JarvisPhoneActivity).apply {
+                    text = label; textSize = 11f; gravity = Gravity.CENTER
+                    setTextColor(if (selectedTab == tab) accent else secondary)
+                })
+            }
+            bottomBar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun startSimCall(value: String) {
+        val dial = value.trim()
+        if (dial.isBlank()) {
+            Toast.makeText(this, "Enter a phone number first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!hasPermission(Manifest.permission.CALL_PHONE)) {
+            pendingDialNumber = dial
+            pendingCallAfterPermission = true
+            requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQ_CALL_PHONE)
+            return
+        }
+        runCatching {
+            (getSystemService(TELECOM_SERVICE) as TelecomManager)
+                .placeCall(Uri.fromParts("tel", dial, null), Bundle())
+        }.onFailure {
+            Toast.makeText(this, "Could not start call: " + (it.message ?: "check Phone permission"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun queryCallLog(): List<Triple<String, String, String>> {
+        val rows = mutableListOf<Triple<String, String, String>>()
+        val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE)
+        runCatching {
+            contentResolver.query(CallLog.Calls.CONTENT_URI, projection, null, null,
+                CallLog.Calls.DATE + " DESC LIMIT 60")?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val number = cursor.getString(0).orEmpty()
+                    val name = cursor.getString(1).orEmpty().ifBlank { number.ifBlank { "Unknown" } }
+                    val type = cursor.getInt(2)
+                    val date = android.text.format.DateFormat.getMediumDateFormat(this).format(cursor.getLong(3))
+                    val label = when (type) {
+                        CallLog.Calls.MISSED_TYPE -> "Missed · $date"
+                        CallLog.Calls.INCOMING_TYPE -> "Incoming · $date"
+                        CallLog.Calls.OUTGOING_TYPE -> "Outgoing · $date"
+                        else -> "Call · $date"
+                    }
+                    rows.add(Triple(name, label, number))
+                }
+            }
+        }
+        return rows
+    }
+
+    private fun queryContacts(): List<Pair<String, String>> {
+        val rows = mutableListOf<Pair<String, String>>()
+        val projection = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        runCatching {
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection,
+                null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")?.use { cursor ->
+                while (cursor.moveToNext() && rows.size < 250) {
+                    rows.add(cursor.getString(0).orEmpty() to cursor.getString(1).orEmpty())
+                }
+            }
+        }
+        return rows.distinctBy { it.second }
+    }
+
     private fun handleDialIntent(intent: Intent?) {
         val uri = intent?.data ?: return
         if (uri.scheme == "tel") {
             pendingDialNumber = uri.schemeSpecificPart.orEmpty()
-            currentNumber = pendingDialNumber
-            render()
+            selectedTab = TAB_KEYPAD
         }
     }
+
     private fun requestDialerRole() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val roles = getSystemService(RoleManager::class.java)
@@ -169,24 +493,100 @@ class JarvisPhoneActivity : Activity() {
             } else Toast.makeText(this, "Android dialer role is unavailable.", Toast.LENGTH_LONG).show()
         } else Toast.makeText(this, "Open Settings > Apps > Default apps > Phone app.", Toast.LENGTH_LONG).show()
     }
+
     @Deprecated("Deprecated by Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_DIALER_ROLE) {
-            Toast.makeText(this, if (resultCode == RESULT_OK) "ChatWork is now the default Phone app." else "Default Phone app was not changed.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this,
+                if (resultCode == RESULT_OK) "ChatWork is now the default Phone app." else "Default Phone app was not changed.",
+                Toast.LENGTH_LONG).show()
             render()
         }
     }
-    private fun addAction(label: String, color: Int, action: () -> Unit) {
-        actions.addView(Button(this).apply {
-            text = label; textSize = 15f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { setColor(color); cornerRadius = dp(30).toFloat() }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQ_CALL_PHONE -> {
+                if (granted && pendingCallAfterPermission) startSimCall(pendingDialNumber)
+                else Toast.makeText(this, "Phone permission is needed to place SIM calls.", Toast.LENGTH_SHORT).show()
+                pendingCallAfterPermission = false
+            }
+            REQ_CALL_LOG, REQ_CONTACTS -> {
+                if (!granted) Toast.makeText(this, "Permission was not granted.", Toast.LENGTH_SHORT).show()
+                render()
+            }
+        }
+    }
+
+    private fun hasPermission(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun addPanel(parent: LinearLayout, title: String, description: String) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(24))
+            background = rounded(surface, 24)
+            addView(TextView(this@JarvisPhoneActivity).apply {
+                text = title; textSize = 23f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(primary)
+            })
+            addView(TextView(this@JarvisPhoneActivity).apply {
+                text = description; textSize = 14f; setTextColor(secondary)
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+        parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(16), dp(14), dp(16), dp(14))
+        })
+    }
+
+    private fun addPrimaryButton(parent: LinearLayout, label: String, action: () -> Unit) =
+        addButton(parent, label, 0xFF1769C2.toInt(), Color.WHITE, action)
+    private fun addSecondaryButton(parent: LinearLayout, label: String, action: () -> Unit) =
+        addButton(parent, label, if (dark) 0xFF34383F.toInt() else 0xFFE8EDF4.toInt(), primary, action)
+    private fun addDangerButton(parent: LinearLayout, label: String, action: () -> Unit) =
+        addButton(parent, label, 0xFFD94352.toInt(), Color.WHITE, action)
+    private fun addTextButton(parent: LinearLayout, label: String, action: () -> Unit) {
+        val button = TextView(this).apply {
+            text = label; textSize = 15f; gravity = Gravity.CENTER
+            setTextColor(accent); setPadding(dp(16), dp(16), dp(16), dp(16))
             setOnClickListener { action() }
-        }, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(7); bottomMargin = dp(7) })
+        }
+        parent.addView(button, LinearLayout.LayoutParams(-1, dp(54)))
+    }
+    private fun addButton(parent: LinearLayout, label: String, color: Int, textColor: Int, action: () -> Unit) {
+        val button = Button(this).apply {
+            text = label; textSize = 15f; isAllCaps = false; setTextColor(textColor)
+            background = rounded(color, 28)
+            setOnClickListener { action() }
+        }
+        parent.addView(button, LinearLayout.LayoutParams(-1, dp(56)).apply {
+            setMargins(dp(20), dp(6), dp(20), dp(6))
+        })
+    }
+    private fun roundButton(label: String, color: Int, textColor: Int, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label; textSize = 24f; gravity = Gravity.CENTER; setTextColor(textColor)
+            background = rounded(color, 40)
+            setOnClickListener { action() }
+        }
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
     companion object {
         const val EXTRA_FROM_TELECOM = "from_telecom"
         private const val REQUEST_DIALER_ROLE = 9401
+        private const val REQ_CALL_PHONE = 9402
+        private const val REQ_CALL_LOG = 9403
+        private const val REQ_CONTACTS = 9404
+        private const val TAB_RECENTS = 0
+        private const val TAB_CONTACTS = 1
+        private const val TAB_KEYPAD = 2
     }
 }
