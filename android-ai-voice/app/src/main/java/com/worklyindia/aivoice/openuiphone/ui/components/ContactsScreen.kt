@@ -1302,7 +1302,7 @@ private fun GroupsListView(
       ) {
         Icon(
           imageVector = Icons.Rounded.Add,
-          contentDescription = "Create группу",
+          contentDescription = "Create group",
           tint = MaterialTheme.colorScheme.onBackground
         )
       }
@@ -1344,7 +1344,7 @@ private fun GroupsListView(
           )
           Spacer(modifier = Modifier.height(18.dp))
           Button(onClick = onCreateGroup, shape = RoundedCornerShape(20.dp)) {
-            Text("Create группу", fontWeight = FontWeight.SemiBold)
+            Text("Create group", fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -1587,7 +1587,7 @@ private fun GroupDetailView(
                   IconButton(onClick = { onRemoveMember(contact) }) {
                     Icon(
                       imageVector = Icons.Rounded.Close,
-                      contentDescription = "Remove из группы",
+                      contentDescription = "Remove from group",
                       tint = textMuted,
                       modifier = Modifier.size(18.dp)
                     )
@@ -1976,7 +1976,7 @@ private fun TrashView(
           )
           Spacer(modifier = Modifier.height(14.dp))
           Text(
-            text = "Trash пуста",
+            text = "Trash is empty",
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
@@ -2079,7 +2079,7 @@ private fun TrashView(
     ConfirmActionDialog(
       title = "Empty trash?",
       message = "All deleted contacts will be permanently erased.",
-      confirmLabel = "Очистить",
+      confirmLabel = "Empty trash",
       onConfirm = { onClear() },
       onDismiss = { showClearDialog = false }
     )
