@@ -482,7 +482,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     LazyColumn(
                         state = chatListState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 104.dp)
                     ) {
                     items(lines) { line ->
                         val mine = line.startsWith("You:")
