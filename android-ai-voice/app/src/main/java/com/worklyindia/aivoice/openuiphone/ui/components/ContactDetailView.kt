@@ -126,7 +126,7 @@ fun ContactDetailView(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 6.dp, vertical = 6.dp),
+          .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         IconButton(onClick = onBack, modifier = Modifier.testTag("contact_detail_back")) {
