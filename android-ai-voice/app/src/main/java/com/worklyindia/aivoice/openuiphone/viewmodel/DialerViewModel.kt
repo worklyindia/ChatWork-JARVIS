@@ -98,9 +98,9 @@ class DialerViewModel : ViewModel() {
 
         val rawList = mutableListOf<RecentCall>()
         val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-        val dateFormat = SimpleDateFormat("EEEE, d MMMM", Locale("ru"))
-        val todayStr = "Сегодня"
-        val yesterdayStr = "Вчера"
+        val dateFormat = SimpleDateFormat("EEEE, d MMMM", Locale.US)
+        val todayStr = "Today"
+        val yesterdayStr = "Yesterday"
 
         val nowCal = Calendar.getInstance()
         val yesterdayCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
@@ -183,7 +183,7 @@ class DialerViewModel : ViewModel() {
               }
             }
 
-            val finalName = if (!name.isNullOrBlank()) name!! else if (number.isNotBlank()) number else "Неизвестно"
+            val finalName = if (!name.isNullOrBlank()) name!! else if (number.isNotBlank()) number else "Unknown"
 
             val callType = if (typeIdx >= 0) c.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE
             val timestamp = if (dateIdx >= 0) c.getLong(dateIdx) else System.currentTimeMillis()
@@ -202,13 +202,13 @@ class DialerViewModel : ViewModel() {
 
             val mins = durationSec / 60
             val secs = durationSec % 60
-            val durText = if (mins > 0) "$mins мин. $secs сек." else "$secs сек."
+            val durText = if (mins > 0) "$mins min $secs sec" else "$secs sec"
             val callTypeDetails = when (callType) {
-              CallLog.Calls.INCOMING_TYPE -> "Входящий вызов, $durText"
-              CallLog.Calls.OUTGOING_TYPE -> "Исходящий вызов, $durText"
-              CallLog.Calls.MISSED_TYPE -> "Пропущенный вызов"
-              CallLog.Calls.REJECTED_TYPE -> "Отклоненный вызов"
-              else -> "Вызов, $durText"
+              CallLog.Calls.INCOMING_TYPE -> "Incoming call, $durText"
+              CallLog.Calls.OUTGOING_TYPE -> "Outgoing call, $durText"
+              CallLog.Calls.MISSED_TYPE -> "Missed call"
+              CallLog.Calls.REJECTED_TYPE -> "Rejected call"
+              else -> "Call, $durText"
             }
 
             rawList.add(
@@ -220,7 +220,7 @@ class DialerViewModel : ViewModel() {
                 dateGroup = dateGroup,
                 count = 1,
                 callTypeDetails = callTypeDetails,
-                phoneType = "Мобильный",
+                phoneType = "Mobile",
                 isIncoming = isIncoming,
                 isMissed = isMissed,
                 photoUri = photoUri
@@ -348,7 +348,7 @@ class DialerViewModel : ViewModel() {
       }
       digit == "1" -> {
         playDtmfTone("1", context)
-        initiateCall("900", "Голосовая почта", context)
+        initiateCall("900", "Voicemail", context)
       }
       else -> {
         onDigitClick(digit, context)
@@ -522,7 +522,7 @@ class DialerViewModel : ViewModel() {
         id = System.currentTimeMillis(),
         name = finalName,
         number = number,
-        time = "Только что",
+        time = "Just now",
         isIncoming = false,
         isMissed = false,
         photoUri = resolvedPhoto
