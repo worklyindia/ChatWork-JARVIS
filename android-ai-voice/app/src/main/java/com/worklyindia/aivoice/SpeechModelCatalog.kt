@@ -283,4 +283,22 @@ object SpeechModelCatalog {
         )
     }
 
+
+    /** Shruti Android sherpa-onnx Moonshine packs; language is auto-detected with English/code-switching. */
+    fun shruti(language: String): Pack {
+        val code = language.lowercase()
+        require(code == "hi" || code == "gu") { "Shruti currently exposes Hindi and Gujarati packs in ChatWork." }
+        val base = "https://huggingface.co/udgamlabs/Shruti-ONNX/resolve/main/$code/sherpa-onnx"
+        val files = listOf("preprocess.onnx", "encode.onnx", "uncached_decode.onnx", "cached_decode.onnx", "tokens.txt")
+            .map { name -> ModelFile(name, "$base/$name", 0L) }
+        return Pack(
+            id = "shruti-$code",
+            title = if (code == "hi") "Shruti Hindi · English · Hinglish" else "Shruti Gujarati · English",
+            languageCode = code,
+            license = "Apache-2.0 · keep Udgam Labs and Cactus Whistle NOTICE",
+            repository = "udgamlabs/Shruti-ONNX",
+            files = files
+        )
+    }
+
 }
