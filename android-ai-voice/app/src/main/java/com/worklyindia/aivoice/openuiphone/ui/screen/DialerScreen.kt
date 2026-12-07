@@ -232,115 +232,93 @@ fun DialerScreen(
       contentWindowInsets = WindowInsets(0, 0, 0, 0),
       topBar = {
         if (selectedTab == DialerTab.DIALPAD) {
-          TopAppBar(
-            modifier = Modifier.statusBarsPadding(),
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            title = {
-              Text(
-                text = "Phone",
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold
-              )
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-              containerColor = Color.Transparent,
-              actionIconContentColor = MaterialTheme.colorScheme.onBackground
-            ),
-            actions = {
-              AnimatedVisibility(
-                visible = rawNumber.isNotEmpty(),
-                enter = fadeIn(),
-                exit = fadeOut()
-              ) {
-                IconButton(
-                  onClick = {
-                    try {
-                      val intent = Intent(Intent.ACTION_INSERT).apply {
-                        type = ContactsContract.Contacts.CONTENT_TYPE
-                        putExtra(ContactsContract.Intents.Insert.PHONE, rawNumber)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                      }
-                      context.startActivity(intent)
-                    } catch (_: Exception) {}
-                  }
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.opui_create_contact),
-                    modifier = Modifier.size(26.dp),
-                    tint = MaterialTheme.colorScheme.onBackground
-                  )
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .statusBarsPadding()
+              .height(56.dp)
+              .padding(start = 24.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Phone",
+              color = MaterialTheme.colorScheme.onBackground,
+              fontSize = 22.sp,
+              lineHeight = 26.sp,
+              fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            AnimatedVisibility(
+              visible = rawNumber.isNotEmpty(),
+              enter = fadeIn(),
+              exit = fadeOut()
+            ) {
+              IconButton(
+                onClick = {
+                  try {
+                    val intent = Intent(Intent.ACTION_INSERT).apply {
+                      type = ContactsContract.Contacts.CONTENT_TYPE
+                      putExtra(ContactsContract.Intents.Insert.PHONE, rawNumber)
+                      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                  } catch (_: Exception) {}
                 }
-              }
-
-              IconButton(onClick = { viewModel.selectTab(DialerTab.CONTACTS) }) {
+              ) {
                 Icon(
-                  imageVector = Icons.Rounded.Search,
-                  contentDescription = stringResource(R.string.opui_search_contacts),
+                  imageVector = Icons.Rounded.Add,
+                  contentDescription = stringResource(R.string.opui_create_contact),
                   modifier = Modifier.size(24.dp),
                   tint = MaterialTheme.colorScheme.onBackground
                 )
               }
-
-              Box {
-                IconButton(onClick = { isMenuExpanded = true }) {
-                  Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = stringResource(R.string.opui_menu_more),
-                    modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onBackground
-                  )
-                }
-
-                DropdownMenu(
-                  expanded = isMenuExpanded,
-                  onDismissRequest = { isMenuExpanded = false },
-                  modifier = Modifier.background(MaterialTheme.colorScheme.surface)
-                ) {
-                  DropdownMenuItem(
-                    text = {
-                      Text(
-                        text = "Settings",
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp
-                      )
-                    },
-                    onClick = {
-                      isMenuExpanded = false
-                      showSettingsDialog = true
-                    }
-                  )
-                  DropdownMenuItem(
-                    text = {
-                      Text(
-                        text = stringResource(R.string.opui_menu_set_default),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp
-                      )
-                    },
-                    onClick = {
-                      isMenuExpanded = false
-                      onRequestDefaultDialer()
-                    }
-                  )
-                  DropdownMenuItem(
-                    text = {
-                      Text(
-                        text = stringResource(R.string.opui_menu_about),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp
-                      )
-                    },
-                    onClick = {
-                      isMenuExpanded = false
-                      showAboutDialog = true
-                    }
-                  )
-                }
+            }
+            IconButton(onClick = { viewModel.selectTab(DialerTab.CONTACTS) }) {
+              Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = stringResource(R.string.opui_search_contacts),
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onBackground
+              )
+            }
+            Box {
+              IconButton(onClick = { isMenuExpanded = true }) {
+                Icon(
+                  imageVector = Icons.Rounded.MoreVert,
+                  contentDescription = stringResource(R.string.opui_menu_more),
+                  modifier = Modifier.size(22.dp),
+                  tint = MaterialTheme.colorScheme.onBackground
+                )
+              }
+              DropdownMenu(
+                expanded = isMenuExpanded,
+                onDismissRequest = { isMenuExpanded = false },
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+              ) {
+                DropdownMenuItem(
+                  text = { Text("Settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
+                  onClick = {
+                    isMenuExpanded = false
+                    showSettingsDialog = true
+                  }
+                )
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.opui_menu_set_default), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
+                  onClick = {
+                    isMenuExpanded = false
+                    onRequestDefaultDialer()
+                  }
+                )
+                DropdownMenuItem(
+                  text = { Text(stringResource(R.string.opui_menu_about), color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
+                  onClick = {
+                    isMenuExpanded = false
+                    showAboutDialog = true
+                  }
+                )
               }
             }
-          )
+          }
         }
       }
     ) { innerPadding ->
