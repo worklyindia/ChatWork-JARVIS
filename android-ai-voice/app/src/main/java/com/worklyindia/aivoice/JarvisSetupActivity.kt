@@ -149,7 +149,7 @@ class JarvisSetupActivity:Activity(){
  }
  private fun sttEngineValue()=selectedSttEngine
  private fun ttsEngineValue()=selectedTtsEngine
- private fun availableStt()=sttCatalog.filter{runCatching{val p=SpeechModelCatalog.indicConformer(it.code);packs.snapshot(p).files.all{f->f.state==SpeechPackDownloadManager.State.COMPLETE}&&OfflineSpeechEngineFactory.isReady(this,p)}.getOrDefault(false)}
+ private fun availableStt()=sttCatalog.filter{it.code in if(selectedSttEngine=="shruti") setOf("hi","gu") else sttCatalog.map{entry->entry.code}.toSet()}.filter{runCatching{if(selectedSttEngine=="shruti"){val p=SpeechModelCatalog.shruti(it.code);packs.snapshot(p).state==SpeechPackDownloadManager.State.COMPLETE&&p.files.all{file->java.io.File(packs.modelDirectory(p),file.relativePath).let{it.isFile&&it.length()>0L}}}else{val p=SpeechModelCatalog.indicConformer(it.code);packs.snapshot(p).files.all{f->f.state==SpeechPackDownloadManager.State.COMPLETE}&&OfflineSpeechEngineFactory.isReady(this,p)}}.getOrDefault(false)}
  private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"kokoro"->SpeechModelCatalog.kokoro82m();"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
  private fun ttsLanguagesForModel()=if(selectedTtsModel=="kokoro")listOf(Language("hi","Hindi · हिन्दी"),Language("en","English")) else ttsCatalog
  private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"indic"->SpeechModelCatalog.indicTinyTts(code);"kokoro"->SpeechModelCatalog.kokoro82m();"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
@@ -179,18 +179,18 @@ class JarvisSetupActivity:Activity(){
     if(settingsReady)save(false)
    }
   }
-  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","mobile" to "Mobile Google Mic · Android Speech Recognition")
+  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","shruti" to "Shruti · Hindi / Gujarati + English","mobile" to "Mobile Google Mic · Android Speech Recognition")
   sttModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,sttChoices.map{it.second})
-  sttModel.setSelection(if(selectedSttEngine=="mobile")1 else 0)
+  sttModel.setSelection(sttChoices.indexOfFirst{it.first==selectedSttEngine}.takeIf{it>=0}?:0)
   sttModel.isEnabled=true
   sttModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
-    selectedSttEngine=if(position==1)"mobile" else "offline"
+    selectedSttEngine=sttChoices.getOrNull(position)?.first ?: "offline"
     val ready=if(selectedSttEngine=="mobile")sttCatalog else availableSttModels
     if(selectedSttEngine=="offline")selectedStt.retainAll(ready.map{it.code}.toSet())
     if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
-    if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,"No complete downloaded IndicConformer language packs found.")
+    if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
     if(settingsReady)save(false)
    }
   }
