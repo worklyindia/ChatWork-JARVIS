@@ -39,35 +39,92 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val greeting = JarvisMeetingAgentRouter.greetingReply(userMessage)
-            val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host. Welcome the user and invite the topic.")
-            val agent = if (greeting != null) host else JarvisMeetingAgentRouter.select(userMessage, agents)
-            val agentIndex = agents.indexOfFirst { it.id == agent.id }.coerceAtLeast(0)
-            val provider = providers[agentIndex % providers.size]
-            listener.onStatus(if (greeting != null) "JARVIS Host is welcoming the team." else "JARVIS selected one speaker: ${agent.name}.")
+            val manager = Agent(
+                "manager",
+                "Manager",
+                "Team coordination, task assignment, priorities and progress",
+                "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning and meeting workflow. For specialist subject matter, stay silent and let the correct specialist answer."
+            )
+            var selectedId = if (greeting != null) "host" else ""
+            val managerProvider = providers.first()
+            if (greeting == null && !cancelled.get()) {
+                listener.onStatus("Manager is reviewing the request against all nine specialist roles.")
+                val roleMap = agents.joinToString("\n") { "- ${it.id}: ${it.role}" } +
+                    "\n- manager: team coordination, task assignment, priorities, progress, deadlines and workflow"
+                val routingPrompt = buildString {
+                    appendLine("You are the JARVIS Manager and routing coordinator.")
+                    appendLine("Privately evaluate the user's current request against EVERY role below. Do not answer the user and do not generate a team reply.")
+                    appendLine("Available roles:\n$roleMap")
+                    appendLine("Choose exactly ONE role ID. Choose manager only when the user asks about team coordination, task ownership, planning, priorities, progress, deadlines or meeting workflow. Otherwise choose the single specialist who owns the actual task. If two separate deliverables are explicitly requested, choose the primary role for this single-turn reply; /meeting is used for multi-role collaboration.")
+                    appendLine("Use prior conversation only to resolve references and likely Hindi/Gujarati/Hinglish speech-to-text errors. Do not select a role merely because its name is mentioned.")
+                    appendLine("Current user message: ${userMessage.take(3000)}")
+                    if (priorTranscript.isNotBlank()) appendLine("Recent context: ${priorTranscript.takeLast(1400)}")
+                    append("Return ONLY one exact ID from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
+                }
+                selectedId = runCatching {
+                    JarvisProviderInferenceEngine.generate(
+                        managerProvider,
+                        JarvisInferenceRequest(routingPrompt, manager.system + " You are a silent intent classifier. Never write the user-facing answer.", 0.0, 24, 25_000)
+                    ).text.trim().lowercase(Locale.ROOT)
+                        .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b").find(raw)?.groupValues?.get(1) ?: "" }
+                }.getOrDefault("")
+                if (selectedId !in (agents.map { it.id } + "manager")) {
+                    selectedId = JarvisMeetingAgentRouter.selectRelevantIds(userMessage).firstOrNull()
+                        ?: JarvisMeetingAgentRouter.select(userMessage, agents).id
+                }
+            }
+            val agent = when {
+                greeting != null -> Agent("host", "Host", "Meeting greeting", "Welcome the user and invite the topic.")
+                selectedId == "manager" -> manager
+                else -> agents.firstOrNull { it.id == selectedId }
+                    ?: JarvisMeetingAgentRouter.select(userMessage, agents)
+            }
+            val provider = if (agent.id == "manager" || agent.id == "host") managerProvider else {
+                val agentIndex = agents.indexOfFirst { it.id == agent.id }.coerceAtLeast(0)
+                providers[agentIndex % providers.size]
+            }
+            listener.onStatus(
+                when {
+                    greeting != null -> "JARVIS Host is welcoming the team."
+                    agent.id == "manager" -> "Manager selected: team coordination is the topic."
+                    else -> "Manager reviewed all nine roles. Selected speaker: ${agent.name}; other specialists stay silent."
+                }
+            )
             var completed = 0
             if (!cancelled.get() && !Thread.currentThread().isInterrupted) {
                 try {
-                    if (greeting != null || agent.id == "host") {
-                        val hostReply = greeting ?: "Boss, is message ka specialist topic clear nahi hua. Aap bataiye—Research, Script, Voice, Visual, Editing, SEO, Posting, Publishing ya Growth mein kis kaam par help chahiye?"
-                        listener.onAgentStarted(agent, provider.provider.label, provider.model)
-                        listener.onAgentReply(agent, provider.provider.label, provider.model, hostReply)
+                    if (greeting != null) {
+                        val host = Agent("host", "Host", "Meeting greeting", "Welcome the user.")
+                        listener.onAgentStarted(host, provider.provider.label, provider.model)
+                        listener.onAgentReply(host, provider.provider.label, provider.model, greeting)
                         completed = 1
                     } else {
-                    val prompt = buildString {
-                        appendLine("User's current message (answer this message only):")
-                        appendLine(userMessage.take(3000))
-                        appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
-                        if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
-                        append("You are the ONLY selected speaker for this turn: ${agent.name}. Reply once, directly to the current user message, maximum 100 words. Understand the user's intent from the current message, prior conversation, common Hinglish/Hindi/Gujarati phrasing and likely speech-to-text mistakes. Do not ask what the user wants when a reasonable interpretation is available. Make sensible, low-risk assumptions and state them briefly only when useful. Give the best practical result immediately: a clear recommendation, concrete steps, examples, or ready-to-use output as appropriate. Ask at most ONE short clarification question only when a missing essential detail makes a correct/useful answer impossible; otherwise proceed. Do not answer another specialist's topic. Output only natural spoken sentences: no role name, no 'Team reply' label, no markdown, no asterisks, no bold markers, no decorative symbols.")
-                    }
-                    val result = JarvisProviderInferenceEngine.generate(
-                        provider,
-                        JarvisInferenceRequest(prompt, agent.system + " You are the sole speaker for this user turn. No other agent will reply.", 0.35, 130, 45_000)
-                    )
-                    if (!cancelled.get()) {
-                        listener.onAgentReply(agent, provider.provider.label, provider.model, JarvisTeamReplyFormatter.clean(result.text))
-                        completed = 1
-                    }
+                        val prompt = buildString {
+                            appendLine("User's current message (answer this message only):")
+                            appendLine(userMessage.take(3000))
+                            appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
+                            if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
+                            if (agent.id == "manager") {
+                                appendLine("You are speaking because this request is specifically about team coordination.")
+                                appendLine("Own only coordination: identify the responsible specialist(s), divide tasks, set priorities, dependencies, deadlines or next steps. Do not perform their specialist deliverables.")
+                            } else {
+                                appendLine("Manager has selected you as the single owner of this specialist task after reviewing all nine roles.")
+                                appendLine("Stay strictly inside your specialist responsibility. Do not take over another role's work.")
+                            }
+                            append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no role name, speaker label, markdown, asterisks or decorative symbols.")
+                        }
+                        listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                        val result = JarvisProviderInferenceEngine.generate(
+                            provider,
+                            JarvisInferenceRequest(prompt, agent.system + " You are the sole user-facing speaker for this turn. No other agent will reply.", 0.25, 150, 45_000)
+                        )
+                        if (!cancelled.get()) {
+                            val reply = JarvisTeamReplyFormatter.clean(result.text)
+                            if (reply.isNotBlank()) {
+                                listener.onAgentReply(agent, provider.provider.label, provider.model, reply)
+                                completed = 1
+                            }
+                        }
                     }
                 } catch (error: Exception) {
                     if (!cancelled.get()) listener.onAgentError(agent, error.message ?: "Provider request failed.")
