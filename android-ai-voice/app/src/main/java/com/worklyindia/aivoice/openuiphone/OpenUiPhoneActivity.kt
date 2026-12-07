@@ -1,5 +1,7 @@
 package com.worklyindia.aivoice.openuiphone
 
+import com.worklyindia.aivoice.R
+
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
