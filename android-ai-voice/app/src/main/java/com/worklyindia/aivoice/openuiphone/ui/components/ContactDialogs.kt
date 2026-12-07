@@ -44,9 +44,9 @@ import com.worklyindia.aivoice.openuiphone.model.ContactItem
 
 @Composable
 fun GroupNameDialog(
-  dialogTitle: String = "Новая группа",
+  dialogTitle: String = "New group",
   initialTitle: String = "",
-  confirmLabel: String = "Создать",
+  confirmLabel: String = "Create",
   isM3E: Boolean = false,
   onDismiss: () -> Unit,
   onConfirm: (String) -> Unit
@@ -76,7 +76,7 @@ fun GroupNameDialog(
         OutlinedTextField(
           value = title,
           onValueChange = { title = it },
-          label = { Text("Название группы") },
+          label = { Text("Group name") },
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
           colors = OutlinedTextFieldDefaults.colors(
@@ -95,7 +95,7 @@ fun GroupNameDialog(
           horizontalArrangement = Arrangement.End,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          TextButton(onClick = onDismiss) { Text("Отмена") }
+          TextButton(onClick = onDismiss) { Text("Cancel") }
           Spacer(modifier = Modifier.width(8.dp))
           Button(
             onClick = {
@@ -119,7 +119,7 @@ fun GroupNameDialog(
 fun ConfirmActionDialog(
   title: String,
   message: String,
-  confirmLabel: String = "Удалить",
+  confirmLabel: String = "Delete",
   onConfirm: () -> Unit,
   onDismiss: () -> Unit
 ) {
@@ -142,7 +142,7 @@ fun ConfirmActionDialog(
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Отмена") }
+      TextButton(onClick = onDismiss) { Text("Cancel") }
     }
   )
 }
@@ -196,7 +196,7 @@ fun ContactPickerDialog(
           OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Поиск контактов", fontSize = 14.sp) },
+            placeholder = { Text("Search contacts", fontSize = 14.sp) },
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Search,
@@ -262,7 +262,7 @@ fun ContactPickerDialog(
           horizontalArrangement = Arrangement.End
         ) {
           TextButton(onClick = onDismiss) {
-            Text("Готово", fontWeight = FontWeight.SemiBold)
+            Text("Done", fontWeight = FontWeight.SemiBold)
           }
         }
       }
@@ -309,7 +309,7 @@ fun ContactSinglePickerDialog(
           OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Поиск контактов", fontSize = 14.sp) },
+            placeholder = { Text("Search contacts", fontSize = 14.sp) },
             leadingIcon = {
               Icon(
                 imageVector = Icons.Rounded.Search,
@@ -368,7 +368,7 @@ fun ContactSinglePickerDialog(
             .padding(horizontal = 20.dp, vertical = 10.dp),
           horizontalArrangement = Arrangement.End
         ) {
-          TextButton(onClick = onDismiss) { Text("Отмена") }
+          TextButton(onClick = onDismiss) { Text("Cancel") }
         }
       }
     }
