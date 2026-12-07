@@ -369,7 +369,7 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
-        val displaySize = if (pack.id.startsWith("shruti-")) "~54 MB" else formatModelSize(pack.totalBytes)
+        val displaySize = when { pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
         val test = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Test Model"
