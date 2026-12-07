@@ -662,7 +662,7 @@ private fun MainContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 8.dp, bottom = 12.dp),
+        .padding(top = 0.dp, bottom = 12.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
