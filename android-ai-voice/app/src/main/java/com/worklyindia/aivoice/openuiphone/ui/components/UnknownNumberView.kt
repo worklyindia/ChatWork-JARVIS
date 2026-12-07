@@ -91,7 +91,7 @@ fun UnknownNumberView(
         IconButton(onClick = onBack) {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "Назад",
+            contentDescription = "Back",
             tint = MaterialTheme.colorScheme.onBackground
           )
         }
@@ -124,7 +124,7 @@ fun UnknownNumberView(
         Spacer(modifier = Modifier.height(14.dp))
 
         Text(
-          text = number.ifBlank { "Неизвестный номер" },
+          text = number.ifBlank { "Unknown number" },
           color = MaterialTheme.colorScheme.onBackground,
           fontSize = 24.sp,
           fontWeight = FontWeight.Bold,
@@ -134,7 +134,7 @@ fun UnknownNumberView(
         Spacer(modifier = Modifier.height(4.dp))
 
         Text(
-          text = "Этого номера нет в вашей телефонной книге",
+          text = "This number is not in your contacts",
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           fontSize = 13.sp,
           textAlign = TextAlign.Center
@@ -149,7 +149,7 @@ fun UnknownNumberView(
         ) {
           DetailRoundAction(
             icon = Icons.Rounded.Phone,
-            label = "Вызов",
+            label = "Call",
             isM3E = isM3E,
             containerColor = if (isM3E) MaterialTheme.colorScheme.primaryContainer else DialerGreen,
             contentColor = if (isM3E) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
@@ -157,7 +157,7 @@ fun UnknownNumberView(
           )
           DetailRoundAction(
             icon = Icons.Rounded.ChatBubble,
-            label = "Сообщение",
+            label = "Message",
             isM3E = isM3E,
             containerColor = if (isM3E) MaterialTheme.colorScheme.secondaryContainer else Color(0xFF2A7FF6),
             contentColor = if (isM3E) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
@@ -190,13 +190,13 @@ fun UnknownNumberView(
       ) {
         PillAction(
           icon = Icons.Rounded.PersonAdd,
-          label = "В контакты",
+          label = "Add to contacts",
           tint = MaterialTheme.colorScheme.primary,
           onClick = onAddToContacts
         )
         PillAction(
           icon = Icons.Rounded.Share,
-          label = "Поделиться",
+          label = "Share",
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           onClick = {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -204,27 +204,27 @@ fun UnknownNumberView(
               putExtra(Intent.EXTRA_TEXT, number)
             }
             try {
-              context.startActivity(Intent.createChooser(intent, "Поделиться номером"))
+              context.startActivity(Intent.createChooser(intent, "Share номером"))
             } catch (_: Exception) {}
           }
         )
         PillAction(
           icon = Icons.Rounded.Block,
-          label = if (isBlocked) "Разблокировать" else "Заблокировать",
+          label = if (isBlocked) "Unblock" else "Block",
           tint = if (isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
           onClick = {
             val nowBlocked = BlockedNumbers.toggle(context, number)
             blockedOverride = nowBlocked
             android.widget.Toast.makeText(
               context,
-              if (nowBlocked) "Номер заблокирован" else "Номер разблокирован",
+              if (nowBlocked) "Number blocked" else "Number unblocked",
               android.widget.Toast.LENGTH_SHORT
             ).show()
           }
         )
         PillAction(
           icon = Icons.Rounded.Delete,
-          label = "Удалить",
+          label = "Delete",
           tint = MaterialTheme.colorScheme.error,
           onClick = onDeleteFromLog
         )
