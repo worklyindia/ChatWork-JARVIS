@@ -662,7 +662,7 @@ private fun MainContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 16.dp, bottom = 12.dp),
+        .padding(top = 8.dp, bottom = 12.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
@@ -1116,7 +1116,7 @@ private fun FavoritesContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 16.dp, bottom = 14.dp),
+        .padding(top = 8.dp, bottom = 14.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
