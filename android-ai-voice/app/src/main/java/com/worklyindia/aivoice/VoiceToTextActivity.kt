@@ -34,7 +34,7 @@ class VoiceToTextActivity : Activity() {
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
     private lateinit var copyButton: Button
-    private val models = listOf(Choice("AI4Bharat IndicConformer INT8 · Offline", "indicconformer"))
+    private val models = listOf(Choice("AI4Bharat IndicConformer INT8 · Offline", "indicconformer"), Choice("Shruti · Hindi / Gujarati + English · Offline", "shruti"))
     private val supportedLanguages = listOf(
         "as" to "Assamese", "bn" to "Bengali", "brx" to "Bodo", "doi" to "Dogri",
         "gu" to "Gujarati", "hi" to "Hindi", "kn" to "Kannada", "kok" to "Konkani",
@@ -79,6 +79,10 @@ class VoiceToTextActivity : Activity() {
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(label("OFFLINE MODEL"))
         modelSpinner = Spinner(this); modelSpinner.adapter = adapter(models)
+        modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshDownloadedLanguages(); refreshModelStatus() }
+        }
         content.addView(modelSpinner, fieldParams())
         content.addView(label("LANGUAGE"))
         languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
@@ -89,6 +93,7 @@ class VoiceToTextActivity : Activity() {
         }
         content.addView(languageSpinner, fieldParams())
         content.addView(label("AUDIO FILE"))
+        content.addView(Button(this).apply { text = "Download / Manage Speech Models"; isAllCaps = false; setOnClickListener { startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }, LinearLayout.LayoutParams(-1, dp(48)))
         content.addView(Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }, LinearLayout.LayoutParams(-1, dp(50)))
         fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); setPadding(0, dp(7), 0, dp(12)) }
         content.addView(fileName)
@@ -134,12 +139,9 @@ class VoiceToTextActivity : Activity() {
         }
     }.getOrNull()
 
-    private fun downloadedLanguages(): List<Choice> = supportedLanguages.filter { choice ->
-        runCatching {
-            val pack = SpeechModelCatalog.indicConformer(choice.value)
-            speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
-                OfflineSpeechEngineFactory.isReady(this, pack)
-        }.getOrDefault(false)
+    private fun downloadedLanguages(): List<Choice> {
+        if (::modelSpinner.isInitialized && models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti") return listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu"))
+        return supportedLanguages.filter { choice -> runCatching { val pack = SpeechModelCatalog.indicConformer(choice.value); speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE && OfflineSpeechEngineFactory.isReady(this, pack) }.getOrDefault(false) }
     }
 
     private fun selectedLanguage(): Choice? = languages.getOrNull(languageSpinner.selectedItemPosition)
@@ -164,14 +166,11 @@ class VoiceToTextActivity : Activity() {
             return
         }
         val language = choice.value
-        val pack = SpeechModelCatalog.indicConformer(language)
+        val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
+        val pack = if (isShruti) SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
         val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull()
-        val ready = snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && OfflineSpeechEngineFactory.isReady(this, pack)
-        status.text = if (ready) {
-            ""
-        } else {
-            "Model not downloaded for ${choice.label}. Open Download Models and download AI4Bharat IndicConformer INT8 · ${choice.label} first (about ${pack.totalBytes / 1_000_000} MB)."
-        }
+        val ready = if (isShruti) snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && pack.files.all { File(speechManager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } } else snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && OfflineSpeechEngineFactory.isReady(this, pack)
+        status.text = if (ready) "" else if (isShruti) "Shruti ${choice.label} is not downloaded. Open Download Models and download the matching Shruti pack first (~54 MB)." else "Model not downloaded for ${choice.label}. Open Download Models and download AI4Bharat IndicConformer INT8 · ${choice.label} first (about ${pack.totalBytes / 1_000_000} MB)."
         convertButton.isEnabled = ready && selectedAudio != null
     }
 
@@ -184,12 +183,10 @@ class VoiceToTextActivity : Activity() {
             return
         }
         val language = choice.value
-        val pack = SpeechModelCatalog.indicConformer(language)
-        if (!OfflineSpeechEngineFactory.isReady(this, pack)) {
-            status.text = "Download the ${choice.label} offline model first."
-            convertButton.isEnabled = false
-            return
-        }
+        val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
+        val pack = if (isShruti) SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
+        val ready = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE && pack.files.all { File(speechManager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } } else OfflineSpeechEngineFactory.isReady(this, pack)
+        if (!ready) { status.text = "Download the ${choice.label} offline model first."; convertButton.isEnabled = false; return }
         convertButton.isEnabled = false
         convertButton.text = "Converting…"
         status.text = "Decoding audio and transcribing locally on this phone…"
@@ -209,16 +206,23 @@ class VoiceToTextActivity : Activity() {
                     "The selected audio is silent or contains no usable speech signal."
                 }
                 stage = "offline speech model loading"
-                val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
                 stage = "speech recognition"
-                val transcript = try { engine.transcribe(decodedSamples) } finally { engine.close() }
+                val transcript = if (isShruti) {
+                    val engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
+                    val combined = StringBuilder()
+                    try { engine.transcribeLong(decodedSamples) { chunk, index, total ->
+                        if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { resultText.setText(combined.toString()); status.text = "Shruti transcription · $index/$total audio sections" } }
+                    } } finally { engine.close() }
+                    combined.toString()
+                } else { val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language); try { engine.transcribe(decodedSamples) } finally { engine.close() } }
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
                 ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
                     copyButton.isEnabled = true
-                    status.text = "Offline conversion complete · ${choice.label} · AI4Bharat IndicConformer · processed on this phone."
+                    status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
                     convertButton.isEnabled = true
                     convertButton.text = "Convert Offline"
                 }
@@ -230,7 +234,7 @@ class VoiceToTextActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     status.text = "Failed during $stage: $detail"
-                    convertButton.isEnabled = OfflineSpeechEngineFactory.isReady(this, pack) && selectedAudio != null
+                    convertButton.isEnabled = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE else OfflineSpeechEngineFactory.isReady(this, pack); convertButton.isEnabled = convertButton.isEnabled && selectedAudio != null
                     convertButton.text = "Try Convert Again"
                 }
             } finally {
