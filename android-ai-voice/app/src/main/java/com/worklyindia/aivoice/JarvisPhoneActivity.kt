@@ -595,7 +595,7 @@ class JarvisPhoneActivity : Activity() {
         val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE)
         runCatching {
             contentResolver.query(CallLog.Calls.CONTENT_URI, projection, null, null,
-                CallLog.Calls.DATE + " DESC LIMIT 60")?.use { cursor ->
+                CallLog.Calls.DATE + " DESC")?.use { cursor ->
                 while (cursor.moveToNext()) {
                     val number = cursor.getString(0).orEmpty()
                     val name = cursor.getString(1).orEmpty().ifBlank { number.ifBlank { "Unknown" } }
