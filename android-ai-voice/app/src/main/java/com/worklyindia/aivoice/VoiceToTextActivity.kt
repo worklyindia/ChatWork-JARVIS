@@ -101,7 +101,7 @@ class VoiceToTextActivity : Activity() {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshModelStatus() }
         }
         content.addView(languageSpinner, fieldParams())
-        content.addView(label("AUDIO FILE"))
+        content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
         content.addView(Button(this).apply { text = "Download / Manage Speech Models"; isAllCaps = false; setOnClickListener { startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }, LinearLayout.LayoutParams(-1, dp(48)))
         content.addView(Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }, LinearLayout.LayoutParams(-1, dp(50)))
         fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); setPadding(0, dp(7), 0, dp(12)) }
