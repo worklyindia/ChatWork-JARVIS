@@ -85,7 +85,7 @@ fun UnknownNumberView(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .height(48.dp)
+          .height(44.dp)
           .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
