@@ -174,7 +174,7 @@ fun ActiveCallScreen(
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .statusBarsPadding()
+        
         .padding(start = 24.dp, end = 24.dp, top = 0.dp, bottom = 16.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween
@@ -749,7 +749,7 @@ private fun InCallDtmfDialpad(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(48.dp)
+          .height(44.dp)
           .padding(vertical = 4.dp),
         contentAlignment = Alignment.Center
       ) {
