@@ -50,8 +50,6 @@ class TextToVoiceActivity : Activity() {
     private var cachedKokoroModelPath: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
-    private var cachedSupertonicEngine: SupertonicTtsEngine? = null
-    private var cachedSupertonicVoice: String? = null
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
     private lateinit var voiceSpinner: Spinner
@@ -382,15 +380,15 @@ class TextToVoiceActivity : Activity() {
                     "supertonic" -> {
                         val voiceId = voice.substringBefore(" ·")
                         val modelDirectory = manager.modelDirectory(pack)
-                        val engine = if (cachedSupertonicVoice == voiceId && cachedSupertonicEngine != null) cachedSupertonicEngine!! else {
-                            cachedSupertonicEngine?.close()
-                            SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).also {
-                                cachedSupertonicEngine = it
-                                cachedSupertonicVoice = voiceId
+                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
+                        try {
+                            SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
+                                engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                                    runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                                }
                             }
-                        }
-                        engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                        } finally {
+                            JarvisRuntimeArbiter.releaseSpeech()
                         }
                     }
                     "kokoro" -> {
@@ -545,5 +543,5 @@ class TextToVoiceActivity : Activity() {
         override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
         override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
     }
-    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedKokoroEngine?.close() }; cachedKokoroEngine=null; cachedKokoroModelPath=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; runCatching { cachedSupertonicEngine?.close() }; cachedSupertonicEngine=null; cachedSupertonicVoice=null; super.onDestroy() }
+    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedKokoroEngine?.close() }; cachedKokoroEngine=null; cachedKokoroModelPath=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; super.onDestroy() }
 }
