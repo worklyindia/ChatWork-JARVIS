@@ -369,6 +369,7 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
+        val displaySize = if (pack.id.startsWith("shruti-")) "~54 MB" else formatModelSize(pack.totalBytes)
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
         val test = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Test Model"
@@ -449,8 +450,8 @@ class SpeechDownloadsActivity : Activity() {
                     snapshot.state == SpeechPackDownloadManager.State.RUNNING -> "Downloading · ${snapshot.percent}%"
                     snapshot.state == SpeechPackDownloadManager.State.PENDING -> "Waiting…"
                     snapshot.state == SpeechPackDownloadManager.State.PAUSED -> "Paused"
-                    snapshot.state == SpeechPackDownloadManager.State.FAILED -> "Retry · ${formatModelSize(pack.totalBytes)}"
-                    else -> "Download · ${formatModelSize(pack.totalBytes)}"
+                    snapshot.state == SpeechPackDownloadManager.State.FAILED -> "Retry · $displaySize"
+                    else -> "Download · $displaySize"
                 }
                 action.isEnabled = snapshot.state != SpeechPackDownloadManager.State.RUNNING &&
                     snapshot.state != SpeechPackDownloadManager.State.PENDING &&
