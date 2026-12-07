@@ -213,7 +213,7 @@ fun DialerScreen(
   // enableEdgeToEdge() draws Compose content behind system bars. Apply the
   // status-bar inset exactly once at this shared root so Keypad, Contacts,
   // Recents, and nested contact views all begin below the status bar.
-  Box(modifier = modifier.fillMaxSize().statusBarsPadding().background(backgroundColor)) {
+  Box(modifier = modifier.fillMaxSize().background(backgroundColor).statusBarsPadding()) {
     Box(
       modifier = Modifier
         .fillMaxSize()
