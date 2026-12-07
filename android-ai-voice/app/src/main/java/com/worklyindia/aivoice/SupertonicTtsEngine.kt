@@ -3,7 +3,6 @@ package com.worklyindia.aivoice
 import ai.onnxruntime.OrtSession
 import java.io.File
 import java.io.RandomAccessFile
-import java.security.MessageDigest
 
 /** Supertonic 3 ONNX adapter. Runs only after the complete model + selected style are installed. */
 class SupertonicTtsEngine(
@@ -11,8 +10,7 @@ class SupertonicTtsEngine(
     private val voiceStyleFile: File
 ) : AutoCloseable {
     private val sessionOptions = OrtSession.SessionOptions().apply {
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        setIntraOpNumThreads(2)
+        setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
         setInterOpNumThreads(1)
     }
     private val engine = SupertonicTts.load(File(modelDirectory, "onnx"), sessionOptions)
