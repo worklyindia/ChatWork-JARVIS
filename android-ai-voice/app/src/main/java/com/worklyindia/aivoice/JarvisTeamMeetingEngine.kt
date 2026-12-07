@@ -144,6 +144,7 @@ class JarvisTeamMeetingEngine(
         "posting_time" -> "Address timing, scheduling and measurement only if distribution or publishing is part of the objective. Never invent guaranteed peak times."
         "publishing" -> "Give the exact release, upload or completion checklist only when the objective requires delivery or publishing. Never claim an action was performed."
         "growth" -> "Cover audience response, community, comments, DM or distribution only where it advances the objective. Never claim to send messages."
+        "manager" -> "Coordinate the team only: assign the correct specialist, sequence dependencies, set priorities and deadlines, and explain progress or next steps. Do not perform any specialist deliverable."
         else -> "Contribute only information directly relevant to the locked objective."
     }
 
@@ -166,7 +167,35 @@ class JarvisTeamMeetingEngine(
                 listener.onRoundFinished(if (cancelled.get()) 0 else 1, 1)
                 return@submit
             }
-            val stages = JarvisMeetingWorkflow.stages(topic, agents)
+            val manager = Agent(
+                "manager", "Manager", "Team coordination, task assignment, priorities and progress",
+                "You are the JARVIS team Manager. Speak only about team coordination, task assignment, priorities, progress, deadlines, planning and meeting workflow. Do not perform specialist work."
+            )
+            listener.onStatus("Manager is reviewing the topic against all nine specialist responsibilities.")
+            val roleMap = agents.joinToString("\\n") { "- ${it.id}: ${it.role}" } +
+                "\\n- manager: coordination, task ownership, priorities, deadlines, progress and workflow"
+            val managerReviewPrompt = buildString {
+                appendLine("You are the JARVIS Manager. Evaluate the topic against all nine specialist roles before assigning work.")
+                appendLine("Roles:\\n$roleMap")
+                appendLine("Select only roles with a real deliverable in this topic. Return one or more exact role IDs separated by commas. Select manager ONLY if the topic is about coordination, task assignment, planning, priorities, progress, deadlines or meeting workflow; do not select manager for specialist subject questions.")
+                appendLine("Topic: $topic")
+                if (priorTranscript.isNotBlank()) appendLine("Context: ${priorTranscript.takeLast(1400)}")
+                append("Return only IDs from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
+            }
+            val reviewedIds = runCatching {
+                JarvisProviderInferenceEngine.generate(
+                    providers.first(),
+                    JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
+                ).text.lowercase(Locale.ROOT)
+                    .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b")
+                        .findAll(raw).map { it.groupValues[1] }.toList().distinct() }
+            }.getOrDefault(emptyList())
+            val stages = when {
+                reviewedIds.contains("manager") -> listOf(manager)
+                reviewedIds.any { id -> agents.any { it.id == id } } ->
+                    reviewedIds.mapNotNull { id -> agents.firstOrNull { it.id == id } }
+                else -> JarvisMeetingWorkflow.stages(topic, agents)
+            }
             if (stages.isEmpty()) {
                 val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host.")
                 val provider = providers.first()
