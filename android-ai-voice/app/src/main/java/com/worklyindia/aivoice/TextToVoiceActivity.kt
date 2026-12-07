@@ -76,6 +76,7 @@ class TextToVoiceActivity : Activity() {
             Language("Hindi", "hi", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।")
         ),
         "supertonic" to listOf(
+            Language("Gujarati · iTantra fallback", "gu", "નમસ્તે! આ ગુજરાતી અવાજની કસોટી છે."),
             Language("Hindi", "hi", "नमस्ते! यह Supertonic V3 हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is a Supertonic V3 English voice test.")
         ),
@@ -205,7 +206,7 @@ class TextToVoiceActivity : Activity() {
             "indic" -> listOf("Female","Male")
             "kokoro" -> kokoroVoices[language.code] ?: emptyList()
             "itantra" -> listOf("Default voice")
-            "supertonic" -> listOf("M1 · Male","M2 · Male","M3 · Male","M4 · Male","M5 · Male","F1 · Female","F2 · Female","F3 · Female","F4 · Female","F5 · Female")
+            "supertonic" -> if (language.code == "gu") listOf("Default Gujarati voice · iTantra") else listOf("M1 · Male","M2 · Male","M3 · Male","M4 · Male","M5 · Male","F1 · Female","F2 · Female","F3 · Female","F4 · Female","F5 · Female")
             else -> emptyList()
         }
         voiceSpinner.adapter=adapter(voices)
@@ -222,7 +223,7 @@ class TextToVoiceActivity : Activity() {
             "indic" -> SpeechModelCatalog.indicTinyTts(language.code)
             "kokoro" -> SpeechModelCatalog.kokoro82m()
             "itantra" -> SpeechModelCatalog.itantraVits(language.code)
-            "supertonic" -> SpeechModelCatalog.supertonic3()
+            "supertonic" -> if (language.code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3()
             else -> SpeechModelCatalog.indicTinyTts(language.code)
         }
     }
@@ -378,17 +379,22 @@ class TextToVoiceActivity : Activity() {
                         engine.synthesizeToWav(text, output)
                     }
                     "supertonic" -> {
-                        val voiceId = voice.substringBefore(" ·")
-                        val modelDirectory = manager.modelDirectory(pack)
-                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
-                        try {
-                            SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
-                                engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
-                                    runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                        if (language.code == "gu") {
+                            val engine = SherpaVitsTtsEngine.create(this, pack)
+                            try { engine.synthesizeToWav(text, output) } finally { engine.close() }
+                        } else {
+                            val voiceId = voice.substringBefore(" ·")
+                            val modelDirectory = manager.modelDirectory(pack)
+                            check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
+                            try {
+                                SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
+                                    engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                                        runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                                    }
                                 }
+                            } finally {
+                                JarvisRuntimeArbiter.releaseSpeech()
                             }
-                        } finally {
-                            JarvisRuntimeArbiter.releaseSpeech()
                         }
                     }
                     "kokoro" -> {
