@@ -56,7 +56,7 @@ object JarvisSettingsStore {
  }
  fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi",typingLanguage:String = "native",voiceGender:String = "female") {
   require(provider in setOf("groq","gemini"))
-   require(ttsModel in setOf("itantra","indic","kokoro")) { "Unsupported JARVIS Text To Voice model." }
+   require(ttsModel in setOf("itantra","indic","kokoro","supertonic")) { "Unsupported JARVIS Text To Voice model." }
   require(sttEngine in setOf("offline","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
    require(wakeWordModel in WakeWordEngineFactory.supportedModelIds()) { "Unsupported JARVIS wake-word model." }
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
