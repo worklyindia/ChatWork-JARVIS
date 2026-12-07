@@ -216,7 +216,7 @@ fun DialerScreen(
     else -> PureBlackBackground
   }
 
-  Box(modifier = modifier.fillMaxSize().background(backgroundColor)) {
+  Box(modifier = modifier.fillMaxSize().background(backgroundColor).statusBarsPadding()) {
     Box(
       modifier = Modifier
         .fillMaxSize()
@@ -235,15 +235,15 @@ fun DialerScreen(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .statusBarsPadding()
-              .height(48.dp)
+              
+              .height(44.dp)
               .padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
             Text(
               text = "Phone",
               color = MaterialTheme.colorScheme.onBackground,
-              fontSize = 20.sp,
+              fontSize = 18.sp,
               lineHeight = 24.sp,
               fontWeight = FontWeight.Bold
             )
@@ -442,7 +442,7 @@ fun DialerScreen(
         Box(
           modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
+            
         ) {
           // Touch shield so taps never reach the dimmed tabs.
           Box(
@@ -823,7 +823,7 @@ private fun ReturnToCallChip(
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
     shadowElevation = 10.dp,
     modifier = modifier
-      .statusBarsPadding()
+      
       .padding(top = 8.dp)
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
