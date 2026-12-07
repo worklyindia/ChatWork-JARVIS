@@ -154,7 +154,7 @@ class WakeWordAssistantService : Service() {
                 check(OfflineSpeechEngineFactory.isReady(this, pack)) { "Download AI4Bharat IndicConformer ${code.uppercase(Locale.ROOT)} first." }
             }
             if (jarvisConfig.ttsEngine == "offline") ttsLanguages.forEach { code ->
-                val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); else -> SpeechModelCatalog.itantraVits(code) }
+                val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); "supertonic" -> if (code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
             }
             val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
@@ -684,6 +684,23 @@ class WakeWordAssistantService : Service() {
                     return
                 }
                 playJarvisWav(output, mood)
+            }
+            "supertonic" -> {
+                if (language == "gu") {
+                    val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits("gu"))
+                    val output = java.io.File(cacheDir, "jarvis_supertonic_gujarati_fallback.wav")
+                    try { engine.synthesizeToWav(text, output); playJarvisWav(output, mood) } finally { engine.close(); output.delete() }
+                    return
+                }
+                check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
+                val pack = SpeechModelCatalog.supertonic3()
+                val voice = if (JarvisSettingsStore.read(this).voiceGender == "male") "M1" else "F1"
+                val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
+                val output = java.io.File(cacheDir, "jarvis_supertonic_tts.wav")
+                try {
+                    SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).use { it.synthesizeToWav(text, language, voice, output) }
+                    playJarvisWav(output, mood)
+                } finally { JarvisRuntimeArbiter.releaseSpeech(); output.delete() }
             }
             "kokoro" -> {
                 val pack=SpeechModelCatalog.kokoro82m()
