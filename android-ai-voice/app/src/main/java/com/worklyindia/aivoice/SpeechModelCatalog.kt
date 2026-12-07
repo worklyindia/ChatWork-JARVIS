@@ -266,12 +266,10 @@ object SpeechModelCatalog {
             ModelFile("onnx/tts.json", "$base/onnx/tts.json", 8_253L),
             ModelFile("onnx/unicode_indexer.json", "$base/onnx/unicode_indexer.json", 277_676L)
         )
-        val voices = listOf(
-            "M1" to 291_748L, "M2" to 292_055L, "M3" to 290_198L, "M4" to 291_522L, "M5" to 291_469L,
-            "F1" to 292_046L, "F2" to 292_423L, "F3" to 290_794L, "F4" to 291_808L, "F5" to 291_479L
-        )
-        voices.forEach { (voice, size) ->
-            files += ModelFile("voice_styles/$voice.json", "$base/voice_styles/$voice.json", size)
+        val voices = listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
+        voices.forEach { voice ->
+            // Hugging Face reports each JSON style as ~290 KB; let DownloadManager validate its completed size.
+            files += ModelFile("voice_styles/$voice.json", "$base/voice_styles/$voice.json", 0L)
         }
         return Pack(
             id = "supertonic-v3",
