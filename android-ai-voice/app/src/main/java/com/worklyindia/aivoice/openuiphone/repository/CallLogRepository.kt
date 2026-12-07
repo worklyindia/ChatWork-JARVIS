@@ -64,7 +64,7 @@ class CallLogRepositoryImpl : CallLogRepository {
 
                 val todayCal = Calendar.getInstance()
                 val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-                val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale("ru"))
+                val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
 
                 while (c.moveToNext() && callList.size < 250) {
                     val id = if (idIdx >= 0) c.getLong(idIdx) else System.currentTimeMillis()
@@ -110,7 +110,7 @@ class CallLogRepositoryImpl : CallLogRepository {
                         }
                     }
 
-                    val finalName = if (!name.isNullOrBlank()) name!! else if (number.isNotBlank()) number else "Неизвестно"
+                    val finalName = if (!name.isNullOrBlank()) name!! else if (number.isNotBlank()) number else "Unknown"
 
                     val callType = if (typeIdx >= 0) c.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE
                     val timestamp = if (dateIdx >= 0) c.getLong(dateIdx) else System.currentTimeMillis()
@@ -119,10 +119,10 @@ class CallLogRepositoryImpl : CallLogRepository {
                     val callCal = Calendar.getInstance().apply { timeInMillis = timestamp }
                     val dateGroup = when {
                         todayCal.get(Calendar.YEAR) == callCal.get(Calendar.YEAR) &&
-                        todayCal.get(Calendar.DAY_OF_YEAR) == callCal.get(Calendar.DAY_OF_YEAR) -> "Сегодня"
+                        todayCal.get(Calendar.DAY_OF_YEAR) == callCal.get(Calendar.DAY_OF_YEAR) -> "Today"
 
                         todayCal.get(Calendar.YEAR) == callCal.get(Calendar.YEAR) &&
-                        todayCal.get(Calendar.DAY_OF_YEAR) - callCal.get(Calendar.DAY_OF_YEAR) == 1 -> "Вчера"
+                        todayCal.get(Calendar.DAY_OF_YEAR) - callCal.get(Calendar.DAY_OF_YEAR) == 1 -> "Yesterday"
 
                         else -> dateFormat.format(callCal.time)
                     }
@@ -133,13 +133,13 @@ class CallLogRepositoryImpl : CallLogRepository {
 
                     val mins = durationSec / 60
                     val secs = durationSec % 60
-                    val durText = if (mins > 0) "$mins мин. $secs сек." else "$secs сек."
+                    val durText = if (mins > 0) "$mins min $secs sec" else "$secs sec"
                     val callTypeDetails = when (callType) {
-                        CallLog.Calls.INCOMING_TYPE -> "Входящий вызов, $durText"
-                        CallLog.Calls.OUTGOING_TYPE -> "Исходящий вызов, $durText"
-                        CallLog.Calls.MISSED_TYPE -> "Пропущенный вызов"
-                        CallLog.Calls.REJECTED_TYPE -> "Отклоненный вызов"
-                        else -> "Вызов, $durText"
+                        CallLog.Calls.INCOMING_TYPE -> "Incoming call, $durText"
+                        CallLog.Calls.OUTGOING_TYPE -> "Outgoing call, $durText"
+                        CallLog.Calls.MISSED_TYPE -> "Missed call"
+                        CallLog.Calls.REJECTED_TYPE -> "Declined call"
+                        else -> "Call, $durText"
                     }
 
                     callList.add(
@@ -151,7 +151,7 @@ class CallLogRepositoryImpl : CallLogRepository {
                             dateGroup = dateGroup,
                             count = 1,
                             callTypeDetails = callTypeDetails,
-                            phoneType = "Мобильный",
+                            phoneType = "Mobile",
                             isIncoming = isIncoming,
                             isMissed = isMissed,
                             photoUri = photoUri
