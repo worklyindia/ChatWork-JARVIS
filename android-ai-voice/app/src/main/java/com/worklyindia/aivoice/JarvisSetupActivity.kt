@@ -191,18 +191,19 @@ class JarvisSetupActivity:Activity(){
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
     selectedSttEngine=sttChoices.getOrNull(position)?.first ?: "offline"
     val ready=if(selectedSttEngine=="mobile")sttCatalog else availableStt()
-    if(selectedSttEngine=="offline")selectedStt.retainAll(ready.map{it.code}.toSet())
+    if(selectedSttEngine!="mobile")selectedStt.retainAll(ready.map{it.code}.toSet())
     if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
     if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
     if(settingsReady)save(false)
    }
   }
-  if(selectedSttEngine=="offline" && availableSttModels.isNotEmpty())selectedStt.retainAll(availableSttModels.map{it.code}.toSet())
-  if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else availableSttModels.firstOrNull()?.code ?: "hi")
+  val sttReady=if(selectedSttEngine=="mobile")sttCatalog else availableStt()
+  if(selectedSttEngine!="mobile" && sttReady.isNotEmpty())selectedStt.retainAll(sttReady.map{it.code}.toSet())
+  if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else sttReady.firstOrNull()?.code ?: "hi")
   val ttsReady=if(selectedTtsEngine=="mobile")ttsCatalog else availableTts()
   if(selectedTtsEngine=="offline")selectedTts.retainAll(ttsReady.map{it.code}.toSet())
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
-  sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,availableSttModels,"No complete downloaded IndicConformer language packs found.")
+  sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
