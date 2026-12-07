@@ -92,15 +92,18 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
-  c.addView(hint("Voice matching: Indic Tiny TTS and Kokoro support both male and female voices. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
+  c.addView(button("Open Text To Voice Studio"){startActivity(Intent(this,TextToVoiceActivity::class.java))},match())
+  c.addView(button("Download / Manage TTS Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
+  c.addView(hint("Voice matching: Indic Tiny TTS, Kokoro and Supertonic V3 support male/female voices. Supertonic has 5 male + 5 female presets in Text To Voice Studio; JARVIS uses M1/F1 based on this setting. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
   voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
   c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
-  c.addView(hint("Select AI4Bharat IndicConformer INT8 or Mobile Google Mic · Android Speech Recognition from the model list below."))
+  c.addView(hint("Select AI4Bharat IndicConformer INT8, Shruti Hindi/Gujarati + English, or Mobile Google Mic · Android Speech Recognition from the model list below."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
   c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
+  c.addView(button("Download / Manage STT Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
   c.addView(section("6. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("7. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
   c.addView(section("8. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(section("9. All JARVIS & Chat options"))
@@ -252,6 +255,7 @@ class JarvisSetupActivity:Activity(){
    if(localModel==null||!localManager.valid(localManager.file(localModel),localModel))missing.add("Selected local AI model is missing or incomplete · Download it again")
   }
   if(cfg.sttEngine=="offline"&&!OfflineSpeechEngineFactory.isReady(this,sttPack))missing.add("IndicConformer $stt")
+  if(cfg.sttEngine=="shruti"){val shrutiPack=SpeechModelCatalog.shruti(stt);if(packs.snapshot(shrutiPack).state!=SpeechPackDownloadManager.State.COMPLETE||!shrutiPack.files.all{file->java.io.File(packs.modelDirectory(shrutiPack),file.relativePath).let{it.isFile&&it.length()>0L}})missing.add("Shruti $stt")}
   if(cfg.ttsEngine=="offline"&&packs.snapshot(ttsPack).state!=SpeechPackDownloadManager.State.COMPLETE)missing.add("${selectedTtsModel.uppercase()} TTS $tts")
   if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
   if(missing.isNotEmpty()){status.text="Required downloaded models are missing or incomplete: ${missing.joinToString()}. Your saved settings are kept.";return}
