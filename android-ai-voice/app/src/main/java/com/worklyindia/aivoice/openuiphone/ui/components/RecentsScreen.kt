@@ -176,12 +176,12 @@ fun RecentsScreen(
     modifier = modifier
       .fillMaxSize()
       .background(screenBg)
-      .statusBarsPadding()
+      
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(48.dp)
+        .height(44.dp)
         .padding(start = 20.dp, end = 12.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
@@ -189,7 +189,7 @@ fun RecentsScreen(
       Text(
         text = stringResource(R.string.opui_app_name),
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 20.sp,
+        fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.Bold
       )
@@ -429,7 +429,7 @@ private fun PermissionRequestState(
     Text(
       text = stringResource(R.string.opui_access_call_logs_needed),
       color = MaterialTheme.colorScheme.onBackground,
-      fontSize = 20.sp,
+      fontSize = 18.sp,
       fontWeight = FontWeight.Bold,
       textAlign = TextAlign.Center
     )
@@ -666,7 +666,7 @@ private fun RecentCallRow(
             Text(
               text = call.initial,
               color = Color.White,
-              fontSize = 20.sp,
+              fontSize = 18.sp,
               fontWeight = FontWeight.Bold
             )
           }
