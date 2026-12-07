@@ -42,6 +42,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
     viewModel.loadCallLogs(this)
     viewModel.loadContacts(this)
     viewModel.registerContentObservers(this)
+    if (isDefaultDialer()) requestRequiredPermissions() else requestDefaultDialerRole(forcePrompt = false)
     checkOverlayPermission()
   }
 
@@ -85,7 +86,9 @@ class OpenUiPhoneActivity : ComponentActivity() {
         LaunchedEffect(Unit) {
           // Android restricts call-log access until the app is selected as the default dialer.
           // Ask for the Dialer role first, then request runtime permissions.
-          if (isDefaultDialer()) {
+          if (!hasBasicPhonePermissions()) {
+            requestRequiredPermissions()
+          } else if (isDefaultDialer()) {
             if (!hasRequiredPermissions()) requestRequiredPermissions()
           } else {
             requestDefaultDialerRole(forcePrompt = false)
@@ -219,6 +222,18 @@ class OpenUiPhoneActivity : ComponentActivity() {
     }
   }
 
+  private fun hasBasicPhonePermissions(): Boolean {
+    val permissions = mutableListOf(
+      Manifest.permission.READ_CONTACTS,
+      Manifest.permission.CALL_PHONE,
+      Manifest.permission.READ_PHONE_STATE
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+    return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+  }
+
   private fun hasRequiredPermissions(): Boolean {
     val permissions = mutableListOf(
       Manifest.permission.READ_CALL_LOG,
@@ -234,7 +249,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
   private fun requestRequiredPermissions() {
     val permissionsNeeded = mutableListOf<String>()
-    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
+    if (isDefaultDialer() && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
       permissionsNeeded.add(Manifest.permission.READ_CALL_LOG)
     }
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
