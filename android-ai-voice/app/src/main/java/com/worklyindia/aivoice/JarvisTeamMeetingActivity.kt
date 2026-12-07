@@ -477,10 +477,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         Spacer(Modifier.width(10.dp))
                         Text("Meeting Chat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Column(Modifier.weight(1f).fillMaxWidth()) {
+                    // Overlay layout: chat continues scrolling behind the fixed floating composer.
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = chatListState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
                     ) {
                     items(lines) { line ->
@@ -531,10 +532,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                // Composer is a fixed sibling below the scrolling message list.
-                // Opaque fill prevents chat text from showing through the input surface.
-                Spacer(Modifier.height(8.dp))
-                BoxWithConstraints(Modifier.fillMaxWidth().background(Color.Transparent)) {
+                // Fixed floating composer overlays the message stream; only its own input capsule is filled.
+                BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Transparent)) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
                     val compactTextWidth = with(density) {
