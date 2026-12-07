@@ -262,7 +262,6 @@ fun ActiveCallScreen(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        val isRu = java.util.Locale.getDefault().language == "ru"
         val declineText = "Decline"
         val answerText = "Answer"
 
