@@ -19,7 +19,7 @@ import java.util.Random
  */
 class SupertonicTts private constructor(
     private val env: OrtEnvironment,
-    private val config: TtsConfig,
+    private val config: SupertonicTtsConfig,
     private val processor: UnicodeProcessor,
     private val dp: OrtSession,
     private val textEnc: OrtSession,
@@ -241,7 +241,7 @@ class SupertonicTts private constructor(
             val env = OrtEnvironment.getEnvironment()
             val opts = options ?: OrtSession.SessionOptions()
 
-            val config = TtsConfig.load(File(modelDir, "tts.json"))
+            val config = SupertonicTtsConfig.load(File(modelDir, "tts.json"))
             val indexer = loadIndexer(File(modelDir, "unicode_indexer.json"))
             val processor = UnicodeProcessor(indexer)
 
