@@ -168,17 +168,6 @@ private fun DialpadTouchCell(
               lineHeight = 12.sp,
               textAlign = TextAlign.Center
             )
-            if (!isM3E && item.cyrillicT9.isNotEmpty()) {
-              Text(
-                text = item.cyrillicT9,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.3.sp,
-                lineHeight = 11.sp,
-                textAlign = TextAlign.Center
-              )
-            }
           }
           else -> {
             Box(modifier = Modifier.height(14.dp))
