@@ -50,6 +50,8 @@ class TextToVoiceActivity : Activity() {
     private var cachedKokoroModelPath: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
+    private var cachedSupertonicEngine: SupertonicTtsEngine? = null
+    private var cachedSupertonicVoice: String? = null
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
     private lateinit var voiceSpinner: Spinner
@@ -62,7 +64,8 @@ class TextToVoiceActivity : Activity() {
     private val models = listOf(
         ModelChoice("Kokoro-82M", "kokoro"),
         ModelChoice("Indic Tiny TTS", "indic"),
-        ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra")
+        ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra"),
+        ModelChoice("Supertonic V3 · 10 voices", "supertonic")
     )
     private val languages = mapOf(
         "indic" to listOf(
@@ -73,6 +76,10 @@ class TextToVoiceActivity : Activity() {
         "kokoro" to listOf(
             Language("English", "en-US", "Hello! This is a Kokoro English voice test."),
             Language("Hindi", "hi", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।")
+        ),
+        "supertonic" to listOf(
+            Language("Hindi", "hi", "नमस्ते! यह Supertonic V3 हिंदी आवाज़ का परीक्षण है।"),
+            Language("English", "en", "Hello! This is a Supertonic V3 English voice test.")
         ),
         "itantra" to listOf(
             Language("Gujarati", "gu", "નમસ્તે! આ iTantra ગુજરાતી અવાજની કસોટી છે."),
@@ -200,6 +207,7 @@ class TextToVoiceActivity : Activity() {
             "indic" -> listOf("Female","Male")
             "kokoro" -> kokoroVoices[language.code] ?: emptyList()
             "itantra" -> listOf("Default voice")
+            "supertonic" -> listOf("M1 · Male","M2 · Male","M3 · Male","M4 · Male","M5 · Male","F1 · Female","F2 · Female","F3 · Female","F4 · Female","F5 · Female")
             else -> emptyList()
         }
         voiceSpinner.adapter=adapter(voices)
@@ -216,6 +224,7 @@ class TextToVoiceActivity : Activity() {
             "indic" -> SpeechModelCatalog.indicTinyTts(language.code)
             "kokoro" -> SpeechModelCatalog.kokoro82m()
             "itantra" -> SpeechModelCatalog.itantraVits(language.code)
+            "supertonic" -> SpeechModelCatalog.supertonic3()
             else -> SpeechModelCatalog.indicTinyTts(language.code)
         }
     }
@@ -370,6 +379,20 @@ class TextToVoiceActivity : Activity() {
                         }
                         engine.synthesizeToWav(text, output)
                     }
+                    "supertonic" -> {
+                        val voiceId = voice.substringBefore(" ·")
+                        val modelDirectory = manager.modelDirectory(pack)
+                        val engine = if (cachedSupertonicVoice == voiceId && cachedSupertonicEngine != null) cachedSupertonicEngine!! else {
+                            cachedSupertonicEngine?.close()
+                            SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).also {
+                                cachedSupertonicEngine = it
+                                cachedSupertonicVoice = voiceId
+                            }
+                        }
+                        engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                            runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                        }
+                    }
                     "kokoro" -> {
                         val id = voice.substringBefore(" ·")
                         val modelDirectory = manager.modelDirectory(pack)
@@ -522,5 +545,5 @@ class TextToVoiceActivity : Activity() {
         override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
         override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
     }
-    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedKokoroEngine?.close() }; cachedKokoroEngine=null; cachedKokoroModelPath=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; super.onDestroy() }
+    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedKokoroEngine?.close() }; cachedKokoroEngine=null; cachedKokoroModelPath=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; runCatching { cachedSupertonicEngine?.close() }; cachedSupertonicEngine=null; cachedSupertonicVoice=null; super.onDestroy() }
 }
