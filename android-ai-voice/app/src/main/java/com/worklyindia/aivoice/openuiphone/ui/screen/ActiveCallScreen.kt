@@ -175,13 +175,13 @@ fun ActiveCallScreen(
       modifier = Modifier
         .fillMaxSize()
         .statusBarsPadding()
-        .padding(horizontal = 24.dp, vertical = 16.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 0.dp, bottom = 16.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween
     ) {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(top = 8.dp)
+        modifier = Modifier.padding(top = 0.dp)
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
