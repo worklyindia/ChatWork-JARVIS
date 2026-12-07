@@ -23,7 +23,7 @@ import android.widget.Toast
 /** JARVIS provider and downloaded speech-model setup. */
 class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
- private val sttCatalog=listOf(Language("as","Assamese"),Language("bn","Bengali"),Language("brx","Bodo"),Language("doi","Dogri"),Language("gu","Gujarati"),Language("hi","Hindi"),Language("kn","Kannada"),Language("kok","Konkani"),Language("ks","Kashmiri"),Language("mai","Maithili"),Language("ml","Malayalam"),Language("mni","Manipuri"),Language("mr","Marathi"),Language("ne","Nepali"),Language("or","Odia"),Language("pa","Punjabi"),Language("sa","Sanskrit"),Language("sat","Santali"),Language("sd","Sindhi"),Language("ta","Tamil"),Language("te","Telugu"),Language("ur","Urdu"),Language("en","English"))
+ private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
  private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var voiceGender:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -92,15 +92,18 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
-  c.addView(hint("Voice matching: Indic Tiny TTS and Kokoro support both male and female voices. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
+  c.addView(button("Open Text To Voice Studio"){startActivity(Intent(this,TextToVoiceActivity::class.java))},match())
+  c.addView(button("Download / Manage TTS Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
+  c.addView(hint("Voice matching: Indic Tiny TTS and Supertonic V3 support male/female voices. Supertonic has 5 male + 5 female presets in Text To Voice Studio; JARVIS uses M1/F1 based on this setting. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
   voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
   c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
-  c.addView(hint("Select AI4Bharat IndicConformer INT8 or Mobile Google Mic · Android Speech Recognition from the model list below."))
+  c.addView(hint("Select AI4Bharat IndicConformer INT8, Shruti Hindi/Gujarati + English, or Mobile Google Mic · Android Speech Recognition from the model list below."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
   c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
+  c.addView(button("Download / Manage STT Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
   c.addView(section("6. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("7. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
   c.addView(section("8. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(section("9. All JARVIS & Chat options"))
@@ -149,17 +152,17 @@ class JarvisSetupActivity:Activity(){
  }
  private fun sttEngineValue()=selectedSttEngine
  private fun ttsEngineValue()=selectedTtsEngine
- private fun availableStt()=sttCatalog.filter{runCatching{val p=SpeechModelCatalog.indicConformer(it.code);packs.snapshot(p).files.all{f->f.state==SpeechPackDownloadManager.State.COMPLETE}&&OfflineSpeechEngineFactory.isReady(this,p)}.getOrDefault(false)}
- private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"kokoro"->SpeechModelCatalog.kokoro82m();else->SpeechModelCatalog.itantraVits(code)}
- private fun ttsLanguagesForModel()=if(selectedTtsModel=="kokoro")listOf(Language("hi","Hindi · हिन्दी"),Language("en","English")) else ttsCatalog
- private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"indic"->SpeechModelCatalog.indicTinyTts(code);"kokoro"->SpeechModelCatalog.kokoro82m();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
-  private fun availableTtsModels()=listOf("itantra","indic","kokoro").filter{model->(if(model=="kokoro")listOf("hi","en") else listOf("gu","hi","en")).any{code->isTtsPackReady(model,code)}}
+ private fun availableStt()=sttCatalog.filter{it.code in if(selectedSttEngine=="shruti") setOf("hi","gu") else sttCatalog.map{entry->entry.code}.toSet()}.filter{runCatching{if(selectedSttEngine=="shruti"){val p=SpeechModelCatalog.shruti(it.code);packs.snapshot(p).state==SpeechPackDownloadManager.State.COMPLETE&&p.files.all{file->java.io.File(packs.modelDirectory(p),file.relativePath).let{it.isFile&&it.length()>0L}}}else{val p=SpeechModelCatalog.indicConformer(it.code);packs.snapshot(p).files.all{f->f.state==SpeechPackDownloadManager.State.COMPLETE}&&OfflineSpeechEngineFactory.isReady(this,p)}}.getOrDefault(false)}
+ private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
+ private fun ttsLanguagesForModel()=ttsCatalog
+ private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
+  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}}
   private fun availableTts()=ttsLanguagesForModel().filter{isTtsPackReady(selectedTtsModel,it.code)}
  private fun refreshAvailability(){
   if(!::status.isInitialized)return
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
-  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","kokoro" to "Kokoro-82M")
+  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
   val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} + listOf("mobile" to "Mobile TTS · Phone voice")
   if(selectedTtsEngine=="offline" && selectedTtsModel !in availableTtsModelIds && availableTtsModelIds.isNotEmpty()) selectedTtsModel=availableTtsModelIds.first()
   ttsModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,ttsChoices.map{it.second})
@@ -179,27 +182,28 @@ class JarvisSetupActivity:Activity(){
     if(settingsReady)save(false)
    }
   }
-  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","mobile" to "Mobile Google Mic · Android Speech Recognition")
+  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","shruti" to "Shruti · Hindi / Gujarati + English","mobile" to "Mobile Google Mic · Android Speech Recognition")
   sttModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,sttChoices.map{it.second})
-  sttModel.setSelection(if(selectedSttEngine=="mobile")1 else 0)
+  sttModel.setSelection(sttChoices.indexOfFirst{it.first==selectedSttEngine}.takeIf{it>=0}?:0)
   sttModel.isEnabled=true
   sttModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
-    selectedSttEngine=if(position==1)"mobile" else "offline"
-    val ready=if(selectedSttEngine=="mobile")sttCatalog else availableSttModels
-    if(selectedSttEngine=="offline")selectedStt.retainAll(ready.map{it.code}.toSet())
+    selectedSttEngine=sttChoices.getOrNull(position)?.first ?: "offline"
+    val ready=if(selectedSttEngine=="mobile")sttCatalog else availableStt()
+    if(selectedSttEngine!="mobile")selectedStt.retainAll(ready.map{it.code}.toSet())
     if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
-    if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,"No complete downloaded IndicConformer language packs found.")
+    if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
     if(settingsReady)save(false)
    }
   }
-  if(selectedSttEngine=="offline" && availableSttModels.isNotEmpty())selectedStt.retainAll(availableSttModels.map{it.code}.toSet())
-  if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else availableSttModels.firstOrNull()?.code ?: "hi")
+  val sttReady=if(selectedSttEngine=="mobile")sttCatalog else availableStt()
+  if(selectedSttEngine!="mobile" && sttReady.isNotEmpty())selectedStt.retainAll(sttReady.map{it.code}.toSet())
+  if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else sttReady.firstOrNull()?.code ?: "hi")
   val ttsReady=if(selectedTtsEngine=="mobile")ttsCatalog else availableTts()
   if(selectedTtsEngine=="offline")selectedTts.retainAll(ttsReady.map{it.code}.toSet())
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
-  sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,availableSttModels,"No complete downloaded IndicConformer language packs found.")
+  sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
@@ -252,6 +256,7 @@ class JarvisSetupActivity:Activity(){
    if(localModel==null||!localManager.valid(localManager.file(localModel),localModel))missing.add("Selected local AI model is missing or incomplete · Download it again")
   }
   if(cfg.sttEngine=="offline"&&!OfflineSpeechEngineFactory.isReady(this,sttPack))missing.add("IndicConformer $stt")
+  if(cfg.sttEngine=="shruti"){val shrutiPack=SpeechModelCatalog.shruti(stt);if(packs.snapshot(shrutiPack).state!=SpeechPackDownloadManager.State.COMPLETE||!shrutiPack.files.all{file->java.io.File(packs.modelDirectory(shrutiPack),file.relativePath).let{it.isFile&&it.length()>0L}})missing.add("Shruti $stt")}
   if(cfg.ttsEngine=="offline"&&packs.snapshot(ttsPack).state!=SpeechPackDownloadManager.State.COMPLETE)missing.add("${selectedTtsModel.uppercase()} TTS $tts")
   if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
   if(missing.isNotEmpty()){status.text="Required downloaded models are missing or incomplete: ${missing.joinToString()}. Your saved settings are kept.";return}

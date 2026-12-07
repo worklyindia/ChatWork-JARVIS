@@ -41,6 +41,9 @@ object JarvisSettingsStore {
   val legacyTyping = p.getString(k(c,"typing_language"), "native")
   val typing = when(legacyTyping) { "hi","gu","en" -> legacyTyping; else -> when(primary) { "gu" -> "gu"; "en" -> "en"; else -> "hi" } }
   val voiceGender = p.getString(k(c,"voice_gender"), "female")?.takeIf { it == "male" || it == "female" } ?: "female"
+  val storedTtsModel = p.getString(k(c,"tts_model"), "itantra") ?: "itantra"
+  val ttsModel = storedTtsModel.takeIf { it in setOf("itantra", "indic", "supertonic") } ?: "itantra"
+  if (storedTtsModel != ttsModel) p.edit().putString(k(c,"tts_model"), ttsModel).apply()
   val savedWakeModel = p.getString(k(c,"wake_word_model"), null)
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -52,12 +55,12 @@ object JarvisSettingsStore {
    p.edit().putString(k(c,"wake_word_phrase"), WakeWordEngineFactory.WAKE_PHRASE).commit()
    WakeWordEngineFactory.WAKE_PHRASE
   } else storedWakePhrase
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,savedWakePhrase,primary,typing,voiceGender)
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),ttsModel,p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,savedWakePhrase,primary,typing,voiceGender)
  }
  fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi",typingLanguage:String = "native",voiceGender:String = "female") {
   require(provider in setOf("groq","gemini"))
-   require(ttsModel in setOf("itantra","indic","kokoro")) { "Unsupported JARVIS Text To Voice model." }
-  require(sttEngine in setOf("offline","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
+   require(ttsModel in setOf("itantra","indic","supertonic")) { "Unsupported JARVIS Text To Voice model." }
+  require(sttEngine in setOf("offline","shruti","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
    require(wakeWordModel in WakeWordEngineFactory.supportedModelIds()) { "Unsupported JARVIS wake-word model." }
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
