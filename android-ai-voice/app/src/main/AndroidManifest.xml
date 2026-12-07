@@ -65,6 +65,7 @@
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_CAR_MODE_UI" android:value="false" />
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
         </service>
         <service android:name=".ChatWorkRecognitionService" android:label="ChatWork JARVIS speech recognition" android:permission="android.permission.BIND_RECOGNITION_SERVICE" android:exported="true">
@@ -98,12 +99,17 @@
         <receiver android:name=".VoiceRelayNotificationRestoreReceiver" android:exported="false" />
         <activity
             android:name=".openuiphone.OpenUiPhoneActivity"
+            android:label="@string/opui_app_name"
             android:exported="true"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustNothing"
             android:theme="@style/WorklyVoiceTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.DIAL" />
                 <category android:name="android.intent.category.DEFAULT" />
