@@ -42,7 +42,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
     viewModel.loadCallLogs(this)
     viewModel.loadContacts(this)
     viewModel.registerContentObservers(this)
-    if (!isDefaultDialer()) requestDefaultDialerRole(forcePrompt = false)
+    if (isDefaultDialer()) requestCallLogPermissionIfNeeded() else requestDefaultDialerRole(forcePrompt = false)
     checkOverlayPermission()
   }
 
