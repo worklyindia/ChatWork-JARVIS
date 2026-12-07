@@ -26,7 +26,7 @@ object CallHistoryRepository {
     if (target.length < 5) return emptyList()
 
     val result = mutableListOf<ContactCallHistoryEntry>()
-    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val timeFormat = SimpleDateFormat("h:mm a", Locale.ENGLISH)
     val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
 
     val now = Calendar.getInstance()
