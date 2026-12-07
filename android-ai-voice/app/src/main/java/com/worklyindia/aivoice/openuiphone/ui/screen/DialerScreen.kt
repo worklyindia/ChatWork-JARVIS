@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -212,7 +213,7 @@ fun DialerScreen(
   // Android's edge-to-edge window already places this activity's content below
   // the status bar on the supported Phone launch path. Do not add a second
   // status-bar inset here; all three tabs share this root container.
-  Box(modifier = modifier.fillMaxSize().background(backgroundColor)) {
+  Box(modifier = modifier.fillMaxSize().statusBarsPadding().background(backgroundColor)) {
     Box(
       modifier = Modifier
         .fillMaxSize()
