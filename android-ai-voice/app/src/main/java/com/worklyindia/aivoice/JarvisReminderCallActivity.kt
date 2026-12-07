@@ -24,7 +24,7 @@ class JarvisReminderCallActivity : Activity() {
     private var tts: TextToSpeech? = null
     private var player: MediaPlayer? = null
     private var preparedAudio: File? = null
-    private var answerButton: TextView? = null
+    private var answerButton: LinearLayout? = null
     private var statusView: TextView? = null
     private val ready = AtomicBoolean(false)
     private val finished = AtomicBoolean(false)
@@ -141,7 +141,7 @@ class JarvisReminderCallActivity : Activity() {
             text = "JARVIS"
             textSize = 30f
             gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif", Typeface.MEDIUM)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(primary)
             setPadding(0, dp(26), 0, dp(4))
         }, LinearLayout.LayoutParams(-1, -2))
