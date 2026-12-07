@@ -63,7 +63,7 @@ data class ContactItem(
   val number: String,
   val isFavorite: Boolean = false,
   val photoUri: String? = null,
-  val phoneType: String = "Мобильный телефон"
+  val phoneType: String = "Mobile phone"
 ) {
   val initials: String
     get() = name
