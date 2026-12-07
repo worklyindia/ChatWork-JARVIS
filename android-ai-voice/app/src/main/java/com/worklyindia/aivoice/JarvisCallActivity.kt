@@ -736,7 +736,7 @@ class JarvisCallActivity : ComponentActivity() {
     private fun portraitGenderFor(cfg: JarvisSettingsStore.Config): String {
         if (cfg.ttsEngine == "mobile") return cfg.voiceGender
         return when (cfg.ttsModel) {
-            "indic", "kokoro" -> cfg.voiceGender
+            "indic", "supertonic" -> cfg.voiceGender
             else -> when (cfg.primaryLanguage.lowercase()) {
                 "hi" -> "male"   // iTantra Hindi · Pratham
                 "gu", "en" -> "female" // iTantra Gujarati · CMU-Indic; English · Lessac
@@ -749,7 +749,7 @@ class JarvisCallActivity : ComponentActivity() {
         val manager = SpeechPackDownloadManager(this)
         val pack = when (model) {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
-            "kokoro" -> SpeechModelCatalog.kokoro82m()
+            else -> SpeechModelCatalog.itantraVits(language)
             else -> SpeechModelCatalog.itantraVits(language)
         }
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
@@ -759,17 +759,6 @@ class JarvisCallActivity : ComponentActivity() {
         when (model) {
             "indic" -> IndicTinyTtsEngine.create(this, language).use { engine ->
                 engine.synthesizeToWav(text, output, voice = cfgVoiceGender())
-            }
-            "kokoro" -> {
-                val voice = when {
-                    cfgVoiceGender() == "male" && language == "hi" -> "hm_omega"
-                    cfgVoiceGender() == "male" -> "am_adam"
-                    language == "hi" -> "hf_alpha"
-                    else -> "af_heart"
-                }
-                KokoroTtsEngine(this).use { engine ->
-                    engine.synthesizeToWav(pack, manager.modelDirectory(pack), text, voice, output)
-                }
             }
             else -> SherpaVitsTtsEngine.create(this, pack).use { engine ->
                 engine.synthesizeToWav(text, output)
