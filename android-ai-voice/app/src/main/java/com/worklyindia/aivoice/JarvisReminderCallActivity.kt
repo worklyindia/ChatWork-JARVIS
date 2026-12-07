@@ -13,6 +13,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.WindowManager
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
@@ -72,8 +75,12 @@ class JarvisReminderCallActivity : Activity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        window.statusBarColor = Color.rgb(8, 17, 34)
-        window.navigationBarColor = Color.rgb(8, 17, 34)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
     }
 
     private fun renderIncomingCall() {
@@ -107,7 +114,7 @@ class JarvisReminderCallActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(38)))
 
         root.addView(TextView(this).apply {
-            text = "Reminder call"
+            text = "Incoming call"
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(secondary)
@@ -136,6 +143,18 @@ class JarvisReminderCallActivity : Activity() {
         }
         avatarHalo.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
         root.addView(avatarHalo, LinearLayout.LayoutParams(-2, -2))
+        ObjectAnimator.ofFloat(avatarHalo, View.SCALE_X, 1f, 1.045f).apply {
+            duration = 1350L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
+        ObjectAnimator.ofFloat(avatarHalo, View.SCALE_Y, 1f, 1.045f).apply {
+            duration = 1350L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
 
         root.addView(TextView(this).apply {
             text = "JARVIS"
@@ -147,7 +166,7 @@ class JarvisReminderCallActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2))
 
         root.addView(TextView(this).apply {
-            text = "INCOMING REMINDER"
+            text = "JARVIS REMINDER"
             textSize = 11f
             letterSpacing = 0.18f
             gravity = Gravity.CENTER
@@ -198,10 +217,10 @@ class JarvisReminderCallActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val decline = callAction("Decline", "×", Color.rgb(218, 70, 78), outline).apply {
+        val decline = callAction("Decline", "✕", Color.rgb(218, 70, 78), outline).apply {
             setOnClickListener { rejectReminder() }
         }
-        answerButton = callAction("Answer", "↗", Color.rgb(34, 157, 103), outline).apply {
+        answerButton = callAction("Answer", "✓", Color.rgb(34, 157, 103), outline).apply {
             alpha = 0.48f
             isEnabled = false
             setOnClickListener { answerReminder() }
@@ -217,7 +236,7 @@ class JarvisReminderCallActivity : Activity() {
         })
 
         root.addView(TextView(this).apply {
-            text = "Answer to hear your reminder"
+            text = "Tap Answer to hear your reminder"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(secondary)
@@ -240,32 +259,34 @@ class JarvisReminderCallActivity : Activity() {
         LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Color.argb(38, 255, 255, 255)),
-                GradientDrawable().apply {
-                    setColor(color)
-                    cornerRadius = dp(25).toFloat()
-                    setStroke(dp(1), stroke)
-                },
-                null
-            )
-            elevation = dp(4).toFloat()
             isClickable = true
             isFocusable = true
-            addView(TextView(this@JarvisReminderCallActivity).apply {
+            val actionCircle = TextView(this@JarvisReminderCallActivity).apply {
                 text = symbol
-                textSize = 27f
+                textSize = 31f
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            }, LinearLayout.LayoutParams(-1, dp(42)))
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Color.argb(52, 255, 255, 255)),
+                    GradientDrawable().apply {
+                        setColor(color)
+                        shape = GradientDrawable.OVAL
+                        setStroke(dp(1), stroke)
+                    },
+                    null
+                )
+                elevation = dp(5).toFloat()
+            }
+            addView(actionCircle, LinearLayout.LayoutParams(dp(68), dp(68)))
             addView(TextView(this@JarvisReminderCallActivity).apply {
                 text = label
                 textSize = 13f
                 gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
+                setTextColor(if (label == "Decline") Color.rgb(232, 102, 110) else Color.rgb(78, 190, 139))
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            }, LinearLayout.LayoutParams(-1, dp(22)))
+                setPadding(0, dp(10), 0, 0)
+            }, LinearLayout.LayoutParams(-1, dp(34)))
         }
 
     private fun prepareReminderAudio() {
