@@ -31,6 +31,7 @@ class JarvisReminderCallActivity : Activity() {
     private var statusView: TextView? = null
     private val ready = AtomicBoolean(false)
     private val finished = AtomicBoolean(false)
+    private val avatarAnimations = mutableListOf<ObjectAnimator>()
     private var reminderId = 0
     private var reminderTitle = "Your reminder"
     private var autoAnswerWhenReady = false
@@ -143,17 +144,14 @@ class JarvisReminderCallActivity : Activity() {
         }
         avatarHalo.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
         root.addView(avatarHalo, LinearLayout.LayoutParams(-2, -2))
-        ObjectAnimator.ofFloat(avatarHalo, View.SCALE_X, 1f, 1.045f).apply {
-            duration = 1350L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            start()
-        }
-        ObjectAnimator.ofFloat(avatarHalo, View.SCALE_Y, 1f, 1.045f).apply {
-            duration = 1350L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            start()
+        listOf(View.SCALE_X, View.SCALE_Y).forEach { property ->
+            ObjectAnimator.ofFloat(avatarHalo, property, 1f, 1.045f).apply {
+                duration = 1350L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                avatarAnimations.add(this)
+                start()
+            }
         }
 
         root.addView(TextView(this).apply {
@@ -399,6 +397,8 @@ class JarvisReminderCallActivity : Activity() {
         runCatching { player?.release() }
         player = null
         runCatching { tts?.shutdown() }
+        avatarAnimations.forEach { runCatching { it.cancel() } }
+        avatarAnimations.clear()
         preparedAudio?.delete()
         super.onDestroy()
     }
