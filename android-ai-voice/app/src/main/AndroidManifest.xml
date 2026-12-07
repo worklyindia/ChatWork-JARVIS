@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -47,6 +49,17 @@
         android:supportsRtl="true"
         android:theme="@style/WorklyVoiceTheme">
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" android:foregroundServiceType="dataSync" android:exported="false" tools:node="merge" />
+        <service
+            android:name=".JarvisInCallService"
+            android:label="ChatWork Phone"
+            android:permission="android.permission.BIND_INCALL_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="true" />
+        </service>
         <service android:name=".ChatWorkRecognitionService" android:label="ChatWork JARVIS speech recognition" android:permission="android.permission.BIND_RECOGNITION_SERVICE" android:exported="true">
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
@@ -76,6 +89,24 @@
         </service>
         <receiver android:name=".JarvisAwayCallReceiver" android:enabled="true" android:exported="true"><intent-filter><action android:name="android.intent.action.PHONE_STATE" /></intent-filter></receiver>
         <receiver android:name=".VoiceRelayNotificationRestoreReceiver" android:exported="false" />
+        <activity
+            android:name=".JarvisPhoneActivity"
+            android:exported="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleTop"
+            android:theme="@style/WorklyVoiceTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="tel" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="tel" />
+            </intent-filter>
+        </activity>
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
