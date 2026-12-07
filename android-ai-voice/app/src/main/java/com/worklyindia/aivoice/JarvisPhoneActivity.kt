@@ -119,12 +119,12 @@ class JarvisPhoneActivity : Activity() {
             windowInsets
         }
         headerTitle = TextView(this).apply {
-            textSize = 30f
+            textSize = 24f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(primary)
         }
         headerSubtitle = TextView(this).apply {
-            textSize = 13f
+            textSize = 12f
             setTextColor(secondary)
         }
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -136,7 +136,7 @@ class JarvisPhoneActivity : Activity() {
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), 0, dp(22), dp(12))
+            setPadding(dp(18), 0, dp(18), dp(4))
             addView(headerTitle)
             addView(headerSubtitle)
         }
@@ -147,7 +147,7 @@ class JarvisPhoneActivity : Activity() {
             val topInset = windowInsets.getInsets(
                 WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
             ).top
-            view.setPadding(dp(22), topInset, dp(22), dp(12))
+            view.setPadding(dp(18), topInset, dp(18), dp(4))
             windowInsets
         }
         ViewCompat.setOnApplyWindowInsetsListener(bottomBar) { view, windowInsets ->
