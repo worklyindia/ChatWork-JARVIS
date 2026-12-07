@@ -181,16 +181,16 @@ fun RecentsScreen(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(56.dp)
-        .padding(start = 24.dp, end = 12.dp),
+        .height(48.dp)
+        .padding(start = 20.dp, end = 12.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
         text = stringResource(R.string.opui_app_name),
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 22.sp,
-        lineHeight = 26.sp,
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.Bold
       )
 
