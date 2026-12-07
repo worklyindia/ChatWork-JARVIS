@@ -662,13 +662,14 @@ private fun MainContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 0.dp, bottom = 12.dp),
+        .height(56.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
         text = stringResource(R.string.opui_app_name),
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 26.sp,
+        fontSize = 22.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f)
       )
@@ -1116,7 +1117,7 @@ private fun FavoritesContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 0.dp, bottom = 14.dp),
+        .height(52.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1275,7 +1276,7 @@ private fun GroupsListView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 0.dp, bottom = 14.dp),
+        .height(52.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1464,7 +1465,7 @@ private fun GroupDetailView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 0.dp, bottom = 14.dp),
+        .height(52.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1905,7 +1906,7 @@ private fun TrashView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 0.dp, bottom = 14.dp),
+        .height(52.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
