@@ -1116,7 +1116,7 @@ private fun FavoritesContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 8.dp, bottom = 14.dp),
+        .padding(top = 0.dp, bottom = 14.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1275,7 +1275,7 @@ private fun GroupsListView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 16.dp, bottom = 14.dp),
+        .padding(top = 0.dp, bottom = 14.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1464,7 +1464,7 @@ private fun GroupDetailView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 16.dp, bottom = 14.dp),
+        .padding(top = 0.dp, bottom = 14.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1657,7 +1657,7 @@ private fun GroupMembersPickerView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 16.dp, bottom = 4.dp),
+        .padding(top = 0.dp, bottom = 4.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack, modifier = Modifier.testTag("group_members_back")) {
@@ -1905,7 +1905,7 @@ private fun TrashView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(top = 16.dp, bottom = 14.dp),
+        .padding(top = 0.dp, bottom = 14.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
