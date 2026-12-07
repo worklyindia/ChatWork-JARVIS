@@ -63,7 +63,7 @@ class CallLogRepositoryImpl : CallLogRepository {
                 val durIdx = c.getColumnIndex(CallLog.Calls.DURATION)
 
                 val todayCal = Calendar.getInstance()
-                val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+                val timeFormat = SimpleDateFormat("h:mm a", Locale.ENGLISH)
                 val dateFormat = SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH)
 
                 while (c.moveToNext() && callList.size < 250) {
