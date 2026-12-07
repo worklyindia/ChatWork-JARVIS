@@ -25,6 +25,7 @@ import android.telecom.TelecomManager
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AlphaAnimation
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -204,6 +205,7 @@ class JarvisPhoneActivity : Activity() {
                 renderBottomBar()
             }
         }
+        content.startAnimation(AlphaAnimation(0.0f, 1.0f).apply { duration = 180L })
     }
 
     private fun renderKeypad() {
@@ -276,9 +278,16 @@ class JarvisPhoneActivity : Activity() {
             pendingDialNumber = numberInput.text.toString()
         }
         controls.addView(erase, LinearLayout.LayoutParams(dp(58), dp(58)).apply { setMargins(dp(12), dp(8), dp(12), dp(8)) })
-        val call = roundButton("☎", 0xFF159B68.toInt(), Color.WHITE) {
-            pendingDialNumber = numberInput.text.toString().trim()
-            startSimCall(pendingDialNumber)
+        val call = ImageView(this).apply {
+            setImageResource(R.drawable.ic_phone_call)
+            setColorFilter(Color.WHITE)
+            background = rounded(0xFF159B68.toInt(), 50)
+            setPadding(dp(19), dp(15), dp(19), dp(15))
+            contentDescription = "Place SIM call"
+            setOnClickListener {
+                pendingDialNumber = numberInput.text.toString().trim()
+                startSimCall(pendingDialNumber)
+            }
         }
         controls.addView(call, LinearLayout.LayoutParams(dp(68), dp(58)).apply { setMargins(dp(12), dp(8), dp(12), dp(8)) })
         val addContact = roundButton("+", surface, primary) {
