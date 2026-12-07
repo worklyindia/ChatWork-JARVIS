@@ -619,7 +619,7 @@ fun DialerScreen(
           Spacer(modifier = Modifier.height(12.dp))
           AddNumberSheetRow(
             icon = Icons.Rounded.PersonAdd,
-            title = "Create новый контакт"
+            title = "Create new contact"
           ) {
             contactCard = com.worklyindia.aivoice.openuiphone.ui.components.ContactCardTarget.Edit(
               contact = null,
@@ -629,7 +629,7 @@ fun DialerScreen(
           }
           AddNumberSheetRow(
             icon = Icons.Rounded.Contacts,
-            title = "Add к существующему"
+            title = "Add to existing contact"
           ) {
             pickerNumber = sheetNumber
             pendingAddNumber = null
@@ -641,7 +641,7 @@ fun DialerScreen(
     val numberForExisting = pickerNumber
     if (numberForExisting != null) {
       com.worklyindia.aivoice.openuiphone.ui.components.ContactSinglePickerDialog(
-        title = "Add number к контакту",
+        title = "Add number to contact",
         contacts = contacts,
         onSelect = { contact ->
           com.worklyindia.aivoice.openuiphone.repository.ContactsRepository.addPhoneToContact(
