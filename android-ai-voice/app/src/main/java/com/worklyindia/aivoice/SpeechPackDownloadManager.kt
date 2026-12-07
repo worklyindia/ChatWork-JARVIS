@@ -195,7 +195,7 @@ class SpeechPackDownloadManager(context: Context) {
         File(modelDirectory(pack), relativePath)
 
     private fun isCompleteFile(file: File, modelFile: SpeechModelCatalog.ModelFile): Boolean {
-        if (!file.isFile || (modelFile.expectedBytes > 0L && file.length() != modelFile.expectedBytes)) return false
+        if (!file.isFile || file.length() <= 0L || (modelFile.expectedBytes > 0L && file.length() != modelFile.expectedBytes)) return false
         val expectedSha = modelFile.sha256?.takeIf { it.isNotBlank() } ?: return true
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
