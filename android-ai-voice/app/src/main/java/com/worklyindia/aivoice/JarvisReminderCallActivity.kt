@@ -31,6 +31,7 @@ class JarvisReminderCallActivity : Activity() {
     private var preparedAudio: File? = null
     private var answerButton: LinearLayout? = null
     private var statusView: TextView? = null
+    private var playbackButton: TextView? = null
     private var fullScreenAccessHint: TextView? = null
     private val ready = AtomicBoolean(false)
     private val finished = AtomicBoolean(false)
@@ -370,10 +371,171 @@ class JarvisReminderCallActivity : Activity() {
         }
     }
 
+    /**
+     * Switch from the incoming-call surface to the connected-call surface.
+     * Layout and interaction are adapted from OpenUI-Phone ActiveCallScreen;
+     * this remains a local reminder session, not an Android Telecom call.
+     */
+    private fun renderActiveReminderCall() {
+        avatarAnimations.forEach { runCatching { it.cancel() } }
+        avatarAnimations.clear()
+        val night = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val primary = if (night) Color.WHITE else Color.rgb(20, 28, 40)
+        val secondary = if (night) Color.rgb(190, 200, 216) else Color.rgb(91, 103, 120)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(28), dp(24), dp(24))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                if (night) intArrayOf(Color.rgb(30, 31, 48), Color.rgb(15, 18, 29), Color.rgb(8, 11, 19))
+                else intArrayOf(Color.rgb(222, 231, 244), Color.rgb(237, 241, 248), Color.rgb(250, 251, 253))
+            )
+        }
+        root.addView(TextView(this).apply {
+            text = "JARVIS  ·  REMINDER CALL"
+            textSize = 12f
+            letterSpacing = 0.14f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }, LinearLayout.LayoutParams(-1, dp(34)))
+
+        statusView = TextView(this).apply {
+            text = "Connected · Playing reminder"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        root.addView(statusView, LinearLayout.LayoutParams(-1, -2))
+
+        root.addView(TextView(this).apply {
+            text = "JARVIS"
+            textSize = 32f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(primary)
+            setPadding(0, dp(20), 0, dp(5))
+        }, LinearLayout.LayoutParams(-1, -2))
+        root.addView(TextView(this).apply {
+            text = "Reminder in progress"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val avatar = TextView(this).apply {
+            text = "J"
+            textSize = 52f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(91, 151, 239), Color.rgb(48, 91, 177))
+            ).apply { shape = GradientDrawable.OVAL }
+            elevation = dp(10).toFloat()
+        }
+        root.addView(avatar, LinearLayout.LayoutParams(dp(124), dp(124)).apply {
+            topMargin = dp(34)
+            bottomMargin = dp(26)
+        })
+
+        val reminderCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(
+                if (night) Color.argb(42, 255, 255, 255) else Color.argb(170, 255, 255, 255),
+                dp(22),
+                if (night) Color.argb(38, 255, 255, 255) else Color.argb(110, 60, 75, 95)
+            )
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+        }
+        reminderCard.addView(TextView(this).apply {
+            text = "REMINDER"
+            textSize = 10f
+            letterSpacing = 0.16f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+        }, LinearLayout.LayoutParams(-1, -2))
+        reminderCard.addView(TextView(this).apply {
+            text = reminderTitle
+            textSize = 18f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(primary)
+            setPadding(0, dp(8), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
+        root.addView(reminderCard, LinearLayout.LayoutParams(-1, -2))
+
+        root.addView(TextView(this).apply {
+            text = "Audio is playing"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(18), 0, dp(12))
+        }, LinearLayout.LayoutParams(-1, -2))
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        playbackButton = TextView(this).apply {
+            text = "Ⅱ\nPause"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            background = rounded(
+                if (night) Color.argb(46, 255, 255, 255) else Color.argb(170, 255, 255, 255),
+                dp(20),
+                if (night) Color.argb(40, 255, 255, 255) else Color.argb(100, 60, 75, 95)
+            )
+            setOnClickListener {
+                val current = player ?: return@setOnClickListener
+                if (current.isPlaying) {
+                    current.pause()
+                    text = "▶\nResume"
+                    statusView?.text = "Connected · Paused"
+                } else {
+                    current.start()
+                    text = "Ⅱ\nPause"
+                    statusView?.text = "Connected · Playing reminder"
+                }
+            }
+        }
+        controls.addView(playbackButton, LinearLayout.LayoutParams(dp(112), dp(72)))
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(82)).apply {
+            topMargin = dp(12)
+        })
+
+        val end = TextView(this).apply {
+            text = "End reminder"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(211, 63, 74))
+                cornerRadius = dp(28).toFloat()
+            }
+            elevation = dp(5).toFloat()
+            setOnClickListener { finishCall() }
+        }
+        root.addView(end, LinearLayout.LayoutParams(dp(190), dp(58)).apply {
+            topMargin = dp(18)
+        })
+        setContentView(root)
+        root.alpha = 0f
+        root.animate().alpha(1f).setDuration(220L).start()
+    }
+
     private fun answerReminder() {
         if (!ready.get() || finished.get()) return
         answerButton?.isEnabled = false
-        statusView?.text = "JARVIS is reminding you…"
+        renderActiveReminderCall()
         runCatching {
             player = MediaPlayer().apply {
                 setAudioAttributes(
@@ -390,7 +552,7 @@ class JarvisReminderCallActivity : Activity() {
             }
         }.onFailure {
             statusView?.text = "Audio playback failed."
-            answerButton?.isEnabled = true
+            finishCall()
         }
     }
 
