@@ -483,6 +483,8 @@ class SpeechDownloadsActivity : Activity() {
             pack.id.startsWith("indicconformer-") -> 512L * 1024L * 1024L
             pack.id.startsWith("indic-tiny-tts-") -> 512L * 1024L * 1024L
             pack.id.startsWith("itantra-vits-") -> 512L * 1024L * 1024L
+            pack.id.startsWith("shruti-") -> 512L * 1024L * 1024L
+            pack.id == "supertonic-v3" -> 768L * 1024L * 1024L
             else -> 1_000L * 1024L * 1024L
         }
         if (availableRam < requiredRam) {
