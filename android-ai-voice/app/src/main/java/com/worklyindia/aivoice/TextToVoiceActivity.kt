@@ -68,10 +68,6 @@ class TextToVoiceActivity : Activity() {
             Language("Hindi", "hi", "नमस्ते! यह इंडिक टाइनी हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is an Indic Tiny English voice test.")
         ),
-        "kokoro" to listOf(
-            Language("English", "en-US", "Hello! This is a Kokoro English voice test."),
-            Language("Hindi", "hi", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।")
-        ),
         "supertonic" to listOf(
             Language("Gujarati · iTantra fallback", "gu", "નમસ્તે! આ ગુજરાતી અવાજની કસોટી છે."),
             Language("Hindi", "hi", "नमस्ते! यह Supertonic V3 हिंदी आवाज़ का परीक्षण है।"),
@@ -82,10 +78,6 @@ class TextToVoiceActivity : Activity() {
             Language("Hindi", "hi", "नमस्ते! यह iTantra हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is the iTantra English voice test.")
         )
-    )
-    private val kokoroVoices = mapOf(
-        "en-US" to listOf("af_heart · Female","af_bella · Female","af_nicole · Female","af_sarah · Female","af_sky · Female","am_adam · Male","am_michael · Male","am_puck · Male"),
-        "hi" to listOf("hf_alpha · Female","hf_beta · Female","hm_omega · Male","hm_psi · Male")
     )
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
