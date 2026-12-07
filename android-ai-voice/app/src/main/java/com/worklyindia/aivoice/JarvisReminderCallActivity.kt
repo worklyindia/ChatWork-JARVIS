@@ -521,11 +521,16 @@ class JarvisReminderCallActivity : Activity() {
             gravity = Gravity.CENTER
         }
         playbackButton = TextView(this).apply {
-            text = "Ⅱ\nPause"
-            textSize = 15f
+            text = "Ⅱ"
+            textSize = 25f
             gravity = Gravity.CENTER
             setTextColor(primary)
-            background = rounded(
+            background = GradientDrawable().apply {
+                setColor(if (night) Color.argb(62, 255, 255, 255) else Color.argb(190, 255, 255, 255))
+                shape = GradientDrawable.OVAL
+            }
+            /* One UI-style circular playback control */
+            val unusedShape = rounded(
                 if (night) Color.argb(46, 255, 255, 255) else Color.argb(170, 255, 255, 255),
                 dp(20),
                 if (night) Color.argb(40, 255, 255, 255) else Color.argb(100, 60, 75, 95)
@@ -534,7 +539,7 @@ class JarvisReminderCallActivity : Activity() {
                 val current = player ?: return@setOnClickListener
                 if (current.isPlaying) {
                     current.pause()
-                    text = "▶\nResume"
+                    text = "▶"
                     statusView?.text = "Connected · Paused"
                 } else {
                     current.start()
@@ -543,27 +548,35 @@ class JarvisReminderCallActivity : Activity() {
                 }
             }
         }
-        controls.addView(playbackButton, LinearLayout.LayoutParams(dp(112), dp(72)))
+        controls.addView(playbackButton, LinearLayout.LayoutParams(dp(72), dp(72)))
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(82)).apply {
             topMargin = dp(12)
         })
 
         val end = TextView(this).apply {
-            text = "End reminder"
-            textSize = 16f
+            text = "☎"
+            textSize = 27f
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.WHITE)
+            rotation = 135f
             background = GradientDrawable().apply {
                 setColor(Color.rgb(211, 63, 74))
-                cornerRadius = dp(28).toFloat()
+                shape = GradientDrawable.OVAL
             }
             elevation = dp(5).toFloat()
             setOnClickListener { finishCall() }
         }
-        root.addView(end, LinearLayout.LayoutParams(dp(190), dp(58)).apply {
+        root.addView(end, LinearLayout.LayoutParams(dp(72), dp(72)).apply {
             topMargin = dp(18)
         })
+        root.addView(TextView(this).apply {
+            text = "End reminder"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(6), 0, 0)
+        }, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         root.alpha = 0f
         root.animate().alpha(1f).setDuration(220L).start()
