@@ -185,14 +185,14 @@ class VoiceToTextActivity : Activity() {
                             if (!isFinishing && !isDestroyed) {
                                 resultText.setText(transcript.toString())
                                 resultText.setSelection(resultText.text.length)
-                                status.text = "Live transcription · \${transcript.length} characters · offline on this phone"
+                                status.text = "Live transcription · ${transcript.length} characters · offline on this phone"
                                 copyButton.isEnabled = true
                             }
                         }
                     }
                 }
             } catch (error: Throwable) {
-                if (recording) runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Live transcription stopped: \${error.message ?: error.javaClass.simpleName}" }
+                if (recording) runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Live transcription stopped: ${error.message ?: error.javaClass.simpleName}" }
             } finally {
                 recording = false
                 runCatching { recorder?.stop() }
