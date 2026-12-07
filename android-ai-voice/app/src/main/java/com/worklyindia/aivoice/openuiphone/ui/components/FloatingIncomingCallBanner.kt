@@ -80,7 +80,7 @@ fun FloatingIncomingCallBanner(
     exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
     modifier = modifier
       .fillMaxWidth()
-      .statusBarsPadding()
+      
       .padding(horizontal = 16.dp, vertical = 8.dp)
   ) {
     Card(
