@@ -45,12 +45,9 @@ class VoiceToTextActivity : Activity() {
     @Volatile private var activeRecorder: AudioRecord? = null
     private val models = listOf(Choice("AI4Bharat IndicConformer INT8 · Offline", "indicconformer"), Choice("Shruti · Hindi / Gujarati + English · Offline", "shruti"))
     private val supportedLanguages = listOf(
-        "as" to "Assamese", "bn" to "Bengali", "brx" to "Bodo", "doi" to "Dogri",
-        "gu" to "Gujarati", "hi" to "Hindi", "kn" to "Kannada", "kok" to "Konkani",
-        "ks" to "Kashmiri", "mai" to "Maithili", "ml" to "Malayalam", "mni" to "Manipuri",
-        "mr" to "Marathi", "ne" to "Nepali", "or" to "Odia", "pa" to "Punjabi",
-        "sa" to "Sanskrit", "sat" to "Santali", "sd" to "Sindhi", "ta" to "Tamil",
-        "te" to "Telugu", "ur" to "Urdu", "en" to "English"
+        "gu" to "Gujarati",
+        "hi" to "Hindi",
+        "en" to "English"
     ).map { Choice(it.second, it.first) }
     private var languages: List<Choice> = supportedLanguages
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
