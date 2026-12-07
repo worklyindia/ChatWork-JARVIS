@@ -1,3 +1,4 @@
+import com.worklyindia.aivoice.openuiphone.OpenUiPhoneActivity
 package com.worklyindia.aivoice
 
 import android.Manifest
@@ -349,7 +350,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = line)
                         ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Phone · SIM Calls", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisPhoneActivity::class.java)) }
+                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
                         ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("Settings", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
