@@ -205,7 +205,7 @@ fun ContactEditView(
       }
       val message = when {
         updatedOnSim -> "Saved to SIM and contacts"
-        storage == ContactsStorage.SIM -> "SIM отклонила запись — сохранено локально"
+        storage == ContactsStorage.SIM -> "SIM declined the save — contact saved on this phone"
         else -> "Contact saved"
       }
       Toast.makeText(context, message, Toast.LENGTH_LONG).show()
