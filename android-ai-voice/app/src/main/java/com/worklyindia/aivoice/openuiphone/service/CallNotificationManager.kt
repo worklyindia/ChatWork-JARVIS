@@ -144,7 +144,7 @@ object CallNotificationManager {
 
       val customView = android.widget.RemoteViews(
         context.packageName,
-        R.layout.incoming_call_notification
+        R.layout.opui_incoming_call_notification
       ).apply {
         setTextViewText(R.id.notif_title, displayName)
         setTextViewText(
