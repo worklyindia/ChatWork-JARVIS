@@ -15,9 +15,12 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.telecom.Call
+import android.telecom.CallAudioState
 import android.telecom.TelecomManager
 import android.view.Gravity
 import android.view.View
@@ -51,6 +54,20 @@ class JarvisPhoneActivity : Activity() {
     private var held = false
     private var selectedTab = TAB_KEYPAD
     private var pendingCallAfterPermission = false
+    private var callCount = 0
+    private var audioRoute = CallAudioState.ROUTE_EARPIECE
+    private var supportedRoutes = CallAudioState.ROUTE_EARPIECE or CallAudioState.ROUTE_SPEAKER
+    private var showDtmf = false
+    private var selectedContact: Pair<String, String>? = null
+    private var lastCallConnectTime = 0L
+    private val handler = Handler(Looper.getMainLooper())
+    private var timerView: TextView? = null
+    private val timerTick = object : Runnable {
+        override fun run() {
+            timerView?.text = callDurationText()
+            handler.postDelayed(this, 1000L)
+        }
+    }
     private val dark: Boolean get() = (resources.configuration.uiMode and 0x30) == 0x20
     private val bg: Int get() = if (dark) Color.rgb(17, 18, 20) else Color.rgb(248, 249, 251)
     private val surface: Int get() = if (dark) Color.rgb(31, 32, 35) else Color.WHITE
@@ -63,6 +80,10 @@ class JarvisPhoneActivity : Activity() {
             currentState = intent.getIntExtra(JarvisInCallService.EXTRA_STATE, Call.STATE_DISCONNECTED)
             currentNumber = intent.getStringExtra(JarvisInCallService.EXTRA_NUMBER).orEmpty()
             incoming = intent.getBooleanExtra(JarvisInCallService.EXTRA_INCOMING, false)
+            callCount = intent.getIntExtra(JarvisInCallService.EXTRA_CALL_COUNT, 0)
+            audioRoute = intent.getIntExtra(JarvisInCallService.EXTRA_AUDIO_ROUTE, audioRoute)
+            supportedRoutes = intent.getIntExtra(JarvisInCallService.EXTRA_SUPPORTED_ROUTES, supportedRoutes)
+            lastCallConnectTime = JarvisInCallService.activeCall?.details?.connectTimeMillis ?: 0L
             render()
         }
     }
@@ -125,12 +146,16 @@ class JarvisPhoneActivity : Activity() {
         JarvisInCallService.activeCall?.let {
             currentState = it.state
             currentNumber = it.details.handle?.schemeSpecificPart.orEmpty()
-            incoming = it.details.callDirection == Call.Details.DIRECTION_INCOMING
+            incoming = Build.VERSION.SDK_INT >= 29 && it.details.callDirection == Call.Details.DIRECTION_INCOMING
+            callCount = synchronized(JarvisInCallService.calls) { JarvisInCallService.calls.count { call -> call.state != Call.STATE_DISCONNECTED } }
+            lastCallConnectTime = it.details.connectTimeMillis
         }
         render()
+        handler.post(timerTick)
     }
 
     override fun onStop() {
+        handler.removeCallbacks(timerTick)
         runCatching { unregisterReceiver(receiver) }
         super.onStop()
     }
@@ -147,9 +172,15 @@ class JarvisPhoneActivity : Activity() {
     private fun isDefaultDialer() =
         (getSystemService(TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName
 
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
     private fun render() {
         content.removeAllViews()
         bottomBar.removeAllViews()
+        timerView = null
         if (!isDefaultDialer()) {
             headerTitle.text = "Phone"
             headerSubtitle.text = "Make ChatWork your default Phone app"
@@ -163,7 +194,8 @@ class JarvisPhoneActivity : Activity() {
             Call.STATE_RINGING -> renderIncoming()
             Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING -> renderOngoing()
             else -> {
-                when (selectedTab) {
+                if (selectedContact != null) renderContactDetails()
+                else when (selectedTab) {
                     TAB_RECENTS -> renderRecents()
                     TAB_CONTACTS -> renderContacts()
                     else -> renderKeypad()
@@ -288,7 +320,7 @@ class JarvisPhoneActivity : Activity() {
             row.addView(call)
             row.setOnClickListener {
                 pendingDialNumber = item.third
-                selectedTab = TAB_KEYPAD
+                selectedContact = item.first to item.third
                 render()
             }
             content.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
@@ -348,6 +380,7 @@ class JarvisPhoneActivity : Activity() {
             info.addView(TextView(this).apply { text = name; textSize = 16f; setTextColor(primary) })
             info.addView(TextView(this).apply { text = phone; textSize = 12f; setTextColor(secondary) })
             row.addView(info, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(13) })
+            row.setOnClickListener { selectedContact = name to phone; render() }
             row.addView(TextView(this).apply {
                 text = "☎"; textSize = 22f; setTextColor(accent); setPadding(dp(10), 0, dp(4), 0)
                 setOnClickListener { startSimCall(phone) }
@@ -359,11 +392,19 @@ class JarvisPhoneActivity : Activity() {
     }
 
     private fun renderIncoming() {
-        headerTitle.text = "Incoming call"
+        headerTitle.text = if (callCount > 1) "Call waiting" else "Incoming call"
         headerSubtitle.text = "SIM · Mobile network"
-        addPanel(content, currentNumber.ifBlank { "Unknown caller" }, "Incoming cellular call")
-        addPrimaryButton(content, "Answer") { JarvisInCallService.instance?.answer() }
-        addDangerButton(content, "Decline") { JarvisInCallService.instance?.reject() }
+        addPanel(content, resolveContactName(currentNumber),
+            currentNumber.ifBlank { "Private number" } + if (callCount > 1) "\nAnother call is active" else "\nIncoming cellular call")
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        actions.addView(roundButton("×", 0xFFD94352.toInt(), Color.WHITE) {
+            JarvisInCallService.instance?.reject()
+        }, LinearLayout.LayoutParams(dp(76), dp(76)).apply { setMargins(dp(24), dp(18), dp(24), dp(18)) })
+        actions.addView(roundButton("☎", 0xFF16885B.toInt(), Color.WHITE) {
+            JarvisInCallService.instance?.answer()
+        }, LinearLayout.LayoutParams(dp(76), dp(76)).apply { setMargins(dp(24), dp(18), dp(24), dp(18)) })
+        content.addView(actions)
+        if (callCount > 1) addSecondaryButton(content, "Switch calls") { JarvisInCallService.instance?.switchCall() }
     }
 
     private fun renderOngoing() {
@@ -371,22 +412,119 @@ class JarvisPhoneActivity : Activity() {
             Call.STATE_HOLDING -> "Call on hold"
             Call.STATE_DIALING -> "Calling…"
             Call.STATE_CONNECTING -> "Connecting…"
-            else -> "Call"
+            else -> "Ongoing call"
         }
         headerSubtitle.text = "SIM · Mobile network"
-        addPanel(content, currentNumber.ifBlank { "Unknown number" },
-            if (currentState == Call.STATE_ACTIVE) "Connected" else headerTitle.text.toString())
-        addPrimaryButton(content, if (muted) "Unmute" else "Mute") {
-            muted = !muted; JarvisInCallService.instance?.mute(muted); render()
+        addPanel(content, resolveContactName(currentNumber), currentNumber)
+        timerView = TextView(this).apply {
+            text = callDurationText()
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(secondary)
+            setPadding(0, dp(6), 0, dp(14))
         }
-        addSecondaryButton(content, if (speaker) "Speaker off" else "Speaker on") {
-            speaker = !speaker; JarvisInCallService.instance?.speaker(speaker); render()
+        content.addView(timerView, LinearLayout.LayoutParams(-1, -2))
+
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        row1.addView(callControl(if (muted) "Unmute" else "Mute", "◖", muted) {
+            muted = !muted
+            JarvisInCallService.instance?.mute(muted)
+            render()
+        })
+        row1.addView(callControl(if (audioRoute == CallAudioState.ROUTE_SPEAKER) "Speaker on" else "Speaker",
+            "◉", audioRoute == CallAudioState.ROUTE_SPEAKER) {
+            val route = if (audioRoute == CallAudioState.ROUTE_SPEAKER) CallAudioState.ROUTE_EARPIECE else CallAudioState.ROUTE_SPEAKER
+            JarvisInCallService.instance?.setRoute(route)
+        })
+        if (supportedRoutes and CallAudioState.ROUTE_BLUETOOTH != 0) {
+            row1.addView(callControl("Bluetooth", "ᛒ", audioRoute == CallAudioState.ROUTE_BLUETOOTH) {
+                val route = if (audioRoute == CallAudioState.ROUTE_BLUETOOTH) CallAudioState.ROUTE_EARPIECE else CallAudioState.ROUTE_BLUETOOTH
+                JarvisInCallService.instance?.setRoute(route)
+            })
         }
-        addSecondaryButton(content, if (held) "Resume" else "Hold") {
-            held = !held
-            if (held) JarvisInCallService.instance?.hold() else JarvisInCallService.instance?.unhold()
-        }
+        content.addView(row1)
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        row2.addView(callControl("Keypad", "▦", showDtmf) { showDtmf = !showDtmf; render() })
+        row2.addView(callControl(if (currentState == Call.STATE_HOLDING) "Resume" else "Hold", "Ⅱ", currentState == Call.STATE_HOLDING) {
+            if (currentState == Call.STATE_HOLDING) JarvisInCallService.instance?.unhold()
+            else JarvisInCallService.instance?.hold()
+        })
+        if (callCount > 1) row2.addView(callControl("Swap", "⇄", false) { JarvisInCallService.instance?.switchCall() })
+        content.addView(row2)
+        if (showDtmf) renderDtmfPad()
         addDangerButton(content, "End call") { JarvisInCallService.instance?.disconnect() }
+    }
+
+    private fun callControl(label: String, glyph: String, selected: Boolean, action: () -> Unit): View {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setOnClickListener { action() }
+        }
+        column.addView(TextView(this).apply {
+            text = glyph; textSize = 24f; gravity = Gravity.CENTER
+            setTextColor(if (selected) Color.WHITE else primary)
+            background = rounded(if (selected) accent else surface, 50)
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+        })
+        column.addView(TextView(this).apply {
+            text = label; textSize = 11f; gravity = Gravity.CENTER; setTextColor(secondary)
+            setPadding(0, dp(5), 0, 0)
+        })
+        return column
+    }
+
+    private fun renderDtmfPad() {
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(8)) }
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#").chunked(3).forEach { digits ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+            digits.forEach { digit ->
+                row.addView(roundButton(digit, surface, primary) {
+                    val service = JarvisInCallService.instance
+                    service?.playDtmf(digit.first())
+                    handler.postDelayed({ service?.stopDtmf() }, 180L)
+                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(6), dp(4), dp(6), dp(4)) })
+            }
+            grid.addView(row)
+        }
+        content.addView(grid)
+    }
+
+    private fun callDurationText(): String {
+        val started = JarvisInCallService.activeCall?.details?.connectTimeMillis ?: lastCallConnectTime
+        if (started <= 0L) return if (currentState == Call.STATE_HOLDING) "On hold" else "Connecting…"
+        val seconds = ((System.currentTimeMillis() - started).coerceAtLeast(0L) / 1000L)
+        return String.format("%02d:%02d", seconds / 60L, seconds % 60L)
+    }
+
+    private fun resolveContactName(number: String): String {
+        if (number.isBlank()) return "Unknown caller"
+        if (hasPermission(Manifest.permission.READ_CONTACTS)) {
+            queryContacts().firstOrNull {
+                it.second.filter(Char::isDigit).takeLast(10) == number.filter(Char::isDigit).takeLast(10)
+            }?.let { return it.first }
+        }
+        return number
+    }
+
+    private fun renderContactDetails() {
+        val selected = selectedContact ?: return
+        headerTitle.text = selected.first
+        headerSubtitle.text = "Contact details"
+        addPanel(content, selected.first, selected.second)
+        addPrimaryButton(content, "Call") { startSimCall(selected.second) }
+        addSecondaryButton(content, "Message") {
+            runCatching { startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", selected.second, null))) }
+                .onFailure { Toast.makeText(this, "No messaging app is available.", Toast.LENGTH_SHORT).show() }
+        }
+        addSecondaryButton(content, "Copy number") {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Phone number", selected.second))
+            Toast.makeText(this, "Number copied.", Toast.LENGTH_SHORT).show()
+        }
+        addTextButton(content, "Back to contacts") { selectedContact = null; render() }
     }
 
     private fun renderBottomBar() {
