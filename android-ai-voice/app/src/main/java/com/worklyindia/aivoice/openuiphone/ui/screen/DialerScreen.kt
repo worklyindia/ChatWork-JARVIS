@@ -231,7 +231,14 @@ fun DialerScreen(
       topBar = {
         if (selectedTab == DialerTab.DIALPAD) {
           TopAppBar(
-            title = { },
+            title = {
+              Text(
+                text = "Phone",
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold
+              )
+            },
             colors = TopAppBarDefaults.topAppBarColors(
               containerColor = Color.Transparent,
               actionIconContentColor = MaterialTheme.colorScheme.onBackground
