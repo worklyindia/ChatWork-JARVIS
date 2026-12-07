@@ -210,9 +210,9 @@ fun DialerScreen(
     else -> PureBlackBackground
   }
 
-  // Android's edge-to-edge window already places this activity's content below
-  // the status bar on the supported Phone launch path. Do not add a second
-  // status-bar inset here; all three tabs share this root container.
+  // enableEdgeToEdge() draws Compose content behind system bars. Apply the
+  // status-bar inset exactly once at this shared root so Keypad, Contacts,
+  // Recents, and nested contact views all begin below the status bar.
   Box(modifier = modifier.fillMaxSize().statusBarsPadding().background(backgroundColor)) {
     Box(
       modifier = Modifier
