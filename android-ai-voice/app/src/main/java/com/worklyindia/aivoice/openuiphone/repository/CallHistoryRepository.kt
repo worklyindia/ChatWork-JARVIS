@@ -97,7 +97,7 @@ object CallHistoryRepository {
     if (seconds <= 0) return ""
     val minutes = seconds / 60
     val rest = seconds % 60
-    return if (minutes > 0) "$minutes min $rest sec" else "$rest сек"
+    return if (minutes > 0) "$minutes min $rest sec" else "$rest sec"
   }
 
   private fun digits(value: String): String = value.filter { it.isDigit() }
