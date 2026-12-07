@@ -41,7 +41,7 @@ enum class CreateContactResult { SAVED_LOCAL, SAVED_LOCAL_AND_SIM, FAILED }
 data class ContactPhoneDraft(
   val dataId: Long = -1L,
   val number: String = "",
-  val label: String = "Мобильный"
+  val label: String = "Mobile"
 )
 
 /**
@@ -136,14 +136,14 @@ object ContactsRepository {
   }
 
   private fun phoneTypeLabel(type: Int, custom: String?): String = when (type) {
-    Phone.TYPE_MOBILE -> "Мобильный"
-    Phone.TYPE_HOME -> "Домашний"
-    Phone.TYPE_WORK -> "Рабочий"
-    Phone.TYPE_FAX_HOME, Phone.TYPE_FAX_WORK -> "Факс"
-    Phone.TYPE_MAIN -> "Основной"
-    Phone.TYPE_OTHER -> "Другой"
-    Phone.TYPE_CUSTOM -> custom?.takeIf { it.isNotBlank() } ?: "Другой"
-    else -> "Мобильный"
+    Phone.TYPE_MOBILE -> "Mobile"
+    Phone.TYPE_HOME -> "Home"
+    Phone.TYPE_WORK -> "Work"
+    Phone.TYPE_FAX_HOME, Phone.TYPE_FAX_WORK -> "Fax"
+    Phone.TYPE_MAIN -> "Main"
+    Phone.TYPE_OTHER -> "Other"
+    Phone.TYPE_CUSTOM -> custom?.takeIf { it.isNotBlank() } ?: "Other"
+    else -> "Mobile"
   }
 
   fun firstRawContactId(context: Context, contactId: Long): Long {
