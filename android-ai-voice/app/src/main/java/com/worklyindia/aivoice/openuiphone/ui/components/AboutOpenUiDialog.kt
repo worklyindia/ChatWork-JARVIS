@@ -107,7 +107,7 @@ fun AboutOpenUiDialog(
         ) {
           Spacer(modifier = Modifier.height(8.dp))
 
-          val logoPainter = painterResource(id = R.drawable.ic_open_ui_logo)
+          val logoPainter = painterResource(id = R.drawable.ic_chatwork_logo_foreground)
 
           Box(
             modifier = Modifier
@@ -170,7 +170,7 @@ fun AboutOpenUiDialog(
               .padding(horizontal = 12.dp, vertical = 4.dp)
           ) {
             Text(
-              text = "v${com.worklyindia.aivoice.openuiphone.BuildConfig.VERSION_NAME} • Open Source",
+              text = "v${com.worklyindia.aivoice.BuildConfig.VERSION_NAME} • Open Source",
               fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = brandBlue
