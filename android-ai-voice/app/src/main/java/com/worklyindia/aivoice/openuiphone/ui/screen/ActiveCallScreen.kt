@@ -1,0 +1,884 @@
+package com.worklyindia.aivoice.openuiphone.ui.screen
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.telecom.Call
+import android.telecom.CallAudioState
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MicOff
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.worklyindia.aivoice.R
+import com.worklyindia.aivoice.openuiphone.service.InCallManager
+import com.worklyindia.aivoice.openuiphone.ui.theme.DialerGreen
+import com.worklyindia.aivoice.openuiphone.ui.theme.DialerRed
+import com.worklyindia.aivoice.openuiphone.ui.theme.AppThemeMode
+import com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppThemeMode
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActiveCallScreen(
+  modifier: Modifier = Modifier
+) {
+  val activeCall by InCallManager.activeCall.collectAsState()
+  val context = LocalContext.current
+
+  if (activeCall == null) return
+
+  val call = activeCall!!
+  var showDtmfDialpad by remember { mutableStateOf(false) }
+  var showMoreMenu by remember { mutableStateOf(false) }
+  var showContactDetailsDialog by remember { mutableStateOf(false) }
+  var showAudioRoutePicker by remember { mutableStateOf(false) }
+
+  BackHandler(enabled = true) {
+  }
+
+  val photoBitmap = remember(call.photoUri) {
+    if (!call.photoUri.isNullOrEmpty()) {
+      try {
+        val stream = context.contentResolver.openInputStream(Uri.parse(call.photoUri))
+        BitmapFactory.decodeStream(stream)?.asImageBitmap()
+      } catch (_: Exception) {
+        null
+      }
+    } else null
+  }
+
+  val formattedDuration = remember(call.durationSeconds, call.state) {
+    when (call.state) {
+      Call.STATE_DIALING, Call.STATE_CONNECTING -> "HD+ Вызов..."
+      Call.STATE_RINGING -> "Входящий вызов"
+      Call.STATE_ACTIVE -> {
+        val mins = call.durationSeconds / 60
+        val secs = call.durationSeconds % 60
+        val hours = mins / 60
+        if (hours > 0) {
+          String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, mins % 60, secs)
+        } else {
+          String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
+        }
+      }
+      else -> "Завершение вызова..."
+    }
+  }
+
+  val wallpaperActive = com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current
+
+  Box(
+    modifier = modifier
+      .fillMaxSize()
+      .background(if (wallpaperActive) Color.Transparent else Color(0xFF14141E))
+      .testTag("active_call_screen")
+  ) {
+    if (photoBitmap != null) {
+      Image(
+        bitmap = photoBitmap,
+        contentDescription = null,
+        modifier = Modifier
+          .fillMaxSize()
+          .blur(40.dp),
+        contentScale = ContentScale.Crop
+      )
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(Color.Black.copy(alpha = 0.65f))
+      )
+    } else {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                Color(0xFF242238).copy(alpha = if (wallpaperActive) 0.72f else 1f),
+                Color(0xFF181824).copy(alpha = if (wallpaperActive) 0.80f else 1f),
+                Color(0xFF12121A).copy(alpha = if (wallpaperActive) 0.88f else 1f)
+              )
+            )
+          )
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .statusBarsPadding()
+        .padding(horizontal = 24.dp, vertical = 16.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.SpaceBetween
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(top = 16.dp)
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center
+        ) {
+          if (call.state != Call.STATE_RINGING) {
+            Text(
+              text = "HD+",
+              color = Color.White.copy(alpha = 0.9f),
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Bold,
+              modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.White.copy(alpha = 0.15f))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+          }
+          Text(
+            text = formattedDuration,
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium
+          )
+        }
+
+        Spacer(modifier = Modifier.height(36.dp))
+
+        Text(
+          text = call.name.ifEmpty { call.number },
+          fontSize = 32.sp,
+          fontWeight = FontWeight.Bold,
+          color = Color.White,
+          textAlign = TextAlign.Center,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+          text = "${call.phoneType} ${call.number}",
+          fontSize = 15.sp,
+          color = Color.White.copy(alpha = 0.7f),
+          textAlign = TextAlign.Center
+        )
+      }
+
+      Spacer(modifier = Modifier.weight(1f))
+
+      if (call.state == Call.STATE_RINGING) {
+        // Center Avatar for Incoming Call
+        Box(
+          modifier = Modifier
+            .size(110.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.12f)),
+          contentAlignment = Alignment.Center
+        ) {
+          if (photoBitmap != null) {
+            Image(
+              bitmap = photoBitmap,
+              contentDescription = null,
+              modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape),
+              contentScale = ContentScale.Crop
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.Person,
+              contentDescription = null,
+              tint = Color.White.copy(alpha = 0.85f),
+              modifier = Modifier.size(60.dp)
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        val isRu = java.util.Locale.getDefault().language == "ru"
+        val declineText = if (isRu) "Отклонить" else "Decline"
+        val answerText = if (isRu) "Ответить" else "Answer"
+
+        // Large Decline and Answer Buttons for Incoming Call
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 40.dp, vertical = 24.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          // Decline Button (Red)
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+              .clickable { InCallManager.rejectCall() }
+              .testTag("reject_incoming_call_button")
+          ) {
+            Box(
+              modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(DialerRed),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.CallEnd,
+                contentDescription = declineText,
+                tint = Color.White,
+                modifier = Modifier.size(38.dp)
+              )
+            }
+            Text(
+              text = declineText,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+              color = Color.White
+            )
+          }
+
+          // Answer Button (Green)
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+              .clickable { InCallManager.answerCall() }
+              .testTag("answer_incoming_call_button")
+          ) {
+            Box(
+              modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(DialerGreen),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Call,
+                contentDescription = answerText,
+                tint = Color.White,
+                modifier = Modifier.size(38.dp)
+              )
+            }
+            Text(
+              text = answerText,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+              color = Color.White
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+      } else {
+        // Active / Outgoing Call Controls (Original 6 Buttons)
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+          ) {
+            CallGridButton(
+              icon = Icons.Rounded.Add,
+              label = stringResource(R.string.opui_add_call),
+              isActive = false,
+              onClick = {}
+            )
+
+            CallGridButton(
+              icon = if (call.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+              label = if (call.isMuted) stringResource(R.string.opui_mic_on) else stringResource(R.string.opui_mic_off),
+              isActive = call.isMuted,
+              activeBgColor = Color.White,
+              activeIconColor = Color.Black,
+              onClick = { InCallManager.toggleMute() }
+            )
+
+            CallGridButton(
+              icon = if (call.isBluetoothConnected) Icons.Rounded.Bluetooth else Icons.Rounded.Headset,
+              label = if (call.isBluetoothConnected) {
+                val devName = call.bluetoothDeviceName ?: stringResource(R.string.opui_bluetooth)
+                if (devName.length > 12) devName.take(10) + "..." else "$devName >"
+              } else stringResource(R.string.opui_speaker) + " >",
+              isActive = call.isBluetoothConnected,
+              activeBgColor = Color(0xFF1B8A44),
+              activeIconColor = Color.White,
+              onClick = { showAudioRoutePicker = true }
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+          ) {
+            CallGridButton(
+              icon = if (call.isSpeakerOn) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+              label = stringResource(R.string.opui_speaker),
+              isActive = call.isSpeakerOn,
+              activeBgColor = Color.White,
+              activeIconColor = Color.Black,
+              onClick = { InCallManager.toggleSpeaker() }
+            )
+
+            CallGridButton(
+              icon = Icons.Rounded.Dialpad,
+              label = stringResource(R.string.opui_keypad),
+              isActive = showDtmfDialpad,
+              onClick = { showDtmfDialpad = !showDtmfDialpad }
+            )
+
+            CallGridButton(
+              icon = Icons.Rounded.MoreVert,
+              label = stringResource(R.string.opui_more),
+              isActive = showMoreMenu,
+              onClick = { showMoreMenu = true }
+            )
+          }
+        }
+
+        Spacer(modifier = Modifier.height(36.dp))
+
+        val isM3E = LocalAppThemeMode.current == AppThemeMode.MATERIAL_3_EXPRESSIVE
+        val endCallShape = if (isM3E) RoundedCornerShape(32.dp) else CircleShape
+        val endCallModifier = if (isM3E) Modifier.size(width = 130.dp, height = 64.dp) else Modifier.size(72.dp)
+
+        Box(
+          modifier = endCallModifier
+            .clip(endCallShape)
+            .background(DialerRed)
+            .clickable { InCallManager.endCall() }
+            .testTag("end_call_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.CallEnd,
+            contentDescription = stringResource(R.string.opui_end_call),
+            tint = Color.White,
+            modifier = Modifier.size(36.dp)
+          )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+      }
+    }
+
+    AnimatedVisibility(
+      visible = showDtmfDialpad,
+      enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+      exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+      modifier = Modifier.align(Alignment.BottomCenter)
+    ) {
+      InCallDtmfDialpad(
+        dtmfDigits = call.dtmfDigits,
+        onDigitClick = { digit ->
+          InCallManager.sendDtmfDigit(digit[0])
+        },
+        onDismiss = { showDtmfDialpad = false }
+      )
+    }
+
+    if (showMoreMenu) {
+      ModalBottomSheet(
+        onDismissRequest = { showMoreMenu = false },
+        containerColor = Color(0xFF1F1F2C)
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+        ) {
+          Text(
+            text = stringResource(R.string.opui_call_options),
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
+          )
+
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .clickable {
+                showMoreMenu = false
+                showContactDetailsDialog = true
+              }
+              .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Person,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+              text = stringResource(R.string.opui_view_contact),
+              color = Color.White,
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Medium
+            )
+          }
+
+          Spacer(modifier = Modifier.height(8.dp))
+
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .clickable {
+                showMoreMenu = false
+                com.worklyindia.aivoice.openuiphone.util.SmsHelper.openSmsConversation(context, call.number)
+              }
+              .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Send,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+            Text(
+              text = stringResource(R.string.opui_send_message),
+              color = Color.White,
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Medium
+            )
+          }
+
+          Spacer(modifier = Modifier.height(24.dp))
+        }
+      }
+    }
+
+    if (showAudioRoutePicker) {
+      ModalBottomSheet(
+        onDismissRequest = { showAudioRoutePicker = false },
+        containerColor = Color(0xFF1F1F2C)
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+        ) {
+          Text(
+            text = stringResource(R.string.opui_audio_source),
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
+          )
+
+          AudioRouteItem(
+            title = stringResource(R.string.opui_earpiece),
+            icon = Icons.Rounded.Headset,
+            isSelected = !call.isSpeakerOn && !call.isBluetoothConnected,
+            onClick = {
+              InCallManager.setAudioRoute(CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+              showAudioRoutePicker = false
+            }
+          )
+
+          AudioRouteItem(
+            title = stringResource(R.string.opui_speakerphone),
+            icon = Icons.Rounded.VolumeUp,
+            isSelected = call.isSpeakerOn,
+            onClick = {
+              InCallManager.setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+              showAudioRoutePicker = false
+            }
+          )
+
+          if (call.bluetoothDeviceName != null || call.isBluetoothConnected) {
+            AudioRouteItem(
+              title = call.bluetoothDeviceName ?: stringResource(R.string.opui_bluetooth),
+              icon = Icons.Rounded.Bluetooth,
+              isSelected = call.isBluetoothConnected,
+              onClick = {
+                InCallManager.setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
+                showAudioRoutePicker = false
+              }
+            )
+          }
+
+          Spacer(modifier = Modifier.height(24.dp))
+        }
+      }
+    }
+
+    if (showContactDetailsDialog) {
+      ContactDetailsDialog(
+        name = call.name,
+        number = call.number,
+        phoneType = call.phoneType,
+        photoBitmap = photoBitmap,
+        onDismiss = { showContactDetailsDialog = false }
+      )
+    }
+  }
+}
+
+@Composable
+private fun CallGridButton(
+  icon: ImageVector,
+  label: String,
+  isActive: Boolean,
+  activeBgColor: Color = Color.White,
+  activeIconColor: Color = Color.Black,
+  onClick: () -> Unit
+) {
+  val isM3E = LocalAppThemeMode.current == AppThemeMode.MATERIAL_3_EXPRESSIVE
+  val buttonShape = if (isM3E) RoundedCornerShape(20.dp) else CircleShape
+  val resolvedActiveBg = if (isM3E) MaterialTheme.colorScheme.primaryContainer else activeBgColor
+  val resolvedActiveIcon = if (isM3E) MaterialTheme.colorScheme.onPrimaryContainer else activeIconColor
+  val resolvedInactiveBg = if (isM3E) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f) else Color(0xFF2C2C38).copy(alpha = 0.85f)
+  val resolvedInactiveIcon = if (isM3E) MaterialTheme.colorScheme.onSurfaceVariant else Color.White
+
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    modifier = Modifier.width(96.dp)
+  ) {
+    Box(
+      modifier = Modifier
+        .size(64.dp)
+        .clip(buttonShape)
+        .background(if (isActive) resolvedActiveBg else resolvedInactiveBg)
+        .clickable { onClick() },
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = label,
+        tint = if (isActive) resolvedActiveIcon else resolvedInactiveIcon,
+        modifier = Modifier.size(28.dp)
+      )
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    Text(
+      text = label,
+      fontSize = 12.sp,
+      color = Color.White.copy(alpha = 0.85f),
+      textAlign = TextAlign.Center,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+      lineHeight = 15.sp
+    )
+  }
+}
+
+@Composable
+private fun AudioRouteItem(
+  title: String,
+  icon: ImageVector,
+  isSelected: Boolean,
+  onClick: () -> Unit
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(12.dp))
+      .background(if (isSelected) Color.White.copy(alpha = 0.1f) else Color.Transparent)
+      .clickable { onClick() }
+      .padding(14.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = if (isSelected) DialerGreen else Color.White,
+      modifier = Modifier.size(24.dp)
+    )
+    Spacer(modifier = Modifier.width(16.dp))
+    Text(
+      text = title,
+      color = Color.White,
+      fontSize = 16.sp,
+      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+      modifier = Modifier.weight(1f)
+    )
+    if (isSelected) {
+      Text(
+        text = "✓",
+        color = DialerGreen,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold
+      )
+    }
+  }
+}
+
+@Composable
+private fun InCallDtmfDialpad(
+  dtmfDigits: String,
+  onDigitClick: (String) -> Unit,
+  onDismiss: () -> Unit
+) {
+  var toneGen by remember {
+    mutableStateOf<ToneGenerator?>(null)
+  }
+
+  LaunchedEffect(Unit) {
+    try {
+      toneGen = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+    } catch (_: Exception) {}
+  }
+
+  fun playAudioTone(digit: String) {
+    val tone = when (digit) {
+      "0" -> ToneGenerator.TONE_DTMF_0
+      "1" -> ToneGenerator.TONE_DTMF_1
+      "2" -> ToneGenerator.TONE_DTMF_2
+      "3" -> ToneGenerator.TONE_DTMF_3
+      "4" -> ToneGenerator.TONE_DTMF_4
+      "5" -> ToneGenerator.TONE_DTMF_5
+      "6" -> ToneGenerator.TONE_DTMF_6
+      "7" -> ToneGenerator.TONE_DTMF_7
+      "8" -> ToneGenerator.TONE_DTMF_8
+      "9" -> ToneGenerator.TONE_DTMF_9
+      "*" -> ToneGenerator.TONE_DTMF_S
+      "#" -> ToneGenerator.TONE_DTMF_P
+      else -> ToneGenerator.TONE_PROP_BEEP
+    }
+    try {
+      toneGen?.startTone(tone, 120)
+    } catch (_: Exception) {}
+  }
+
+  Card(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(12.dp),
+    shape = RoundedCornerShape(28.dp),
+    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E2A))
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = stringResource(R.string.opui_keypad),
+          color = Color.White,
+          fontSize = 16.sp,
+          fontWeight = FontWeight.Bold
+        )
+
+        TextButton(onClick = onDismiss) {
+          Text(text = stringResource(R.string.opui_hide), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+        }
+      }
+
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
+      ) {
+        Text(
+          text = dtmfDigits.ifEmpty { "Наберите номер..." },
+          color = if (dtmfDigits.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f),
+          fontSize = 24.sp,
+          fontWeight = FontWeight.Bold,
+          textAlign = TextAlign.Center
+        )
+      }
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      val buttons = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9"),
+        listOf("*", "0", "#")
+      )
+
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        buttons.forEach { row ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+          ) {
+            row.forEach { digit ->
+              Box(
+                modifier = Modifier
+                  .size(64.dp)
+                  .clip(CircleShape)
+                  .background(Color(0xFF2E2E3E))
+                  .clickable {
+                    playAudioTone(digit)
+                    onDigitClick(digit)
+                  },
+                contentAlignment = Alignment.Center
+              ) {
+                Text(
+                  text = digit,
+                  color = Color.White,
+                  fontSize = 24.sp,
+                  fontWeight = FontWeight.SemiBold
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ContactDetailsDialog(
+  name: String,
+  number: String,
+  phoneType: String,
+  photoBitmap: androidx.compose.ui.graphics.ImageBitmap?,
+  onDismiss: () -> Unit
+) {
+  Card(
+    modifier = Modifier
+      .fillMaxWidth(0.85f)
+      .padding(16.dp),
+    shape = RoundedCornerShape(28.dp),
+    colors = CardDefaults.cardColors(containerColor = Color(0xFF222232))
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      if (photoBitmap != null) {
+        Image(
+          bitmap = photoBitmap,
+          contentDescription = null,
+          modifier = Modifier
+            .size(80.dp)
+            .clip(CircleShape),
+          contentScale = ContentScale.Crop
+        )
+      } else {
+        Box(
+          modifier = Modifier
+            .size(80.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF3E3E52)),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Person,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(44.dp)
+          )
+        }
+      }
+
+      Spacer(modifier = Modifier.height(16.dp))
+
+      Text(
+        text = name,
+        color = Color.White,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center
+      )
+
+      Spacer(modifier = Modifier.height(4.dp))
+
+      Text(
+        text = "$phoneType $number",
+        color = Color.White.copy(alpha = 0.7f),
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center
+      )
+
+      Spacer(modifier = Modifier.height(24.dp))
+
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Text(text = stringResource(R.string.opui_close), color = Color.White, fontSize = 16.sp)
+      }
+    }
+  }
+}
