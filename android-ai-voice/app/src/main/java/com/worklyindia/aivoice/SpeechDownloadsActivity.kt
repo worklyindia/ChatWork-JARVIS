@@ -356,7 +356,7 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun addSpeechPack(parent: LinearLayout, title: String, subtitle: String, pack: SpeechModelCatalog.Pack) {
-        val modelCard = card(parent, title, "")
+        val modelCard = card(parent, title, subtitle)
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
