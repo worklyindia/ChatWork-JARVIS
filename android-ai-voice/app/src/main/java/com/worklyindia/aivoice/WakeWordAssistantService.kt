@@ -718,13 +718,6 @@ class WakeWordAssistantService : Service() {
                     playJarvisWav(output, mood)
                 } finally { JarvisRuntimeArbiter.releaseSpeech(); output.delete() }
             }
-            "kokoro" -> {
-                val pack=SpeechModelCatalog.kokoro82m()
-                val voice=if(language=="hi") "hf_alpha" else "af_heart"
-                val output=java.io.File(cacheDir,"jarvis_kokoro_tts.wav")
-                KokoroTtsEngine(this).use { it.synthesizeToWav(pack,SpeechPackDownloadManager(this).modelDirectory(pack),text,voice,output) }
-                playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
-            }
             else -> {
                 val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
                 val output = java.io.File(cacheDir, "jarvis_vits_tts.wav")
