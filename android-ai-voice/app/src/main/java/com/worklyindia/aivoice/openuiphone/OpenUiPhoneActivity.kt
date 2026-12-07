@@ -5,6 +5,7 @@ import com.worklyindia.aivoice.R
 import android.Manifest
 import android.app.role.RoleManager
 import android.content.Context
+import java.util.Locale
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -56,6 +57,12 @@ class OpenUiPhoneActivity : ComponentActivity() {
       requestCallLogPermissionIfNeeded()
     }
     checkOverlayPermission()
+  }
+
+  override fun attachBaseContext(newBase: Context) {
+    val configuration = android.content.res.Configuration(newBase.resources.configuration)
+    configuration.setLocale(Locale.ENGLISH)
+    super.attachBaseContext(newBase.createConfigurationContext(configuration))
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
