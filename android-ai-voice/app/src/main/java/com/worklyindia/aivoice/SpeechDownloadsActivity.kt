@@ -117,6 +117,7 @@ class SpeechDownloadsActivity : Activity() {
         addSpeechPack(list,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
         addSpeechPack(list,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
         addSpeechPack(list,"Kokoro-82M · Hindi & English","Hindi and English · selectable female and male voices · approximately 295 MB · offline LiteRT",SpeechModelCatalog.kokoro82m())
+        addSpeechPack(list,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
         
         list.addView(label("ON-DEVICE AI · MOBILE ONLY",16,primary,true).apply { setPadding(dp(2),dp(22),dp(2),dp(8)) })
         addLocalOnlyCard(list,"Image Generation","No verified lightweight image model is configured for this phone. Image generation stays unavailable until a compatible on-device model is integrated.")
