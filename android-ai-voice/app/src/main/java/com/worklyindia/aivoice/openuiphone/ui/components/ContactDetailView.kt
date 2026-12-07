@@ -132,7 +132,7 @@ fun ContactDetailView(
         IconButton(onClick = onBack, modifier = Modifier.testTag("contact_detail_back")) {
           Icon(
             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-            contentDescription = "Назад",
+            contentDescription = "Back",
             tint = MaterialTheme.colorScheme.onBackground
           )
         }
@@ -149,7 +149,7 @@ fun ContactDetailView(
           ) {
             Icon(
               imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-              contentDescription = "Избранное",
+              contentDescription = "Favorites",
               tint = if (isFavorite) Color(0xFFFFB800) else MaterialTheme.colorScheme.onSurfaceVariant
             )
           }
@@ -210,7 +210,7 @@ fun ContactDetailView(
         ) {
           DetailRoundAction(
             icon = Icons.Rounded.Phone,
-            label = "Вызов",
+            label = "Call",
             isM3E = isM3E,
             containerColor = if (isM3E) MaterialTheme.colorScheme.primaryContainer else DialerGreen,
             contentColor = if (isM3E) MaterialTheme.colorScheme.onPrimaryContainer else Color.White,
@@ -218,7 +218,7 @@ fun ContactDetailView(
           )
           DetailRoundAction(
             icon = Icons.Rounded.ChatBubble,
-            label = "Сообщение",
+            label = "Message",
             isM3E = isM3E,
             containerColor = if (isM3E) MaterialTheme.colorScheme.secondaryContainer else Color(0xFF2A7FF6),
             contentColor = if (isM3E) MaterialTheme.colorScheme.onSecondaryContainer else Color.White,
@@ -261,7 +261,7 @@ fun ContactDetailView(
           putExtra(Intent.EXTRA_TEXT, shareText)
         }
         try {
-          context.startActivity(Intent.createChooser(intent, "Поделиться контактом"))
+          context.startActivity(Intent.createChooser(intent, "Share contact"))
         } catch (_: Exception) {}
       },
       onBlock = {
@@ -269,7 +269,7 @@ fun ContactDetailView(
         blockedOverride = nowBlocked
         android.widget.Toast.makeText(
           context,
-          if (nowBlocked) "Номер заблокирован" else "Номер разблокирован",
+          if (nowBlocked) "Number blocked" else "Number unblocked",
           android.widget.Toast.LENGTH_SHORT
         ).show()
       },
@@ -279,8 +279,8 @@ fun ContactDetailView(
 
   if (showDeleteDialog) {
     ConfirmActionDialog(
-      title = "Удалить контакт?",
-      message = "Контакт «$displayName» будет перемещён в корзину — его можно восстановить.",
+      title = "Delete contact?",
+      message = "“$displayName” will be moved to Trash, where it can be restored.",
       onConfirm = {
         val photoBytes = data?.photoUri?.let { uri ->
           ContactsRepository.encodeContactPhoto(context, android.net.Uri.parse(uri))
@@ -358,7 +358,7 @@ private fun CallHistorySection(
     ) {
       if (entries.isEmpty()) {
         Text(
-          text = "Нет истории вызовов",
+          text = "No call history",
           fontSize = 13.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -483,26 +483,26 @@ private fun ActionPill(
       if (showFavorite) {
         PillAction(
           icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-          label = if (isFavorite) "В избранном" else "Избранное",
+          label = if (isFavorite) "In favorites" else "Favorites",
           tint = if (isFavorite) Color(0xFFFFB800) else MaterialTheme.colorScheme.onSurfaceVariant,
           onClick = onFavorite
         )
       }
       PillAction(
         icon = Icons.Rounded.Share,
-        label = "Поделиться",
+        label = "Share",
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         onClick = onShare
       )
       PillAction(
         icon = Icons.Rounded.Block,
-        label = if (isBlocked) "Разблокировать" else "Заблокировать",
+        label = if (isBlocked) "Unblock" else "Block",
         tint = if (isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         onClick = onBlock
       )
       PillAction(
         icon = Icons.Rounded.Delete,
-        label = "Удалить",
+        label = "Delete",
         tint = MaterialTheme.colorScheme.error,
         onClick = onDelete
       )
