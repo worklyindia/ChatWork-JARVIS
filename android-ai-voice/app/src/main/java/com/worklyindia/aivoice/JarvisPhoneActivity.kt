@@ -28,6 +28,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -528,30 +529,34 @@ class JarvisPhoneActivity : Activity() {
     }
 
     private fun renderBottomBar() {
-        listOf(
-            Triple(TAB_RECENTS, "◷", "Recents"),
-            Triple(TAB_CONTACTS, "♙", "Contacts"),
-            Triple(TAB_KEYPAD, "▦", "Keypad")
-        ).forEach { (tab, glyph, label) ->
+        val tabs = listOf(
+            Triple(TAB_RECENTS, R.drawable.ic_phone_tab_recents, "Recents"),
+            Triple(TAB_CONTACTS, R.drawable.ic_phone_tab_contacts, "Contacts"),
+            Triple(TAB_KEYPAD, R.drawable.ic_phone_tab_keypad, "Keypad")
+        )
+        tabs.forEach { (tab, icon, label) ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                setPadding(0, dp(5), 0, dp(3))
                 setOnClickListener {
                     selectedTab = tab
+                    selectedContact = null
                     render()
-                    if (tab == TAB_RECENTS && hasPermission(Manifest.permission.READ_CALL_LOG).not()) {
-                        // Permission is requested from the tab content.
-                    }
                 }
-                addView(TextView(this@JarvisPhoneActivity).apply {
-                    text = glyph; textSize = 22f; gravity = Gravity.CENTER
-                    setTextColor(if (selectedTab == tab) accent else secondary)
-                })
-                addView(TextView(this@JarvisPhoneActivity).apply {
-                    text = label; textSize = 11f; gravity = Gravity.CENTER
-                    setTextColor(if (selectedTab == tab) accent else secondary)
-                })
             }
+            item.addView(ImageView(this).apply {
+                setImageResource(icon)
+                setColorFilter(if (selectedTab == tab) accent else secondary)
+                contentDescription = label
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            item.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (selectedTab == tab) accent else secondary)
+                setPadding(0, dp(3), 0, 0)
+            })
             bottomBar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
     }
