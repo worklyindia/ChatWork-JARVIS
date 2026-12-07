@@ -8,21 +8,20 @@ import com.worklyindia.aivoice.R
 data class DialpadButtonData(
   val digit: String,
   val latinT9: String = "",
-  val cyrillicT9: String = "",
   val symbol: String = "",
   val isVoicemail: Boolean = false
 ) {
   companion object {
     val defaultGrid: List<DialpadButtonData> = listOf(
       DialpadButtonData(digit = "1", isVoicemail = true),
-      DialpadButtonData(digit = "2", latinT9 = "ABC", cyrillicT9 = "АБВГ"),
-      DialpadButtonData(digit = "3", latinT9 = "DEF", cyrillicT9 = "ДЕЁЖЗ"),
-      DialpadButtonData(digit = "4", latinT9 = "GHI", cyrillicT9 = "ИЙКЛ"),
-      DialpadButtonData(digit = "5", latinT9 = "JKL", cyrillicT9 = "МНОП"),
-      DialpadButtonData(digit = "6", latinT9 = "MNO", cyrillicT9 = "РСТУ"),
-      DialpadButtonData(digit = "7", latinT9 = "PQRS", cyrillicT9 = "ФХЦЧ"),
-      DialpadButtonData(digit = "8", latinT9 = "TUV", cyrillicT9 = "ШЩЪЫ"),
-      DialpadButtonData(digit = "9", latinT9 = "WXYZ", cyrillicT9 = "ЬЭЮЯ"),
+      DialpadButtonData(digit = "2", latinT9 = "ABC"),
+      DialpadButtonData(digit = "3", latinT9 = "DEF"),
+      DialpadButtonData(digit = "4", latinT9 = "GHI"),
+      DialpadButtonData(digit = "5", latinT9 = "JKL"),
+      DialpadButtonData(digit = "6", latinT9 = "MNO"),
+      DialpadButtonData(digit = "7", latinT9 = "PQRS"),
+      DialpadButtonData(digit = "8", latinT9 = "TUV"),
+      DialpadButtonData(digit = "9", latinT9 = "WXYZ"),
       DialpadButtonData(digit = "*"),
       DialpadButtonData(digit = "0", symbol = "+"),
       DialpadButtonData(digit = "#")
@@ -42,10 +41,10 @@ data class RecentCall(
   val name: String,
   val number: String,
   val time: String,
-  val dateGroup: String = "Вчера",
+  val dateGroup: String = "Yesterday",
   val count: Int = 1,
-  val callTypeDetails: String = "Входящий вызов, 0 мин. 40 сек.",
-  val phoneType: String = "Мобильный телефон",
+  val callTypeDetails: String = "Incoming call, 0 min 40 sec",
+  val phoneType: String = "Mobile phone",
   val isIncoming: Boolean = true,
   val isMissed: Boolean = false,
   val photoUri: String? = null
