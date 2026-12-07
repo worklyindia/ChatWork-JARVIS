@@ -87,7 +87,7 @@ fun ContactDetailView(
   }
   var version by remember { mutableStateOf(0) }
   var showDeleteDialog by remember { mutableStateOf(false) }
-  // null = читаем фактическое состояние из хранилища, true/false — только что переключили
+  // null = read the actual state from storage, true/false — только что переключили
   var blockedOverride by remember(contact.id) { mutableStateOf<Boolean?>(null) }
 
   LaunchedEffect(contact.id, version) {
@@ -158,7 +158,7 @@ fun ContactDetailView(
         IconButton(onClick = onEdit, modifier = Modifier.testTag("contact_detail_edit")) {
           Icon(
             imageVector = Icons.Rounded.Edit,
-            contentDescription = "Изменить",
+            contentDescription = "Edit",
             tint = MaterialTheme.colorScheme.onBackground
           )
         }
