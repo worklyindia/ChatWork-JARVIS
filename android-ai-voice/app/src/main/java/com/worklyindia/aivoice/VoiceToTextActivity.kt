@@ -160,17 +160,18 @@ class VoiceToTextActivity : Activity() {
                 }
                 val rate = ShrutiEngine.SAMPLE_RATE
                 val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-                recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO,
+                val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, rate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, rate * 2 * 5))
-                check(recorder.state == AudioRecord.STATE_INITIALIZED) { "Android could not open the microphone." }
-                activeRecorder = recorder
+                recorder = mic
+                check(mic.state == AudioRecord.STATE_INITIALIZED) { "Android could not open the microphone." }
+                activeRecorder = mic
                 val pcm = ShortArray(rate * 5)
                 val transcript = StringBuilder()
-                recorder.startRecording()
+                mic.startRecording()
                 while (recording) {
                     var count = 0
                     while (count < pcm.size && recording) {
-                        val read = recorder.read(pcm, count, pcm.size - count)
+                        val read = mic.read(pcm, count, pcm.size - count)
                         if (read > 0) count += read
                         else if (read < 0) throw IllegalStateException("Microphone read failed ($read).")
                     }
