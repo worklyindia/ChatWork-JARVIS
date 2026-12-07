@@ -87,7 +87,7 @@ fun ContactDetailView(
   }
   var version by remember { mutableStateOf(0) }
   var showDeleteDialog by remember { mutableStateOf(false) }
-  // null = read the actual state from storage, true/false — только что переключили
+  // null = read the actual state from storage, true/false = just toggled
   var blockedOverride by remember(contact.id) { mutableStateOf<Boolean?>(null) }
 
   LaunchedEffect(contact.id, version) {
