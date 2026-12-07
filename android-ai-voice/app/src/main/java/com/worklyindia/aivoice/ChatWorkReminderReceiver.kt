@@ -39,7 +39,7 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel("chatwork_reminders", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel("chatwork_reminders_v2", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH).apply {
                     description = "Incoming JARVIS reminder calls and reminder alerts"
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                     enableVibration(true)
@@ -76,7 +76,7 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         )
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(context, "chatwork_reminders")
+            Notification.Builder(context, "chatwork_reminders_v2")
         } else {
             Notification.Builder(context)
         }
