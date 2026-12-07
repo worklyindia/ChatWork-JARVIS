@@ -369,6 +369,8 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
+        val isSupertonic = pack.id == "supertonic-v3"
+        val isShruti = pack.id.startsWith("shruti-")
         val displaySize = when { pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
         val test = JarvisUiStyle.styleButton(this, Button(this).apply {
@@ -386,6 +388,8 @@ class SpeechDownloadsActivity : Activity() {
         if (isWakeWord) modelCard.addView(editWakePhrase)
         test.setOnClickListener {
             when {
+                isShruti -> startActivity(Intent(this, VoiceToTextActivity::class.java))
+                isSupertonic -> startActivity(Intent(this, TextToVoiceActivity::class.java))
                 isKokoro -> showKokoroTest(pack)
                 isSherpaVits -> showSherpaVitsTest(pack)
                 isWakeWord -> showWakeWordTest(pack)
@@ -399,7 +403,7 @@ class SpeechDownloadsActivity : Activity() {
             val installed = snapshot.state == SpeechPackDownloadManager.State.COMPLETE
             progress.progress = snapshot.percent
             progress.visibility = if (snapshot.state == SpeechPackDownloadManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (installed && (isTts || isSherpaVits || isKokoro || isWakeWord)) View.VISIBLE else View.GONE
+            test.visibility = if (installed && (isTts || isSherpaVits || isKokoro || isSupertonic || isShruti || isWakeWord)) View.VISIBLE else View.GONE
             if (installed) {
                 status.visibility = View.GONE
                 action.text = "Delete"
