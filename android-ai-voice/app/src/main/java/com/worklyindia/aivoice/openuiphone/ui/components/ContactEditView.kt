@@ -233,7 +233,8 @@ fun ContactEditView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 6.dp, vertical = 6.dp),
+        .height(48.dp)
+          .padding(horizontal = 6.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
     IconButton(onClick = onCancel, modifier = Modifier.testTag("contact_edit_cancel_top")) {
