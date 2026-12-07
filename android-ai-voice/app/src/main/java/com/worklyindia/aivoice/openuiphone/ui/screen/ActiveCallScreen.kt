@@ -181,7 +181,7 @@ fun ActiveCallScreen(
     ) {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(top = 16.dp)
+        modifier = Modifier.padding(top = 8.dp)
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -223,7 +223,7 @@ fun ActiveCallScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-          text = "${call.phoneType} ${call.number}",
+          text = "${englishPhoneType(call.phoneType)} ${call.number}",
           fontSize = 15.sp,
           color = Color.White.copy(alpha = 0.7f),
           textAlign = TextAlign.Center
@@ -805,6 +805,15 @@ private fun InCallDtmfDialpad(
 }
 
 @Composable
+private fun englishPhoneType(value: String): String = when {
+  value.contains("мобиль", ignoreCase = true) || value.contains("mobile", ignoreCase = true) -> "Mobile phone"
+  value.contains("дом", ignoreCase = true) || value.contains("home", ignoreCase = true) -> "Home"
+  value.contains("раб", ignoreCase = true) || value.contains("work", ignoreCase = true) -> "Work"
+  value.contains("факс", ignoreCase = true) || value.contains("fax", ignoreCase = true) -> "Fax"
+  value.isBlank() -> "Mobile phone"
+  else -> value.takeIf { it.none { ch -> ch in 'А'..'я' || ch in 'Ё'..'ё' } } ?: "Phone"
+}
+
 private fun ContactDetailsDialog(
   name: String,
   number: String,
@@ -864,7 +873,7 @@ private fun ContactDetailsDialog(
       Spacer(modifier = Modifier.height(4.dp))
 
       Text(
-        text = "$phoneType $number",
+        text = "${englishPhoneType(phoneType)} $number",
         color = Color.White.copy(alpha = 0.7f),
         fontSize = 14.sp,
         textAlign = TextAlign.Center
