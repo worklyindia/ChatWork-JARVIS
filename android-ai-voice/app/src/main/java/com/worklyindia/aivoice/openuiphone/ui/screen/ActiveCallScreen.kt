@@ -814,6 +814,7 @@ private fun englishPhoneType(value: String): String = when {
   else -> value.takeIf { it.none { ch -> ch in 'А'..'я' || ch in 'Ё'..'ё' } } ?: "Phone"
 }
 
+@Composable
 private fun ContactDetailsDialog(
   name: String,
   number: String,
