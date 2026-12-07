@@ -468,7 +468,7 @@ class VoiceRelayService : Service() {
                                     engine.synthesizeToWav(text, outputFile, selectedVoice)
                                 }
                             }
-                            "kokoro", "itantra" -> {
+                            "kokoro" -> {
                                 val pack = SpeechModelCatalog.itantraVits(language)
                                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
                                     "iTantra VITS model files are not fully downloaded. Check ChatWork → Model Downloads."
