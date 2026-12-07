@@ -1117,7 +1117,7 @@ private fun FavoritesContactsView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(52.dp),
+        .height(48.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1133,7 +1133,7 @@ private fun FavoritesContactsView(
       Text(
         text = "Favorite contacts",
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 22.sp,
+        fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f)
       )
@@ -1276,7 +1276,7 @@ private fun GroupsListView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(52.dp),
+        .height(48.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1292,7 +1292,7 @@ private fun GroupsListView(
       Text(
         text = "Contact groups",
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 22.sp,
+        fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f)
       )
@@ -1465,7 +1465,7 @@ private fun GroupDetailView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(52.dp),
+        .height(48.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1906,7 +1906,7 @@ private fun TrashView(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .height(52.dp),
+        .height(48.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
       IconButton(onClick = onBack) {
@@ -1922,7 +1922,7 @@ private fun TrashView(
       Text(
         text = "Trash",
         color = MaterialTheme.colorScheme.onBackground,
-        fontSize = 22.sp,
+        fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.weight(1f)
       )
