@@ -109,14 +109,13 @@ class JarvisPhoneActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
         }
-        // Android 15+ enforces edge-to-edge for modern target SDKs. Apply the
-        // actual system-bar insets once at the root so every Phone tab shares
-        // exactly the same header baseline (and the bottom bar clears gestures).
+        // Keep the page root flush with the screen. Apply the status-bar inset
+        // to the shared header itself (not the whole root), so the header starts
+        // immediately below the status bar on every Phone tab without shifting
+        // the page body or creating an extra top gap.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
-            val bars = windowInsets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(cutout.left, 0, cutout.right, 0)
             windowInsets
         }
         headerTitle = TextView(this).apply {
@@ -140,6 +139,27 @@ class JarvisPhoneActivity : Activity() {
             setPadding(dp(22), 0, dp(22), dp(12))
             addView(headerTitle)
             addView(headerSubtitle)
+        }
+        // Header typography must not add hidden font-leading above the title.
+        headerTitle.includeFontPadding = false
+        headerSubtitle.includeFontPadding = false
+        ViewCompat.setOnApplyWindowInsetsListener(header) { view, windowInsets ->
+            val topInset = windowInsets.getInsets(
+                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
+            ).top
+            view.setPadding(dp(22), topInset, dp(22), dp(12))
+            windowInsets
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(bottomBar) { view, windowInsets ->
+            val bottomInset = windowInsets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
+            ).bottom
+            view.setPadding(0, dp(5), 0, dp(3) + bottomInset)
+            view.layoutParams?.let { params ->
+                params.height = dp(68) + bottomInset
+                view.layoutParams = params
+            }
+            windowInsets
         }
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
         val scroll = ScrollView(this).apply {
