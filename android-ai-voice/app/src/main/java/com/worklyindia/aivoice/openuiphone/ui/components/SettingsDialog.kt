@@ -149,7 +149,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
           }
           Spacer(modifier = Modifier.width(12.dp))
           Text(
-            text = "Настройки",
+            text = "Settings",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -160,7 +160,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
 
         SettingsSection(
           icon = Icons.Rounded.Palette,
-          title = "Оформление",
+          title = "Appearance",
           expanded = appearanceExpanded,
           onToggle = { appearanceExpanded = !appearanceExpanded },
           cardBg = cardBg
@@ -186,7 +186,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-              text = "Фон приложения",
+              text = "App background",
               fontSize = 13.sp,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurface
@@ -226,7 +226,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                 .weight(1f)
                 .testTag("background_pick")
             ) {
-              Text(if (backgroundFile == null) "Фото / GIF / Видео" else "Заменить")
+              Text(if (backgroundFile == null) "Photo / GIF / Video" else "Replace")
             }
 
             if (backgroundFile != null) {
@@ -241,7 +241,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
                   modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Удалить", color = MaterialTheme.colorScheme.error)
+                Text("Delete", color = MaterialTheme.colorScheme.error)
               }
             }
           }
@@ -249,7 +249,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
           if (backgroundType == AppBackgroundType.GIF || backgroundType == AppBackgroundType.VIDEO) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-              text = if (backgroundType == AppBackgroundType.VIDEO) "Видео-фон" else "Анимированный GIF-фон",
+              text = if (backgroundType == AppBackgroundType.VIDEO) "Video wallpaper" else "Animated GIF wallpaper",
               fontSize = 11.sp,
               color = textMuted
             )
@@ -266,7 +266,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
         ) {
           TextButton(onClick = onDismiss) {
             Text(
-              text = "Готово",
+              text = "Done",
               color = MaterialTheme.colorScheme.primary,
               fontSize = 15.sp,
               fontWeight = FontWeight.Bold
