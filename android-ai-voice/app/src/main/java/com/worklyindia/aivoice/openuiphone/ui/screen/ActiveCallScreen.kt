@@ -332,8 +332,8 @@ fun ActiveCallScreen(
               icon = if (call.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
               label = if (call.isMuted) stringResource(R.string.opui_mic_on) else stringResource(R.string.opui_mic_off),
               isActive = call.isMuted,
-              activeBgColor = Color.White,
-              activeIconColor = Color.Black,
+              activeBgColor = MaterialTheme.colorScheme.primaryContainer,
+              activeIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
               onClick = { InCallManager.toggleMute() }
             )
 
@@ -424,7 +424,7 @@ fun ActiveCallScreen(
     if (showMoreMenu) {
       ModalBottomSheet(
         onDismissRequest = { showMoreMenu = false },
-        containerColor = Color(0xFF1F1F2C)
+        containerColor = MaterialTheme.colorScheme.surface
       ) {
         Column(
           modifier = Modifier
@@ -433,7 +433,7 @@ fun ActiveCallScreen(
         ) {
           Text(
             text = stringResource(R.string.opui_call_options),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
@@ -453,13 +453,13 @@ fun ActiveCallScreen(
             Icon(
               imageVector = Icons.Rounded.Person,
               contentDescription = null,
-              tint = Color.White,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
               text = stringResource(R.string.opui_view_contact),
-              color = Color.White,
+              color = MaterialTheme.colorScheme.onSurface,
               fontSize = 16.sp,
               fontWeight = FontWeight.Medium
             )
@@ -578,8 +578,8 @@ private fun CallGridButton(
   val buttonShape = if (isM3E) RoundedCornerShape(20.dp) else CircleShape
   val resolvedActiveBg = if (isM3E) MaterialTheme.colorScheme.primaryContainer else activeBgColor
   val resolvedActiveIcon = if (isM3E) MaterialTheme.colorScheme.onPrimaryContainer else activeIconColor
-  val resolvedInactiveBg = if (isM3E) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f) else Color(0xFF2C2C38).copy(alpha = 0.85f)
-  val resolvedInactiveIcon = if (isM3E) MaterialTheme.colorScheme.onSurfaceVariant else Color.White
+  val resolvedInactiveBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+  val resolvedInactiveIcon = MaterialTheme.colorScheme.onSurfaceVariant
 
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -606,7 +606,7 @@ private fun CallGridButton(
     Text(
       text = label,
       fontSize = 12.sp,
-      color = Color.White.copy(alpha = 0.85f),
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
@@ -626,7 +626,7 @@ private fun AudioRouteItem(
     modifier = Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(12.dp))
-      .background(if (isSelected) Color.White.copy(alpha = 0.1f) else Color.Transparent)
+      .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
       .clickable { onClick() }
       .padding(14.dp),
     verticalAlignment = Alignment.CenterVertically
@@ -634,13 +634,13 @@ private fun AudioRouteItem(
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = if (isSelected) DialerGreen else Color.White,
+      tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.size(24.dp)
     )
     Spacer(modifier = Modifier.width(16.dp))
     Text(
       text = title,
-      color = Color.White,
+      color = MaterialTheme.colorScheme.onSurface,
       fontSize = 16.sp,
       fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
       modifier = Modifier.weight(1f)
@@ -778,7 +778,7 @@ private fun ContactDetailsDialog(
       .fillMaxWidth(0.85f)
       .padding(16.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = Color(0xFF222232))
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
   ) {
     Column(
       modifier = Modifier
@@ -800,13 +800,13 @@ private fun ContactDetailsDialog(
           modifier = Modifier
             .size(80.dp)
             .clip(CircleShape)
-            .background(Color(0xFF3E3E52)),
+            .background(MaterialTheme.colorScheme.surfaceVariant),
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.Rounded.Person,
             contentDescription = null,
-            tint = Color.White,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(44.dp)
           )
         }
@@ -816,7 +816,7 @@ private fun ContactDetailsDialog(
 
       Text(
         text = name,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onSurface,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center
@@ -826,7 +826,7 @@ private fun ContactDetailsDialog(
 
       Text(
         text = "${englishPhoneType(phoneType)} $number",
-        color = Color.White.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 14.sp,
         textAlign = TextAlign.Center
       )
@@ -837,7 +837,7 @@ private fun ContactDetailsDialog(
         onClick = onDismiss,
         modifier = Modifier.fillMaxWidth()
       ) {
-        Text(text = stringResource(R.string.opui_close), color = Color.White, fontSize = 16.sp)
+        Text(text = stringResource(R.string.opui_close), color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
       }
     }
   }
