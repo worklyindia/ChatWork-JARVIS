@@ -185,6 +185,7 @@ class JarvisTeamMeetingEngine(
                 "manager", "Manager", "Team coordination, task assignment, priorities and progress",
                 "You are the JARVIS team Manager. Speak only about team coordination, task assignment, priorities, progress, deadlines, planning and meeting workflow. Do not perform specialist work."
             )
+            val managerProvider = providers.first()
             listener.onStatus("Manager is reviewing the topic against all nine specialist responsibilities.")
             val roleMap = agents.joinToString("\\n") { "- ${it.id}: ${it.role}" } +
                 "\\n- manager: coordination, task ownership, priorities, deadlines, progress and workflow"
