@@ -532,7 +532,9 @@ object InCallManager {
       acquireCpuWakeLock(context)
       telecomManager.placeCall(uri, extras)
     } catch (e: Exception) {
-      Log.e("InCallManager", "Failed to start outgoing call: ${e.message}")
+      Log.e("InCallManager", "Failed to start outgoing call: ${e.message}", e)
+      android.widget.Toast.makeText(context, e.message ?: "Unable to place call.", android.widget.Toast.LENGTH_LONG).show()
+      endCallState()
     }
   }
 
