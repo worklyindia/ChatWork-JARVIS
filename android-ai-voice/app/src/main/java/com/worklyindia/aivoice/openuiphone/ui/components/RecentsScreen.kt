@@ -246,7 +246,7 @@ fun RecentsScreen(
           DropdownMenu(
             expanded = isMenuExpanded,
             onDismissRequest = { isMenuExpanded = false },
-            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+            modifier = Modifier.background(MaterialTheme.colorScheme.background)
           ) {
             DropdownMenuItem(
               text = { Text("Settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
