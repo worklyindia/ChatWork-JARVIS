@@ -171,16 +171,6 @@ fun ActiveCallScreen(
       )
     }
 
-    // Keep the status-bar area on the same solid theme background as Phone,
-    // even when a contact photo or custom wallpaper is used behind the call UI.
-    Box(
-      modifier = Modifier
-        .align(Alignment.TopCenter)
-        .fillMaxWidth()
-        .windowInsetsTopHeight(WindowInsets.statusBars)
-        .background(MaterialTheme.colorScheme.background)
-    )
-
     Column(
       modifier = Modifier
         .fillMaxSize()
