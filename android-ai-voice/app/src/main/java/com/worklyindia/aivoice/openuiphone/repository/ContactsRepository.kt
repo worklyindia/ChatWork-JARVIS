@@ -213,7 +213,6 @@ object ContactsRepository {
     if (dataIds.isEmpty()) return 0
     return try {
       val placeholders = dataIds.joinToString(",") { "?" }
-      val args = arrayOf(contactId.toString(), *dataIds.map { it.toString() }.toTypedArray())
       context.contentResolver.delete(
         Data.CONTENT_URI,
         "${Data.CONTACT_ID}=? AND ${Data.MIMETYPE}=? AND ${Data._ID} IN ($placeholders)",
