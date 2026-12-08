@@ -314,11 +314,25 @@ fun ContactDetailView(
                     Text(phone.number, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                     Text(phone.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                   }
-                  IconButton(onClick = { onCall(phone.number, displayName, photoUri) }) {
-                    Icon(Icons.Rounded.Phone, contentDescription = "Call ${phone.label}")
+                  IconButton(
+                    onClick = { onCall(phone.number, displayName, photoUri) },
+                    modifier = Modifier.size(44.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Phone,
+                      contentDescription = "Call ${phone.label}",
+                      tint = MaterialTheme.colorScheme.onSurface
+                    )
                   }
-                  IconButton(onClick = { onMessage(phone.number) }) {
-                    Icon(Icons.Rounded.ChatBubble, contentDescription = "Message ${phone.label}")
+                  IconButton(
+                    onClick = { onMessage(phone.number) },
+                    modifier = Modifier.size(44.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.ChatBubble,
+                      contentDescription = "Message ${phone.label}",
+                      tint = MaterialTheme.colorScheme.onSurface
+                    )
                   }
                 }
               }
