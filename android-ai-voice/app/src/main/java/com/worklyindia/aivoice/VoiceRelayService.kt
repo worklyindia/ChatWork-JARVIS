@@ -24,11 +24,7 @@ class VoiceRelayService : Service() {
     private val running = AtomicBoolean(false)
     private val diagnosticsExecutor = Executors.newSingleThreadExecutor()
     private val activeJobIds = ConcurrentHashMap.newKeySet<String>()
-    private val kokoroSynthesisLock = Any()
     private val speechManager by lazy { SpeechPackDownloadManager(this) }
-    // Keep the 295 MB Kokoro runtime alive between website jobs. Recreating it
-    // for every request forces the model to reload and makes Hindi/English slow.
-    @Volatile private var kokoroTtsEngine: KokoroTtsEngine? = null
     private var pollThread: Thread? = null
     private var activeToken: String? = null
     private var relayWakeLock: PowerManager.WakeLock? = null
@@ -419,12 +415,12 @@ class VoiceRelayService : Service() {
                 val language = Locale.forLanguageTag(languageTag).language
                 val voiceId = payload.optString("voice").trim()
                 val requestedModel = payload.optString("model").trim().ifBlank {
-                    if (language == "gu") "indic" else "kokoro"
+                    if (language == "gu") "indic" else "itantra"
                 }
                 outputFile.delete()
                 val usagePack = when (requestedModel) {
                     "indic" -> SpeechModelCatalog.indicTinyTts(language)
-                    "kokoro" -> SpeechModelCatalog.kokoro82m()
+                    "kokoro", "itantra" -> SpeechModelCatalog.itantraVits(language)
                     "itantra" -> SpeechModelCatalog.itantraVits(language)
                     else -> null
                 }
@@ -473,23 +469,12 @@ class VoiceRelayService : Service() {
                                 }
                             }
                             "kokoro" -> {
-                                val pack = SpeechModelCatalog.kokoro82m()
+                                val pack = SpeechModelCatalog.itantraVits(language)
                                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
-                                    "Kokoro-82M is not downloaded. Download it from ChatWork → Model Downloads."
+                                    "iTantra VITS model files are not fully downloaded. Check ChatWork → Model Downloads."
                                 }
-                                val defaultVoice = if (language == "hi") "hf_alpha" else "af_heart"
-                                val selectedVoice = voiceId.ifBlank { defaultVoice }
-                                val engine = kokoroTtsEngine ?: synchronized(this@VoiceRelayService) {
-                                    kokoroTtsEngine ?: KokoroTtsEngine(this@VoiceRelayService).also { kokoroTtsEngine = it }
-                                }
-                                synchronized(kokoroSynthesisLock) {
-                                    engine.synthesizeToWav(
-                                        pack = pack,
-                                        modelDirectory = speechManager.modelDirectory(pack),
-                                        text = text,
-                                        voiceId = selectedVoice,
-                                        outputFile = outputFile
-                                    )
+                                SherpaVitsTtsEngine.create(this@VoiceRelayService, pack).use { engine ->
+                                    engine.synthesizeToWav(text, outputFile)
                                 }
                             }
                             "itantra" -> {
@@ -501,7 +486,7 @@ class VoiceRelayService : Service() {
                                     engine.synthesizeToWav(text, outputFile)
                                 }
                             }
-                            else -> throw IllegalArgumentException("Select Kokoro-82M, Indic Tiny TTS or iTantra VITS for Hindi and English.")
+                            else -> throw IllegalArgumentException("Select Indic Tiny TTS or iTantra VITS for Hindi and English.")
                         }
                     }
                     else -> throw IllegalArgumentException("Only Gujarati (Indic Tiny TTS), Hindi and English (Kokoro-82M) are supported.")
@@ -541,9 +526,7 @@ class VoiceRelayService : Service() {
         networkCallback = null
         if (relayWakeLock?.isHeld == true) relayWakeLock?.release()
         relayWakeLock = null
-        kokoroTtsEngine?.close()
-        kokoroTtsEngine = null
-        getSharedPreferences(STATUS_PREFS, MODE_PRIVATE).edit().putString(STATUS_KEY, "Phone server stopped.").apply()
+                getSharedPreferences(STATUS_PREFS, MODE_PRIVATE).edit().putString(STATUS_KEY, "Phone server stopped.").apply()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         else stopForeground(true)
         super.onDestroy()

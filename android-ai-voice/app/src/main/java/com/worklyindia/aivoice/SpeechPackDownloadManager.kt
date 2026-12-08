@@ -110,7 +110,7 @@ class SpeechPackDownloadManager(context: Context) {
         val rows = pack.files.map { file ->
             val target = targetFile(pack, file.relativePath)
             if (isCompleteFile(target, file)) {
-                return@map FileStatus(file.relativePath, State.COMPLETE, file.expectedBytes, file.expectedBytes)
+                return@map FileStatus(file.relativePath, State.COMPLETE, target.length(), target.length())
             }
 
             val id = prefs.getLong(fileKey(pack.id, file.relativePath), -1L)
@@ -152,7 +152,7 @@ class SpeechPackDownloadManager(context: Context) {
             }.format(java.util.Date())
             prefs.edit().putString(installedAtKey(pack.id), stamp).apply()
         }
-        return Snapshot(pack.id, state, downloaded, pack.totalBytes, rows)
+        return Snapshot(pack.id, state, downloaded, rows.sumOf { it.totalBytes }, rows)
     }
 
     /** Stable first-completion timestamp retained locally and synced with worker metadata. */
@@ -195,7 +195,7 @@ class SpeechPackDownloadManager(context: Context) {
         File(modelDirectory(pack), relativePath)
 
     private fun isCompleteFile(file: File, modelFile: SpeechModelCatalog.ModelFile): Boolean {
-        if (!file.isFile || file.length() != modelFile.expectedBytes) return false
+        if (!file.isFile || file.length() <= 0L || (modelFile.expectedBytes > 0L && file.length() != modelFile.expectedBytes)) return false
         val expectedSha = modelFile.sha256?.takeIf { it.isNotBlank() } ?: return true
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->

@@ -60,6 +60,8 @@ class SpeechDownloadsActivity : Activity() {
         availableRam = info.availMem
         // Remove only the exact legacy Qwen GGUF files; keep all speech packs and user files.
         runCatching { qwenManager.removeLegacyModels() }
+        // Retire Kokoro-82M and remove any old downloaded pack from this phone.
+        runCatching { speechManager.delete(SpeechModelCatalog.kokoro82m()); ModelUsageTracker.clear(this, "kokoro-82m") }
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(true)
         window.statusBarColor = bg; window.navigationBarColor = bg
@@ -95,17 +97,10 @@ class SpeechDownloadsActivity : Activity() {
         list.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
         list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
         addSpeechPack(list,"JARVIS · Vosk English Wake Word","Default offline English engine · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
-        list.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        qwenManager.models.forEach { addQwenCard(list,it) }
         list.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        val recognitionLanguages = listOf(
-            "as" to "Assamese", "bn" to "Bengali", "brx" to "Bodo", "doi" to "Dogri",
-            "gu" to "Gujarati", "hi" to "Hindi", "kn" to "Kannada", "kok" to "Konkani",
-            "ks" to "Kashmiri", "mai" to "Maithili", "ml" to "Malayalam", "mni" to "Manipuri",
-            "mr" to "Marathi", "ne" to "Nepali", "or" to "Odia", "pa" to "Punjabi",
-            "sa" to "Sanskrit", "sat" to "Santali", "sd" to "Sindhi", "ta" to "Tamil",
-            "te" to "Telugu", "ur" to "Urdu", "en" to "English"
-        )
+        addSpeechPack(list,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
+        addSpeechPack(list,"Shruti Gujarati · English","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("gu"))
+        val recognitionLanguages = listOf("gu" to "Gujarati", "hi" to "Hindi", "en" to "English")
         recognitionLanguages.forEach { (code, language) ->
             addSpeechPack(list,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
         }
@@ -116,7 +111,10 @@ class SpeechDownloadsActivity : Activity() {
         addSpeechPack(list,"iTantra VITS · Gujarati","Sherpa-ONNX · Mimic3/CMU-Indic · offline voice",SpeechModelCatalog.itantraVits("gu"))
         addSpeechPack(list,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
         addSpeechPack(list,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
-        addSpeechPack(list,"Kokoro-82M · Hindi & English","Hindi and English · selectable female and male voices · approximately 295 MB · offline LiteRT",SpeechModelCatalog.kokoro82m())
+        addSpeechPack(list,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
+        // Keep the speech models near the top so they are easy to find without scrolling through chat-model cards.
+        list.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(22),dp(2),dp(8)) })
+        qwenManager.models.forEach { addQwenCard(list,it) }
         
         list.addView(label("ON-DEVICE AI · MOBILE ONLY",16,primary,true).apply { setPadding(dp(2),dp(22),dp(2),dp(8)) })
         addLocalOnlyCard(list,"Image Generation","No verified lightweight image model is configured for this phone. Image generation stays unavailable until a compatible on-device model is integrated.")
@@ -353,7 +351,7 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun addSpeechPack(parent: LinearLayout, title: String, subtitle: String, pack: SpeechModelCatalog.Pack) {
-        val modelCard = card(parent, title, "")
+        val modelCard = card(parent, title, subtitle)
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -365,7 +363,9 @@ class SpeechDownloadsActivity : Activity() {
         val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
-        val isKokoro = pack.id == "kokoro-82m"
+        val isSupertonic = pack.id == "supertonic-v3"
+        val isShruti = pack.id.startsWith("shruti-")
+        val displaySize = when { pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
         val test = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Test Model"
@@ -382,7 +382,8 @@ class SpeechDownloadsActivity : Activity() {
         if (isWakeWord) modelCard.addView(editWakePhrase)
         test.setOnClickListener {
             when {
-                isKokoro -> showKokoroTest(pack)
+                isShruti -> startActivity(Intent(this, VoiceToTextActivity::class.java))
+                isSupertonic -> startActivity(Intent(this, TextToVoiceActivity::class.java))
                 isSherpaVits -> showSherpaVitsTest(pack)
                 isWakeWord -> showWakeWordTest(pack)
                 else -> showTtsTest(pack)
@@ -395,7 +396,7 @@ class SpeechDownloadsActivity : Activity() {
             val installed = snapshot.state == SpeechPackDownloadManager.State.COMPLETE
             progress.progress = snapshot.percent
             progress.visibility = if (snapshot.state == SpeechPackDownloadManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (installed && (isTts || isSherpaVits || isKokoro || isWakeWord)) View.VISIBLE else View.GONE
+            test.visibility = if (installed && (isTts || isSherpaVits || isSupertonic || isShruti || isWakeWord)) View.VISIBLE else View.GONE
             if (installed) {
                 status.visibility = View.GONE
                 action.text = "Delete"
@@ -446,8 +447,8 @@ class SpeechDownloadsActivity : Activity() {
                     snapshot.state == SpeechPackDownloadManager.State.RUNNING -> "Downloading · ${snapshot.percent}%"
                     snapshot.state == SpeechPackDownloadManager.State.PENDING -> "Waiting…"
                     snapshot.state == SpeechPackDownloadManager.State.PAUSED -> "Paused"
-                    snapshot.state == SpeechPackDownloadManager.State.FAILED -> "Retry · ${formatModelSize(pack.totalBytes)}"
-                    else -> "Download · ${formatModelSize(pack.totalBytes)}"
+                    snapshot.state == SpeechPackDownloadManager.State.FAILED -> "Retry · $displaySize"
+                    else -> "Download · $displaySize"
                 }
                 action.isEnabled = snapshot.state != SpeechPackDownloadManager.State.RUNNING &&
                     snapshot.state != SpeechPackDownloadManager.State.PENDING &&
@@ -480,10 +481,11 @@ class SpeechDownloadsActivity : Activity() {
             return "Not supported on this phone · Requires ${formatModelSize(requiredStorage)} free storage; available ${formatModelSize(freeStorage)}."
         }
         val requiredRam = when {
-            pack.id == "kokoro-82m" -> 1_200L * 1024L * 1024L
             pack.id.startsWith("indicconformer-") -> 512L * 1024L * 1024L
             pack.id.startsWith("indic-tiny-tts-") -> 512L * 1024L * 1024L
             pack.id.startsWith("itantra-vits-") -> 512L * 1024L * 1024L
+            pack.id.startsWith("shruti-") -> 512L * 1024L * 1024L
+            pack.id == "supertonic-v3" -> 768L * 1024L * 1024L
             else -> 1_000L * 1024L * 1024L
         }
         if (availableRam < requiredRam) {
@@ -672,131 +674,6 @@ class SpeechDownloadsActivity : Activity() {
                     } catch (error: Throwable) {
                         runOnUiThread {
                             Toast.makeText(this, error.message ?: "VITS test failed.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            }
-            .show()
-    }
-
-    private data class KokoroVoice(val id: String, val label: String)
-    private data class KokoroLanguage(val label: String, val code: String, val sample: String, val voices: List<KokoroVoice>)
-
-    private val kokoroLanguages by lazy {
-        listOf(
-            KokoroLanguage("English", "en-IN", "Hello! This is an English Kokoro offline voice test.", listOf(
-                KokoroVoice("af_heart", "Heart · Female"), KokoroVoice("af_alloy", "Alloy · Female"),
-                KokoroVoice("af_aoede", "Aoede · Female"), KokoroVoice("af_bella", "Bella · Female"),
-                KokoroVoice("af_jessica", "Jessica · Female"), KokoroVoice("af_kore", "Kore · Female"),
-                KokoroVoice("af_nicole", "Nicole · Female"), KokoroVoice("af_nova", "Nova · Female"),
-                KokoroVoice("af_river", "River · Female"), KokoroVoice("af_sarah", "Sarah · Female"),
-                KokoroVoice("af_sky", "Sky · Female"), KokoroVoice("am_adam", "Adam · Male"),
-                KokoroVoice("am_echo", "Echo · Male"), KokoroVoice("am_eric", "Eric · Male"),
-                KokoroVoice("am_fenrir", "Fenrir · Male"), KokoroVoice("am_liam", "Liam · Male"),
-                KokoroVoice("am_michael", "Michael · Male"), KokoroVoice("am_onyx", "Onyx · Male"),
-                KokoroVoice("am_puck", "Puck · Male"), KokoroVoice("am_santa", "Santa · Male")
-            )),
-            KokoroLanguage("Hindi", "hi-IN", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।", listOf(
-                KokoroVoice("hf_alpha", "Alpha · Female"), KokoroVoice("hf_beta", "Beta · Female"),
-                KokoroVoice("hm_omega", "Omega · Male"), KokoroVoice("hm_psi", "Psi · Male")
-            ))
-        )
-    }
-
-    private fun showKokoroTest(pack: SpeechModelCatalog.Pack) {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(4))
-        }
-        layout.addView(label("LANGUAGE", 12, secondary, true))
-        val languageSpinner = Spinner(this)
-        languageSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, kokoroLanguages.map { it.label }).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        layout.addView(languageSpinner)
-        layout.addView(label("VOICE · AVAILABLE MODEL VOICES", 12, secondary, true))
-        val voiceSpinner = Spinner(this)
-        layout.addView(voiceSpinner)
-        val input = EditText(this).apply {
-            minLines = 3
-            maxLines = 6
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-        layout.addView(label("TEST TEXT", 12, secondary, true))
-        layout.addView(input)
-
-        fun updateLanguage(position: Int) {
-            val language = kokoroLanguages[position]
-            voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, language.voices.map { it.label }).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            input.setText(language.sample)
-        }
-        languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                updateLanguage(position)
-            }
-        }
-        updateLanguage(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("Test Kokoro-82M · Hindi & English Voices")
-            .setMessage("Choose Hindi or English and a voice, then generate speech offline. Gujarati voice is provided by Indic Tiny TTS.")
-            .setView(layout)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Generate & Play") { _, _ ->
-                val selectedLanguage = kokoroLanguages[languageSpinner.selectedItemPosition]
-                val selectedVoice = selectedLanguage.voices[voiceSpinner.selectedItemPosition]
-                val text = input.text.toString().trim()
-                if (text.isBlank()) {
-                    Toast.makeText(this, "Enter text to test.", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                statusToast("Generating " + selectedLanguage.label + " · " + selectedVoice.label + " offline…")
-                ttsExecutor.execute {
-                    val startedAt = SystemClock.elapsedRealtime()
-                    try {
-                        val output = KokoroTtsEngine(this).use { engine ->
-                            engine.synthesizeToWav(
-                                pack = pack,
-                                modelDirectory = speechManager.modelDirectory(pack),
-                                text = text,
-                                voiceId = selectedVoice.id,
-                                outputFile = java.io.File(cacheDir, "kokoro_tts_test.wav")
-                            )
-                        }
-                        ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length, output.length())
-                        runOnUiThread {
-                            try {
-                                activeMossPlayer?.release()
-                                activeMossPlayer = MediaPlayer().apply {
-                                    setDataSource(output.absolutePath)
-                                    setOnCompletionListener { player ->
-                                        player.release()
-                                        if (activeMossPlayer === player) activeMossPlayer = null
-                                    }
-                                    setOnErrorListener { player, _, _ ->
-                                        player.release()
-                                        if (activeMossPlayer === player) activeMossPlayer = null
-                                        Toast.makeText(this@SpeechDownloadsActivity, "Kokoro audio playback failed.", Toast.LENGTH_LONG).show()
-                                        true
-                                    }
-                                    setOnPreparedListener { it.start() }
-                                    prepareAsync()
-                                }
-                                Toast.makeText(this, "Playing " + selectedLanguage.label + " · " + selectedVoice.label, Toast.LENGTH_LONG).show()
-                            } catch (error: Throwable) {
-                                Toast.makeText(this, error.message ?: "Could not play Kokoro audio.", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    } catch (error: Throwable) {
-                        runOnUiThread {
-                            AlertDialog.Builder(this)
-                                .setTitle("Kokoro voice test failed")
-                                .setMessage(error.message ?: "Could not load or run the selected Kokoro voice.")
-                                .setPositiveButton("OK", null)
-                                .show()
                         }
                     }
                 }

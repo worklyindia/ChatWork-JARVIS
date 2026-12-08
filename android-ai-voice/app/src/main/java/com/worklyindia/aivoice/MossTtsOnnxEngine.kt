@@ -125,13 +125,13 @@ class MossTtsOnnxEngine(
         return InputRows(rows.toTypedArray(), IntArray(rows.size) { 1 })
     }
 
-    private fun buildTextRows(tokens: IntArray, cfg: TtsConfig, rowWidth: Int): List<IntArray> {
+    private fun buildTextRows(tokens: IntArray, cfg: MossModelTtsConfig, rowWidth: Int): List<IntArray> {
         return tokens.map { token ->
             IntArray(rowWidth) { index -> if (index == 0) token else cfg.audioPadTokenId }
         }
     }
 
-    private fun buildAudioRows(audioCodes: List<IntArray>, cfg: TtsConfig, rowWidth: Int): List<IntArray> {
+    private fun buildAudioRows(audioCodes: List<IntArray>, cfg: MossModelTtsConfig, rowWidth: Int): List<IntArray> {
         return audioCodes.map { codeRow ->
             IntArray(rowWidth) { index ->
                 when {
@@ -460,7 +460,7 @@ data class MossSynthesisResult(
 
 private data class ModelManifest(
     val modelFiles: ModelFiles,
-    val ttsConfig: TtsConfig,
+    val ttsConfig: MossModelTtsConfig,
     val promptTemplates: PromptTemplates,
     val generationDefaults: GenerationDefaults,
     val builtinVoices: List<BuiltinVoice>,
@@ -469,7 +469,7 @@ private data class ModelManifest(
         fun fromJson(json: JSONObject): ModelManifest {
             return ModelManifest(
                 modelFiles = ModelFiles.fromJson(json.getJSONObject("model_files")),
-                ttsConfig = TtsConfig.fromJson(json.getJSONObject("tts_config")),
+                ttsConfig = MossModelTtsConfig.fromJson(json.getJSONObject("tts_config")),
                 promptTemplates = PromptTemplates.fromJson(json.getJSONObject("prompt_templates")),
                 generationDefaults = GenerationDefaults.fromJson(json.optJSONObject("generation_defaults")),
                 builtinVoices = json.optJSONArray("builtin_voices")?.let { voices ->
@@ -494,7 +494,7 @@ private data class ModelFiles(
     }
 }
 
-private data class TtsConfig(
+private data class MossModelTtsConfig(
     val nVq: Int,
     val audioPadTokenId: Int,
     val audioStartTokenId: Int,
@@ -504,8 +504,8 @@ private data class TtsConfig(
     val audioCodebookSizes: IntArray,
 ) {
     companion object {
-        fun fromJson(json: JSONObject): TtsConfig {
-            return TtsConfig(
+        fun fromJson(json: JSONObject): MossModelTtsConfig {
+            return MossModelTtsConfig(
                 nVq = json.getInt("n_vq"),
                 audioPadTokenId = json.getInt("audio_pad_token_id"),
                 audioStartTokenId = json.getInt("audio_start_token_id"),

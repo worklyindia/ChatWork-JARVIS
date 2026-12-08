@@ -52,17 +52,11 @@ object SpeechModelCatalog {
     private const val TINY_HI = "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-hindi/resolve/main"
     private const val TINY_EN = "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english/resolve/main"
 
-    // IndicConformer CTC INT8 exports: all 22 scheduled Indian languages plus English.
-    // Each Indian-language ONNX file is approximately 197.6 MB; shared tokens are 67,605 bytes.
+    // ChatWork exposes only Gujarati, Hindi and English IndicConformer packs.
     private val indicConformerBytes = mapOf(
-        "as" to 197_595_509L, "bn" to 197_595_578L, "brx" to 197_584_960L,
-        "doi" to 197_584_880L, "gu" to 197_595_461L, "hi" to 197_595_593L,
-        "kn" to 197_595_728L, "kok" to 197_585_030L, "ks" to 197_584_968L,
-        "mai" to 197_585_045L, "ml" to 197_595_555L, "mni" to 197_585_042L,
-        "mr" to 197_595_593L, "ne" to 197_585_135L, "or" to 197_584_928L,
-        "pa" to 197_595_548L, "sa" to 197_585_030L, "sat" to 197_584_818L,
-        "sd" to 197_584_945L, "ta" to 197_595_513L, "te" to 197_595_693L,
-        "ur" to 197_585_089L, "en" to 174_610_057L
+        "gu" to 197_595_461L,
+        "hi" to 197_595_593L,
+        "en" to 174_610_057L
     )
 
     fun indicConformer(language: String): Pack {
@@ -251,6 +245,51 @@ object SpeechModelCatalog {
             files = listOf(
                 ModelFile("archives/voice.tar.bz2", "$SHERPA_TTS_BASE/$voice", size, sha)
             )
+        )
+    }
+
+
+    /** Supertonic 3 multilingual ONNX core and all ten preset voice styles. */
+    fun supertonic3(): Pack {
+        val base = "https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/main"
+        val files = mutableListOf(
+            ModelFile("onnx/duration_predictor.onnx", "$base/onnx/duration_predictor.onnx", 3_700_147L),
+            ModelFile("onnx/text_encoder.onnx", "$base/onnx/text_encoder.onnx", 36_416_150L),
+            ModelFile("onnx/vector_estimator.onnx", "$base/onnx/vector_estimator.onnx", 256_534_781L),
+            ModelFile("onnx/vocoder.onnx", "$base/onnx/vocoder.onnx", 101_424_195L),
+            ModelFile("onnx/tts.json", "$base/onnx/tts.json", 8_253L),
+            ModelFile("onnx/unicode_indexer.json", "$base/onnx/unicode_indexer.json", 277_676L)
+        )
+        val voices = listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
+        voices.forEach { voice ->
+            // Hugging Face reports each JSON style as ~290 KB; let DownloadManager validate its completed size.
+            files += ModelFile("voice_styles/$voice.json", "$base/voice_styles/$voice.json", 0L)
+        }
+        return Pack(
+            id = "supertonic-v3",
+            title = "Supertonic V3 · 10 voices",
+            languageCode = "hi",
+            license = "OpenRAIL-M model; MIT sample implementation",
+            repository = "supertone-oss-archive/supertonic-3",
+            files = files
+        )
+    }
+
+
+    /** Shruti Android sherpa-onnx Moonshine packs; language is auto-detected with English/code-switching. */
+    fun shruti(language: String): Pack {
+        val code = language.lowercase()
+        require(code == "hi" || code == "gu") { "Shruti currently exposes Hindi and Gujarati packs in ChatWork." }
+        val base = "https://huggingface.co/udgamlabs/Shruti-ONNX/resolve/main/$code/sherpa-onnx"
+        val files = listOf("preprocess.onnx", "encode.onnx", "uncached_decode.onnx", "cached_decode.onnx", "tokens.txt")
+            .map { name -> ModelFile(name, "$base/$name", 0L) }
+        return Pack(
+            id = "shruti-$code",
+            title = if (code == "hi") "Shruti Hindi · English · Hinglish" else "Shruti Gujarati · English",
+            languageCode = code,
+            license = "Apache-2.0 · keep Udgam Labs and Cactus Whistle NOTICE",
+            repository = "udgamlabs/Shruti-ONNX",
+            files = files
         )
     }
 
