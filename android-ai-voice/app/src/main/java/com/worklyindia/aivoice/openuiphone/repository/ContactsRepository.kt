@@ -89,7 +89,7 @@ object ContactsRepository {
     try {
       resolver.query(
         Data.CONTENT_URI,
-        arrayOf(Data._ID, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3),
+        arrayOf(Data._ID, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3, Data.DATA4),
         "${Data.CONTACT_ID}=? AND ${Data.MIMETYPE} IN (?,?,?,?,?,?)",
         arrayOf(
           contactId.toString(),
