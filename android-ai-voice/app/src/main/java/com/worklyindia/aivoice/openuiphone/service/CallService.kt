@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.CallEndpoint
 import android.telecom.InCallService
 import android.util.Log
 
@@ -28,6 +29,21 @@ class CallService : InCallService() {
   override fun onCallAudioStateChanged(audioState: CallAudioState) {
     super.onCallAudioStateChanged(audioState)
     InCallManager.updateAudioState(audioState)
+  }
+
+  override fun onAvailableCallEndpointsChanged(availableEndpoints: MutableList<CallEndpoint>) {
+    super.onAvailableCallEndpointsChanged(availableEndpoints)
+    InCallManager.updateAvailableCallEndpoints(availableEndpoints)
+  }
+
+  override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
+    super.onCallEndpointChanged(callEndpoint)
+    InCallManager.updateCallEndpoint(callEndpoint)
+  }
+
+  override fun onMuteStateChanged(isMuted: Boolean) {
+    super.onMuteStateChanged(isMuted)
+    InCallManager.updateMuteState(isMuted)
   }
 
   override fun onBringToForeground(showDialpad: Boolean) {
