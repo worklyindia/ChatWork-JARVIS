@@ -8,6 +8,24 @@ class CallActionReceiver : BroadcastReceiver() {
 
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
+      ACTION_RESTORE_ACTIVE_NOTIFICATION -> {
+        val active = InCallManager.activeCall.value
+        if (active != null && active.state in setOf(
+            android.telecom.Call.STATE_ACTIVE,
+            android.telecom.Call.STATE_DIALING,
+            android.telecom.Call.STATE_CONNECTING,
+            android.telecom.Call.STATE_HOLDING
+          )
+        ) {
+          CallNotificationManager.showActiveCallNotification(
+            context = context,
+            number = active.number,
+            name = active.name,
+            durationSec = active.durationSeconds,
+            statusLabel = if (active.state == android.telecom.Call.STATE_HOLDING) "On hold" else null
+          )
+        }
+      }
       ACTION_ANSWER -> {
         InCallManager.answerCall()
         try {
@@ -56,6 +74,7 @@ class CallActionReceiver : BroadcastReceiver() {
   }
 
   companion object {
+    const val ACTION_RESTORE_ACTIVE_NOTIFICATION = "com.worklyindia.aivoice.openuiphone.ACTION_RESTORE_ACTIVE_NOTIFICATION"
     const val ACTION_TOGGLE_SPEAKER = "com.worklyindia.aivoice.openuiphone.ACTION_TOGGLE_SPEAKER"
     const val ACTION_TOGGLE_MUTE = "com.worklyindia.aivoice.openuiphone.ACTION_TOGGLE_MUTE"
     const val ACTION_ANSWER = "com.worklyindia.aivoice.openuiphone.ACTION_ANSWER_CALL"
