@@ -95,13 +95,15 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
     setContent {
       MyApplicationTheme {
-        // Draw one continuous app-theme surface behind the status bar on Android 15+
-        // and keep system icons readable against the actual resolved theme color.
+        // Read Compose theme values during composition, then apply them to the Window.
+        val phoneBackgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+        val useDarkStatusBarIcons = phoneBackgroundColor.luminance() > 0.5f
+        // Draw one continuous app-theme surface behind the status bar on Android 15+.
         SideEffect {
           @Suppress("DEPRECATION")
           run { window.statusBarColor = android.graphics.Color.TRANSPARENT }
           WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
-            androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
+            useDarkStatusBarIcons
         }
 
         LaunchedEffect(Unit) {
