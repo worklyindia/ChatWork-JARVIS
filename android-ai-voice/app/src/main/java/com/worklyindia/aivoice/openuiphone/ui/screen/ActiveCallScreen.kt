@@ -420,10 +420,10 @@ fun ActiveCallScreen(
               .clickable {
                 showMoreMenu = false
                 val contactUri = runCatching {
-                  val lookupUri = Uri.withAppendedPath(
-                    ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
-                    Uri.encode(call.number)
-                  )
+                  val lookupUri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI
+                    .buildUpon()
+                    .appendPath(call.number.trim())
+                    .build()
                   context.contentResolver.query(
                     lookupUri,
                     arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.Contacts.LOOKUP_KEY),
