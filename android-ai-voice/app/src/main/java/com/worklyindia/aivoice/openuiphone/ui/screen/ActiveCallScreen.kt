@@ -26,6 +26,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -133,6 +138,9 @@ fun ActiveCallScreen(
   }
 
   val wallpaperActive = com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current
+  // The call Activity content is already positioned below the status bar on devices
+  // that fit system windows. Counter the duplicated top inset only for the top labels.
+  val statusBarTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
   Box(
     modifier = modifier
@@ -180,7 +188,7 @@ fun ActiveCallScreen(
     ) {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(top = 0.dp)
+        modifier = Modifier.offset(y = -statusBarTopInset)
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
