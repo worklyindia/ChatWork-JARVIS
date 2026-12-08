@@ -80,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 private val RoomBlue = Color(0xFF397BFF)
@@ -138,7 +139,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(transcript) {
-        withContext(Dispatchers.IO) { historyStore.save(transcript) }
+        withContext(Dispatchers.IO + NonCancellable) { historyStore.save(transcript) }
         legacyHistory.edit().remove("transcript").apply()
     }
 
