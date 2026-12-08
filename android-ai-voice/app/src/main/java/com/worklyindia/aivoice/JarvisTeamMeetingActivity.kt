@@ -82,6 +82,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import com.worklyindia.aivoice.openuiphone.ui.theme.MyApplicationTheme
 
 private val RoomBlue = Color(0xFF397BFF)
 private val RoomGreen = Color(0xFF20C997)
@@ -459,13 +460,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
             val dialogView = LocalView.current
             val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            val useLightStatusBarIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f
             SideEffect {
                 dialogWindow?.let { window ->
                     WindowCompat.setDecorFitsSystemWindows(window, false)
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = MaterialTheme.colorScheme.background.luminance() > 0.5f
+                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = useLightStatusBarIcons
                 }
             }
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
