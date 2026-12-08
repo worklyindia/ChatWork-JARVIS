@@ -163,7 +163,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             override fun onAgentReply(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String, reply: String) {
                 main.post {
                     val line = agent.name + "  ·  " + reply
-                    transcript = (transcript + "\n" + line).takeLast(24000)
+                    transcript = (transcript + "\n" + line)
                     replies = (replies + line).takeLast(100)
                     currentSpokenReply = reply.take(5000)
                     meetingRoundFinished = false
@@ -179,7 +179,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             override fun onAgentError(agent: JarvisTeamMeetingEngine.Agent, message: String) {
                 main.post {
                     val line = agent.name + " unavailable: " + message
-                    transcript = (transcript + "\n" + line).takeLast(24000)
+                    transcript = (transcript + "\n" + line)
                     replies = (replies + line).takeLast(100)
                     speaking = ""
                 }
@@ -271,14 +271,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             if (speaking.isNotBlank()) { engine.stop(); tts.stop(); speaking = ""; queueMeetingSpeech = false }
             currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
-            transcript = (transcript + "\nYou: " + clean).takeLast(24000)
+            transcript = (transcript + "\nYou: " + clean)
             replies = (replies + "You  ·  " + clean).takeLast(100)
             queueMeetingSpeech = meetingMode
             if (meetingMode) engine.startMeeting(topic, transcript) else engine.startRound(clean, transcript)
         } catch (error: Exception) {
             queueMeetingSpeech = false
             status = "READY"
-            transcript = (transcript + "\nJARVIS: " + (error.message ?: "Could not start the AI team.")).takeLast(24000)
+            transcript = (transcript + "\nJARVIS: " + (error.message ?: "Could not start the AI team."))
         }
     }
 
@@ -320,9 +320,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
-            // Reuse the same subtle moving particle constellation and ambient color fields
-            // as the AI chat screen, kept behind all meeting controls and labels.
-            ChatWorkAmbientBackground(dark = MaterialTheme.colorScheme.background.luminance() < 0.5f, modifier = Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
@@ -471,7 +468,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
             }
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
                 Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                     Row(
                         Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
