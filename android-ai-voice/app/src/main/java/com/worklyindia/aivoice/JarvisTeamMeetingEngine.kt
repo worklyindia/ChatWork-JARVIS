@@ -349,8 +349,11 @@ internal object JarvisMeetingAgentRouter {
             "growth" to "growth"
         )
         for ((label, id) in aliases) {
-            val callPattern = Regex("(^|\\s)$label(?:$|[,!:]|\\s)")
-            if (callPattern.containsMatchIn(text)) return id
+            val role = Regex.escape(label)
+            val atStart = Regex("^(hey |hello )?$role(?:$|[,!:]|\\s+)")
+            val explicitlyCalled = Regex("\\b(?:ask|tell|call|suno|bulao|pucho|poochho|talk to|let)\\s+$role\\b")
+            val addressedByName = Regex("\\b$role\\s+(?:ko|ji|please|suno|batao|bol|bolo|reply|answer)\\b")
+            if (atStart.containsMatchIn(text) || explicitlyCalled.containsMatchIn(text) || addressedByName.containsMatchIn(text)) return id
         }
         return null
     }
