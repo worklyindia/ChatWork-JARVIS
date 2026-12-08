@@ -604,7 +604,7 @@ fun ActiveCallScreen(
               val number = additionalCallNumber.trim()
               showAddCallDialog = false
               additionalCallNumber = ""
-              InCallManager.startOutgoingCall(context, number, null)
+              InCallManager.startAdditionalCall(context, number)
             }
           ) { Text("Call") }
         },
