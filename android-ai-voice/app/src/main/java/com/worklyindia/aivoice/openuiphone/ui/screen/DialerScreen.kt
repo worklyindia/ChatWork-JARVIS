@@ -126,6 +126,10 @@ fun DialerScreen(
   val activeCallState by InCallManager.activeCall.collectAsStateWithLifecycle()
   var expandIncomingCallToFullScreen by remember { mutableStateOf(false) }
   var callUiMinimized by remember { mutableStateOf(false) }
+
+  LaunchedEffect(Unit) {
+    InCallManager.callScreenRequests.collect { callUiMinimized = false }
+  }
   var pendingAddNumber by remember { mutableStateOf<String?>(null) }
   var pickerNumber by remember { mutableStateOf<String?>(null) }
 
@@ -551,14 +555,6 @@ fun DialerScreen(
       !callDisconnected &&
       !callUiMinimized &&
       (!isIncomingRinging || isLocked || expandIncomingCallToFullScreen)
-
-    if (activeCallState != null && !callDisconnected && callUiMinimized) {
-      ReturnToCallChip(
-        state = activeCallState!!,
-        onOpen = { callUiMinimized = false },
-        modifier = Modifier.align(Alignment.TopCenter)
-      )
-    }
 
     AnimatedVisibility(
       visible = showFullScreenCall,
