@@ -45,9 +45,16 @@ class JarvisTeamMeetingEngine(
                 "Team coordination, task assignment, priorities and progress",
                 "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning and meeting workflow. For specialist subject matter, stay silent and let the correct specialist answer."
             )
-            var selectedId = if (greeting != null) "host" else ""
+            val rosterReply = JarvisMeetingAgentRouter.rosterReply(userMessage)
+            val addressedRole = JarvisMeetingAgentRouter.explicitlyAddressedRole(userMessage)
+            var selectedId = when {
+                greeting != null -> "host"
+                rosterReply != null -> "manager"
+                addressedRole != null -> addressedRole
+                else -> ""
+            }
             val managerProvider = providers.first()
-            if (greeting == null && !cancelled.get()) {
+            if (greeting == null && rosterReply == null && addressedRole == null && !cancelled.get()) {
                 listener.onStatus("Manager is reviewing the request against all nine specialist roles.")
                 val roleMap = agents.joinToString("\n") { "- ${it.id}: ${it.role}" } +
                     "\n- manager: team coordination, task assignment, priorities, progress, deadlines and workflow"
@@ -97,6 +104,10 @@ class JarvisTeamMeetingEngine(
                         val host = Agent("host", "Host", "Meeting greeting", "Welcome the user.")
                         listener.onAgentStarted(host, provider.provider.label, provider.model)
                         listener.onAgentReply(host, provider.provider.label, provider.model, greeting)
+                        completed = 1
+                    } else if (agent.id == "manager" && rosterReply != null) {
+                        listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, rosterReply)
                         completed = 1
                     } else {
                         val prompt = buildString {
@@ -182,18 +193,25 @@ class JarvisTeamMeetingEngine(
                 if (priorTranscript.isNotBlank()) appendLine("Context: ${priorTranscript.takeLast(1400)}")
                 append("Return only IDs from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
             }
-            val reviewedIds = runCatching {
-                JarvisProviderInferenceEngine.generate(
-                    providers.first(),
-                    JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
-                ).text.lowercase(Locale.ROOT)
-                    .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b")
-                        .findAll(raw).map { it.groupValues[1] }.toList().distinct() }
-            }.getOrDefault(emptyList())
+            val rosterReply = JarvisMeetingAgentRouter.rosterReply(topic)
+            val addressedRole = JarvisMeetingAgentRouter.explicitlyAddressedRole(topic)
+            val reviewedIds = when {
+                rosterReply != null -> listOf("manager")
+                addressedRole != null -> listOf(addressedRole)
+                else -> runCatching {
+                    val raw = JarvisProviderInferenceEngine.generate(
+                        providers.first(),
+                        JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
+                    ).text.trim().lowercase(Locale.ROOT)
+                    val allowed = setOf("manager", "research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth")
+                    val ids = raw.split(",").map { it.trim() }
+                    if (ids.isNotEmpty() && ids.all { it in allowed }) ids.distinct() else emptyList()
+                }.getOrDefault(emptyList())
+            }
             val stages = when {
                 reviewedIds.contains("manager") -> listOf(manager)
                 reviewedIds.any { id -> agents.any { it.id == id } } ->
-                    reviewedIds.mapNotNull { id -> agents.firstOrNull { it.id == id } }
+                    agents.filter { it.id in reviewedIds }
                 else -> JarvisMeetingWorkflow.stages(topic, agents)
             }
             if (stages.isEmpty()) {
@@ -214,6 +232,12 @@ class JarvisTeamMeetingEngine(
                 val provider = providers[index % providers.size]
                 try {
                     listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                    if (agent.id == "manager" && rosterReply != null) {
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, rosterReply)
+                        handoffs.appendLine("Manager: $rosterReply")
+                        completed++
+                        return@forEachIndexed
+                    }
                     val stagePrompt = buildString {
                         appendLine("You are participating in a structured Editz Agents creator meeting.")
                         appendLine("Boss's objective: $topic")
@@ -300,9 +324,24 @@ internal object JarvisMeetingAgentRouter {
         return value
     }
 
+    fun explicitlyAddressedRole(message: String): String? = directAddress(normalize(message))
+
+    fun rosterReply(message: String): String? {
+        val text = normalize(message)
+        val asksRoster = listOf(
+            "team member", "team members", "members kitne", "kitne member", "kitne members",
+            "team list", "list team", "team batao", "kaun kya kaam", "kon kya kaam",
+            "who does what", "who is responsible", "roles and responsibilities", "team roles",
+            "participants kitne", "how many people", "how many members"
+        ).any { text.contains(it) }
+        if (!asksRoster) return null
+        return "Boss, meeting mein total 11 participants hain: aap Host hain, 1 Manager hai, aur 9 specialist members hain. Research facts, sources aur trends verify karta hai. Script hooks, ideas aur script likhta hai. Voice narration, language, tone aur pronunciation sambhalta hai. Visual storyboard, graphics, images aur thumbnails banata hai. Editor cuts, transitions, captions aur final edit check karta hai. SEO title, keywords, description aur hashtags tayyar karta hai. Posting Time audience analytics ke hisaab se schedule recommend karta hai. Publishing upload, scheduling aur live-post verification checklist sambhalta hai. DM & Growth comments, direct messages aur community engagement sambhalta hai. Manager assignments, priorities, handoffs aur final review coordinate karta hai. Aap jis member ko naam se bulaoge, sirf wahi jawab dega; baaki sab chup rahenge."
+    }
+
     private fun directAddress(text: String): String? {
         val aliases = listOf(
             "posting time" to "posting_time", "dm and growth" to "growth",
+            "manager" to "manager",
             "dm & growth" to "growth", "research" to "research",
             "script" to "script", "voice" to "voice", "visual" to "visual",
             "editor" to "editor", "seo" to "seo", "publishing" to "publishing",
