@@ -57,8 +57,15 @@ class CallService : InCallService() {
   }
 
   override fun onDestroy() {
+    // Do not remove the ongoing-call notification just because Android is
+    // recreating/unbinding the InCallService while Telecom still owns a call.
+    val callStillExists = runCatching { calls.isNotEmpty() }.getOrDefault(false)
     super.onDestroy()
-    stopCallForeground()
+    if (!callStillExists) {
+      stopCallForeground()
+    } else {
+      Log.w("CallService", "InCallService destroyed while Telecom call remains; preserving call notification.")
+    }
     InCallManager.unregisterCallService()
   }
 }
