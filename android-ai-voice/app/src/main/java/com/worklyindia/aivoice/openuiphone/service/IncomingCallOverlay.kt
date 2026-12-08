@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.net.Uri
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -38,6 +39,7 @@ object IncomingCallOverlay {
   private var params: WindowManager.LayoutParams? = null
   private var card: LinearLayout? = null
   private var avatar: TextView? = null
+  private var avatarImage: ImageView? = null
   private var title: TextView? = null
   private var subtitle: TextView? = null
   private var buttons: LinearLayout? = null
@@ -65,6 +67,8 @@ object IncomingCallOverlay {
 
     title?.text = state.name.ifBlank { state.number }
     subtitle?.text = if (state.name.isNotBlank() && state.name != state.number) state.number else "Incoming call"
+    renderAvatar(ctx, state)
+    renderAvatar(ctx, state)
     avatar?.text = initials(state.name.ifBlank { state.number })
 
     if (mode != Mode.RINGING) {
@@ -140,6 +144,7 @@ object IncomingCallOverlay {
     if (container == null) return
     if (mode != Mode.ACTIVE && mode != Mode.RINGING) return
     title?.text = state.name.ifBlank { state.number }
+    renderAvatar(container?.context ?: return, state)
     subtitle?.text = if (mode == Mode.RINGING) {
       if (state.name.isNotBlank() && state.name != state.number) state.number else "Incoming call"
     } else {
@@ -160,6 +165,7 @@ object IncomingCallOverlay {
     params = null
     card = null
     avatar = null
+    avatarImage = null
     title = null
     subtitle = null
     buttons = null
@@ -204,17 +210,26 @@ object IncomingCallOverlay {
         setOnClickListener { openDialer(ctx) }
       }
 
+      val avatarFrame = FrameLayout(ctx).apply {
+        background = GradientDrawable().apply {
+          shape = GradientDrawable.OVAL
+          setColor(Color.parseColor("#33FFFFFF"))
+        }
+        clipToOutline = true
+      }
+      val avatarImage = ImageView(ctx).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        visibility = View.GONE
+      }
+      avatarFrame.addView(avatarImage, FrameLayout.LayoutParams(dp(46), dp(46)))
       val avatar = TextView(ctx).apply {
         setTextColor(Color.WHITE)
         textSize = 16f
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
-          shape = GradientDrawable.OVAL
-          setColor(Color.parseColor("#33FFFFFF"))
-        }
       }
-      card.addView(avatar, LinearLayout.LayoutParams(dp(46), dp(46)))
+      avatarFrame.addView(avatar, FrameLayout.LayoutParams(dp(46), dp(46)))
+      card.addView(avatarFrame, LinearLayout.LayoutParams(dp(46), dp(46)))
 
       val texts = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
@@ -276,6 +291,7 @@ object IncomingCallOverlay {
       this.container = root
       this.card = card
       this.avatar = avatar
+      this.avatarImage = avatarImage
       this.title = title
       this.subtitle = subtitle
       this.buttons = buttons
@@ -318,6 +334,26 @@ object IncomingCallOverlay {
       contentDescription = description
       setOnClickListener { onClick() }
     }
+  }
+
+  private fun renderAvatar(context: Context, state: ActiveCallState) {
+    val image = avatarImage ?: return
+    val fallback = avatar ?: return
+    val photo = state.photoUri?.takeIf { it.isNotBlank() }
+    if (photo != null) {
+      try {
+        image.setImageURI(Uri.parse(photo))
+        if (image.drawable != null) {
+          image.visibility = View.VISIBLE
+          fallback.visibility = View.GONE
+          return
+        }
+      } catch (_: Exception) {}
+    }
+    image.setImageDrawable(null)
+    image.visibility = View.GONE
+    fallback.visibility = View.VISIBLE
+    fallback.text = initials(state.name.ifBlank { state.number })
   }
 
   private fun durationText(state: ActiveCallState): String {
