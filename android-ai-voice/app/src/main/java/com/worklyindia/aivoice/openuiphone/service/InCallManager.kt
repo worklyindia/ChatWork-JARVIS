@@ -557,6 +557,10 @@ object InCallManager {
   }
 
   fun startAdditionalCall(context: Context, number: String) {
+    if (number.trim().isBlank()) {
+      android.widget.Toast.makeText(context, "Enter a phone number before adding a call.", android.widget.Toast.LENGTH_SHORT).show()
+      return
+    }
     val active = findActiveTelecomCall()
     val service = callService
     if (active == null || active.state != Call.STATE_ACTIVE) {
