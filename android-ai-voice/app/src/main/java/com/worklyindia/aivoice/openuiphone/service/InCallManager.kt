@@ -575,16 +575,29 @@ object InCallManager {
   }
 
   /** Keep the in-call UI reactive when Telecom adds, holds, removes or exposes mergeable calls. */
-  private fun refreshCallTopology() {
-    val telecomCalls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
-    val liveCalls = telecomCalls.filter {
+  private fun liveTelecomCalls(): List<Call> =
+    runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList()).filter {
       it.state != Call.STATE_DISCONNECTED && it.state != Call.STATE_DISCONNECTING && it.state != Call.STATE_NEW
     }
+
+  /** Count conference leaves once, rather than counting a conference parent and its children twice. */
+  private fun conferenceParticipantCount(calls: List<Call>): Int {
+    val live = calls.toSet()
+    val roots = calls.filter { runCatching { it.parent }.getOrNull() !in live }
+    fun countLeaves(call: Call): Int {
+      val children = runCatching { call.children.filter { it in live } }.getOrDefault(emptyList())
+      return if (children.isEmpty()) 1 else children.sumOf { countLeaves(it) }
+    }
+    return roots.sumOf { countLeaves(it) }.coerceAtLeast(if (calls.isEmpty()) 0 else 1)
+  }
+
+  private fun refreshCallTopology() {
+    val liveCalls = liveTelecomCalls()
     val mergeAvailable = liveCalls.any { call ->
       call.state == Call.STATE_ACTIVE && runCatching { call.conferenceableCalls.isNotEmpty() }.getOrDefault(false)
     }
     _activeCall.update { current ->
-      current?.copy(callCount = liveCalls.size.coerceAtLeast(1), mergeAvailable = mergeAvailable)
+      current?.copy(callCount = conferenceParticipantCount(liveCalls).coerceAtLeast(1), mergeAvailable = mergeAvailable)
     }
   }
 
@@ -670,6 +683,11 @@ object InCallManager {
     }
   }
   fun startAdditionalCall(context: Context, number: String) {
+    val currentParticipants = conferenceParticipantCount(liveTelecomCalls())
+    if (currentParticipants >= 3) {
+      android.widget.Toast.makeText(context, "ChatWork supports up to 3 participants in one SIM conference call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
     if (number.trim().isBlank()) {
       android.widget.Toast.makeText(context, "Enter a phone number before adding a call.", android.widget.Toast.LENGTH_SHORT).show()
       return
