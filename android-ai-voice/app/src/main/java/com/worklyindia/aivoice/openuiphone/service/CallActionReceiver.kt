@@ -23,12 +23,18 @@ class CallActionReceiver : BroadcastReceiver() {
         InCallManager.rejectCall()
       }
       ACTION_TOGGLE_SPEAKER -> {
-        InCallManager.toggleSpeaker()
-        refreshActiveCallNotification(context)
+        if (InCallManager.toggleSpeaker()) {
+          refreshActiveCallNotification(context)
+        } else {
+          android.widget.Toast.makeText(context, "Call audio service is unavailable. Reopen the ChatWork call screen.", android.widget.Toast.LENGTH_SHORT).show()
+        }
       }
       ACTION_TOGGLE_MUTE -> {
-        InCallManager.toggleMute()
-        refreshActiveCallNotification(context)
+        if (InCallManager.toggleMute()) {
+          refreshActiveCallNotification(context)
+        } else {
+          android.widget.Toast.makeText(context, "Call audio service is unavailable. Reopen the ChatWork call screen.", android.widget.Toast.LENGTH_SHORT).show()
+        }
       }
       ACTION_END -> {
         CallNotificationManager.cancelActiveNotification(context)
