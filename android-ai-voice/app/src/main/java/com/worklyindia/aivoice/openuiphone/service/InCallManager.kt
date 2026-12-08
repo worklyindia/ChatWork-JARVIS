@@ -587,7 +587,6 @@ object InCallManager {
       isSpeakerOn = newSpeaker,
       isBluetoothOn = _activeCall.value?.isBluetoothConnected ?: false
     )
-    _activeCall.value?.let { IncomingCallOverlay.update(it) }
   }
 
   fun setAudioRoute(route: Int) {
