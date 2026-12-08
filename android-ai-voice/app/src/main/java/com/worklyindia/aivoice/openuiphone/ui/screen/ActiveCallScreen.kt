@@ -611,7 +611,7 @@ fun ActiveCallScreen(
         dismissButton = {
           TextButton(onClick = { showAddCallDialog = false }) { Text("Cancel") }
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.background
       )
     }
 
@@ -840,7 +840,7 @@ private fun ContactDetailsDialog(
       .fillMaxWidth(0.85f)
       .padding(16.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background)
   ) {
     Column(
       modifier = Modifier
