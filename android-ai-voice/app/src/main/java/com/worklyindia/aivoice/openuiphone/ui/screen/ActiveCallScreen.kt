@@ -430,6 +430,16 @@ fun ActiveCallScreen(
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
           )
 
+          if (InCallManager.canMergeCalls()) {
+            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+              showMoreMenu = false
+              InCallManager.mergeCalls(context)
+            }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Rounded.Call, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+              Spacer(Modifier.width(16.dp))
+              Text("Merge calls", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+          }
           Row(
             modifier = Modifier
               .fillMaxWidth()
