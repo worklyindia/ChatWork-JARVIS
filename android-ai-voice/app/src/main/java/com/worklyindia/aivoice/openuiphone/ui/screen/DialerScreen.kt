@@ -840,3 +840,22 @@ private fun DialpadContent(
     }
   }
 }
+
+@Composable
+private fun AddNumberSheetRow(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  title: String,
+  onClick: () -> Unit
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth()
+      .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+      .clickable(onClick = onClick)
+      .padding(horizontal = 8.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically
+  ) {
+    Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+    Spacer(modifier = Modifier.width(14.dp))
+    Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+  }
+}
