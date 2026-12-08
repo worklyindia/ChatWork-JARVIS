@@ -2,6 +2,9 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import android.content.Intent
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
@@ -76,6 +79,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val RoomBlue = Color(0xFF397BFF)
 private val RoomGreen = Color(0xFF20C997)
@@ -105,8 +110,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val utteranceAgents = remember { ConcurrentHashMap<String, String>() }
     var composer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("READY") }
-    val historyStore = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
-    var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
+    val legacyHistory = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
+    val historyStore = remember { JarvisTeamMeetingHistoryStore(context) }
+    var transcript by remember {
+        mutableStateOf(historyStore.loadOrMigrate(legacyHistory.getString("transcript", "") ?: ""))
+    }
     var speaking by remember { mutableStateOf("") }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     var meetingRoundFinished by remember { mutableStateOf(true) }
@@ -130,7 +138,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(transcript) {
-        historyStore.edit().putString("transcript", transcript.takeLast(24000)).apply()
+        withContext(Dispatchers.IO) { historyStore.save(transcript) }
+        legacyHistory.edit().remove("transcript").apply()
     }
 
     LaunchedEffect(meetingStartedAt) {
@@ -749,5 +758,49 @@ private fun RoomControl(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             modifier = Modifier.size(48.dp).background(if (selected) RoomBlue else Color(0xFF282D39), CircleShape)
         ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(23.dp)) }
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+/**
+ * Device-local, unbounded meeting transcript storage.
+ * Role contracts live in the app code; Host questions and team handoffs live here in SQLite.
+ */
+private class JarvisTeamMeetingHistoryStore(context: android.content.Context) :
+    SQLiteOpenHelper(context.applicationContext, "jarvis_team_meeting_history.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS meeting_transcript (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                transcript TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )""".trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    fun loadOrMigrate(legacyTranscript: String): String {
+        val saved = readableDatabase.rawQuery(
+            "SELECT transcript FROM meeting_transcript WHERE id = 1",
+            null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        if (saved != null) return saved
+        save(legacyTranscript)
+        return legacyTranscript
+    }
+
+    fun save(transcript: String) {
+        val values = ContentValues().apply {
+            put("id", 1)
+            put("transcript", transcript)
+            put("updated_at", System.currentTimeMillis())
+        }
+        check(writableDatabase.insertWithOnConflict(
+            "meeting_transcript",
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE
+        ) != -1L) { "Could not save the local JARVIS meeting transcript." }
     }
 }
