@@ -76,7 +76,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
-private val RoomBg = Color(0xFF101116)
+private val RoomBg = Color(0xFF0E1013)
 private val RoomTile = Color(0xFF252A36)
 private val RoomBlue = Color(0xFF397BFF)
 private val RoomGreen = Color(0xFF20C997)
