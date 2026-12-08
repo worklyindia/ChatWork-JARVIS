@@ -228,8 +228,7 @@ fun AboutOpenUiDialog(
               icon = Icons.Rounded.Favorite,
               title = stringResource(R.string.opui_community),
               modifier = Modifier.weight(1f),
-              bg = secondaryBg,
-              isDark = isDark
+              bg = secondaryBg
             )
           }
 
