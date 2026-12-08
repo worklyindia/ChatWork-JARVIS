@@ -464,6 +464,18 @@ object InCallManager {
       android.widget.Toast.makeText(context, "Your phone or SIM network cannot add another call right now.", android.widget.Toast.LENGTH_LONG).show()
       return
     }
+    if (!isDefaultDialer(context)) {
+      android.widget.Toast.makeText(context, "Set ChatWork as the default Phone app before adding a call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      android.widget.Toast.makeText(context, "Phone permission is required to add a call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    if (context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager == null) {
+      android.widget.Toast.makeText(context, "Android Telecom is unavailable.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
     val capabilities = active.details?.callCapabilities ?: 0
     val canHold = capabilities and Call.Details.CAPABILITY_HOLD != 0
     if (!canHold) {
