@@ -709,7 +709,7 @@ private fun InCallDtmfDialpad(
         contentAlignment = Alignment.Center
       ) {
         Text(
-          text = dtmfDigits.ifEmpty { "Enter number..." },
+          text = dtmfDigits,
           color = if (dtmfDigits.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
           fontSize = 24.sp,
           fontWeight = FontWeight.Bold,
