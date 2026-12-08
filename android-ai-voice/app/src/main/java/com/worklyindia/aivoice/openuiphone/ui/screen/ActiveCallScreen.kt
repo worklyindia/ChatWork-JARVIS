@@ -161,7 +161,7 @@ fun ActiveCallScreen(
           .background(
             Brush.verticalGradient(
               colors = listOf(
-                MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.72f else 1f),
+                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.72f else 1f),
                 MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.80f else 1f),
                 MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.88f else 1f)
               )
