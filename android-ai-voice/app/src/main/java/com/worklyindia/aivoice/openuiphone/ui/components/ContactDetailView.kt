@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -87,6 +88,8 @@ fun ContactDetailView(
   }
   var version by remember { mutableStateOf(0) }
   var showDeleteDialog by remember { mutableStateOf(false) }
+  var selectedPhoneIds by remember(contact.id) { mutableStateOf<Set<Long>>(emptySet()) }
+  var showDeletePhonesDialog by remember { mutableStateOf(false) }
   // null = read the actual state from storage, true/false = just toggled
   var blockedOverride by remember(contact.id) { mutableStateOf<Boolean?>(null) }
 
@@ -229,6 +232,68 @@ fun ContactDetailView(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        data?.phones?.takeIf { it.isNotEmpty() }?.let { phoneEntries ->
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Phone numbers",
+                  color = MaterialTheme.colorScheme.onSurface,
+                  fontWeight = FontWeight.SemiBold,
+                  modifier = Modifier.weight(1f)
+                )
+                if (selectedPhoneIds.isNotEmpty()) {
+                  Text(
+                    text = "${selectedPhoneIds.size} selected",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp
+                  )
+                  IconButton(onClick = { showDeletePhonesDialog = true }) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete selected numbers", tint = MaterialTheme.colorScheme.error)
+                  }
+                }
+              }
+              phoneEntries.forEach { phone ->
+                Row(
+                  modifier = Modifier.fillMaxWidth().clickable {
+                    selectedPhoneIds = if (selectedPhoneIds.contains(phone.dataId)) {
+                      selectedPhoneIds - phone.dataId
+                    } else {
+                      selectedPhoneIds + phone.dataId
+                    }
+                  }.padding(horizontal = 12.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Checkbox(
+                    checked = selectedPhoneIds.contains(phone.dataId),
+                    onCheckedChange = { checked ->
+                      selectedPhoneIds = if (checked) selectedPhoneIds + phone.dataId else selectedPhoneIds - phone.dataId
+                    }
+                  )
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(phone.number, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+                    Text(phone.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                  }
+                  IconButton(onClick = { onCall(phone.number, displayName, photoUri) }) {
+                    Icon(Icons.Rounded.Phone, contentDescription = "Call ${phone.label}")
+                  }
+                  IconButton(onClick = { onMessage(phone.number) }) {
+                    Icon(Icons.Rounded.ChatBubble, contentDescription = "Message ${phone.label}")
+                  }
+                }
+              }
+            }
+          }
+          Spacer(modifier = Modifier.height(12.dp))
+        }
+
         CallHistorySection(
           entries = history,
           isM3E = isM3E
@@ -275,6 +340,21 @@ fun ContactDetailView(
         ).show()
       },
       onDelete = { showDeleteDialog = true }
+    )
+  }
+
+  if (showDeletePhonesDialog) {
+    ConfirmActionDialog(
+      title = "Delete selected numbers?",
+      message = "${selectedPhoneIds.size} selected number(s) will be removed from this contact. The contact itself will remain.",
+      onConfirm = {
+        ContactsRepository.deletePhoneNumbers(context, contact.id, selectedPhoneIds)
+        selectedPhoneIds = emptySet()
+        showDeletePhonesDialog = false
+        version++
+        onChanged()
+      },
+      onDismiss = { showDeletePhonesDialog = false }
     )
   }
 
