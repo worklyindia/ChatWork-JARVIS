@@ -281,7 +281,7 @@ object InCallManager {
     } catch (_: Exception) {}
 
     return try {
-      val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+      val uri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(number.trim()).build()
       val projection = arrayOf(
         ContactsContract.PhoneLookup.DISPLAY_NAME,
         ContactsContract.PhoneLookup.PHOTO_URI
