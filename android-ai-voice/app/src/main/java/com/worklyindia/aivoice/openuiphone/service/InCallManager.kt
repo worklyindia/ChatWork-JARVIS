@@ -666,6 +666,9 @@ object InCallManager {
       val uri = Uri.fromParts("tel", cleanNum, null)
       val extras = android.os.Bundle().apply {
         putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
+        heldCallToRestore?.details?.accountHandle?.let { account ->
+          putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, account)
+        }
       }
       CallNotificationManager.showActiveCallNotification(
         context = context,
