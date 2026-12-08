@@ -355,7 +355,7 @@ internal object JarvisMeetingAgentRouter {
     fun isManagerRequest(message: String): Boolean {
         val text = normalize(message)
         return Regex(
-            "(\\\\b(team roster|team members|team member|team size|participant count|how many (people|members)|who does what|who is responsible|roles and responsibilities|team responsibilities|manager.*team|team.*manager)\\\\b|कितने (मेंबर|सदस्य)|कौन क्या काम|टीम में कौन)",
+            "(\\b(team roster|team members|team member|team size|participant count|how many (people|members)|who does what|who is responsible|roles and responsibilities|team responsibilities|manager.*team|team.*manager)\\b|कितने (मेंबर|सदस्य)|कौन क्या काम|टीम में कौन)",
             RegexOption.IGNORE_CASE
         ).containsMatchIn(text) ||
             listOf("team mein kitne", "team me kitne", "kitne team member", "kaun kya kaam", "kon kya kaam", "team members kitne", "who are the team").any(text::contains)
@@ -382,7 +382,18 @@ internal object JarvisMeetingAgentRouter {
     }
 
     fun select(message: String, agents: List<JarvisTeamMeetingEngine.Agent>): JarvisTeamMeetingEngine.Agent {
-        val id = selectRelevantIds(message).firstOrNull()
+        val text = normalize(message)
+        val addressed = directAddress(text)
+        val scores = roleOrder.associateWith { id ->
+            terms[id].orEmpty().count { term -> text.contains(term) }
+        }
+        // A normal chat turn must have exactly one owner. Choose the strongest
+        // intent match, with roleOrder used only as a deterministic tie-breaker.
+        val id = addressed ?: scores.entries
+            .filter { it.value > 0 }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
+                .thenBy { roleOrder.indexOf(it.key) })
+            .firstOrNull()?.key
         return id?.let { selected -> agents.firstOrNull { it.id == selected } }
             ?: agents.firstOrNull { it.id == "research" }
             ?: JarvisTeamMeetingEngine.Agent("research", "Research", "General problem solving", "Infer intent from context and provide a practical result.")
