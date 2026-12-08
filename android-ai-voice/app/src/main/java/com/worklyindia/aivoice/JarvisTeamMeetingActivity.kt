@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -318,8 +319,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         label = "speaker-pulse-scale"
     )
 
+    val ambient = rememberInfiniteTransition(label = "meeting-ambient-glow")
+    val ambientAlpha by ambient.animateFloat(0.025f, 0.085f, infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ambient-alpha")
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
+            Box(Modifier.align(Alignment.TopStart).offset(x = (-150).dp, y = (-120).dp).size(390.dp).background(Brush.radialGradient(listOf(RoomBlue.copy(alpha = ambientAlpha), Color.Transparent)), CircleShape))
+            Box(Modifier.align(Alignment.BottomEnd).offset(x = 150.dp, y = 130.dp).size(360.dp).background(Brush.radialGradient(listOf(Color(0xFFE4572E).copy(alpha = ambientAlpha * 0.65f), Color.Transparent)), CircleShape))
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
