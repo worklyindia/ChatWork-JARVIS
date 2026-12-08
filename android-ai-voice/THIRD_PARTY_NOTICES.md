@@ -102,3 +102,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## OpenUI-Phone (One UI-inspired dialer)
+
+- Upstream project: https://github.com/Open-UI-Project/OpenUI-Phone
+- Upstream licence: GNU General Public License v3.0 (GPL-3.0)
+- Ported source location: `app/src/main/java/com/worklyindia/aivoice/openuiphone/`
+- Ported components include the Compose dialer, call history, contacts/contact details, floating island navigation, incoming/active call UI, Telecom service, repositories and theme components.
+- ChatWork adaptations include a package namespace change, `opui_`-prefixed string resources, ChatWork app branding, and manifest integration.
+- The upstream project describes itself as inspired by Samsung One UI 8.5. It is not Samsung software and does not contain Samsung proprietary UI assets.
+- Full upstream licence text: `third_party/OpenUI-Phone/LICENSE`.
+
+This derivative integration must be distributed in compliance with GPL-3.0, including applicable source-code and licence-notice obligations.

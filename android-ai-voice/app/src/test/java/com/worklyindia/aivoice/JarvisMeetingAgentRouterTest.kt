@@ -16,8 +16,21 @@ class JarvisMeetingAgentRouterTest {
         JarvisTeamMeetingEngine.Agent("growth", "DM & Growth", "Community", "")
     )
 
+    @Test fun teamRosterQuestionRoutesToManager() {
+        assertEquals(true, JarvisMeetingAgentRouter.isManagerRequest("Manager, team members kitne hain aur kaun kya kaam karta hai?"))
+    }
+
+    @Test fun specialistQuestionDoesNotRouteToManagerJustBecauseManagerIsMentioned() {
+        assertEquals(false, JarvisMeetingAgentRouter.isManagerRequest("Manager, SEO keywords for this reel batao"))
+        assertEquals("seo", JarvisMeetingAgentRouter.select("SEO keywords for this reel", agents).id)
+    }
+
+    @Test fun explicitSpecialistAddressWinsForSingleSpeaker() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Research tum batao, video trends kya hain?", agents).id)
+    }
+
     @Test fun videoEditingQuestionSelectsOnlyEditor() {
-        assertEquals("editor", JarvisMeetingAgentRouter.select("Video ban gaya, video kaise banana hai?", agents).id)
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Video editing kaise karu?", agents).id)
     }
 
     @Test fun explicitResearchNameSelectsResearch() {
@@ -36,11 +49,16 @@ class JarvisMeetingAgentRouterTest {
         assertEquals("research", JarvisMeetingAgentRouter.select("Research, video category mein aajkal kya trend hai?", agents).id)
     }
 
-    @Test fun fullMeetingAlwaysRunsAllNineSpecialistsInFixedOrder() {
+    @Test fun meetingOnlyInvitesSpecialistsRelevantToTheObjective() {
         assertEquals(
-            listOf("research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth"),
-            JarvisMeetingWorkflow.stages("Create a reel about editing", agents).map { it.id }
+            listOf("editor"),
+            JarvisMeetingWorkflow.stages("Create a reel about video editing", agents).map { it.id }
         )
+    }
+
+    @Test fun broadMessageGetsHelpfulResearchFallbackInsteadOfRolePickerQuestion() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Can you help me?", agents).id)
+        assertEquals(listOf("research"), JarvisMeetingWorkflow.stages("Can you help me?", agents).map { it.id })
     }
 
     @Test fun normalMessageStillSelectsOnlyOneSpecialist() {
@@ -57,5 +75,21 @@ class JarvisMeetingAgentRouterTest {
 
     @Test fun publishingRequestRoutesToPublishingManager() {
         assertEquals("publishing", JarvisMeetingAgentRouter.select("Prepare the publishing checklist", agents).id)
+    }
+
+    @Test fun rosterQuestionInEnglishRoutesToManager() {
+        assertEquals(true, JarvisMeetingAgentRouter.isManagerRequest("How many team members are there and who does what?"))
+    }
+
+    @Test fun rosterQuestionInHindiRomanRoutesToManager() {
+        assertEquals(true, JarvisMeetingAgentRouter.isManagerRequest("Team mein kitne members hain aur kon kya kaam karta hai?"))
+    }
+
+    @Test fun singleSpeakerChoosesStrongestIntentInsteadOfFirstRoleInRoster() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Research the best video editing workflow and explain how to cut clips", agents).id)
+    }
+
+    @Test fun directSpecialistAddressStillOverridesTopicScoring() {
+        assertEquals("seo", JarvisMeetingAgentRouter.select("SEO, research karke is reel ke hashtags do", agents).id)
     }
 }
