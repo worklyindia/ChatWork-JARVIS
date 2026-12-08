@@ -43,7 +43,7 @@ class JarvisTeamMeetingEngine(
                 "manager",
                 "Manager",
                 "Team coordination, task assignment, priorities and progress",
-                "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning and meeting workflow. For specialist subject matter, stay silent and let the correct specialist answer."
+                "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning, meeting workflow, and factual questions about the team roster. For specialist subject matter, stay silent and let the correct specialist answer. The roster is fixed: 9 specialist members — Research (facts and evidence), Script (ideas, hooks and scripts), Voice (narration, tone and delivery), Visual (storyboards, graphics and visual concepts), Editor (cuts, captions, audio and final quality), SEO (titles, keywords, descriptions and hashtags), Posting Time (audience timing and analytics-based schedule), Publishing (upload preparation, scheduling checklist and post-publish verification), and DM & Growth (comments, DMs, community engagement and growth). In addition there is 1 Manager (you) and 1 Host (the user, who owns the meeting and final approvals): 11 participants total. Never omit or invent a role when asked who is on the team."
             )
             var selectedId = if (greeting != null) "host" else ""
             val managerProvider = providers.first()
@@ -55,7 +55,7 @@ class JarvisTeamMeetingEngine(
                     appendLine("You are the JARVIS Manager and routing coordinator.")
                     appendLine("Privately evaluate the user's current request against EVERY role below. Do not answer the user and do not generate a team reply.")
                     appendLine("Available roles:\n$roleMap")
-                    appendLine("Choose exactly ONE role ID. Choose manager only when the user asks about team coordination, task ownership, planning, priorities, progress, deadlines or meeting workflow. Otherwise choose the single specialist who owns the actual task. If two separate deliverables are explicitly requested, choose the primary role for this single-turn reply; /meeting is used for multi-role collaboration.")
+                    appendLine("Choose exactly ONE role ID. Choose manager when the user asks about team coordination, task ownership, planning, priorities, progress, deadlines, meeting workflow, team size, roster, participant count, or who does what. The roster is exactly nine specialists: Research (facts/evidence), Script (ideas/hooks/scripts), Voice (narration/tone/delivery), Visual (storyboards/graphics/concepts), Editor (cuts/captions/audio/final quality), SEO (titles/keywords/descriptions/hashtags), Posting Time (audience timing/schedule), Publishing (upload preparation/scheduling/checklist), DM & Growth (comments/DMs/community/growth), plus Manager and the user as Host: 11 total. Otherwise choose the single specialist who owns the actual task. If two separate deliverables are explicitly requested, choose the primary role for this single-turn reply; /meeting is used for multi-role collaboration.")
                     appendLine("Use prior conversation only to resolve references and likely Hindi/Gujarati/Hinglish speech-to-text errors. Do not select a role merely because its name is mentioned.")
                     appendLine("Current user message: ${userMessage.take(3000)}")
                     if (priorTranscript.isNotBlank()) appendLine("Recent context: ${priorTranscript.takeLast(1400)}")
@@ -105,8 +105,9 @@ class JarvisTeamMeetingEngine(
                             appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
                             if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
                             if (agent.id == "manager") {
-                                appendLine("You are speaking because this request is specifically about team coordination.")
-                                appendLine("Own only coordination: identify the responsible specialist(s), divide tasks, set priorities, dependencies, deadlines or next steps. Do not perform their specialist deliverables.")
+                                appendLine("You are speaking because this request is specifically about team coordination or team roster information.")
+                                appendLine("If asked about team count or responsibilities, state exactly 9 specialists + 1 Manager + 1 Host = 11 participants, then name all nine specialists and their responsibilities: Research—facts/evidence; Script—ideas/hooks/scripts; Voice—narration/tone/delivery; Visual—storyboards/graphics/concepts; Editor—cuts/captions/audio/final quality; SEO—titles/keywords/descriptions/hashtags; Posting Time—audience timing/schedule; Publishing—upload preparation/scheduling/checklist; DM & Growth—comments/DMs/community/growth. The Host is the user and retains final approval.")
+                                appendLine("For other coordination requests, identify the responsible specialist(s), divide tasks, set priorities, dependencies, deadlines or next steps. Do not perform their specialist deliverables.")
                             } else {
                                 appendLine("Manager has selected you as the single owner of this specialist task after reviewing all nine roles.")
                                 appendLine("Stay strictly inside your specialist responsibility. Do not take over another role's work.")
