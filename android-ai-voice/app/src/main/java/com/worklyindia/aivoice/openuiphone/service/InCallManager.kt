@@ -21,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +48,10 @@ data class ActiveCallState(
 object InCallManager {
   private val _activeCall = MutableStateFlow<ActiveCallState?>(null)
   val activeCall: StateFlow<ActiveCallState?> = _activeCall.asStateFlow()
+  private val _callScreenRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+  val callScreenRequests: SharedFlow<Unit> = _callScreenRequests
+
+  fun requestCallScreen() { _callScreenRequests.tryEmit(Unit) }
 
   private var currentCall: Call? = null
   private var callService: InCallService? = null
