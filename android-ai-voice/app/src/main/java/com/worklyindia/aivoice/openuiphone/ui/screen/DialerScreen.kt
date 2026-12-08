@@ -204,15 +204,7 @@ fun DialerScreen(
   val bottomUiPadding = navigationBarHeight + 8.dp
   val systemNavBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-  val backgroundColor = if (LocalAppWallpaperActive.current) {
-    Color.Transparent
-  } else if (isM3E) {
-    MaterialTheme.colorScheme.background
-  } else when {
-    !isDark -> LightBackground
-    selectedTab == DialerTab.DIALPAD -> DarkBackground
-    else -> PureBlackBackground
-  }
+  val backgroundColor = MaterialTheme.colorScheme.background
 
   // The Phone Activity's content is already laid out below the status bar
   // on the supported device window configuration. Do not add another top
