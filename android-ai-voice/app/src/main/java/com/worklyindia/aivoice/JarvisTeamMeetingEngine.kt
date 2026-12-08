@@ -121,6 +121,7 @@ class JarvisTeamMeetingEngine(
                             } else {
                                 appendLine("Manager has selected you as the single owner of this specialist task after reviewing all nine roles.")
                                 appendLine("Stay strictly inside your specialist responsibility. Do not take over another role's work.")
+                            appendLine("Accuracy rule: never invent facts, statistics, sources, quotes, names, deadlines or completed actions. Separate verified information from assumptions. If the current answer depends on live or missing evidence, say it is not verified and state exactly what must be checked. Do not present guesses as facts.")
                             }
                             append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no role name, speaker label, markdown, asterisks or decorative symbols.")
                         }
@@ -288,6 +289,11 @@ class JarvisTeamMeetingEngine(
  */
 internal object JarvisMeetingWorkflow {
     fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
+        // An explicitly named specialist owns the whole turn, even if the topic
+        // also contains keywords that would otherwise match other roles.
+        JarvisMeetingAgentRouter.explicitlyAddressedRole(topic)?.let { addressedId ->
+            return listOfNotNull(agents.firstOrNull { it.id == addressedId })
+        }
         val ids = JarvisMeetingAgentRouter.selectRelevantIds(topic)
         val selected = ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }
         // If deterministic topic matching misses a natural-language request, keep the team helpful:
