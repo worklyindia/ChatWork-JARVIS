@@ -111,7 +111,7 @@ fun SettingsDialog(onDismiss: () -> Unit) {
   }
 
   val isM3E = currentThemeMode == AppThemeMode.MATERIAL_3_EXPRESSIVE
-  val dialogBg = MaterialTheme.colorScheme.surface
+  val dialogBg = MaterialTheme.colorScheme.background
   val cardBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isM3E) 0.5f else 0.72f)
   val textMuted = MaterialTheme.colorScheme.onSurfaceVariant
 
