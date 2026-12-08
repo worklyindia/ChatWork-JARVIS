@@ -154,15 +154,7 @@ fun RecentsScreen(
   val themeMode = LocalAppThemeMode.current
   val isM3E = themeMode == AppThemeMode.MATERIAL_3_EXPRESSIVE
 
-  val screenBg = if (com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current) {
-    Color.Transparent
-  } else if (isM3E) {
-    MaterialTheme.colorScheme.background
-  } else if (isDark) {
-    PureBlackBackground
-  } else {
-    LightBackground
-  }
+  val screenBg = MaterialTheme.colorScheme.background
   val cardBg = if (isM3E) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else if (isDark) Color(0xFF161618) else Color.White
   val dividerColor = if (isM3E) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f) else if (isDark) Color(0xFF26262C) else Color(0xFFE5E5EA)
   val textMuted = if (isM3E) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
