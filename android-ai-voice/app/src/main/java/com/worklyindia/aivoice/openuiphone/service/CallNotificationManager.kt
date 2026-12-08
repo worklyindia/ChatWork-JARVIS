@@ -232,7 +232,18 @@ object CallNotificationManager {
       .setImportant(true)
       .build()
 
+    val restoreIntent = Intent(context, CallActionReceiver::class.java).apply {
+      action = CallActionReceiver.ACTION_RESTORE_ACTIVE_NOTIFICATION
+    }
+    val restorePendingIntent = PendingIntent.getBroadcast(
+      context,
+      7,
+      restoreIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
     val builder = NotificationCompat.Builder(context, ACTIVE_CHANNEL_ID)
+      .setDeleteIntent(restorePendingIntent)
       .setSmallIcon(R.drawable.ic_stat_phone)
       .setContentTitle(displayName)
       .setContentText(textToDisplay)
