@@ -22,7 +22,9 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
@@ -93,6 +95,15 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
     setContent {
       MyApplicationTheme {
+        // Draw one continuous app-theme surface behind the status bar on Android 15+
+        // and keep system icons readable against the actual resolved theme color.
+        SideEffect {
+          @Suppress("DEPRECATION")
+          run { window.statusBarColor = android.graphics.Color.TRANSPARENT }
+          WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+            androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
+        }
+
         LaunchedEffect(Unit) {
           // Android restricts call-log access until the app is selected as the default dialer.
           // Ask for the Dialer role first, then request runtime permissions.
@@ -108,7 +119,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
         Surface(
           modifier = Modifier.fillMaxSize(),
-          color = androidx.compose.ui.graphics.Color.Transparent
+          color = androidx.compose.material3.MaterialTheme.colorScheme.background
         ) {
           DialerScreen(
             viewModel = viewModel,
