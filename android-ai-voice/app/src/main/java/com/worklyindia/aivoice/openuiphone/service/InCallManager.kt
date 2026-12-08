@@ -48,7 +48,7 @@ data class ActiveCallState(
 object InCallManager {
   private val _activeCall = MutableStateFlow<ActiveCallState?>(null)
   val activeCall: StateFlow<ActiveCallState?> = _activeCall.asStateFlow()
-  private val _callScreenRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+  private val _callScreenRequests = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
   val callScreenRequests: SharedFlow<Unit> = _callScreenRequests
 
   fun requestCallScreen() { _callScreenRequests.tryEmit(Unit) }
