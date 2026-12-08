@@ -551,13 +551,36 @@ object InCallManager {
     updateProximitySensor(isSpeakerOn = isSpk, isBluetoothOn = isBt)
   }
 
+  /**
+   * Prefer Telecom's live call list over the last Call received by onCallAdded().
+   * A held/incoming second call can otherwise replace currentCall while another
+   * call is the one the user is actively navigating through an IVR menu.
+   */
+  private fun findActiveTelecomCall(): Call? {
+    val serviceCalls = try {
+      callService?.calls.orEmpty()
+    } catch (e: Exception) {
+      Log.w("InCallManager", "Unable to read Telecom call list", e)
+      emptyList()
+    }
+    return serviceCalls.firstOrNull { it.state == Call.STATE_ACTIVE }
+      ?: currentCall?.takeIf { it.state == Call.STATE_ACTIVE }
+  }
+
   fun sendDtmfDigit(digit: Char) {
     if (digit !in "0123456789*#") return
-    val call = currentCall
-    if (call == null || call.state != Call.STATE_ACTIVE) {
-      Log.w("InCallManager", "DTMF ignored: no active Telecom call; callPresent=" + (call != null) + ", state=" + call?.state)
+    val call = findActiveTelecomCall()
+    if (call == null) {
+      val states = try {
+        callService?.calls.orEmpty().joinToString(",") { it.state.toString() }
+      } catch (_: Exception) {
+        "unavailable"
+      }
+      Log.w("InCallManager", "DTMF not sent: no active Telecom call; trackedCallState=" +
+        currentCall?.state + ", serviceCallStates=" + states)
       return
     }
+    currentCall = call
 
     _activeCall.update { current ->
       if (current?.state == Call.STATE_ACTIVE) current.copy(dtmfDigits = current.dtmfDigits + digit) else current
@@ -565,19 +588,18 @@ object InCallManager {
     pendingDtmfDigits.add(digit)
     if (dtmfToneJob?.isActive == true) return
 
-    // Never overlap tones. Android Telecom requires every play call to be paired
-    // with stopDtmfTone(), and forwards play/stop commands in call order.
+    // Telecom requires each DTMF play request to be paired with stopDtmfTone().
+    // Keep each digit ordered and allow a short gap for IVR systems to detect it.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
-        val targetCall = currentCall ?: break
+        val targetCall = findActiveTelecomCall() ?: break
+        currentCall = targetCall
         if (targetCall.state != Call.STATE_ACTIVE) break
         val nextDigit = pendingDtmfDigits.removeAt(0)
         try {
-          targetCall.stopDtmfTone()
-          delay(60)
           targetCall.playDtmfTone(nextDigit)
-          Log.i("InCallManager", "DTMF play requested: " + nextDigit)
-          delay(300)
+          Log.i("InCallManager", "DTMF play requested on active Telecom call: " + nextDigit)
+          delay(250)
         } catch (e: Exception) {
           Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
         } finally {
@@ -591,7 +613,7 @@ object InCallManager {
         delay(100)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
-        Log.w("InCallManager", "Discarding queued DTMF: call is no longer active")
+        Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")
         pendingDtmfDigits.clear()
       }
       dtmfToneJob = null
