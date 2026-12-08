@@ -64,11 +64,13 @@ class JarvisMeetingAgentRouterTest {
         assertEquals("publishing", JarvisMeetingAgentRouter.select("Prepare the publishing checklist", agents).id)
     }
 
-    @Test fun managerRosterAnswerAlwaysReportsElevenParticipantsAndAllNineSpecialists() {
+    @Test fun managerRosterAnswerCountsNineSpecialistsAndTreatsJarvisAsTheAppManager() {
         val reply = JarvisMeetingAgentRouter.rosterReply("Manager, team members kitne hain aur kaun kya kaam karta hai?")
         org.junit.Assert.assertNotNull(reply)
         val answer = reply.orEmpty()
-        assertEquals(true, answer.contains("total 11 participants"))
+        assertEquals(true, answer.contains("9 specialist team members"))
+        assertEquals(true, answer.contains("ChatWork JARVIS khud Manager hai"))
+        assertEquals(false, answer.contains("total 11 participants"))
         listOf("Research", "Script", "Voice", "Visual", "Editor", "SEO", "Posting Time", "Publishing", "DM & Growth")
             .forEach { role -> assertEquals("Missing role: $role", true, answer.contains(role)) }
     }
