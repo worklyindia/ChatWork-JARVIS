@@ -174,15 +174,7 @@ fun ContactsScreen(
     Manifest.permission.READ_CONTACTS
   ) == PackageManager.PERMISSION_GRANTED
 
-  val screenBg = if (com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current) {
-    Color.Transparent
-  } else if (isM3E) {
-    MaterialTheme.colorScheme.background
-  } else if (isDark) {
-    PureBlackBackground
-  } else {
-    LightBackground
-  }
+  val screenBg = MaterialTheme.colorScheme.background
   val cardBg = if (isM3E) {
     MaterialTheme.colorScheme.surfaceContainerHigh
   } else if (isDark) {
