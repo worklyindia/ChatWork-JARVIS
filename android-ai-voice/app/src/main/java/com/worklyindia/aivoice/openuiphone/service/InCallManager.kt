@@ -580,7 +580,8 @@ object InCallManager {
       return
     }
     val capabilities = active.details?.callCapabilities ?: 0
-    val canHold = capabilities and Call.Details.CAPABILITY_HOLD != 0
+    val holdCapabilities = Call.Details.CAPABILITY_HOLD or Call.Details.CAPABILITY_SUPPORT_HOLD
+    val canHold = (capabilities and holdCapabilities) != 0
     if (!canHold) {
       android.widget.Toast.makeText(context, "The active call or SIM network does not support call hold/add-call.", android.widget.Toast.LENGTH_LONG).show()
       return
