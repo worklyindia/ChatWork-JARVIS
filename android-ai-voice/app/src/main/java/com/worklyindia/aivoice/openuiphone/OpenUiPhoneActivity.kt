@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.worklyindia.aivoice.openuiphone.service.InCallManager
@@ -70,6 +71,8 @@ class OpenUiPhoneActivity : ComponentActivity() {
     InCallManager.init(this)
     viewModel.initPreferences(this)
     enableEdgeToEdge()
+    // Keep Phone call UI edge-to-edge; do not let the Activity reserve a second status-bar inset.
+    WindowCompat.setDecorFitsSystemWindows(window, false)
     applyHighestRefreshRate()
 
     lifecycleScope.launch {
