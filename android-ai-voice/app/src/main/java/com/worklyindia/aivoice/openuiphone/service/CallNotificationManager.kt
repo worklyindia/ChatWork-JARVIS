@@ -266,18 +266,19 @@ object CallNotificationManager {
     try {
       cancelIncomingNotification(context)
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-          return
-        }
-      }
+      val canPostNotification = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
       val notification = buildActiveCallNotification(context, number, name, durationSec, statusLabel)
-      val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-      notificationManager?.notify(ACTIVE_NOTIFICATION_ID, notification)
-
+      // A denied drawer permission must not prevent Telecom's ongoing phone-call
+      // foreground service from being promoted. Android controls notification
+      // visibility when POST_NOTIFICATIONS is denied.
       if (context is CallService) {
         context.startCallForeground(notification)
+      }
+      if (canPostNotification) {
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        notificationManager?.notify(ACTIVE_NOTIFICATION_ID, notification)
       }
     } catch (_: Exception) {}
   }
