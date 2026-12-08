@@ -34,6 +34,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <queries>
+        <package android:name="com.anindra.messages" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
@@ -76,6 +77,7 @@
         </service>
         <receiver android:name=".JarvisAwayCallReceiver" android:enabled="true" android:exported="true"><intent-filter><action android:name="android.intent.action.PHONE_STATE" /></intent-filter></receiver>
         <receiver android:name=".VoiceRelayNotificationRestoreReceiver" android:exported="false" />
+        <activity android:name=".PhoneOneUIActivity" android:exported="false" />
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />

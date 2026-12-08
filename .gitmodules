@@ -1,3 +1,7 @@
+[submodule "android-ai-voice/messages-app"]
+	path = android-ai-voice/messages-app
+	url = https://github.com/an1ndra/Messages.git
+	branch = Develop
 [submodule "android-ai-voice/external/qwen3-tts.cpp"]
 	path = android-ai-voice/external/qwen3-tts.cpp
 	url = https://github.com/Danmoreng/qwen3-tts.cpp.git
