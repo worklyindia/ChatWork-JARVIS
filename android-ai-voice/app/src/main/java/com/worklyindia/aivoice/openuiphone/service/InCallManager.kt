@@ -7,10 +7,13 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.OutcomeReceiver
 import android.os.PowerManager
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.util.Log
@@ -55,6 +58,8 @@ object InCallManager {
 
   private var currentCall: Call? = null
   private var callService: InCallService? = null
+  private var availableCallEndpoints: List<CallEndpoint> = emptyList()
+  private var currentCallEndpoint: CallEndpoint? = null
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
   private var dtmfTargetCall: Call? = null
@@ -83,6 +88,86 @@ object InCallManager {
   fun registerCallService(service: InCallService) {
     callService = service
     service.callAudioState?.let { updateAudioState(it) }
+    if (Build.VERSION.SDK_INT >= 34) {
+      runCatching { service.currentCallEndpoint }.getOrNull()?.let { updateCallEndpoint(it) }
+    }
+  }
+
+  fun updateAvailableCallEndpoints(endpoints: List<CallEndpoint>) {
+    availableCallEndpoints = endpoints.toList()
+    if (Build.VERSION.SDK_INT >= 34) {
+      callService?.let { service ->
+        runCatching { service.currentCallEndpoint }.getOrNull()?.let { updateCallEndpoint(it) }
+      }
+    }
+  }
+
+  fun updateCallEndpoint(endpoint: CallEndpoint) {
+    currentCallEndpoint = endpoint
+    val route = when (endpoint.endpointType) {
+      CallEndpoint.TYPE_SPEAKER -> CallAudioState.ROUTE_SPEAKER
+      CallEndpoint.TYPE_BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
+      CallEndpoint.TYPE_WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
+      else -> CallAudioState.ROUTE_EARPIECE
+    }
+    val isSpeaker = endpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+    val isBluetooth = endpoint.endpointType == CallEndpoint.TYPE_BLUETOOTH
+    _activeCall.update { current ->
+      current?.copy(
+        isSpeakerOn = isSpeaker,
+        isBluetoothConnected = isBluetooth,
+        audioRoute = route,
+        audioRouteName = endpoint.endpointName.toString(),
+        bluetoothDeviceName = if (isBluetooth) endpoint.endpointName.toString() else null
+      )
+    }
+    updateProximitySensor(isSpeakerOn = isSpeaker, isBluetoothOn = isBluetooth)
+    refreshCallNotification()
+  }
+
+  fun updateMuteState(isMuted: Boolean) {
+    _activeCall.update { it?.copy(isMuted = isMuted) }
+    refreshCallNotification()
+  }
+
+  private fun refreshCallNotification() {
+    val state = _activeCall.value ?: return
+    (callService ?: appContext)?.let { context ->
+      CallNotificationManager.showActiveCallNotification(
+        context = context,
+        number = state.number,
+        name = state.name,
+        durationSec = state.durationSeconds
+      )
+    }
+  }
+
+  private fun requestCallEndpoint(type: Int): Boolean {
+    val service = callService ?: return false
+    if (Build.VERSION.SDK_INT < 34) return false
+    val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == type } ?: return false
+    return try {
+      service.requestCallEndpointChange(
+        endpoint,
+        service.mainExecutor,
+        object : OutcomeReceiver<Void?, CallEndpointException> {
+          override fun onResult(result: Void?) {
+            updateCallEndpoint(endpoint)
+          }
+
+          override fun onError(error: CallEndpointException) {
+            Log.e("InCallManager", "Call audio endpoint request failed", error)
+            appContext?.let { context ->
+              android.widget.Toast.makeText(context, "Android could not change the call audio route.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+          }
+        }
+      )
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to request call audio endpoint", error)
+      false
+    }
   }
 
   fun unregisterCallService() {
@@ -642,6 +727,12 @@ object InCallManager {
   fun toggleSpeaker(): Boolean {
     val service = callService ?: return false
     if (findActiveTelecomCall() == null) return false
+    if (Build.VERSION.SDK_INT >= 34) {
+      val currentType = currentCallEndpoint?.endpointType
+        ?: runCatching { service.currentCallEndpoint.endpointType }.getOrNull()
+      val targetType = if (currentType == CallEndpoint.TYPE_SPEAKER) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_SPEAKER
+      if (requestCallEndpoint(targetType)) return true
+    }
     val currentRoute = runCatching { service.callAudioState?.route }.getOrNull()
       ?: _activeCall.value?.audioRoute
       ?: CallAudioState.ROUTE_EARPIECE
@@ -669,6 +760,13 @@ object InCallManager {
   }
 
   fun setAudioRoute(route: Int) {
+    val endpointType = when (route) {
+      CallAudioState.ROUTE_SPEAKER -> CallEndpoint.TYPE_SPEAKER
+      CallAudioState.ROUTE_BLUETOOTH -> CallEndpoint.TYPE_BLUETOOTH
+      CallAudioState.ROUTE_WIRED_HEADSET -> CallEndpoint.TYPE_WIRED_HEADSET
+      else -> CallEndpoint.TYPE_EARPIECE
+    }
+    if (Build.VERSION.SDK_INT >= 34 && requestCallEndpoint(endpointType)) return
     try {
       callService?.setAudioRoute(route)
     } catch (_: Exception) {}
