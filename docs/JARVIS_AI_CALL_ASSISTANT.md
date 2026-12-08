@@ -88,3 +88,31 @@ Still required before this is a complete usable calling feature:
 - If calls must arrive from ordinary mobile/landline numbers, a PSTN/SIP telephony provider and a phone number/call-forwarding route are additionally required. ChatWork app-to-app WebRTC alone cannot receive a normal carrier call.
 
 The SIM-call path remains experimental. Do not mark autonomous calling complete until both remote-to-AI and AI-to-remote audio paths are verified on supported devices and networks.
+
+
+## SIM-first implementation decision (2026-12-08)
+
+The user's selected target is ordinary carrier/SIM calling for both incoming and outgoing calls. The app-owned WebRTC work is not a substitute for this requirement and must not be presented as the SIM-call implementation.
+
+Target device for the first feasibility run: realme RMX3999, Android 16, 6 GB RAM.
+
+### Candidate paths to evaluate
+
+1. **Shizuku privileged receive-audio experiment:** evaluate the MIT-licensed `mojtaba-arvin/android-sim-call-recorder` as a research reference only. Its README describes a Shizuku `VOICE_CALL` capture backend, but explicitly says device/OEM behavior must be validated and two-way audio is not guaranteed. Do not copy code or claim this enables AI speech injection. Verify repository license and API independently before any reuse.
+2. **Speakerphone + microphone acoustic relay:** evaluate as a separate, visibly experimental mode. It may allow the phone microphone to hear the caller from the loudspeaker and the caller to hear JARVIS from the phone speaker/microphone path. This is susceptible to echo cancellation, feedback, room noise, volume, and OEM routing. It must never silently switch to speakerphone or activate without user consent.
+3. **AI TTS uplink:** a receive-only Shizuku recorder does not solve this. Do not report success until JARVIS's generated TTS is demonstrably audible to the remote caller. If the device cannot provide a verified uplink path, disable autonomous SIM-call replies rather than pretending the caller heard them.
+
+### On-device test sequence
+
+- User explicitly enables SIM AI test mode and acknowledges that the caller will be told an AI assistant is participating.
+- Start with a consenting second phone and short test calls; no default recording, no cloud upload, and no persistent audio storage.
+- Test inbound caller speech → JARVIS STT, then JARVIS TTS → remote caller independently.
+- Repeat on earpiece, speakerphone, wired headset and Bluetooth; record only pass/fail, route, latency and device diagnostics unless all participants explicitly consent to a test recording.
+- Only enable autonomous AI conversation for a route that passes both directions repeatedly. Otherwise show the exact unsupported route and keep manual call controls available.
+
+### Product behavior while SIM audio is unverified
+
+- Incoming SIM call: JARVIS may answer only after the user's explicit “JARVIS, call answer” command and existing briefing/confirmation policy.
+- Outgoing SIM call: JARVIS may initiate a normal carrier call only through the existing Telecom/dialer flow and applicable Android confirmation rules. AI conversation remains disabled until two-way audio is verified.
+- Never auto-answer arbitrary calls, never send a generated reply without verified uplink, and never claim the other party heard JARVIS unless the media path confirms it.
+- Shizuku is an optional, separately authorized advanced setup. It is not a normal Android permission and may need to be restarted after reboot. Wireless Debugging setup is performed on the phone; no laptop-free guarantee is made for every OEM build.
