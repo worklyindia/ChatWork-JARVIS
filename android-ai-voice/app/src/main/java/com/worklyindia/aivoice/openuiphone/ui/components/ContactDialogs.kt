@@ -176,7 +176,7 @@ fun ContactPickerDialog(
   Dialog(onDismissRequest = onDismiss) {
     Surface(
       shape = RoundedCornerShape(28.dp),
-      color = if (isM3E) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+      color = MaterialTheme.colorScheme.background,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 4.dp)
