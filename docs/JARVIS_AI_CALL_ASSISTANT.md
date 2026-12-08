@@ -1,0 +1,69 @@
+# JARVIS AI Call Assistant — implementation contract
+
+## User-approved behavior
+
+- The assistant must remain inactive for ordinary incoming and outgoing calls.
+- The user explicitly starts the feature by saying **“JARVIS, call answer”** while a call is ringing or connected.
+- JARVIS asks the user for a short briefing (what to tell the caller / goal / facts it may share). It must not invent details.
+- After the briefing is confirmed, JARVIS may converse with the caller autonomously, using the configured JARVIS AI provider, STT language and TTS language.
+- “JARVIS, stop” ends the AI hand-off and returns the conversation to the human. It must not disconnect the phone call.
+- The user can interrupt and take over at any time. Sensitive requests (OTP, passwords, banking credentials, payments, legal/medical commitments, or unknown authorization) must be handed back to the user.
+- Do not claim the call was answered, audio was heard, or a reply was delivered unless Telecom/audio state and the relevant media path confirm it.
+
+## Existing app integration points
+
+- `JarvisInCallService` / Telecom owns carrier-call state and answer/reject/disconnect controls.
+- `WakeWordAssistantService` owns the existing wake-word, speech recognition, selected AI provider and TTS conversation loop.
+- `CallService` / `InCallManager` also manages the dialer UI and call lifecycle. Avoid creating a second competing Telecom controller.
+- `JarvisCallActivity` is a separate foreground voice companion; it is not currently connected to carrier-call media.
+
+## Critical platform constraint — SIM calls
+
+The current app can control Telecom calls and audio routes, but the inspected code does not expose the remote caller's PCM audio to JARVIS or provide a supported way to inject generated TTS into the cellular-call uplink. Android restricts call-audio capture APIs such as VOICE_CALL/UPLINK/DOWNLINK to privileged/system components. Changing the audio route is not a two-way AI audio bridge.
+
+Therefore:
+1. Do not ship a fake “AI answered” state or claim full-duplex call conversation from the current InCallService.
+2. Evaluate an optional Shizuku-based call-audio capture experiment on the user's actual Android 16 device. Treat it as device/firmware dependent and opt-in; capture alone does not solve TTS uplink injection.
+3. Evaluate speakerphone + microphone acoustic relay only as an explicitly labelled experimental fallback. It can fail with earpieces/headsets, echo cancellation, noise, and OEM audio routing; never silently enable speakerphone.
+4. Do not add a recorder-only library and describe it as a complete voice bridge. Verify both caller-to-AI and AI-to-caller paths separately.
+5. If reliable SIM-call full duplex cannot be demonstrated on-device, keep the limitation visible and offer the app-owned VoIP path as the reliable architecture (ChatWork owns both media legs).
+
+## Delivery phases
+
+### Phase 1 — safe command and briefing state machine
+- Detect the explicit phrase only while a real call is ringing/active.
+- Require a fresh user briefing and confirmation before enabling any AI response.
+- Keep ordinary calls untouched; do not auto-answer on wake-word alone.
+- Add clear UI/notification state: Waiting for briefing → AI call mode active → Human takeover / stopped.
+- Add a persistent stop/takeover action and reset the state on call disconnect, process death, or call switch.
+- Unit-test state transitions and call-waiting/multi-call behavior.
+
+### Phase 2 — media feasibility spike (SIM)
+- Test caller downlink capture and local microphone/uplink independently on the target realme Android 16 device.
+- Record no audio by default; use short, in-memory test buffers with explicit user consent.
+- Measure latency, echo, route changes, Bluetooth/headset behavior, and call waiting.
+- Do not enable autonomous replies unless both media directions pass repeatable acceptance tests.
+
+### Phase 3 — full-duplex conversation
+- Connect verified inbound call audio to the existing STT → selected AI provider → selected TTS pipeline.
+- Route generated speech to the caller only through a verified uplink path.
+- Support interruption, human takeover, timeout, network loss, and safe fallback.
+- Add clear caller-facing disclosure that an AI assistant is participating, where appropriate.
+
+### Phase 4 — ChatWork VoIP
+- If SIM-call media access remains blocked/unreliable, implement an app-owned VoIP call path where ChatWork controls both audio tracks.
+- Complete licensing, privacy, bandwidth, and device compatibility review before choosing a third-party stack.
+
+## Acceptance criteria
+
+- No activation unless the exact user trigger is recognized during a call.
+- No autonomous reply before the user's briefing is captured and confirmed.
+- JARVIS hears the remote caller and the remote caller hears JARVIS on supported routes; prove both independently.
+- “JARVIS, stop” stops AI speech/listening without ending the underlying call.
+- User can take over immediately; AI never blocks manual keypad, mute, route, hold, or hang-up controls.
+- No call audio is uploaded or retained without explicit, informed consent.
+- Tests cover incoming/outgoing, Bluetooth, speaker, wired headset, call waiting, disconnection, permission denial, network loss, and service/process recreation.
+
+## Current implementation status
+
+Architecture/specification only. No runtime code has yet been changed for the call-audio bridge. The current Android platform limitation must be resolved by a real-device media-path proof before autonomous SIM-call conversation can be marked complete.
