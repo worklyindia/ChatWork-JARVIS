@@ -302,6 +302,8 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 dependencies {
     implementation(project(":duix-sdk"))
     implementation("com.google.android.exoplayer:exoplayer:2.14.2")
+    // Audio-only WebRTC media engine for ChatWork-owned VoIP calls (BSD-3-Clause upstream).
+    implementation("io.github.webrtc-sdk:android:150.7871.09")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
