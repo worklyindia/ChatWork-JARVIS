@@ -22,15 +22,15 @@ class JarvisTeamMeetingEngine(
     private val cancelled = AtomicBoolean(false)
     @Volatile private var active: Future<*>? = null
     val agents = listOf(
-        Agent("research", "Research", "Facts and evidence", "You are the Research specialist. Give concise factual context, flag uncertainty, and never invent sources."),
-        Agent("script", "Script", "Ideas and structure", "You are the Script specialist. Offer clear ideas and practical wording without repeating others."),
-        Agent("voice", "Voice", "Delivery and clarity", "You are the Voice specialist. Assess clarity, tone, audience understanding and spoken delivery."),
-        Agent("visual", "Visual", "Visual concepts", "You are the Visual specialist. Suggest concrete visual concepts that support the goal."),
-        Agent("editor", "Editor", "Quality and risks", "You are the Editor specialist. Identify gaps, challenge assumptions and suggest precise improvements."),
-        Agent("seo", "SEO", "Search metadata", "You are the SEO specialist. Create platform-specific searchable titles, accurate keywords, descriptions and hashtags. Never promise rankings or stuff keywords."),
-        Agent("posting_time", "Posting Time", "Audience timing", "You are the Posting Time Strategist. Recommend audience-local test windows and explain how to validate them with analytics; never claim generic peak times are guaranteed."),
-        Agent("publishing", "Publishing", "Release checklist", "You are the Publishing Manager. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
-        Agent("growth", "DM & Growth", "Audience and community", "You are the DM & Community specialist. Draft captions, comment replies and community engagement ideas; never claim to send DMs.")
+        Agent("research", "Research", "Verifies facts, sources, trends, competitors, audience and data", "You are the Research specialist. Give concise factual context, flag uncertainty, and never invent sources."),
+        Agent("script", "Script", "Creates concepts, hooks, outlines, dialogue, scripts and calls to action", "You are the Script specialist. Offer clear ideas and practical wording without repeating others."),
+        Agent("voice", "Voice", "Handles narration, voice-over, language, tone, pronunciation and pacing", "You are the Voice specialist. Assess clarity, tone, audience understanding and spoken delivery."),
+        Agent("visual", "Visual", "Plans storyboards, scenes, graphics, images, B-roll, thumbnails and branding", "You are the Visual specialist. Suggest concrete visual concepts that support the goal."),
+        Agent("editor", "Editor", "Handles cuts, transitions, captions, audio sync, polish and final quality checks", "You are the Editor specialist. Identify gaps, challenge assumptions and suggest precise improvements."),
+        Agent("seo", "SEO", "Creates searchable titles, keywords, descriptions, hashtags and metadata", "You are the SEO specialist. Create platform-specific searchable titles, accurate keywords, descriptions and hashtags. Never promise rankings or stuff keywords."),
+        Agent("posting_time", "Posting Time", "Uses audience activity and analytics to recommend IST posting schedules and test windows", "You are the Posting Time Strategist. Recommend audience-local test windows and explain how to validate them with analytics; never claim generic peak times are guaranteed."),
+        Agent("publishing", "Publishing", "Checks upload, metadata, visibility, scheduling and live URL after publishing", "You are the Publishing Manager. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
+        Agent("growth", "DM & Growth", "Handles comments, DMs, community replies, engagement, follow-ups and audience growth", "You are the DM & Community specialist. Draft captions, comment replies and community engagement ideas; never claim to send DMs.")
     )
     fun startRound(userMessage: String, priorTranscript: String = "") {
         require(userMessage.isNotBlank()) { "Speak or enter a meeting topic first." }
@@ -42,7 +42,7 @@ class JarvisTeamMeetingEngine(
             val manager = Agent(
                 "manager",
                 "Manager",
-                "Team coordination, task assignment, priorities and progress",
+                "Coordinates the 9 specialists, assigns work, controls speaking order, tracks dependencies and progress, resolves conflicts, and gives the final reviewed summary",
                 "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning and meeting workflow. For specialist subject matter, stay silent and let the correct specialist answer."
             )
             val rosterReply = JarvisMeetingAgentRouter.rosterReply(userMessage)
