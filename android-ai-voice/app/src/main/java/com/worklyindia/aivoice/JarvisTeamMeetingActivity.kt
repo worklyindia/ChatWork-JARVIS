@@ -309,10 +309,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
     val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
-    val allMeetingParticipants = listOf(
-        RoomPerson("Host", "You — meeting host and final decision-maker", true),
-        RoomPerson("Manager", "Coordinates all nine specialists, assignments, priorities and final review", providers.isNotEmpty())
-    ) + participants
+    // The app itself is the Manager; only the nine specialists are team members in the roster.
+    val allMeetingParticipants = participants
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -374,9 +372,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             micOn = managerSpeaking
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("Manager", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("ChatWork JARVIS", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (managerSpeaking) "Speaking" else "Listening",
+                            if (managerSpeaking) "Manager · coordinating" else "App Manager",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 10.sp
                         )
