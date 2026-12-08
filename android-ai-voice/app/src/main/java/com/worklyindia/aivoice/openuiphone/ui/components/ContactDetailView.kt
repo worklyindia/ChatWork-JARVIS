@@ -232,6 +232,31 @@ fun ContactDetailView(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        data?.email?.takeIf { it.isNotBlank() }?.let { emailAddress ->
+          Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+          ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+              Text("Email", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+              Text(emailAddress, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+            }
+          }
+        }
+        data?.extraDetails?.forEach { extra ->
+          Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+          ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+              Text(extra.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+              Text(extra.value, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+            }
+          }
+        }
+
         data?.phones?.takeIf { it.isNotEmpty() }?.let { phoneEntries ->
           Surface(
             shape = RoundedCornerShape(20.dp),
