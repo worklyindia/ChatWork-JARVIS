@@ -16,6 +16,19 @@ class JarvisMeetingAgentRouterTest {
         JarvisTeamMeetingEngine.Agent("growth", "DM & Growth", "Community", "")
     )
 
+    @Test fun teamRosterQuestionRoutesToManager() {
+        assertEquals(true, JarvisMeetingAgentRouter.isManagerRequest("Manager, team members kitne hain aur kaun kya kaam karta hai?"))
+    }
+
+    @Test fun specialistQuestionDoesNotRouteToManagerJustBecauseManagerIsMentioned() {
+        assertEquals(false, JarvisMeetingAgentRouter.isManagerRequest("Manager, SEO keywords for this reel batao"))
+        assertEquals("seo", JarvisMeetingAgentRouter.select("SEO keywords for this reel", agents).id)
+    }
+
+    @Test fun explicitSpecialistAddressWinsForSingleSpeaker() {
+        assertEquals("research", JarvisMeetingAgentRouter.select("Research tum batao, video trends kya hain?", agents).id)
+    }
+
     @Test fun videoEditingQuestionSelectsOnlyEditor() {
         assertEquals("editor", JarvisMeetingAgentRouter.select("Video editing kaise karu?", agents).id)
     }
