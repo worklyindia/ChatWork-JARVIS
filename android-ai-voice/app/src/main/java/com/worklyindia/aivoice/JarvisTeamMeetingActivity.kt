@@ -300,6 +300,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
     val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
+    val peopleParticipants = listOf(
+        RoomPerson("You", "HOST · Meeting owner and final approval", true),
+        RoomPerson("Manager", "Team coordination · Task assignment · Priorities · Progress", providers.isNotEmpty())
+    ) + participants
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -667,7 +671,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(participants) { person ->
+                        items(peopleParticipants) { person ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RoomAgentAvatar(
                                     person,
