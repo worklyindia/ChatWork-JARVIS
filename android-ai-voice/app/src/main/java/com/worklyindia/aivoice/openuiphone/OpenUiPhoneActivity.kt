@@ -19,7 +19,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -121,15 +129,26 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
         Surface(
           modifier = Modifier.fillMaxSize(),
-          color = androidx.compose.material3.MaterialTheme.colorScheme.background
+          color = phoneBackgroundColor
         ) {
-          DialerScreen(
-            viewModel = viewModel,
-            onRequestDefaultDialer = {
-              requestDefaultDialerRole(forcePrompt = true, notifyIfAlreadyDefault = true)
-              checkOverlayPermission(forcePrompt = true)
-            }
-          )
+          Box(modifier = Modifier.fillMaxSize()) {
+            DialerScreen(
+              viewModel = viewModel,
+              onRequestDefaultDialer = {
+                requestDefaultDialerRole(forcePrompt = true, notifyIfAlreadyDefault = true)
+                checkOverlayPermission(forcePrompt = true)
+              }
+            )
+            // Draw a solid theme-colour strip behind the status icons. This also
+            // prevents a custom wallpaper from tinting the system status-bar area.
+            Box(
+              modifier = Modifier
+                .align(androidx.compose.ui.Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+                .background(phoneBackgroundColor)
+            )
+          }
         }
       }
     }
