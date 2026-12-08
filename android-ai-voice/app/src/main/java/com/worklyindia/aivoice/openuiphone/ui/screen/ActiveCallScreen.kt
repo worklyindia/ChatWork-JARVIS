@@ -12,6 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,6 +76,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -141,12 +148,16 @@ fun ActiveCallScreen(
     }
   }
 
+  val ambient = rememberInfiniteTransition(label = "call-ambient-glow")
+  val ambientAlpha by ambient.animateFloat(0.025f, 0.085f, infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ambient-alpha")
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(MaterialTheme.colorScheme.background)
       .testTag("active_call_screen")
   ) {
+    Box(Modifier.align(Alignment.TopStart).offset(x = (-150).dp, y = (-120).dp).size(390.dp).background(Brush.radialGradient(listOf(Color(0xFF0A84FF).copy(alpha = ambientAlpha), Color.Transparent)), CircleShape))
+    Box(Modifier.align(Alignment.BottomEnd).offset(x = 150.dp, y = 130.dp).size(360.dp).background(Brush.radialGradient(listOf(Color(0xFFE4572E).copy(alpha = ambientAlpha * 0.65f), Color.Transparent)), CircleShape))
 
     Column(
       modifier = Modifier
