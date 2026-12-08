@@ -56,7 +56,7 @@ fun GroupNameDialog(
   Dialog(onDismissRequest = onDismiss) {
     Surface(
       shape = RoundedCornerShape(if (isM3E) 28.dp else 24.dp),
-      color = if (isM3E) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface,
+      color = MaterialTheme.colorScheme.background,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 4.dp)
@@ -143,7 +143,10 @@ fun ConfirmActionDialog(
     },
     dismissButton = {
       TextButton(onClick = onDismiss) { Text("Cancel") }
-    }
+    },
+    containerColor = MaterialTheme.colorScheme.background,
+    titleContentColor = MaterialTheme.colorScheme.onBackground,
+    textContentColor = MaterialTheme.colorScheme.onBackground
   )
 }
 
@@ -292,7 +295,7 @@ fun ContactSinglePickerDialog(
   Dialog(onDismissRequest = onDismiss) {
     Surface(
       shape = RoundedCornerShape(28.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      color = MaterialTheme.colorScheme.background,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 4.dp)
