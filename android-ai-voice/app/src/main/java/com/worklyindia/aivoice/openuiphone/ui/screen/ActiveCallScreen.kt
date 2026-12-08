@@ -4,14 +4,20 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,9 +32,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,12 +55,15 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,16 +75,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +92,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.worklyindia.aivoice.R
 import com.worklyindia.aivoice.openuiphone.service.InCallManager
+import com.worklyindia.aivoice.openuiphone.model.ContactItem
+import com.worklyindia.aivoice.openuiphone.ui.components.ContactDetailView
 import com.worklyindia.aivoice.openuiphone.ui.theme.DialerGreen
 import com.worklyindia.aivoice.openuiphone.ui.theme.DialerRed
 import com.worklyindia.aivoice.openuiphone.ui.theme.AppThemeMode
@@ -88,7 +103,8 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveCallScreen(
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  contacts: List<ContactItem> = emptyList()
 ) {
   val activeCall by InCallManager.activeCall.collectAsState()
   val context = LocalContext.current
@@ -97,12 +113,14 @@ fun ActiveCallScreen(
 
   val call = activeCall!!
   var showDtmfDialpad by remember { mutableStateOf(false) }
+  var showAddCallDialog by remember { mutableStateOf(false) }
+  var additionalCallNumber by remember { mutableStateOf("") }
+  var contactSearch by remember { mutableStateOf("") }
   var showMoreMenu by remember { mutableStateOf(false) }
   var showContactDetailsDialog by remember { mutableStateOf(false) }
+  var viewContactItem by remember { mutableStateOf<ContactItem?>(null) }
+  val isM3E = LocalAppThemeMode.current == AppThemeMode.MATERIAL_3_EXPRESSIVE
   var showAudioRoutePicker by remember { mutableStateOf(false) }
-
-  BackHandler(enabled = true) {
-  }
 
   val photoBitmap = remember(call.photoUri) {
     if (!call.photoUri.isNullOrEmpty()) {
@@ -129,47 +147,21 @@ fun ActiveCallScreen(
           String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
         }
       }
+      Call.STATE_HOLDING -> "On hold"
       else -> "Ending call..."
     }
   }
 
-  val wallpaperActive = com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current
-
+  val ambient = rememberInfiniteTransition(label = "call-ambient-glow")
+  val ambientAlpha by ambient.animateFloat(0.025f, 0.085f, infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ambient-alpha")
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(if (wallpaperActive) Color.Transparent else MaterialTheme.colorScheme.background)
+      .background(MaterialTheme.colorScheme.background)
       .testTag("active_call_screen")
   ) {
-    if (photoBitmap != null) {
-      Image(
-        bitmap = photoBitmap,
-        contentDescription = null,
-        modifier = Modifier
-          .fillMaxSize()
-          .blur(40.dp),
-        contentScale = ContentScale.Crop
-      )
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(Color.Black.copy(alpha = 0.65f))
-      )
-    } else {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              colors = listOf(
-                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.72f else 1f),
-                MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.80f else 1f),
-                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.88f else 1f)
-              )
-            )
-          )
-      )
-    }
+    Box(Modifier.align(Alignment.TopStart).offset(x = (-150).dp, y = (-120).dp).size(390.dp).background(Brush.radialGradient(listOf(Color(0xFF0A84FF).copy(alpha = ambientAlpha), Color.Transparent)), CircleShape))
+    Box(Modifier.align(Alignment.BottomEnd).offset(x = 150.dp, y = 130.dp).size(360.dp).background(Brush.radialGradient(listOf(Color(0xFFE4572E).copy(alpha = ambientAlpha * 0.65f), Color.Transparent)), CircleShape))
 
     Column(
       modifier = Modifier
@@ -187,7 +179,7 @@ fun ActiveCallScreen(
           text = call.name.ifEmpty { call.number },
           fontSize = 32.sp,
           fontWeight = FontWeight.Bold,
-          color = if (wallpaperActive) Color.White else MaterialTheme.colorScheme.onSurface,
+          color = MaterialTheme.colorScheme.onSurface,
           textAlign = TextAlign.Center,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis
@@ -198,7 +190,7 @@ fun ActiveCallScreen(
         Text(
           text = "${englishPhoneType(call.phoneType)} ${call.number}",
           fontSize = 15.sp,
-          color = if (wallpaperActive) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(14.dp))
@@ -206,7 +198,7 @@ fun ActiveCallScreen(
           modifier = Modifier
             .size(76.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f)),
+            .background(Color.Transparent),
           contentAlignment = Alignment.Center
         ) {
           if (photoBitmap != null) {
@@ -217,11 +209,11 @@ fun ActiveCallScreen(
               contentScale = ContentScale.Crop
             )
           } else {
-            Icon(
-              imageVector = Icons.Rounded.Person,
-              contentDescription = "Contact profile",
-              tint = Color.White.copy(alpha = 0.85f),
-              modifier = Modifier.size(42.dp)
+            Image(
+              painter = painterResource(R.drawable.ic_chatwork_logo_foreground),
+              contentDescription = "ChatWork profile logo",
+              modifier = Modifier.fillMaxSize().padding(12.dp),
+              contentScale = ContentScale.Fit
             )
           }
         }
@@ -328,7 +320,7 @@ fun ActiveCallScreen(
               icon = Icons.Rounded.Add,
               label = stringResource(R.string.opui_add_call),
               isActive = false,
-              onClick = {}
+              onClick = { showAddCallDialog = true }
             )
 
             CallGridButton(
@@ -337,7 +329,7 @@ fun ActiveCallScreen(
               isActive = call.isMuted,
               activeBgColor = MaterialTheme.colorScheme.primaryContainer,
               activeIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              onClick = { InCallManager.toggleMute() }
+              onClick = { if (!InCallManager.toggleMute()) android.widget.Toast.makeText(context, "Call audio service is unavailable. Reopen the ChatWork call screen.", android.widget.Toast.LENGTH_SHORT).show() }
             )
 
             CallGridButton(
@@ -363,7 +355,7 @@ fun ActiveCallScreen(
               isActive = call.isSpeakerOn,
               activeBgColor = Color.White,
               activeIconColor = Color.Black,
-              onClick = { InCallManager.toggleSpeaker() }
+              onClick = { if (!InCallManager.toggleSpeaker()) android.widget.Toast.makeText(context, "Call audio service is unavailable. Reopen the ChatWork call screen.", android.widget.Toast.LENGTH_SHORT).show() }
             )
 
             CallGridButton(
@@ -416,6 +408,7 @@ fun ActiveCallScreen(
     ) {
       InCallDtmfDialpad(
         dtmfDigits = call.dtmfDigits,
+        dtmfStatus = call.dtmfStatus,
         onDigitClick = { digit ->
           InCallManager.sendDtmfDigit(digit[0])
         },
@@ -427,7 +420,7 @@ fun ActiveCallScreen(
     if (showMoreMenu) {
       ModalBottomSheet(
         onDismissRequest = { showMoreMenu = false },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.background
       ) {
         Column(
           modifier = Modifier
@@ -442,13 +435,31 @@ fun ActiveCallScreen(
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
           )
 
+          if (InCallManager.canMergeCalls()) {
+            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+              showMoreMenu = false
+              InCallManager.mergeCalls(context)
+            }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Rounded.Call, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+              Spacer(Modifier.width(16.dp))
+              Text("Merge calls", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+          }
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
               .clickable {
                 showMoreMenu = false
-                showContactDetailsDialog = true
+                val contact = runCatching {
+                  com.worklyindia.aivoice.openuiphone.repository.ContactsRepository.findContactForNumber(context, call.number)
+                }.getOrNull()
+                if (contact != null) {
+                  // Open the same in-app contact detail/photo page used by the Contacts tab.
+                  viewContactItem = contact
+                } else {
+                  showContactDetailsDialog = true
+                }
               }
               .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -484,13 +495,13 @@ fun ActiveCallScreen(
             Icon(
               imageVector = Icons.Rounded.Send,
               contentDescription = null,
-              tint = Color.White,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
               text = stringResource(R.string.opui_send_message),
-              color = Color.White,
+              color = MaterialTheme.colorScheme.onSurface,
               fontSize = 16.sp,
               fontWeight = FontWeight.Medium
             )
@@ -504,7 +515,7 @@ fun ActiveCallScreen(
     if (showAudioRoutePicker) {
       ModalBottomSheet(
         onDismissRequest = { showAudioRoutePicker = false },
-        containerColor = Color(0xFF1F1F2C)
+        containerColor = MaterialTheme.colorScheme.background
       ) {
         Column(
           modifier = Modifier
@@ -513,7 +524,7 @@ fun ActiveCallScreen(
         ) {
           Text(
             text = stringResource(R.string.opui_audio_source),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
@@ -556,6 +567,92 @@ fun ActiveCallScreen(
       }
     }
 
+    if (showAddCallDialog) {
+      ModalBottomSheet(
+        onDismissRequest = { showAddCallDialog = false; contactSearch = "" },
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = null
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Text("Add call", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+          OutlinedTextField(
+            value = additionalCallNumber,
+            onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) },
+            label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+          )
+          OutlinedTextField(
+            value = contactSearch, onValueChange = { contactSearch = it },
+            label = { Text("Search saved contacts") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+          )
+          val matches = contacts.filter {
+            contactSearch.isBlank() || it.name.contains(contactSearch, ignoreCase = true) || it.number.contains(contactSearch)
+          }.take(30)
+          Column(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 340.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+          ) {
+            matches.forEach { contact ->
+              Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                  .clickable { additionalCallNumber = contact.number }
+                  .padding(horizontal = 8.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(Modifier.weight(1f)) {
+                  Text(contact.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                  Text(contact.number, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+                Text(if (additionalCallNumber == contact.number) "Selected" else "Select",
+                  color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+              }
+            }
+            if (matches.isEmpty()) Text("No saved contact found", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+          }
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+              val numberToSave = additionalCallNumber.trim()
+              if (numberToSave.isNotBlank()) {
+                val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                  .putExtra(ContactsContract.Intents.Insert.PHONE, numberToSave)
+                runCatching { context.startActivity(intent) }
+                  .onFailure { android.widget.Toast.makeText(context, "Could not open contact save screen.", android.widget.Toast.LENGTH_LONG).show() }
+              }
+            }, enabled = additionalCallNumber.isNotBlank()) { Text("Save contact") }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showAddCallDialog = false; contactSearch = "" }) { Text("Cancel") }
+            Button(enabled = additionalCallNumber.isNotBlank(), onClick = {
+              val number = additionalCallNumber.trim()
+              showAddCallDialog = false
+              additionalCallNumber = ""
+              contactSearch = ""
+              InCallManager.startAdditionalCall(context, number)
+            }) { Text("Call") }
+          }
+        }
+      }
+    }
+    viewContactItem?.let { contact ->
+      Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ContactDetailView(
+          contact = contact,
+          isM3E = isM3E,
+          onBack = { viewContactItem = null },
+          onCall = { number, _, _ -> InCallManager.startAdditionalCall(context, number) },
+          onMessage = { number ->
+            runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number"))) }
+          },
+          onEdit = {
+            val editUri = android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id)
+            runCatching { context.startActivity(Intent(Intent.ACTION_EDIT, editUri)) }
+          },
+          onChanged = {},
+          onDeleted = { viewContactItem = null }
+        )
+      }
+    }
     if (showContactDetailsDialog) {
       ContactDetailsDialog(
         name = call.name,
@@ -662,6 +759,7 @@ private fun AudioRouteItem(
 @Composable
 private fun InCallDtmfDialpad(
   dtmfDigits: String,
+  dtmfStatus: String,
   onDigitClick: (String) -> Unit,
   onClearDigits: () -> Unit,
   onDismiss: () -> Unit
@@ -671,7 +769,7 @@ private fun InCallDtmfDialpad(
       .fillMaxWidth()
       .padding(12.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background)
   ) {
     Column(
       modifier = Modifier
@@ -715,6 +813,10 @@ private fun InCallDtmfDialpad(
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center
         )
+      }
+
+      if (dtmfStatus.isNotBlank()) {
+        Text(dtmfStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center)
       }
 
       Spacer(modifier = Modifier.height(12.dp))
@@ -781,7 +883,7 @@ private fun ContactDetailsDialog(
       .fillMaxWidth(0.85f)
       .padding(16.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background)
   ) {
     Column(
       modifier = Modifier

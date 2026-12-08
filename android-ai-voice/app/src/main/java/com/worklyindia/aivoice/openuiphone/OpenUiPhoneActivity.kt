@@ -98,6 +98,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
     com.worklyindia.aivoice.openuiphone.ui.theme.ThemeManager.init(this)
     com.worklyindia.aivoice.openuiphone.util.ContactsStorageStore.init(this)
     handleAnswerIntent(intent)
+    handleCallScreenIntent(intent)
     handleDialOrCallIntent(intent)
 
     setContent {
@@ -149,7 +150,15 @@ class OpenUiPhoneActivity : ComponentActivity() {
       enableLockScreenFlags()
     }
     handleAnswerIntent(intent)
+    handleCallScreenIntent(intent)
     handleDialOrCallIntent(intent)
+  }
+
+  private fun handleCallScreenIntent(intent: Intent?) {
+    if (intent?.action == "ACTION_SHOW_ACTIVE_CALL") {
+      InCallManager.requestCallScreen()
+      intent.action = null
+    }
   }
 
   private fun handleAnswerIntent(intent: Intent?) {
@@ -239,17 +248,8 @@ class OpenUiPhoneActivity : ComponentActivity() {
   override fun onPause() {
     super.onPause()
     com.worklyindia.aivoice.openuiphone.service.AppVisibility.isForeground = false
-    // Keep call controls available while the user is in other apps: the island
-    // becomes a compact in-call card (speaker / mute / end).
-    val state = com.worklyindia.aivoice.openuiphone.service.InCallManager.activeCall.value
-    val ongoing = state != null && (
-      state.state == android.telecom.Call.STATE_ACTIVE ||
-        state.state == android.telecom.Call.STATE_DIALING ||
-        state.state == android.telecom.Call.STATE_CONNECTING
-      )
-    if (ongoing && state != null) {
-      com.worklyindia.aivoice.openuiphone.service.IncomingCallOverlay.showActive(this, state)
-    }
+    // Ongoing calls stay available through the persistent system call notification.
+    // Do not create a floating mini-call overlay when the host leaves this screen.
   }
 
   private fun requestCallLogPermissionIfNeeded() {

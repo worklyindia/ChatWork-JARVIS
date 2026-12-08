@@ -65,7 +65,6 @@ fun AboutOpenUiDialog(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
-  val isDark = isSystemInDarkTheme()
   val githubUrl = "https://github.com/Open-UI-Project"
 
   val openGithub = {
@@ -77,9 +76,9 @@ fun AboutOpenUiDialog(
     } catch (_: Exception) {}
   }
 
-  val cardBg = if (isDark) Color(0xFF1E1E24) else Color(0xFFFFFFFF)
-  val secondaryBg = if (isDark) Color(0xFF292932) else Color(0xFFF2F2F7)
-  val textMuted = if (isDark) Color(0xFFA0A0AB) else Color(0xFF6E6E73)
+  val cardBg = MaterialTheme.colorScheme.background
+  val secondaryBg = MaterialTheme.colorScheme.surfaceVariant
+  val textMuted = MaterialTheme.colorScheme.onSurfaceVariant
   val brandBlue = Color(0xFF2979FF)
 
   val familyPrefix = stringResource(R.string.opui_about_app_family)
@@ -217,22 +216,19 @@ fun AboutOpenUiDialog(
               icon = Icons.Rounded.Code,
               title = stringResource(R.string.opui_open_source),
               modifier = Modifier.weight(1f),
-              bg = secondaryBg,
-              isDark = isDark
+              bg = secondaryBg
             )
             FeatureBadge(
               icon = Icons.Rounded.Security,
               title = stringResource(R.string.opui_no_tracking),
               modifier = Modifier.weight(1f),
-              bg = secondaryBg,
-              isDark = isDark
+              bg = secondaryBg
             )
             FeatureBadge(
               icon = Icons.Rounded.Favorite,
               title = stringResource(R.string.opui_community),
               modifier = Modifier.weight(1f),
-              bg = secondaryBg,
-              isDark = isDark
+              bg = secondaryBg
             )
           }
 
@@ -310,7 +306,6 @@ private fun FeatureBadge(
   icon: ImageVector,
   title: String,
   bg: Color,
-  isDark: Boolean,
   modifier: Modifier = Modifier
 ) {
   Column(
@@ -331,7 +326,7 @@ private fun FeatureBadge(
       text = title,
       fontSize = 11.sp,
       fontWeight = FontWeight.Medium,
-      color = if (isDark) Color.White else Color.Black,
+      color = MaterialTheme.colorScheme.onSurface,
       textAlign = TextAlign.Center
     )
   }

@@ -83,7 +83,6 @@ import com.worklyindia.aivoice.openuiphone.util.AppBackgroundType
 fun SettingsDialog(onDismiss: () -> Unit) {
   val context = LocalContext.current
   val currentThemeMode by ThemeManager.themeMode.collectAsState()
-  val isDark = isSystemInDarkTheme()
 
   val backgroundVersion by AppBackgroundStore.version.collectAsState()
   val backgroundFile = remember(backgroundVersion) { AppBackgroundStore.file(context) }
@@ -112,9 +111,9 @@ fun SettingsDialog(onDismiss: () -> Unit) {
   }
 
   val isM3E = currentThemeMode == AppThemeMode.MATERIAL_3_EXPRESSIVE
-  val dialogBg = if (isM3E) MaterialTheme.colorScheme.surface else if (isDark) Color(0xFF1E1E28) else Color(0xFFF7F7FA)
-  val cardBg = if (isM3E) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else if (isDark) Color(0xFF282836) else Color(0xFFFFFFFF)
-  val textMuted = if (isM3E) MaterialTheme.colorScheme.onSurfaceVariant else if (isDark) Color(0xFFAAAAAA) else Color(0xFF777777)
+  val dialogBg = MaterialTheme.colorScheme.background
+  val cardBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isM3E) 0.5f else 0.72f)
+  val textMuted = MaterialTheme.colorScheme.onSurfaceVariant
 
   Dialog(onDismissRequest = onDismiss) {
     Surface(

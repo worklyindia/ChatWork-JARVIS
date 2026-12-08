@@ -174,15 +174,7 @@ fun ContactsScreen(
     Manifest.permission.READ_CONTACTS
   ) == PackageManager.PERMISSION_GRANTED
 
-  val screenBg = if (com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current) {
-    Color.Transparent
-  } else if (isM3E) {
-    MaterialTheme.colorScheme.background
-  } else if (isDark) {
-    PureBlackBackground
-  } else {
-    LightBackground
-  }
+  val screenBg = MaterialTheme.colorScheme.background
   val cardBg = if (isM3E) {
     MaterialTheme.colorScheme.surfaceContainerHigh
   } else if (isDark) {
@@ -721,7 +713,7 @@ private fun MainContactsView(
         DropdownMenu(
           expanded = isStorageMenuExpanded,
           onDismissRequest = { isStorageMenuExpanded = false },
-          modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+          modifier = Modifier.background(MaterialTheme.colorScheme.background)
         ) {
           DropdownMenuItem(
             text = { Text("On this phone", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
@@ -812,7 +804,7 @@ private fun MainContactsView(
         DropdownMenu(
           expanded = isMenuExpanded,
           onDismissRequest = { isMenuExpanded = false },
-          modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+          modifier = Modifier.background(MaterialTheme.colorScheme.background)
         ) {
           DropdownMenuItem(
             text = {

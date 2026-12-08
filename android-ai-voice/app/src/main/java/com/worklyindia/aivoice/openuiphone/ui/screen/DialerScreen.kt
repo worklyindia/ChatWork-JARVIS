@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.worklyindia.aivoice.R
 import com.worklyindia.aivoice.openuiphone.model.DialerTab
@@ -113,6 +115,16 @@ fun DialerScreen(
   onRequestDefaultDialer: () -> Unit = {}
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner) {
+    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+      if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) viewModel.loadContacts(context)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
   val isDark = isSystemInDarkTheme()
   val rawNumber by viewModel.rawNumber.collectAsStateWithLifecycle()
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -126,6 +138,10 @@ fun DialerScreen(
   val activeCallState by InCallManager.activeCall.collectAsStateWithLifecycle()
   var expandIncomingCallToFullScreen by remember { mutableStateOf(false) }
   var callUiMinimized by remember { mutableStateOf(false) }
+
+  LaunchedEffect(Unit) {
+    InCallManager.callScreenRequests.collect { callUiMinimized = false }
+  }
   var pendingAddNumber by remember { mutableStateOf<String?>(null) }
   var pickerNumber by remember { mutableStateOf<String?>(null) }
 
@@ -200,15 +216,7 @@ fun DialerScreen(
   val bottomUiPadding = navigationBarHeight + 8.dp
   val systemNavBarPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-  val backgroundColor = if (LocalAppWallpaperActive.current) {
-    Color.Transparent
-  } else if (isM3E) {
-    MaterialTheme.colorScheme.background
-  } else when {
-    !isDark -> LightBackground
-    selectedTab == DialerTab.DIALPAD -> DarkBackground
-    else -> PureBlackBackground
-  }
+  val backgroundColor = MaterialTheme.colorScheme.background
 
   // The Phone Activity's content is already laid out below the status bar
   // on the supported device window configuration. Do not add another top
@@ -297,7 +305,7 @@ fun DialerScreen(
               DropdownMenu(
                 expanded = isMenuExpanded,
                 onDismissRequest = { isMenuExpanded = false },
-                modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                modifier = Modifier.background(MaterialTheme.colorScheme.background)
               ) {
                 DropdownMenuItem(
                   text = { Text("Settings", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
@@ -552,14 +560,6 @@ fun DialerScreen(
       !callUiMinimized &&
       (!isIncomingRinging || isLocked || expandIncomingCallToFullScreen)
 
-    if (activeCallState != null && !callDisconnected && callUiMinimized) {
-      ReturnToCallChip(
-        state = activeCallState!!,
-        onOpen = { callUiMinimized = false },
-        modifier = Modifier.align(Alignment.TopCenter)
-      )
-    }
-
     AnimatedVisibility(
       visible = showFullScreenCall,
       enter = slideInVertically(
@@ -578,14 +578,14 @@ fun DialerScreen(
         animationSpec = tween(250)
       )
     ) {
-      ActiveCallScreen()
+      ActiveCallScreen(contacts = contacts)
     }
 
     val sheetNumber = pendingAddNumber
     if (sheetNumber != null) {
       androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = { pendingAddNumber = null },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.background
       ) {
         Column(
           modifier = Modifier
@@ -854,82 +854,20 @@ private fun DialpadContent(
 }
 
 @Composable
-private fun ReturnToCallChip(
-  state: com.worklyindia.aivoice.openuiphone.service.ActiveCallState,
-  onOpen: () -> Unit,
-  modifier: Modifier = Modifier
-) {
-  val minutes = state.durationSeconds / 60
-  val seconds = state.durationSeconds % 60
-  val duration = String.format("%02d:%02d", minutes, seconds)
-
-  Surface(
-    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    shadowElevation = 10.dp,
-    modifier = modifier
-      .padding(top = 8.dp)
-      .clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = androidx.compose.material3.ripple(color = MaterialTheme.colorScheme.primary)
-      ) { onOpen() }
-      .testTag("return_to_call_chip")
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Icon(
-        imageVector = Icons.Rounded.Phone,
-        contentDescription = null,
-        tint = com.worklyindia.aivoice.openuiphone.ui.theme.DialerGreen,
-        modifier = Modifier.size(18.dp)
-      )
-      Spacer(modifier = Modifier.width(8.dp))
-      Text(
-        text = state.name.ifBlank { state.number },
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-      )
-      Spacer(modifier = Modifier.width(8.dp))
-      Text(
-        text = duration,
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-      )
-    }
-  }
-}
-
-@Composable
 private fun AddNumberSheetRow(
   icon: androidx.compose.ui.graphics.vector.ImageVector,
   title: String,
   onClick: () -> Unit
 ) {
   Row(
-    modifier = Modifier
-      .fillMaxWidth()
+    modifier = Modifier.fillMaxWidth()
       .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
       .clickable(onClick = onClick)
       .padding(horizontal = 8.dp, vertical = 12.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.size(22.dp)
-    )
+    Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
     Spacer(modifier = Modifier.width(14.dp))
-    Text(
-      text = title,
-      fontSize = 15.sp,
-      fontWeight = FontWeight.Medium,
-      color = MaterialTheme.colorScheme.onSurface
-    )
+    Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
   }
 }

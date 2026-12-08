@@ -61,7 +61,7 @@ fun BackgroundCropDialog(
   Dialog(onDismissRequest = onDismiss) {
     Surface(
       shape = RoundedCornerShape(24.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      color = MaterialTheme.colorScheme.background,
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 4.dp)

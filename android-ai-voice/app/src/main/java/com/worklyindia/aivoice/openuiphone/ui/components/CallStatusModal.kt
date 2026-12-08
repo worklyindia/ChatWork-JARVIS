@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,8 +44,7 @@ fun CallStatusModal(
   onEndCall: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val isDark = isSystemInDarkTheme()
-  val cardBg = if (isDark) Color(0xFF222226) else Color.White
+  val cardBg = MaterialTheme.colorScheme.background
 
   AnimatedVisibility(
     visible = status is CallStatus.Calling,

@@ -7,10 +7,13 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.OutcomeReceiver
 import android.os.PowerManager
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.util.Log
@@ -21,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,17 +45,25 @@ data class ActiveCallState(
   val audioRouteName: String = "Разговорный динамик",
   val isBluetoothConnected: Boolean = false,
   val bluetoothDeviceName: String? = null,
-  val dtmfDigits: String = ""
+  val dtmfDigits: String = "",
+  val dtmfStatus: String = ""
 )
 
 object InCallManager {
   private val _activeCall = MutableStateFlow<ActiveCallState?>(null)
   val activeCall: StateFlow<ActiveCallState?> = _activeCall.asStateFlow()
+  private val _callScreenRequests = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+  val callScreenRequests: SharedFlow<Unit> = _callScreenRequests
+
+  fun requestCallScreen() { _callScreenRequests.tryEmit(Unit) }
 
   private var currentCall: Call? = null
   private var callService: InCallService? = null
+  private var availableCallEndpoints: List<CallEndpoint> = emptyList()
+  private var currentCallEndpoint: CallEndpoint? = null
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
+  private var dtmfTargetCall: Call? = null
   // DTMF commands must be serialized: Telecom forwards play/stop in call order.
   private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
@@ -76,6 +89,86 @@ object InCallManager {
   fun registerCallService(service: InCallService) {
     callService = service
     service.callAudioState?.let { updateAudioState(it) }
+    if (Build.VERSION.SDK_INT >= 34) {
+      runCatching { service.currentCallEndpoint }.getOrNull()?.let { updateCallEndpoint(it) }
+    }
+  }
+
+  fun updateAvailableCallEndpoints(endpoints: List<CallEndpoint>) {
+    availableCallEndpoints = endpoints.toList()
+    if (Build.VERSION.SDK_INT >= 34) {
+      callService?.let { service ->
+        runCatching { service.currentCallEndpoint }.getOrNull()?.let { updateCallEndpoint(it) }
+      }
+    }
+  }
+
+  fun updateCallEndpoint(endpoint: CallEndpoint) {
+    currentCallEndpoint = endpoint
+    val route = when (endpoint.endpointType) {
+      CallEndpoint.TYPE_SPEAKER -> CallAudioState.ROUTE_SPEAKER
+      CallEndpoint.TYPE_BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
+      CallEndpoint.TYPE_WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
+      else -> CallAudioState.ROUTE_EARPIECE
+    }
+    val isSpeaker = endpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+    val isBluetooth = endpoint.endpointType == CallEndpoint.TYPE_BLUETOOTH
+    _activeCall.update { current ->
+      current?.copy(
+        isSpeakerOn = isSpeaker,
+        isBluetoothConnected = isBluetooth,
+        audioRoute = route,
+        audioRouteName = endpoint.endpointName.toString(),
+        bluetoothDeviceName = if (isBluetooth) endpoint.endpointName.toString() else null
+      )
+    }
+    updateProximitySensor(isSpeakerOn = isSpeaker, isBluetoothOn = isBluetooth)
+    refreshCallNotification()
+  }
+
+  fun updateMuteState(isMuted: Boolean) {
+    _activeCall.update { it?.copy(isMuted = isMuted) }
+    refreshCallNotification()
+  }
+
+  private fun refreshCallNotification() {
+    val state = _activeCall.value ?: return
+    (callService ?: appContext)?.let { context ->
+      CallNotificationManager.showActiveCallNotification(
+        context = context,
+        number = state.number,
+        name = state.name,
+        durationSec = state.durationSeconds
+      )
+    }
+  }
+
+  private fun requestCallEndpoint(type: Int): Boolean {
+    val service = callService ?: return false
+    if (Build.VERSION.SDK_INT < 34) return false
+    val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == type } ?: return false
+    return try {
+      service.requestCallEndpointChange(
+        endpoint,
+        service.mainExecutor,
+        object : OutcomeReceiver<Void?, CallEndpointException> {
+          override fun onResult(result: Void?) {
+            updateCallEndpoint(endpoint)
+          }
+
+          override fun onError(error: CallEndpointException) {
+            Log.e("InCallManager", "Call audio endpoint request failed", error)
+            appContext?.let { context ->
+              android.widget.Toast.makeText(context, "Android could not change the call audio route.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+          }
+        }
+      )
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to request call audio endpoint", error)
+      false
+    }
   }
 
   fun unregisterCallService() {
@@ -123,17 +216,51 @@ object InCallManager {
   }
 
   fun onCallRemoved(call: Call) {
-    if (currentCall == call) {
-      call.unregisterCallback(callCallback)
+    // Every Telecom Call gets this shared callback; always unregister the removed
+    // instance, even when a second call replaced currentCall.
+    call.unregisterCallback(callCallback)
+    if (dtmfTargetCall === call) {
       try { call.stopDtmfTone() } catch (_: Exception) {}
+      pendingDtmfDigits.clear()
       dtmfToneJob?.cancel()
       dtmfToneJob = null
-      pendingDtmfDigits.clear()
-      currentCall = null
-      IncomingCallOverlay.hide()
+      dtmfTargetCall = null
+    }
+    if (currentCall !== call) return
+
+    val remaining = try { callService?.calls.orEmpty() } catch (_: Exception) { emptyList() }
+    val replacement = remaining.firstOrNull { it.state == Call.STATE_ACTIVE }
+      ?: remaining.firstOrNull { it.state == Call.STATE_DIALING || it.state == Call.STATE_CONNECTING }
+      ?: remaining.firstOrNull { it.state == Call.STATE_HOLDING }
+
+    if (replacement != null) {
+      currentCall = replacement
+      val number = replacement.details?.handle?.schemeSpecificPart.orEmpty()
+      val (name, photo) = resolveContact(callService ?: appContext ?: return, number)
+      val previous = _activeCall.value
+      _activeCall.value = ActiveCallState(
+        number = number,
+        name = name?.takeIf { it.isNotBlank() } ?: number,
+        photoUri = photo,
+        state = replacement.state,
+        durationSeconds = if (replacement.state == Call.STATE_ACTIVE) previous?.durationSeconds ?: 0L else 0L,
+        isMuted = previous?.isMuted ?: false,
+        isSpeakerOn = previous?.isSpeakerOn ?: false
+      )
+      if (replacement.state == Call.STATE_HOLDING && remaining.none { it.state == Call.STATE_ACTIVE }) {
+        runCatching { replacement.unhold() }
+          .onFailure { Log.e("InCallManager", "Unable to resume the held call after the second call ended", it) }
+      }
+      handleCallStateChange(replacement, replacement.state)
+      return
+    }
+
+    currentCall = null
+    IncomingCallOverlay.hide()
+    if (remaining.isEmpty()) {
       scope.launch {
         delay(1200)
-        endCallState()
+        if (callService?.calls.isNullOrEmpty()) endCallState()
       }
     }
   }
@@ -155,7 +282,7 @@ object InCallManager {
     } catch (_: Exception) {}
 
     return try {
-      val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+      val uri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(number.trim()).build()
       val projection = arrayOf(
         ContactsContract.PhoneLookup.DISPLAY_NAME,
         ContactsContract.PhoneLookup.PHOTO_URI
@@ -364,12 +491,9 @@ object InCallManager {
     } else if (state == Call.STATE_ACTIVE) {
       wasRingingBeforeDisconnect = false
       _activeCall.update { it?.copy(state = Call.STATE_ACTIVE) }
-      val updatedState = _activeCall.value
-      if (context != null && updatedState != null &&
-        (IncomingCallOverlay.isVisible() || !AppVisibility.isForeground)
-      ) {
-        IncomingCallOverlay.showActive(context, updatedState)
-      }
+      // Once answered, dismiss the incoming floating card. Ongoing calls use
+      // the persistent system call notification instead of a floating mini-window.
+      IncomingCallOverlay.hide()
       startDurationTimer()
       acquireCpuWakeLock(context)
       updateProximitySensor(
@@ -383,6 +507,20 @@ object InCallManager {
           name = activeState.name,
           durationSec = activeState.durationSeconds
         )
+      }
+    } else if (state == Call.STATE_HOLDING && currentCall === call) {
+      _activeCall.update { it?.copy(state = Call.STATE_HOLDING) }
+      val heldState = _activeCall.value
+      if (heldState != null) {
+        (callService ?: appContext)?.let { ctx ->
+          CallNotificationManager.showActiveCallNotification(
+            context = ctx,
+            number = heldState.number,
+            name = heldState.name,
+            durationSec = heldState.durationSeconds,
+            statusLabel = "On hold"
+          )
+        }
       }
     } else if (state == Call.STATE_DISCONNECTED) {
       playEndCallTone()
@@ -419,7 +557,90 @@ object InCallManager {
     }
   }
 
-  fun startOutgoingCall(context: Context, number: String, name: String?, photoUri: String? = null) {
+  fun canMergeCalls(): Boolean {
+    val calls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    return calls.any { call -> call.state == Call.STATE_ACTIVE && runCatching { call.conferenceableCalls.isNotEmpty() }.getOrDefault(false) }
+  }
+
+  fun mergeCalls(context: Context): Boolean {
+    val calls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    val active = calls.firstOrNull { it.state == Call.STATE_ACTIVE }
+    if (active == null) {
+      android.widget.Toast.makeText(context, "No active call is available to merge.", android.widget.Toast.LENGTH_LONG).show()
+      return false
+    }
+    val other = runCatching { active.conferenceableCalls.firstOrNull() }.getOrNull()
+    if (other == null) {
+      android.widget.Toast.makeText(context, "Your SIM network has not enabled conference merge for these calls yet.", android.widget.Toast.LENGTH_LONG).show()
+      return false
+    }
+    return runCatching {
+      active.conference(other)
+      android.widget.Toast.makeText(context, "Merge request sent to your mobile network.", android.widget.Toast.LENGTH_SHORT).show()
+      true
+    }.getOrElse { error ->
+      Log.e("InCallManager", "Unable to merge calls", error)
+      android.widget.Toast.makeText(context, error.message ?: "Could not merge these calls.", android.widget.Toast.LENGTH_LONG).show()
+      false
+    }
+  }
+  fun startAdditionalCall(context: Context, number: String) {
+    if (number.trim().isBlank()) {
+      android.widget.Toast.makeText(context, "Enter a phone number before adding a call.", android.widget.Toast.LENGTH_SHORT).show()
+      return
+    }
+    val active = findActiveTelecomCall()
+    val service = callService
+    if (active == null || active.state != Call.STATE_ACTIVE) {
+      android.widget.Toast.makeText(context, "An active connected call is required to add another call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    if (service == null || !runCatching { service.canAddCall() }.getOrDefault(false)) {
+      android.widget.Toast.makeText(context, "Your phone or SIM network cannot add another call right now.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    if (!isDefaultDialer(context)) {
+      android.widget.Toast.makeText(context, "Set ChatWork as the default Phone app before adding a call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      android.widget.Toast.makeText(context, "Phone permission is required to add a call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    if (context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager == null) {
+      android.widget.Toast.makeText(context, "Android Telecom is unavailable.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    val capabilities = active.details?.callCapabilities ?: 0
+    val holdCapabilities = Call.Details.CAPABILITY_HOLD or Call.Details.CAPABILITY_SUPPORT_HOLD
+    val canHold = (capabilities and holdCapabilities) != 0
+    if (!canHold) {
+      android.widget.Toast.makeText(context, "The active call or SIM network does not support call hold/add-call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    // Ask Telecom to hold the first call before requesting the second call.
+    // Telecom then manages the two-call state and the SIM/account selection.
+    try {
+      active.hold()
+      scope.launch {
+        var waitedMs = 0
+        while (active.state != Call.STATE_HOLDING && waitedMs < 2500) {
+          delay(100)
+          waitedMs += 100
+        }
+        if (active.state != Call.STATE_HOLDING) {
+          android.widget.Toast.makeText(context, "The network did not place the current call on hold. Second call was not started.", android.widget.Toast.LENGTH_LONG).show()
+          return@launch
+        }
+        startOutgoingCall(context, number, null, heldCallToRestore = active)
+      }
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to hold current call before add-call", error)
+      android.widget.Toast.makeText(context, error.message ?: "Unable to hold the current call.", android.widget.Toast.LENGTH_LONG).show()
+    }
+  }
+
+  fun startOutgoingCall(context: Context, number: String, name: String?, photoUri: String? = null, heldCallToRestore: Call? = null) {
     try {
       val cleanNum = number.trim()
       if (cleanNum.isBlank()) return
@@ -458,6 +679,15 @@ object InCallManager {
         return
       }
 
+      if (!hasCallPermission) {
+        android.widget.Toast.makeText(context, "Phone permission is required to place the call.", android.widget.Toast.LENGTH_LONG).show()
+        return
+      }
+      if (telecomManager == null) {
+        android.widget.Toast.makeText(context, "Android Telecom is unavailable.", android.widget.Toast.LENGTH_LONG).show()
+        return
+      }
+
       _activeCall.value = ActiveCallState(
         number = cleanNum,
         name = displayName,
@@ -465,6 +695,13 @@ object InCallManager {
         state = Call.STATE_DIALING
       )
 
+      val uri = Uri.fromParts("tel", cleanNum, null)
+      val extras = android.os.Bundle().apply {
+        putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
+        heldCallToRestore?.details?.accountHandle?.let { account ->
+          putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, account)
+        }
+      }
       CallNotificationManager.showActiveCallNotification(
         context = context,
         number = cleanNum,
@@ -473,17 +710,14 @@ object InCallManager {
         statusLabel = "Набор номера..."
       )
       acquireCpuWakeLock(context)
-
-      val uri = Uri.fromParts("tel", cleanNum, null)
-      val extras = android.os.Bundle().apply {
-        putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
-      }
-
-      if (telecomManager != null && hasCallPermission) {
-        telecomManager.placeCall(uri, extras)
-      }
+      telecomManager.placeCall(uri, extras)
     } catch (e: Exception) {
-      Log.e("InCallManager", "Failed to start outgoing call: ${e.message}")
+      Log.e("InCallManager", "Failed to start outgoing call: ${e.message}", e)
+      heldCallToRestore?.takeIf { it.state == Call.STATE_HOLDING }?.let { held ->
+        runCatching { held.unhold() }.onFailure { Log.e("InCallManager", "Unable to restore the original call after add-call failure", it) }
+      }
+      android.widget.Toast.makeText(context, e.message ?: "Unable to place call.", android.widget.Toast.LENGTH_LONG).show()
+      endCallState()
     }
   }
 
@@ -496,7 +730,6 @@ object InCallManager {
         val newDuration = current.durationSeconds + 1
         _activeCall.value = current.copy(durationSeconds = newDuration)
 
-        IncomingCallOverlay.update(_activeCall.value ?: current)
 
         val notifContext = callService ?: appContext
         notifContext?.let { ctx ->
@@ -511,38 +744,65 @@ object InCallManager {
     }
   }
 
-  fun toggleMute() {
+  fun toggleMute(): Boolean {
+    val service = callService ?: return false
+    if (findActiveTelecomCall() == null) return false
     val currentMuted = _activeCall.value?.isMuted ?: false
     val newMuted = !currentMuted
-    try {
-      callService?.setMuted(newMuted)
-    } catch (_: Exception) {}
-    _activeCall.update { it?.copy(isMuted = newMuted) }
-    _activeCall.value?.let { IncomingCallOverlay.update(it) }
+    return try {
+      service.setMuted(newMuted)
+      _activeCall.update { it?.copy(isMuted = newMuted) }
+      Log.i("InCallManager", "Call mute changed: muted=$newMuted")
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to change call mute state", error)
+      false
+    }
   }
 
-  fun toggleSpeaker() {
-    val currentSpeaker = _activeCall.value?.isSpeakerOn ?: false
-    val newSpeaker = !currentSpeaker
-    val route = if (newSpeaker) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE
-    try {
-      callService?.setAudioRoute(route)
-    } catch (_: Exception) {}
-    _activeCall.update {
-      it?.copy(
-        isSpeakerOn = newSpeaker,
-        audioRoute = route,
-        audioRouteName = if (newSpeaker) "Динамик" else "Разговорный динамик"
-      )
+  fun toggleSpeaker(): Boolean {
+    val service = callService ?: return false
+    if (findActiveTelecomCall() == null) return false
+    if (Build.VERSION.SDK_INT >= 34) {
+      val currentType = currentCallEndpoint?.endpointType
+        ?: runCatching { service.currentCallEndpoint.endpointType }.getOrNull()
+      val targetType = if (currentType == CallEndpoint.TYPE_SPEAKER) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_SPEAKER
+      if (requestCallEndpoint(targetType)) return true
     }
-    updateProximitySensor(
-      isSpeakerOn = newSpeaker,
-      isBluetoothOn = _activeCall.value?.isBluetoothConnected ?: false
-    )
-    _activeCall.value?.let { IncomingCallOverlay.update(it) }
+    val currentRoute = runCatching { service.callAudioState?.route }.getOrNull()
+      ?: _activeCall.value?.audioRoute
+      ?: CallAudioState.ROUTE_EARPIECE
+    val newSpeaker = currentRoute != CallAudioState.ROUTE_SPEAKER
+    val route = if (newSpeaker) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE
+    return try {
+      service.setAudioRoute(route)
+      _activeCall.update {
+        it?.copy(
+          isSpeakerOn = newSpeaker,
+          audioRoute = route,
+          audioRouteName = if (newSpeaker) "Speaker" else "Earpiece"
+        )
+      }
+      updateProximitySensor(
+        isSpeakerOn = newSpeaker,
+        isBluetoothOn = _activeCall.value?.isBluetoothConnected ?: false
+      )
+      Log.i("InCallManager", "Call audio route requested: route=$route")
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to change call audio route", error)
+      false
+    }
   }
 
   fun setAudioRoute(route: Int) {
+    val endpointType = when (route) {
+      CallAudioState.ROUTE_SPEAKER -> CallEndpoint.TYPE_SPEAKER
+      CallAudioState.ROUTE_BLUETOOTH -> CallEndpoint.TYPE_BLUETOOTH
+      CallAudioState.ROUTE_WIRED_HEADSET -> CallEndpoint.TYPE_WIRED_HEADSET
+      else -> CallEndpoint.TYPE_EARPIECE
+    }
+    if (Build.VERSION.SDK_INT >= 34 && requestCallEndpoint(endpointType)) return
     try {
       callService?.setAudioRoute(route)
     } catch (_: Exception) {}
@@ -578,59 +838,82 @@ object InCallManager {
       }
       Log.w("InCallManager", "DTMF not sent: no active Telecom call; trackedCallState=" +
         currentCall?.state + ", serviceCallStates=" + states)
+      _activeCall.update { it?.copy(dtmfStatus = "No active SIM call — key not sent") }
+      appContext?.let { ctx ->
+        android.widget.Toast.makeText(ctx, "Call is not active. IVR digit was not sent.", android.widget.Toast.LENGTH_SHORT).show()
+      }
       return
     }
     currentCall = call
 
     _activeCall.update { current ->
-      if (current?.state == Call.STATE_ACTIVE) current.copy(dtmfDigits = current.dtmfDigits + digit) else current
+      current?.copy(dtmfDigits = current.dtmfDigits + digit, dtmfStatus = "Sending IVR key " + digit + " to Android Telecom…")
     }
     pendingDtmfDigits.add(digit)
     if (dtmfToneJob?.isActive == true) return
 
-    // Telecom requires each DTMF play request to be paired with stopDtmfTone().
-    // Keep each digit ordered. A longer tone and inter-digit gap improve detection
-    // by IVR systems that sample DTMF less aggressively than the local keypad.
+    // Keep the complete digit sequence bound to the call on which it started.
+    // Never let queued digits leak to a newly active/second call.
+    dtmfTargetCall = call
+    // Telecom requires every play request to be paired with stopDtmfTone().
+    // Use a longer tone and pause to improve recognition by carrier IVR systems.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
-        val targetCall = findActiveTelecomCall() ?: break
-        currentCall = targetCall
+        val targetCall = dtmfTargetCall ?: break
         if (targetCall.state != Call.STATE_ACTIVE) break
+        currentCall = targetCall
         val nextDigit = pendingDtmfDigits.removeAt(0)
+        var telecomAcceptedToneRequest = false
         try {
           targetCall.playDtmfTone(nextDigit)
-          Log.i("InCallManager", "DTMF play requested: digit=" + nextDigit +
+          telecomAcceptedToneRequest = true
+          Log.i("InCallManager", "DTMF play request accepted by Telecom API: digit=" + nextDigit +
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
-          delay(550)
+          _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
+          delay(700)
         } catch (e: Exception) {
-          Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
+          Log.e("InCallManager", "DTMF play request failed for digit " + nextDigit, e)
+          _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " failed: Android Telecom rejected the tone request") }
         } finally {
           try {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
+            if (telecomAcceptedToneRequest) {
+              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone command issued to Android Telecom · carrier/IVR receipt cannot be confirmed") }
+            }
           } catch (e: Exception) {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
+            _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone stop failed · carrier response not confirmed") }
           }
         }
-        delay(220)
+        delay(250)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
         Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")
         pendingDtmfDigits.clear()
       }
       dtmfToneJob = null
+      dtmfTargetCall = null
     }
   }
 
   fun clearDtmfDigits() {
     pendingDtmfDigits.clear()
-    _activeCall.update { current -> current?.copy(dtmfDigits = "") }
+    if (dtmfToneJob?.isActive == true) {
+      try { dtmfTargetCall?.stopDtmfTone() } catch (_: Exception) {}
+      dtmfToneJob?.cancel()
+      dtmfToneJob = null
+      dtmfTargetCall = null
+    }
+    _activeCall.update { current -> current?.copy(dtmfDigits = "", dtmfStatus = "") }
   }
 
   fun answerCall() {
+    val ringingCall = try { callService?.calls?.firstOrNull { it.state == Call.STATE_RINGING } } catch (_: Exception) { null }
+      ?: currentCall?.takeIf { it.state == Call.STATE_RINGING }
     try {
-      currentCall?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
+      (ringingCall ?: currentCall)?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
     } catch (_: Exception) {}
     _activeCall.update { current ->
       current?.copy(state = Call.STATE_ACTIVE)
@@ -657,14 +940,16 @@ object InCallManager {
 
   fun rejectCall() {
     playEndCallTone()
+    val ringingCall = try { callService?.calls?.firstOrNull { it.state == Call.STATE_RINGING } } catch (_: Exception) { null }
+      ?: currentCall
     releaseProximityWakeLock()
     callService?.let { CallNotificationManager.cancelIncomingNotification(it) }
     appContext?.let { CallNotificationManager.cancelIncomingNotification(it) }
     try {
-      currentCall?.reject(false, null)
+      ringingCall?.reject(false, null)
     } catch (_: Exception) {
       try {
-        currentCall?.disconnect()
+        ringingCall?.disconnect()
       } catch (_: Exception) {}
     }
     IncomingCallOverlay.hide()
@@ -678,8 +963,9 @@ object InCallManager {
   fun endCall() {
     playEndCallTone()
     releaseProximityWakeLock()
+    val callToEnd = findActiveTelecomCall() ?: currentCall
     try {
-      currentCall?.disconnect()
+      callToEnd?.disconnect()
     } catch (_: Exception) {}
     _activeCall.update { it?.copy(state = Call.STATE_DISCONNECTED) }
     scope.launch {
@@ -706,6 +992,7 @@ object InCallManager {
     pendingDtmfDigits.clear()
     dtmfToneJob?.cancel()
     dtmfToneJob = null
+    dtmfTargetCall = null
     try { currentCall?.stopDtmfTone() } catch (_: Exception) {}
     currentCall = null
     wasRingingBeforeDisconnect = false

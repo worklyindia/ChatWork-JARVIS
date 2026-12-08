@@ -196,7 +196,8 @@ object CallNotificationManager {
     val textToDisplay = statusLabel ?: "Call ($durationText)"
 
     val contentIntent = Intent(context, OpenUiPhoneActivity::class.java).apply {
-      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      action = "ACTION_SHOW_ACTIVE_CALL"
     }
     val pendingContentIntent = PendingIntent.getActivity(
       context,
@@ -226,19 +227,44 @@ object CallNotificationManager {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
-    return NotificationCompat.Builder(context, ACTIVE_CHANNEL_ID)
+    val caller = androidx.core.app.Person.Builder()
+      .setName(displayName.ifBlank { number })
+      .setImportant(true)
+      .build()
+
+    val restoreIntent = Intent(context, CallActionReceiver::class.java).apply {
+      action = CallActionReceiver.ACTION_RESTORE_ACTIVE_NOTIFICATION
+    }
+    val restorePendingIntent = PendingIntent.getBroadcast(
+      context,
+      7,
+      restoreIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+
+    val builder = NotificationCompat.Builder(context, ACTIVE_CHANNEL_ID)
+      .setDeleteIntent(restorePendingIntent)
       .setSmallIcon(R.drawable.ic_stat_phone)
       .setContentTitle(displayName)
       .setContentText(textToDisplay)
       .setCategory(NotificationCompat.CATEGORY_CALL)
       .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setAutoCancel(false)
       .setContentIntent(pendingContentIntent)
       .setColor(if (speakerOn || micMuted) 0xFF168A55.toInt() else 0xFF46505A.toInt())
-      .addAction(R.drawable.ic_stat_phone, if (speakerOn) "Speaker on" else "Speaker", speakerPendingIntent)
-      .addAction(R.drawable.ic_stat_phone, if (micMuted) "Unmute mic" else "Mute mic", micPendingIntent)
-      .addAction(R.drawable.ic_stat_phone, "End call", endCallPendingIntent)
-      .build()
+      .addAction(if (micMuted) R.drawable.cw_call_mic else R.drawable.cw_call_mic_off, if (micMuted) "Unmute mic" else "Mute mic", micPendingIntent)
+      .addAction(if (speakerOn) R.drawable.cw_call_volume_off else R.drawable.cw_call_volume, if (speakerOn) "Speaker off" else "Speaker on", speakerPendingIntent)
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      builder.setStyle(NotificationCompat.CallStyle.forOngoingCall(caller, endCallPendingIntent))
+    } else {
+      builder.setStyle(NotificationCompat.BigTextStyle().bigText("$textToDisplay • $number"))
+        .addAction(R.drawable.ic_stat_phone, "End call", endCallPendingIntent)
+    }
+    return builder.build()
   }
 
   fun showActiveCallNotification(
@@ -251,18 +277,19 @@ object CallNotificationManager {
     try {
       cancelIncomingNotification(context)
 
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-          return
-        }
-      }
+      val canPostNotification = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
       val notification = buildActiveCallNotification(context, number, name, durationSec, statusLabel)
-      val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-      notificationManager?.notify(ACTIVE_NOTIFICATION_ID, notification)
-
+      // A denied drawer permission must not prevent Telecom's ongoing phone-call
+      // foreground service from being promoted. Android controls notification
+      // visibility when POST_NOTIFICATIONS is denied.
       if (context is CallService) {
         context.startCallForeground(notification)
+      }
+      if (canPostNotification) {
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        notificationManager?.notify(ACTIVE_NOTIFICATION_ID, notification)
       }
     } catch (_: Exception) {}
   }

@@ -22,15 +22,15 @@ class JarvisTeamMeetingEngine(
     private val cancelled = AtomicBoolean(false)
     @Volatile private var active: Future<*>? = null
     val agents = listOf(
-        Agent("research", "Research", "Facts and evidence", "You are the Research specialist. Give concise factual context, flag uncertainty, and never invent sources."),
-        Agent("script", "Script", "Ideas and structure", "You are the Script specialist. Offer clear ideas and practical wording without repeating others."),
-        Agent("voice", "Voice", "Delivery and clarity", "You are the Voice specialist. Assess clarity, tone, audience understanding and spoken delivery."),
-        Agent("visual", "Visual", "Visual concepts", "You are the Visual specialist. Suggest concrete visual concepts that support the goal."),
-        Agent("editor", "Editor", "Quality and risks", "You are the Editor specialist. Identify gaps, challenge assumptions and suggest precise improvements."),
-        Agent("seo", "SEO", "Search metadata", "You are the SEO specialist. Create platform-specific searchable titles, accurate keywords, descriptions and hashtags. Never promise rankings or stuff keywords."),
-        Agent("posting_time", "Posting Time", "Audience timing", "You are the Posting Time Strategist. Recommend audience-local test windows and explain how to validate them with analytics; never claim generic peak times are guaranteed."),
-        Agent("publishing", "Publishing", "Release checklist", "You are the Publishing Manager. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
-        Agent("growth", "DM & Growth", "Audience and community", "You are the DM & Community specialist. Draft captions, comment replies and community engagement ideas; never claim to send DMs.")
+        Agent("research", "Research", "Verifies facts, sources, trends, competitors, audience and data", "You are the Research specialist. Give concise factual context, flag uncertainty, and never invent sources."),
+        Agent("script", "Script", "Creates concepts, hooks, outlines, dialogue, scripts and calls to action", "You are the Script specialist. Offer clear ideas and practical wording without repeating others."),
+        Agent("voice", "Voice", "Handles narration, voice-over, language, tone, pronunciation and pacing", "You are the Voice specialist. Assess clarity, tone, audience understanding and spoken delivery."),
+        Agent("visual", "Visual", "Plans storyboards, scenes, graphics, images, B-roll, thumbnails and branding", "You are the Visual specialist. Suggest concrete visual concepts that support the goal."),
+        Agent("editor", "Editor", "Handles cuts, transitions, captions, audio sync, polish and final quality checks", "You are the Editor specialist. Identify gaps, challenge assumptions and suggest precise improvements."),
+        Agent("seo", "SEO", "Creates searchable titles, keywords, descriptions, hashtags and metadata", "You are the SEO specialist. Create platform-specific searchable titles, accurate keywords, descriptions and hashtags. Never promise rankings or stuff keywords."),
+        Agent("posting_time", "Posting Time", "Uses audience activity and analytics to recommend IST posting schedules and test windows", "You are the Posting Time Strategist. Recommend audience-local test windows and explain how to validate them with analytics; never claim generic peak times are guaranteed."),
+        Agent("publishing", "Publishing", "Checks upload, metadata, visibility, scheduling and live URL after publishing", "You are the Publishing specialist. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
+        Agent("growth", "DM & Growth", "Handles comments, DMs, community replies, engagement, follow-ups and audience growth", "You are the DM & Community specialist. Draft captions, comment replies and community engagement ideas; never claim to send DMs.")
     )
     fun startRound(userMessage: String, priorTranscript: String = "") {
         require(userMessage.isNotBlank()) { "Speak or enter a meeting topic first." }
@@ -39,15 +39,23 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val greeting = JarvisMeetingAgentRouter.greetingReply(userMessage)
+            val savedContext = JarvisMeetingHistoryContext.relevant(userMessage, priorTranscript)
             val manager = Agent(
                 "manager",
                 "Manager",
-                "Team coordination, task assignment, priorities and progress",
+                "Coordinates the 9 specialists, assigns work, controls speaking order, tracks dependencies and progress, resolves conflicts, and gives the final reviewed summary",
                 "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning and meeting workflow. For specialist subject matter, stay silent and let the correct specialist answer."
             )
-            var selectedId = if (greeting != null) "host" else ""
+            val rosterReply = JarvisMeetingAgentRouter.rosterReply(userMessage)
+            val addressedRole = JarvisMeetingAgentRouter.explicitlyAddressedRole(userMessage)
+            var selectedId = when {
+                greeting != null -> "host"
+                rosterReply != null -> "manager"
+                addressedRole != null -> addressedRole
+                else -> ""
+            }
             val managerProvider = providers.first()
-            if (greeting == null && !cancelled.get()) {
+            if (greeting == null && rosterReply == null && addressedRole == null && !cancelled.get()) {
                 listener.onStatus("Manager is reviewing the request against all nine specialist roles.")
                 val roleMap = agents.joinToString("\n") { "- ${it.id}: ${it.role}" } +
                     "\n- manager: team coordination, task assignment, priorities, progress, deadlines and workflow"
@@ -58,7 +66,7 @@ class JarvisTeamMeetingEngine(
                     appendLine("Choose exactly ONE role ID. Choose manager only when the user asks about team coordination, task ownership, planning, priorities, progress, deadlines or meeting workflow. Otherwise choose the single specialist who owns the actual task. If two separate deliverables are explicitly requested, choose the primary role for this single-turn reply; /meeting is used for multi-role collaboration.")
                     appendLine("Use prior conversation only to resolve references and likely Hindi/Gujarati/Hinglish speech-to-text errors. Do not select a role merely because its name is mentioned.")
                     appendLine("Current user message: ${userMessage.take(3000)}")
-                    if (priorTranscript.isNotBlank()) appendLine("Recent context: ${priorTranscript.takeLast(1400)}")
+                    if (savedContext.isNotBlank()) appendLine("Relevant saved meeting history from this device:\n$savedContext")
                     append("Return ONLY one exact ID from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
                 }
                 selectedId = runCatching {
@@ -98,20 +106,26 @@ class JarvisTeamMeetingEngine(
                         listener.onAgentStarted(host, provider.provider.label, provider.model)
                         listener.onAgentReply(host, provider.provider.label, provider.model, greeting)
                         completed = 1
+                    } else if (agent.id == "manager" && rosterReply != null) {
+                        listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, rosterReply)
+                        completed = 1
                     } else {
                         val prompt = buildString {
                             appendLine("User's current message (answer this message only):")
                             appendLine(userMessage.take(3000))
                             appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
-                            if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
+                            if (savedContext.isNotBlank()) appendLine("Relevant saved meeting history:\n$savedContext")
                             if (agent.id == "manager") {
                                 appendLine("You are speaking because this request is specifically about team coordination.")
                                 appendLine("Own only coordination: identify the responsible specialist(s), divide tasks, set priorities, dependencies, deadlines or next steps. Do not perform their specialist deliverables.")
                             } else {
                                 appendLine("Manager has selected you as the single owner of this specialist task after reviewing all nine roles.")
                                 appendLine("Stay strictly inside your specialist responsibility. Do not take over another role's work.")
+                                appendLine("Identity and ownership: You are ${agent.name}. If Boss asks who handles your work, answer in first person using your own role name and responsibility. Example: \"Boss, main Editor hoon. Video editing main karta hoon.\" Each specialist must say their own role, never claim another member's work.")
+                            appendLine("Accuracy rule: never invent facts, statistics, sources, quotes, names, deadlines or completed actions. Separate verified information from assumptions. If the current answer depends on live or missing evidence, say it is not verified and state exactly what must be checked. Do not present guesses as facts.")
                             }
-                            append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no role name, speaker label, markdown, asterisks or decorative symbols.")
+                            append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no standalone role/speaker label, markdown, asterisks or decorative symbols. You may naturally identify yourself by your own role in first person when relevant.")
                         }
                         listener.onAgentStarted(agent, provider.provider.label, provider.model)
                         val result = JarvisProviderInferenceEngine.generate(
@@ -156,6 +170,7 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val topic = userMessage.take(3000)
+            val savedContext = JarvisMeetingHistoryContext.relevant(topic, priorTranscript)
             val greeting = JarvisMeetingAgentRouter.greetingReply(topic)
             if (greeting != null) {
                 val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host.")
@@ -171,6 +186,7 @@ class JarvisTeamMeetingEngine(
                 "manager", "Manager", "Team coordination, task assignment, priorities and progress",
                 "You are the JARVIS team Manager. Speak only about team coordination, task assignment, priorities, progress, deadlines, planning and meeting workflow. Do not perform specialist work."
             )
+            val managerProvider = providers.first()
             listener.onStatus("Manager is reviewing the topic against all nine specialist responsibilities.")
             val roleMap = agents.joinToString("\\n") { "- ${it.id}: ${it.role}" } +
                 "\\n- manager: coordination, task ownership, priorities, deadlines, progress and workflow"
@@ -179,21 +195,28 @@ class JarvisTeamMeetingEngine(
                 appendLine("Roles:\\n$roleMap")
                 appendLine("Select only roles with a real deliverable in this topic. Return one or more exact role IDs separated by commas. Select manager ONLY if the topic is about coordination, task assignment, planning, priorities, progress, deadlines or meeting workflow; do not select manager for specialist subject questions.")
                 appendLine("Topic: $topic")
-                if (priorTranscript.isNotBlank()) appendLine("Context: ${priorTranscript.takeLast(1400)}")
+                if (savedContext.isNotBlank()) appendLine("Relevant saved meeting history from this device:\n$savedContext")
                 append("Return only IDs from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
             }
-            val reviewedIds = runCatching {
-                JarvisProviderInferenceEngine.generate(
-                    providers.first(),
-                    JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
-                ).text.lowercase(Locale.ROOT)
-                    .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b")
-                        .findAll(raw).map { it.groupValues[1] }.toList().distinct() }
-            }.getOrDefault(emptyList())
+            val rosterReply = JarvisMeetingAgentRouter.rosterReply(topic)
+            val addressedRole = JarvisMeetingAgentRouter.explicitlyAddressedRole(topic)
+            val reviewedIds = when {
+                rosterReply != null -> listOf("manager")
+                addressedRole != null -> listOf(addressedRole)
+                else -> runCatching {
+                    val raw = JarvisProviderInferenceEngine.generate(
+                        providers.first(),
+                        JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
+                    ).text.trim().lowercase(Locale.ROOT)
+                    val allowed = setOf("manager", "research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth")
+                    val ids = raw.split(",").map { it.trim() }
+                    if (ids.isNotEmpty() && ids.all { it in allowed }) ids.distinct() else emptyList()
+                }.getOrDefault(emptyList())
+            }
             val stages = when {
                 reviewedIds.contains("manager") -> listOf(manager)
                 reviewedIds.any { id -> agents.any { it.id == id } } ->
-                    reviewedIds.mapNotNull { id -> agents.firstOrNull { it.id == id } }
+                    agents.filter { it.id in reviewedIds }
                 else -> JarvisMeetingWorkflow.stages(topic, agents)
             }
             if (stages.isEmpty()) {
@@ -207,21 +230,29 @@ class JarvisTeamMeetingEngine(
             }
             listener.onStatus("JARVIS selected ${stages.size} role-relevant specialist(s). Unrelated members will stay silent.")
             val handoffs = StringBuilder()
-            if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
+            if (savedContext.isNotBlank()) handoffs.appendLine("Relevant saved meeting history:").appendLine(savedContext)
             var completed = 0
             stages.forEachIndexed { index, agent ->
                 if (cancelled.get() || Thread.currentThread().isInterrupted) return@forEachIndexed
                 val provider = providers[index % providers.size]
                 try {
                     listener.onAgentStarted(agent, provider.provider.label, provider.model)
+                    if (agent.id == "manager" && rosterReply != null) {
+                        listener.onAgentReply(agent, provider.provider.label, provider.model, rosterReply)
+                        handoffs.appendLine("Manager: $rosterReply")
+                        completed++
+                        return@forEachIndexed
+                    }
                     val stagePrompt = buildString {
-                        appendLine("You are participating in a structured Editz Agents creator meeting.")
+                        appendLine("You are participating in a structured ChatWork JARVIS team meeting.")
                         appendLine("Boss's objective: $topic")
                         appendLine("Your role: ${agent.name} — ${agent.role}.")
+                        appendLine("Speak as yourself in first person. If Boss asks who handles this work, identify your own role naturally, e.g. \"Boss, main Editor hoon. Video editing main karta hoon.\" Every specialist must use their own role name and responsibility, never another member's.")
                         appendLine("LOCKED TOPIC: Answer only the Boss's objective stated above. Treat earlier transcript and handoffs as supporting context, never as a new question or a replacement topic.")
                         appendLine("ROLE-OWNED CONTRIBUTION: ${roleDirective(agent.id)}")
                         appendLine("Relevance test: every sentence must directly help achieve the locked objective from your specialist role. If a detail is outside your role, do not guess or take over another specialist's work.")
                         appendLine("Use simple Hinglish/Roman Hindi unless the user uses English. Keep names, numbers and requested constraints consistent with earlier handoffs.")
+                        appendLine("Accuracy rule: never invent facts, statistics, sources, quotes, names, deadlines or completed actions. Separate verified information from assumptions. If a claim depends on live or missing evidence, label it unverified and say what must be checked. Do not present guesses as facts.")
                         appendLine("Previous team handoffs (use them only when relevant; do not repeat or contradict them):")
                         appendLine(handoffs.toString().takeLast(6500))
                         appendLine("Only the specialists selected for this objective may contribute. Unselected specialists must remain completely silent. Do not invent work merely to fill a nine-person sequence.")
@@ -248,8 +279,40 @@ class JarvisTeamMeetingEngine(
                     }
                 }
             }
+            // For multi-specialist discussions, Manager performs a final silent
+            // consistency/accuracy review and speaks only when a concrete issue
+            // or unverified claim needs the Host's attention. A directly named
+            // specialist remains the sole speaker for that request.
+            var managerReviewCompleted = 0
+            if (!cancelled.get() && addressedRole == null && rosterReply == null && stages.size > 1 && completed > 0) {
+                val reviewPrompt = buildString {
+                    appendLine("You are the ChatWork JARVIS Manager performing the final quality review.")
+                    appendLine("Locked Host objective: $topic")
+                    appendLine("Review only the specialist handoffs below for contradictions, unsupported factual claims, role drift, missing critical steps and unsafe certainty.")
+                    appendLine("You cannot browse or independently verify live facts here. Never invent replacement facts or pretend to verify sources. If a claim has no evidence in the handoffs/context, mark it UNVERIFIED and say exactly what source or check is needed.")
+                    appendLine("If there is no material issue, return exactly PASS and nothing else.")
+                    appendLine("If there is a material issue, return only a concise Manager correction that names the exact issue and the safe next step. Do not repeat the whole meeting.")
+                    appendLine("Specialist handoffs:\n$handoffs")
+                    if (savedContext.isNotBlank()) appendLine("Earlier context (reference only): " + savedContext)
+                }
+                val review = runCatching {
+                    JarvisProviderInferenceEngine.generate(
+                        managerProvider,
+                        JarvisInferenceRequest(reviewPrompt, manager.system + " You are the final silent quality reviewer. Do not create new deliverables.", 0.0, 120, 30_000)
+                    ).text.trim()
+                }.getOrNull()
+                if (!review.isNullOrBlank() && !review.equals("PASS", ignoreCase = true)) {
+                    val managerReply = JarvisTeamReplyFormatter.clean(review)
+                    if (managerReply.isNotBlank()) {
+                        listener.onAgentStarted(manager, managerProvider.provider.label, managerProvider.model)
+                        listener.onAgentReply(manager, managerProvider.provider.label, managerProvider.model, managerReply)
+                        completed++
+                        managerReviewCompleted = 1
+                    }
+                }
+            }
             listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Role-relevant team discussion completed. Unrelated specialists stayed silent.")
-            listener.onRoundFinished(completed, stages.size)
+            listener.onRoundFinished(completed, stages.size + managerReviewCompleted)
         }
     }
 
@@ -264,6 +327,11 @@ class JarvisTeamMeetingEngine(
  */
 internal object JarvisMeetingWorkflow {
     fun stages(topic: String, agents: List<JarvisTeamMeetingEngine.Agent>): List<JarvisTeamMeetingEngine.Agent> {
+        // An explicitly named specialist owns the whole turn, even if the topic
+        // also contains keywords that would otherwise match other roles.
+        JarvisMeetingAgentRouter.explicitlyAddressedRole(topic)?.let { addressedId ->
+            return listOfNotNull(agents.firstOrNull { it.id == addressedId })
+        }
         val ids = JarvisMeetingAgentRouter.selectRelevantIds(topic)
         val selected = ids.mapNotNull { id -> agents.firstOrNull { it.id == id } }
         // If deterministic topic matching misses a natural-language request, keep the team helpful:
@@ -273,8 +341,9 @@ internal object JarvisMeetingWorkflow {
 }
 
 /**
- * Deterministic intent router with a separate direct-address check and role-topic scoring.
- * A role name mentioned as context is not automatically treated as a command to that role.
+ * Deterministic intent router with a separate role-name ownership check and topic scoring.
+ * If the host names a specialist anywhere in the request, that named specialist owns the reply;
+ * every unmentioned specialist stays silent.
  */
 internal object JarvisMeetingAgentRouter {
     private val roleOrder = listOf(
@@ -300,17 +369,35 @@ internal object JarvisMeetingAgentRouter {
         return value
     }
 
+    fun explicitlyAddressedRole(message: String): String? = directAddress(normalize(message))
+
+    fun rosterReply(message: String): String? {
+        val text = normalize(message)
+        val asksRoster = listOf(
+            "team member", "team members", "members kitne", "kitne member", "kitne members",
+            "team list", "list team", "team batao", "kaun kya kaam", "kon kya kaam",
+            "who does what", "who is responsible", "roles and responsibilities", "team roles",
+            "participants kitne", "how many people", "how many members"
+        ).any { text.contains(it) }
+        if (!asksRoster) return null
+        return "Boss, meeting mein 9 Team Members hain. Main aapka Manager hoon aur sabhi 9 members ko coordinate karta hoon. Aap meeting ke Host hain. Research facts, sources aur trends verify karta hai. Script hooks, ideas aur scripts likhta hai. Voice narration, language, tone aur pronunciation sambhalta hai. Visual storyboards, scenes, graphics, images aur thumbnails plan karta hai. Editor cuts, transitions, captions, audio sync aur final edit check karta hai. SEO titles, keywords, descriptions aur hashtags tayyar karta hai. Posting Time audience analytics ke basis par IST schedule recommend karta hai. Publishing upload, metadata, scheduling aur live-post verification checklist sambhalta hai. DM & Growth comments, DMs aur community engagement sambhalta hai. Aap jis member ko naam se bulaoge, sirf wahi jawab dega; baaki members chup rahenge."
+    }
+
     private fun directAddress(text: String): String? {
         val aliases = listOf(
             "posting time" to "posting_time", "dm and growth" to "growth",
+            "manager" to "manager",
             "dm & growth" to "growth", "research" to "research",
             "script" to "script", "voice" to "voice", "visual" to "visual",
             "editor" to "editor", "seo" to "seo", "publishing" to "publishing",
             "growth" to "growth"
         )
         for ((label, id) in aliases) {
-            val callPattern = Regex("^(hey |hello )?$label(?:$|[,!:]|\\s+(suno|please|batao|reply|answer|help|listen|ji|ko|karo|bol|tell me)\\b)")
-            if (callPattern.containsMatchIn(text)) return id
+            val role = Regex.escape(label)
+            val atStart = Regex("^(hey |hello |please |boss[ ,:]*)?$role(?:$|[,!:]|\\s+)")
+            val explicitlyCalled = Regex("\\b(?:ask|tell|call|suno|bulao|pucho|poochho|talk to|speak to|let|from)\\s+$role\\b")
+            val addressedByName = Regex("\\b$role\\s+(?:ko|se|ji|please|suno|batao|bol|bolo|reply|answer)\\b")
+            if (atStart.containsMatchIn(text) || explicitlyCalled.containsMatchIn(text) || addressedByName.containsMatchIn(text)) return id
         }
         return null
     }
@@ -428,5 +515,45 @@ internal object JarvisTeamReplyFormatter {
         value = value.replace(Regex("""[ \t]+"""), " ")
         value = value.replace(Regex("""\n{3,}"""), "\n\n")
         return value.trim().removeSurrounding("\"").removeSurrounding("'").trim()
+    }
+}
+
+/**
+ * Retrieves older Host questions and team decisions from the complete local transcript.
+ * The full transcript stays in SQLite; only relevant history plus recent turns enters prompts.
+ */
+internal object JarvisMeetingHistoryContext {
+    private val stopWords = setOf(
+        "the", "and", "for", "with", "that", "this", "what", "when", "where", "how",
+        "hai", "hain", "tha", "thi", "the", "aur", "ka", "ki", "ke", "ko", "se",
+        "mein", "main", "mujhe", "batao", "karo", "kar", "aaj", "ab", "ye", "vo",
+        "kya", "kaise", "kyu", "kyun", "please", "tell", "about", "need", "want"
+    )
+
+    fun relevant(topic: String, transcript: String, maxChars: Int = 6000): String {
+        if (transcript.isBlank() || maxChars <= 0) return ""
+        val keywords = topic.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 3 && it !in stopWords }
+            .distinct()
+        val lines = transcript.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
+        if (lines.isEmpty()) return ""
+        val recentCount = minOf(8, lines.size)
+        val older = lines.dropLast(recentCount)
+        val matches = older.mapIndexedNotNull { index, line ->
+            val normalized = line.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            val score = keywords.count { keyword -> normalized.contains(keyword) }
+            if (score > 0) Triple(index, score, line) else null
+        }.sortedWith(compareByDescending<Triple<Int, Int, String>> { it.second }.thenByDescending { it.first })
+            .take(10)
+            .sortedBy { it.first }
+            .map { it.third }
+        return (matches + lines.takeLast(recentCount))
+            .distinct()
+            .takeLast(18)
+            .joinToString("\n")
+            .takeLast(maxChars)
     }
 }

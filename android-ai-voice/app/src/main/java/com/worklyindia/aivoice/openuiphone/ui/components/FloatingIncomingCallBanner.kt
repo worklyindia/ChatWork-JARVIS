@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -86,13 +87,13 @@ fun FloatingIncomingCallBanner(
     Card(
       shape = RoundedCornerShape(26.dp),
       colors = CardDefaults.cardColors(
-        containerColor = Color(0xFF1E1E2C)
+        containerColor = MaterialTheme.colorScheme.background
       ),
       elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
       modifier = Modifier
         .fillMaxWidth()
         .shadow(12.dp, shape = RoundedCornerShape(26.dp))
-        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
+        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(26.dp))
         .clickable(onClick = onExpand)
         .testTag("floating_incoming_call_banner")
     ) {
@@ -107,7 +108,7 @@ fun FloatingIncomingCallBanner(
           modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f)),
+            .background(MaterialTheme.colorScheme.surfaceVariant),
           contentAlignment = Alignment.Center
         ) {
           if (photoBitmap != null) {
@@ -123,7 +124,7 @@ fun FloatingIncomingCallBanner(
             Icon(
               imageVector = Icons.Rounded.Person,
               contentDescription = null,
-              tint = Color.White.copy(alpha = 0.85f),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(28.dp)
             )
           }
@@ -141,7 +142,7 @@ fun FloatingIncomingCallBanner(
 
           Text(
             text = call.name.ifEmpty { call.number },
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -150,7 +151,7 @@ fun FloatingIncomingCallBanner(
           Spacer(modifier = Modifier.height(2.dp))
           Text(
             text = if (call.name.isNotBlank() && call.name != call.number) call.number else incomingCallText,
-            color = Color.White.copy(alpha = 0.7f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
