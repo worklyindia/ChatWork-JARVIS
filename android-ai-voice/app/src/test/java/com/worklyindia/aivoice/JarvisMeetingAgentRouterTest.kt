@@ -94,4 +94,13 @@ class JarvisMeetingAgentRouterTest {
     @Test fun managerIsRecognizedAsCoordinatorNotResearchFallback() {
         assertEquals("manager", JarvisMeetingAgentRouter.explicitlyAddressedRole("Manager, team members kitne hain?"))
     }
+    @Test fun savedMeetingHistoryRetrievesOlderHostQuestionsByTopic() {
+        val history = (1..12).joinToString("\\n") { "You: unrelated planning note $it" } +
+            "\\nYou: Workly India job board traffic plan and SEO decisions" +
+            "\\nResearch: We agreed to verify India traffic sources before changing SEO." +
+            "\\nYou: today's unrelated cricket question"
+        val context = JarvisMeetingHistoryContext.relevant("Workly India job board SEO", history)
+        assertEquals(true, context.contains("Workly India job board traffic plan"))
+        assertEquals(true, context.contains("today's unrelated cricket question"))
+    }
 }
