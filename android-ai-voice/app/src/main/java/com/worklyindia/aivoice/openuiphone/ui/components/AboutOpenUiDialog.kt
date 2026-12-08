@@ -76,7 +76,7 @@ fun AboutOpenUiDialog(
     } catch (_: Exception) {}
   }
 
-  val cardBg = MaterialTheme.colorScheme.surface
+  val cardBg = MaterialTheme.colorScheme.background
   val secondaryBg = MaterialTheme.colorScheme.surfaceVariant
   val textMuted = MaterialTheme.colorScheme.onSurfaceVariant
   val brandBlue = Color(0xFF2979FF)
