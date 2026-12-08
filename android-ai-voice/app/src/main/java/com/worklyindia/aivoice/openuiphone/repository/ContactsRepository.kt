@@ -580,10 +580,10 @@ object ContactsRepository {
     if (digits.isEmpty()) return null
 
     try {
-      val uri = Uri.withAppendedPath(
-        ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
-        Uri.encode(number)
-      )
+      val uri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI
+        .buildUpon()
+        .appendPath(number.trim())
+        .build()
       context.contentResolver.query(
         uri,
         arrayOf(ContactsContract.PhoneLookup._ID),
