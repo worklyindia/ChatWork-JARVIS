@@ -1,8 +1,11 @@
 package com.worklyindia.aivoice.openuiphone.ui.components
 
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +39,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,14 +84,20 @@ fun ContactDetailView(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  fun copyOnLongPress(text: String): Modifier = Modifier.combinedClickable(
+    onClick = {},
+    onLongClick = {
+      val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+      clipboard.setPrimaryClip(ClipData.newPlainText("Contact detail", text))
+      android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+    }
+  )
   var details by remember(contact.id) { mutableStateOf<ContactDetails?>(null) }
   var history by remember(contact.id) {
     mutableStateOf<List<com.worklyindia.aivoice.openuiphone.repository.ContactCallHistoryEntry>>(emptyList())
   }
   var version by remember { mutableStateOf(0) }
   var showDeleteDialog by remember { mutableStateOf(false) }
-  var selectedPhoneIds by remember(contact.id) { mutableStateOf<Set<Long>>(emptySet()) }
-  var showDeletePhonesDialog by remember { mutableStateOf(false) }
   // null = read the actual state from storage, true/false = just toggled
   var blockedOverride by remember(contact.id) { mutableStateOf<Boolean?>(null) }
 
@@ -193,7 +201,8 @@ fun ContactDetailView(
           color = MaterialTheme.colorScheme.onBackground,
           fontSize = 26.sp,
           fontWeight = FontWeight.Bold,
-          textAlign = TextAlign.Center
+          textAlign = TextAlign.Center,
+          modifier = copyOnLongPress(displayName)
         )
 
         if (primaryNumber.isNotBlank()) {
@@ -201,7 +210,8 @@ fun ContactDetailView(
           Text(
             text = primaryNumber,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp
+            fontSize = 14.sp,
+            modifier = copyOnLongPress(primaryNumber)
           )
         }
 
@@ -236,11 +246,18 @@ fun ContactDetailView(
           Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).combinedClickable(
+              onClick = {},
+              onLongClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Email", emailAddress))
+                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+              }
+            )
           ) {
             Column(modifier = Modifier.padding(16.dp)) {
               Text("Email", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-              Text(emailAddress, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
+              Text(emailAddress, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, modifier = copyOnLongPress(emailAddress))
             }
           }
         }
@@ -248,11 +265,18 @@ fun ContactDetailView(
           Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).combinedClickable(
+              onClick = {},
+              onLongClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(extra.label, extra.value))
+                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+              }
+            )
           ) {
             Column(modifier = Modifier.padding(16.dp)) {
               Text(extra.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-              Text(extra.value, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+              Text(extra.value, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = copyOnLongPress(extra.value))
             }
           }
         }
@@ -264,53 +288,51 @@ fun ContactDetailView(
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = "Phone numbers",
-                  color = MaterialTheme.colorScheme.onSurface,
-                  fontWeight = FontWeight.SemiBold,
-                  modifier = Modifier.weight(1f)
-                )
-                if (selectedPhoneIds.isNotEmpty()) {
-                  Text(
-                    text = "${selectedPhoneIds.size} selected",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 12.sp
-                  )
-                  IconButton(onClick = { showDeletePhonesDialog = true }) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Delete selected numbers", tint = MaterialTheme.colorScheme.error)
-                  }
-                }
-              }
+              Text(
+                text = "Phone numbers",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+              )
               phoneEntries.forEach { phone ->
                 Row(
-                  modifier = Modifier.fillMaxWidth().clickable {
-                    selectedPhoneIds = if (selectedPhoneIds.contains(phone.dataId)) {
-                      selectedPhoneIds - phone.dataId
-                    } else {
-                      selectedPhoneIds + phone.dataId
-                    }
-                  }.padding(horizontal = 12.dp, vertical = 4.dp),
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  Checkbox(
-                    checked = selectedPhoneIds.contains(phone.dataId),
-                    onCheckedChange = { checked ->
-                      selectedPhoneIds = if (checked) selectedPhoneIds + phone.dataId else selectedPhoneIds - phone.dataId
-                    }
-                  )
-                  Column(modifier = Modifier.weight(1f)) {
+                  Column(
+                    modifier = Modifier.weight(1f).combinedClickable(
+                      onClick = {},
+                      onLongClick = {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Phone number", phone.number))
+                        android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+                      }
+                    )
+                  ) {
                     Text(phone.number, color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp)
                     Text(phone.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                   }
-                  IconButton(onClick = { onCall(phone.number, displayName, photoUri) }) {
-                    Icon(Icons.Rounded.Phone, contentDescription = "Call ${phone.label}")
+                  IconButton(
+                    onClick = { onCall(phone.number, displayName, photoUri) },
+                    modifier = Modifier.size(44.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Phone,
+                      contentDescription = "Call ${phone.label}",
+                      tint = MaterialTheme.colorScheme.onSurface
+                    )
                   }
-                  IconButton(onClick = { onMessage(phone.number) }) {
-                    Icon(Icons.Rounded.ChatBubble, contentDescription = "Message ${phone.label}")
+                  IconButton(
+                    onClick = { onMessage(phone.number) },
+                    modifier = Modifier.size(44.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.ChatBubble,
+                      contentDescription = "Message ${phone.label}",
+                      tint = MaterialTheme.colorScheme.onSurface
+                    )
                   }
                 }
               }
@@ -368,20 +390,6 @@ fun ContactDetailView(
     )
   }
 
-  if (showDeletePhonesDialog) {
-    ConfirmActionDialog(
-      title = "Delete selected numbers?",
-      message = "${selectedPhoneIds.size} selected number(s) will be removed from this contact. The contact itself will remain.",
-      onConfirm = {
-        ContactsRepository.deletePhoneNumbers(context, contact.id, selectedPhoneIds)
-        selectedPhoneIds = emptySet()
-        showDeletePhonesDialog = false
-        version++
-        onChanged()
-      },
-      onDismiss = { showDeletePhonesDialog = false }
-    )
-  }
 
   if (showDeleteDialog) {
     ConfirmActionDialog(

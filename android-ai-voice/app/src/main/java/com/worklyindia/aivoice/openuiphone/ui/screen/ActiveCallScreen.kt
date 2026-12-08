@@ -3,8 +3,6 @@ package com.worklyindia.aivoice.openuiphone.ui.screen
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.net.Uri
 import android.telecom.Call
 import android.telecom.CallAudioState
@@ -116,7 +114,7 @@ fun ActiveCallScreen(
 
   val formattedDuration = remember(call.durationSeconds, call.state) {
     when (call.state) {
-      Call.STATE_DIALING, Call.STATE_CONNECTING -> "HD+ Calling..."
+      Call.STATE_DIALING, Call.STATE_CONNECTING -> "Calling..."
       Call.STATE_RINGING -> "Incoming call"
       Call.STATE_ACTIVE -> {
         val mins = call.durationSeconds / 60
@@ -186,19 +184,6 @@ fun ActiveCallScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.Center
         ) {
-          if (call.state != Call.STATE_RINGING) {
-            Text(
-              text = "HD+",
-              color = Color.White.copy(alpha = 0.9f),
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Bold,
-              modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.White.copy(alpha = 0.15f))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-          }
           Text(
             text = formattedDuration,
             color = Color.White.copy(alpha = 0.9f),
@@ -227,15 +212,10 @@ fun ActiveCallScreen(
           color = Color.White.copy(alpha = 0.7f),
           textAlign = TextAlign.Center
         )
-      }
-
-      Spacer(modifier = Modifier.weight(1f))
-
-      if (call.state == Call.STATE_RINGING) {
-        // Center Avatar for Incoming Call
+        Spacer(modifier = Modifier.height(14.dp))
         Box(
           modifier = Modifier
-            .size(110.dp)
+            .size(76.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.12f)),
           contentAlignment = Alignment.Center
@@ -243,22 +223,24 @@ fun ActiveCallScreen(
           if (photoBitmap != null) {
             Image(
               bitmap = photoBitmap,
-              contentDescription = null,
-              modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape),
+              contentDescription = "Contact profile photo",
+              modifier = Modifier.fillMaxSize().clip(CircleShape),
               contentScale = ContentScale.Crop
             )
           } else {
             Icon(
               imageVector = Icons.Rounded.Person,
-              contentDescription = null,
+              contentDescription = "Contact profile",
               tint = Color.White.copy(alpha = 0.85f),
-              modifier = Modifier.size(60.dp)
+              modifier = Modifier.size(42.dp)
             )
           }
         }
+      }
 
+      Spacer(modifier = Modifier.weight(1f))
+
+      if (call.state == Call.STATE_RINGING) {
         Spacer(modifier = Modifier.weight(1f))
 
         val declineText = "Decline"
@@ -335,30 +317,6 @@ fun ActiveCallScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
       } else {
-        // Keep the caller's saved profile photo visible after the call is answered.
-        Box(
-          modifier = Modifier
-            .size(110.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f)),
-          contentAlignment = Alignment.Center
-        ) {
-          if (photoBitmap != null) {
-            Image(
-              bitmap = photoBitmap,
-              contentDescription = "Contact profile photo",
-              modifier = Modifier.fillMaxSize().clip(CircleShape),
-              contentScale = ContentScale.Crop
-            )
-          } else {
-            Icon(
-              imageVector = Icons.Rounded.Person,
-              contentDescription = "Contact profile",
-              tint = Color.White.copy(alpha = 0.85f),
-              modifier = Modifier.size(60.dp)
-            )
-          }
-        }
         Spacer(modifier = Modifier.height(24.dp))
         // Active / Outgoing Call Controls (Original 6 Buttons)
         Column(
@@ -464,6 +422,7 @@ fun ActiveCallScreen(
         onDigitClick = { digit ->
           InCallManager.sendDtmfDigit(digit[0])
         },
+        onClearDigits = { InCallManager.clearDtmfDigits() },
         onDismiss = { showDtmfDialpad = false }
       )
     }
@@ -707,39 +666,9 @@ private fun AudioRouteItem(
 private fun InCallDtmfDialpad(
   dtmfDigits: String,
   onDigitClick: (String) -> Unit,
+  onClearDigits: () -> Unit,
   onDismiss: () -> Unit
 ) {
-  var toneGen by remember {
-    mutableStateOf<ToneGenerator?>(null)
-  }
-
-  LaunchedEffect(Unit) {
-    try {
-      toneGen = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
-    } catch (_: Exception) {}
-  }
-
-  fun playAudioTone(digit: String) {
-    val tone = when (digit) {
-      "0" -> ToneGenerator.TONE_DTMF_0
-      "1" -> ToneGenerator.TONE_DTMF_1
-      "2" -> ToneGenerator.TONE_DTMF_2
-      "3" -> ToneGenerator.TONE_DTMF_3
-      "4" -> ToneGenerator.TONE_DTMF_4
-      "5" -> ToneGenerator.TONE_DTMF_5
-      "6" -> ToneGenerator.TONE_DTMF_6
-      "7" -> ToneGenerator.TONE_DTMF_7
-      "8" -> ToneGenerator.TONE_DTMF_8
-      "9" -> ToneGenerator.TONE_DTMF_9
-      "*" -> ToneGenerator.TONE_DTMF_S
-      "#" -> ToneGenerator.TONE_DTMF_P
-      else -> ToneGenerator.TONE_PROP_BEEP
-    }
-    try {
-      toneGen?.startTone(tone, 120)
-    } catch (_: Exception) {}
-  }
-
   Card(
     modifier = Modifier
       .fillMaxWidth()
@@ -786,6 +715,21 @@ private fun InCallDtmfDialpad(
         )
       }
 
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Text(
+          text = if (dtmfDigits.isEmpty()) "Ready for IVR input" else "Sent to call · ${dtmfDigits.length} digit(s)",
+          color = Color.White.copy(alpha = 0.72f),
+          fontSize = 12.sp
+        )
+        TextButton(onClick = onClearDigits, enabled = dtmfDigits.isNotEmpty()) {
+          Text("Clear", color = Color.White.copy(alpha = 0.85f))
+        }
+      }
+
       Spacer(modifier = Modifier.height(12.dp))
 
       val buttons = listOf(
@@ -808,7 +752,6 @@ private fun InCallDtmfDialpad(
                   .clip(CircleShape)
                   .background(Color(0xFF2E2E3E))
                   .clickable {
-                    playAudioTone(digit)
                     onDigitClick(digit)
                   },
                 contentAlignment = Alignment.Center
