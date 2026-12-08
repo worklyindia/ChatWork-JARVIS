@@ -130,24 +130,13 @@ class OpenUiPhoneActivity : ComponentActivity() {
           modifier = Modifier.fillMaxSize(),
           color = phoneBackgroundColor
         ) {
-          Box(modifier = Modifier.fillMaxSize()) {
-            // Draw the status-bar backing first so the page content remains interactive
-            // if this device lays out Compose content beneath the system status bar.
-            Box(
-              modifier = Modifier
-                .align(androidx.compose.ui.Alignment.TopCenter)
-                .fillMaxWidth()
-                .windowInsetsTopHeight(WindowInsets.statusBars)
-                .background(phoneBackgroundColor)
-            )
-            DialerScreen(
-              viewModel = viewModel,
-              onRequestDefaultDialer = {
-                requestDefaultDialerRole(forcePrompt = true, notifyIfAlreadyDefault = true)
-                checkOverlayPermission(forcePrompt = true)
-              }
-            )
-          }
+          DialerScreen(
+            viewModel = viewModel,
+            onRequestDefaultDialer = {
+              requestDefaultDialerRole(forcePrompt = true, notifyIfAlreadyDefault = true)
+              checkOverlayPermission(forcePrompt = true)
+            }
+          )
         }
       }
     }
