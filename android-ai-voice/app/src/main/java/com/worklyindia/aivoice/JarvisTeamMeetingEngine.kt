@@ -550,7 +550,7 @@ internal object JarvisMeetingHistoryContext {
         return (matches + lines.takeLast(recentCount))
             .distinct()
             .takeLast(18)
-            .joinToString("\\n")
+            .joinToString("\n")
             .takeLast(maxChars)
     }
 }
