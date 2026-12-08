@@ -3,6 +3,7 @@ package com.worklyindia.aivoice.openuiphone.ui.components
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.material3.Checkbox
 import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -375,7 +376,19 @@ fun ContactsScreen(
           onNavigateTrash = { navigateTo(ContactsSubView.TRASH) },
           onContactClick = onContactClick,
           onContactExpand = { id -> expandedContactId = if (expandedContactId == id) null else id },
-          onOpenDetails = onOpenContactCard
+          onOpenDetails = onOpenContactCard,
+          onDeleteSelected = { ids ->
+            ids.forEach { id ->
+              val details = ContactsRepository.loadDetails(context, id) ?: return@forEach
+              val photoBytes = details.photoUri?.let { uri ->
+                ContactsRepository.encodeContactPhoto(context, android.net.Uri.parse(uri))
+              }
+              if (ContactsRepository.deleteContact(context, id)) {
+                ContactTrashStore.add(context, details.name, details.phones.map { it.number }, details.email, photoBytes)
+              }
+            }
+            refreshData()
+          }
         )
 
         ContactsSubView.FAVORITES -> FavoritesContactsView(
@@ -606,11 +619,14 @@ private fun MainContactsView(
   onNavigateTrash: () -> Unit,
   onContactClick: (number: String, name: String?, photoUri: String?) -> Unit,
   onContactExpand: (Long) -> Unit,
-  onOpenDetails: (ContactItem) -> Unit
+  onOpenDetails: (ContactItem) -> Unit,
+  onDeleteSelected: (Set<Long>) -> Unit
 ) {
   val context = LocalContext.current
   var isMenuExpanded by remember { mutableStateOf(false) }
   var isStorageMenuExpanded by remember { mutableStateOf(false) }
+  var selectionMode by remember { mutableStateOf(false) }
+  val selectedContactIds = remember { mutableStateListOf<Long>() }
 
   val focusRequester = remember { FocusRequester() }
   val keyboardController = LocalSoftwareKeyboardController.current
@@ -665,6 +681,21 @@ private fun MainContactsView(
         .height(44.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
+      if (selectionMode) {
+        Text("${selectedContactIds.size} selected", color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        IconButton(onClick = { selectionMode = false; selectedContactIds.clear() }) {
+          Icon(Icons.Rounded.Close, contentDescription = "Cancel selection", tint = MaterialTheme.colorScheme.onBackground)
+        }
+        IconButton(enabled = selectedContactIds.isNotEmpty(), onClick = {
+          val ids = selectedContactIds.toSet()
+          android.app.AlertDialog.Builder(context)
+            .setTitle("Delete ${ids.size} contacts?")
+            .setMessage("Selected contacts will be moved to Trash. You can restore them later.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ -> onDeleteSelected(ids); selectedContactIds.clear(); selectionMode = false }
+            .show()
+        }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete selected contacts", tint = MaterialTheme.colorScheme.error) }
+      } else {
       Text(
         text = stringResource(R.string.opui_app_name),
         color = MaterialTheme.colorScheme.onBackground,
@@ -755,6 +786,10 @@ private fun MainContactsView(
         )
       }
 
+      IconButton(onClick = { selectionMode = true }) {
+        Icon(Icons.Rounded.CheckCircle, contentDescription = "Select contacts", tint = MaterialTheme.colorScheme.onBackground)
+      }
+
       IconButton(onClick = onToggleSearch) {
         Icon(
           imageVector = Icons.Rounded.Search,
@@ -814,6 +849,7 @@ private fun MainContactsView(
             }
           )
         }
+      }
       }
     }
 
@@ -1060,7 +1096,10 @@ private fun MainContactsView(
               contactsInGroup.forEachIndexed { index, contact ->
                 ContactRowItem(
                   contact = contact,
-                  isExpanded = expandedContactId == contact.id,
+                  isExpanded = !selectionMode && expandedContactId == contact.id,
+                  selectionMode = selectionMode,
+                  isSelected = selectedContactIds.contains(contact.id),
+                  onToggleSelection = { id -> if (selectedContactIds.contains(id)) selectedContactIds.remove(id) else selectedContactIds.add(id) },
                   callPrimary = callPrimary,
                   isM3E = isM3E,
                   onRowClick = { onContactExpand(contact.id) },
@@ -2126,6 +2165,9 @@ private fun TrashAvatar(entry: TrashedContact, isM3E: Boolean) {
 private fun ContactRowItem(
   contact: ContactItem,
   isExpanded: Boolean,
+  selectionMode: Boolean = false,
+  isSelected: Boolean = false,
+  onToggleSelection: (Long) -> Unit = {},
   callPrimary: Color,
   isM3E: Boolean,
   onRowClick: () -> Unit,
@@ -2171,7 +2213,7 @@ private fun ContactRowItem(
         indication = androidx.compose.material3.ripple(
           color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.1f)
         ),
-        onClick = onRowClick
+        onClick = { if (selectionMode) onToggleSelection(contact.id) else onRowClick() }
       )
       .padding(horizontal = 18.dp, vertical = verticalPadding)
   ) {
@@ -2198,6 +2240,10 @@ private fun ContactRowItem(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically
         ) {
+          if (selectionMode) {
+            Checkbox(checked = isSelected, onCheckedChange = { onToggleSelection(contact.id) }, modifier = Modifier.testTag("contact_select_${contact.id}"))
+            Spacer(modifier = Modifier.width(8.dp))
+          }
           ContactAvatar(
             name = contact.name,
             photoUri = contact.photoUri,

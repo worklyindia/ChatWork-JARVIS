@@ -336,6 +336,31 @@ fun ActiveCallScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
       } else {
+        // Keep the caller's saved profile photo visible after the call is answered.
+        Box(
+          modifier = Modifier
+            .size(110.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.12f)),
+          contentAlignment = Alignment.Center
+        ) {
+          if (photoBitmap != null) {
+            Image(
+              bitmap = photoBitmap,
+              contentDescription = "Contact profile photo",
+              modifier = Modifier.fillMaxSize().clip(CircleShape),
+              contentScale = ContentScale.Crop
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.Person,
+              contentDescription = "Contact profile",
+              tint = Color.White.copy(alpha = 0.85f),
+              modifier = Modifier.size(60.dp)
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(24.dp))
         // Active / Outgoing Call Controls (Original 6 Buttons)
         Column(
           modifier = Modifier.fillMaxWidth(),
