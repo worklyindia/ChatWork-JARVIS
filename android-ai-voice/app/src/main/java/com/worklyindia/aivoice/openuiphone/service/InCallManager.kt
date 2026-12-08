@@ -502,27 +502,6 @@ object InCallManager {
         return
       }
 
-      _activeCall.value = ActiveCallState(
-        number = cleanNum,
-        name = displayName,
-        photoUri = finalPhoto,
-        state = Call.STATE_DIALING
-      )
-
-      CallNotificationManager.showActiveCallNotification(
-        context = context,
-        number = cleanNum,
-        name = displayName,
-        durationSec = 0L,
-        statusLabel = "Набор номера..."
-      )
-      acquireCpuWakeLock(context)
-
-      val uri = Uri.fromParts("tel", cleanNum, null)
-      val extras = android.os.Bundle().apply {
-        putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
-      }
-
       if (!hasCallPermission) {
         android.widget.Toast.makeText(context, "Phone permission is required to place the call.", android.widget.Toast.LENGTH_LONG).show()
         return
@@ -531,6 +510,26 @@ object InCallManager {
         android.widget.Toast.makeText(context, "Android Telecom is unavailable.", android.widget.Toast.LENGTH_LONG).show()
         return
       }
+
+      _activeCall.value = ActiveCallState(
+        number = cleanNum,
+        name = displayName,
+        photoUri = finalPhoto,
+        state = Call.STATE_DIALING
+      )
+
+      val uri = Uri.fromParts("tel", cleanNum, null)
+      val extras = android.os.Bundle().apply {
+        putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
+      }
+      CallNotificationManager.showActiveCallNotification(
+        context = context,
+        number = cleanNum,
+        name = displayName,
+        durationSec = 0L,
+        statusLabel = "Набор номера..."
+      )
+      acquireCpuWakeLock(context)
       telecomManager.placeCall(uri, extras)
     } catch (e: Exception) {
       Log.e("InCallManager", "Failed to start outgoing call: ${e.message}")
