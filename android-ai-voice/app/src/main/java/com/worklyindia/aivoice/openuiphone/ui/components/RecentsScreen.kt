@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -121,6 +122,9 @@ fun RecentsScreen(
   val context = LocalContext.current
   val isDark = isSystemInDarkTheme()
   var expandedCallId by remember { mutableStateOf<Long?>(null) }
+  var selectionMode by remember { mutableStateOf(false) }
+  var selectedCallIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+  var showDeleteCallsDialog by remember { mutableStateOf(false) }
   var searchQuery by remember { mutableStateOf("") }
   var isSearchVisible by remember { mutableStateOf(false) }
   var isMenuExpanded by remember { mutableStateOf(false) }
@@ -195,6 +199,22 @@ fun RecentsScreen(
       )
 
       Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = {
+          selectionMode = !selectionMode
+          selectedCallIds = emptySet()
+          expandedCallId = null
+        }) {
+          Icon(
+            imageVector = Icons.Rounded.CheckCircle,
+            contentDescription = if (selectionMode) "Cancel selection" else "Select calls",
+            tint = if (selectionMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+          )
+        }
+        if (selectionMode && selectedCallIds.isNotEmpty()) {
+          IconButton(onClick = { showDeleteCallsDialog = true }) {
+            Icon(Icons.Rounded.Delete, contentDescription = "Delete selected calls", tint = MaterialTheme.colorScheme.error)
+          }
+        }
         IconButton(onClick = { }) {
           Icon(
             imageVector = Icons.Rounded.Tune,
@@ -354,11 +374,25 @@ fun RecentsScreen(
                 callsInGroup.forEachIndexed { index, call ->
                   val isExpanded = expandedCallId == call.id
 
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (selectionMode) {
+                      Checkbox(
+                        checked = selectedCallIds.contains(call.id),
+                        onCheckedChange = { checked ->
+                          selectedCallIds = if (checked) selectedCallIds + call.id else selectedCallIds - call.id
+                        }
+                      )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
                   RecentCallRow(
                     call = call,
                     isExpanded = isExpanded,
                     onRowClick = {
-                      expandedCallId = if (isExpanded) null else call.id
+                      if (selectionMode) {
+                        selectedCallIds = if (selectedCallIds.contains(call.id)) selectedCallIds - call.id else selectedCallIds + call.id
+                      } else {
+                        expandedCallId = if (isExpanded) null else call.id
+                      }
                     },
                     onCallClick = { onCallClick(call.number, call.name, call.photoUri) },
                     onSmsClick = {
@@ -377,6 +411,8 @@ fun RecentsScreen(
                       }
                     }
                   )
+                    }
+                  }
 
                   if (index < callsInGroup.size - 1) {
                     HorizontalDivider(
@@ -396,6 +432,34 @@ fun RecentsScreen(
         }
       }
     }
+  }
+  
+  if (showDeleteCallsDialog) {
+    ConfirmActionDialog(
+      title = "Delete selected call history?",
+      message = "${selectedCallIds.size} selected call record(s) will be deleted from the device call log.",
+      onConfirm = {
+        try {
+          val ids = selectedCallIds.toList()
+          val placeholders = ids.joinToString(",") { "?" }
+          val deleted = context.contentResolver.delete(
+            android.provider.CallLog.Calls.CONTENT_URI,
+            "${android.provider.CallLog.Calls._ID} IN ($placeholders)",
+            ids.map { it.toString() }.toTypedArray()
+          )
+          android.widget.Toast.makeText(context, "$deleted call record(s) deleted", android.widget.Toast.LENGTH_SHORT).show()
+          selectedCallIds = emptySet()
+          selectionMode = false
+          onRefresh()
+        } catch (_: SecurityException) {
+          android.widget.Toast.makeText(context, "Call-log delete permission is not available. Set ChatWork as the default Phone app and allow call-log access.", android.widget.Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+          android.widget.Toast.makeText(context, "Could not delete selected call records.", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        showDeleteCallsDialog = false
+      },
+      onDismiss = { showDeleteCallsDialog = false }
+    )
   }
 }
 
