@@ -6,6 +6,9 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.ContactsContract.CommonDataKinds.Note
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
+import android.provider.ContactsContract.CommonDataKinds.Organization
 import android.provider.ContactsContract.CommonDataKinds.Photo
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
 import android.provider.ContactsContract.Contacts
@@ -23,6 +26,8 @@ data class ContactPhoneEntry(
   val type: Int = Phone.TYPE_MOBILE
 )
 
+data class ContactExtraEntry(val label: String, val value: String)
+
 data class ContactDetails(
   val contactId: Long,
   val rawContactId: Long,
@@ -32,7 +37,8 @@ data class ContactDetails(
   val photoUri: String?,
   val isFavorite: Boolean,
   val phones: List<ContactPhoneEntry>,
-  val email: String
+  val email: String,
+  val extraDetails: List<ContactExtraEntry> = emptyList()
 )
 
 /** Phone number draft used by the contact editor. dataId = -1 means "new number". */
@@ -76,6 +82,7 @@ object ContactsRepository {
 
     val phones = mutableListOf<ContactPhoneEntry>()
     var email = ""
+    val extraDetails = mutableListOf<ContactExtraEntry>()
     var given = ""
     var family = ""
 
@@ -83,12 +90,15 @@ object ContactsRepository {
       resolver.query(
         Data.CONTENT_URI,
         arrayOf(Data._ID, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3),
-        "${Data.CONTACT_ID}=? AND ${Data.MIMETYPE} IN (?,?,?)",
+        "${Data.CONTACT_ID}=? AND ${Data.MIMETYPE} IN (?,?,?,?,?,?)",
         arrayOf(
           contactId.toString(),
           Phone.CONTENT_ITEM_TYPE,
           Email.CONTENT_ITEM_TYPE,
-          StructuredName.CONTENT_ITEM_TYPE
+          StructuredName.CONTENT_ITEM_TYPE,
+          Note.CONTENT_ITEM_TYPE,
+          StructuredPostal.CONTENT_ITEM_TYPE,
+          Organization.CONTENT_ITEM_TYPE
         ),
         null
       )?.use { c ->
@@ -112,6 +122,16 @@ object ContactsRepository {
               given = d2 ?: ""
               family = d3 ?: ""
             }
+            Note.CONTENT_ITEM_TYPE -> {
+              d1?.takeIf { it.isNotBlank() }?.let { extraDetails.add(ContactExtraEntry("Notes", it)) }
+            }
+            StructuredPostal.CONTENT_ITEM_TYPE -> {
+              d1?.takeIf { it.isNotBlank() }?.let { extraDetails.add(ContactExtraEntry("Address", it)) }
+            }
+            Organization.CONTENT_ITEM_TYPE -> {
+              d1?.takeIf { it.isNotBlank() }?.let { extraDetails.add(ContactExtraEntry("Organization", it)) }
+              c.getString(5)?.takeIf { it.isNotBlank() }?.let { extraDetails.add(ContactExtraEntry("Job title", it)) }
+            }
           }
         }
       }
@@ -131,7 +151,8 @@ object ContactsRepository {
       photoUri = photoUri,
       isFavorite = starred,
       phones = phones,
-      email = email
+      email = email,
+      extraDetails = extraDetails
     )
   }
 
