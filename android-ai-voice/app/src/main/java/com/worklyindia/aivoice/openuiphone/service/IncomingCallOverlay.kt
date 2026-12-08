@@ -68,7 +68,6 @@ object IncomingCallOverlay {
     title?.text = state.name.ifBlank { state.number }
     subtitle?.text = if (state.name.isNotBlank() && state.name != state.number) state.number else "Incoming call"
     renderAvatar(ctx, state)
-    renderAvatar(ctx, state)
     avatar?.text = initials(state.name.ifBlank { state.number })
 
     if (mode != Mode.RINGING) {
@@ -101,6 +100,7 @@ object IncomingCallOverlay {
 
     title?.text = state.name.ifBlank { state.number }
     subtitle?.text = durationText(state)
+    renderAvatar(ctx, state)
     avatar?.text = initials(state.name.ifBlank { state.number })
 
     if (mode != Mode.ACTIVE || cachedMuted != state.isMuted || cachedSpeaker != state.isSpeakerOn) {
