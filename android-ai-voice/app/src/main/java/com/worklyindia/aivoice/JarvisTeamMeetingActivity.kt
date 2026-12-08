@@ -660,7 +660,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People · 11" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "Team members · 9" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
                 if (showInvite) {
                     Text("Coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
