@@ -45,7 +45,8 @@ data class ActiveCallState(
   val audioRouteName: String = "Разговорный динамик",
   val isBluetoothConnected: Boolean = false,
   val bluetoothDeviceName: String? = null,
-  val dtmfDigits: String = ""
+  val dtmfDigits: String = "",
+  val dtmfStatus: String = ""
 )
 
 object InCallManager {
@@ -845,7 +846,7 @@ object InCallManager {
     currentCall = call
 
     _activeCall.update { current ->
-      if (current?.state == Call.STATE_ACTIVE) current.copy(dtmfDigits = current.dtmfDigits + digit) else current
+      current?.copy(dtmfDigits = current.dtmfDigits + digit, dtmfStatus = "Sending IVR key " + digit + " to Android Telecom…")
     }
     pendingDtmfDigits.add(digit)
     if (dtmfToneJob?.isActive == true) return
