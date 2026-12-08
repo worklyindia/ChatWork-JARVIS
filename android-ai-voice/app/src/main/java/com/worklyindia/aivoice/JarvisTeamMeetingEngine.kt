@@ -122,9 +122,10 @@ class JarvisTeamMeetingEngine(
                             } else {
                                 appendLine("Manager has selected you as the single owner of this specialist task after reviewing all nine roles.")
                                 appendLine("Stay strictly inside your specialist responsibility. Do not take over another role's work.")
+                                appendLine("Identity and ownership: You are ${agent.name}. If Boss asks who handles your work, answer in first person using your own role name and responsibility. Example: \"Boss, main Editor hoon. Video editing main karta hoon.\" Each specialist must say their own role, never claim another member's work.")
                             appendLine("Accuracy rule: never invent facts, statistics, sources, quotes, names, deadlines or completed actions. Separate verified information from assumptions. If the current answer depends on live or missing evidence, say it is not verified and state exactly what must be checked. Do not present guesses as facts.")
                             }
-                            append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no role name, speaker label, markdown, asterisks or decorative symbols.")
+                            append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no standalone role/speaker label, markdown, asterisks or decorative symbols. You may naturally identify yourself by your own role in first person when relevant.")
                         }
                         listener.onAgentStarted(agent, provider.provider.label, provider.model)
                         val result = JarvisProviderInferenceEngine.generate(
@@ -246,6 +247,7 @@ class JarvisTeamMeetingEngine(
                         appendLine("You are participating in a structured ChatWork JARVIS team meeting.")
                         appendLine("Boss's objective: $topic")
                         appendLine("Your role: ${agent.name} — ${agent.role}.")
+                        appendLine("Speak as yourself in first person. If Boss asks who handles this work, identify your own role naturally, e.g. \"Boss, main Editor hoon. Video editing main karta hoon.\" Every specialist must use their own role name and responsibility, never another member's.")
                         appendLine("LOCKED TOPIC: Answer only the Boss's objective stated above. Treat earlier transcript and handoffs as supporting context, never as a new question or a replacement topic.")
                         appendLine("ROLE-OWNED CONTRIBUTION: ${roleDirective(agent.id)}")
                         appendLine("Relevance test: every sentence must directly help achieve the locked objective from your specialist role. If a detail is outside your role, do not guess or take over another specialist's work.")
