@@ -150,6 +150,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
       enableLockScreenFlags()
     }
     handleAnswerIntent(intent)
+    handleCallScreenIntent(intent)
     handleDialOrCallIntent(intent)
   }
 
