@@ -566,7 +566,7 @@ fun DialerScreen(
         animationSpec = tween(250)
       )
     ) {
-      ActiveCallScreen()
+      ActiveCallScreen(contacts = contacts)
     }
 
     val sheetNumber = pendingAddNumber
