@@ -16,6 +16,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -167,6 +171,16 @@ fun ActiveCallScreen(
           )
       )
     }
+
+    // Keep the status-bar area on the same solid theme background as Phone,
+    // even when a contact photo or custom wallpaper is used behind the call UI.
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .fillMaxWidth()
+        .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+        .background(MaterialTheme.colorScheme.background)
+    )
 
     Column(
       modifier = Modifier
