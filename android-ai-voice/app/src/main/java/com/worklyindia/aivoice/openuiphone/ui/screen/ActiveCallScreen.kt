@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import com.worklyindia.aivoice.R
 import com.worklyindia.aivoice.openuiphone.service.InCallManager
 import com.worklyindia.aivoice.openuiphone.model.ContactItem
+import com.worklyindia.aivoice.openuiphone.ui.components.ContactDetailView
 import com.worklyindia.aivoice.openuiphone.ui.theme.DialerGreen
 import com.worklyindia.aivoice.openuiphone.ui.theme.DialerRed
 import com.worklyindia.aivoice.openuiphone.ui.theme.AppThemeMode
@@ -117,6 +118,8 @@ fun ActiveCallScreen(
   var contactSearch by remember { mutableStateOf("") }
   var showMoreMenu by remember { mutableStateOf(false) }
   var showContactDetailsDialog by remember { mutableStateOf(false) }
+  var viewContactItem by remember { mutableStateOf<ContactItem?>(null) }
+  val isM3E = LocalAppThemeMode.current == AppThemeMode.MATERIAL_3_EXPRESSIVE
   var showAudioRoutePicker by remember { mutableStateOf(false) }
 
   val photoBitmap = remember(call.photoUri) {
@@ -452,10 +455,8 @@ fun ActiveCallScreen(
                   com.worklyindia.aivoice.openuiphone.repository.ContactsRepository.findContactForNumber(context, call.number)
                 }.getOrNull()
                 if (contact != null) {
-                  val contactUri = android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id)
-                  val intent = Intent(Intent.ACTION_VIEW, contactUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                  val opened = runCatching { context.startActivity(intent) }.isSuccess
-                  if (!opened) showContactDetailsDialog = true
+                  // Open the same in-app contact detail/photo page used by the Contacts tab.
+                  viewContactItem = contact
                 } else {
                   showContactDetailsDialog = true
                 }
@@ -569,35 +570,59 @@ fun ActiveCallScreen(
     if (showAddCallDialog) {
       ModalBottomSheet(
         onDismissRequest = { showAddCallDialog = false; contactSearch = "" },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = null
       ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text("Add call", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-          OutlinedTextField(value = additionalCallNumber, onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) }, label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-          OutlinedTextField(value = contactSearch, onValueChange = { contactSearch = it }, label = { Text("Search saved contacts") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-          Column(modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val matches = contacts.filter { contactSearch.isBlank() || it.name.contains(contactSearch, ignoreCase = true) || it.number.contains(contactSearch) }.take(16)
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Text("Add call", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+          OutlinedTextField(
+            value = additionalCallNumber,
+            onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) },
+            label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+          )
+          OutlinedTextField(
+            value = contactSearch, onValueChange = { contactSearch = it },
+            label = { Text("Search saved contacts") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+          )
+          val matches = contacts.filter {
+            contactSearch.isBlank() || it.name.contains(contactSearch, ignoreCase = true) || it.number.contains(contactSearch)
+          }.take(30)
+          Column(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 340.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+          ) {
             matches.forEach { contact ->
-              Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { additionalCallNumber = contact.number }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+              Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                  .clickable { additionalCallNumber = contact.number }
+                  .padding(horizontal = 8.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
                 Column(Modifier.weight(1f)) {
                   Text(contact.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                   Text(contact.number, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
-                Text("Select", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                Text(if (additionalCallNumber == contact.number) "Selected" else "Select",
+                  color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
               }
             }
             if (matches.isEmpty()) Text("No saved contact found", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
           }
-          TextButton(onClick = {
-            val numberToSave = additionalCallNumber.trim()
-            if (numberToSave.isNotBlank()) {
-              val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply { putExtra(ContactsContract.Intents.Insert.PHONE, numberToSave) }
-              runCatching { context.startActivity(intent) }.onFailure { android.widget.Toast.makeText(context, "Could not open contact save screen.", android.widget.Toast.LENGTH_LONG).show() }
-            }
-          }, enabled = additionalCallNumber.isNotBlank()) { Text("Save number to contacts") }
           Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { showAddCallDialog = false; contactSearch = "" }) { Text("Cancel") }
+            TextButton(onClick = {
+              val numberToSave = additionalCallNumber.trim()
+              if (numberToSave.isNotBlank()) {
+                val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                  .putExtra(ContactsContract.Intents.Insert.PHONE, numberToSave)
+                runCatching { context.startActivity(intent) }
+                  .onFailure { android.widget.Toast.makeText(context, "Could not open contact save screen.", android.widget.Toast.LENGTH_LONG).show() }
+              }
+            }, enabled = additionalCallNumber.isNotBlank()) { Text("Save contact") }
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = { showAddCallDialog = false; contactSearch = "" }) { Text("Cancel") }
             Button(enabled = additionalCallNumber.isNotBlank(), onClick = {
               val number = additionalCallNumber.trim()
               showAddCallDialog = false
@@ -607,6 +632,25 @@ fun ActiveCallScreen(
             }) { Text("Call") }
           }
         }
+      }
+    }
+    viewContactItem?.let { contact ->
+      Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ContactDetailView(
+          contact = contact,
+          isM3E = isM3E,
+          onBack = { viewContactItem = null },
+          onCall = { number, _, _ -> InCallManager.startAdditionalCall(context, number) },
+          onMessage = { number ->
+            runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$number"))) }
+          },
+          onEdit = {
+            val editUri = android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id)
+            runCatching { context.startActivity(Intent(Intent.ACTION_EDIT, editUri)) }
+          },
+          onChanged = {},
+          onDeleted = { viewContactItem = null }
+        )
       }
     }
     if (showContactDetailsDialog) {
