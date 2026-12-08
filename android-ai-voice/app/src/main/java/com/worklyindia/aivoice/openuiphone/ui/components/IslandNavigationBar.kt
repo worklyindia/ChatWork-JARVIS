@@ -70,7 +70,6 @@ fun IslandNavigationBar(
     OpenUiIslandNavigationBar(
       selectedTab = selectedTab,
       onTabSelected = onTabSelected,
-      onSmsClick = onSmsClick,
       modifier = modifier
     )
   }
@@ -80,7 +79,6 @@ fun IslandNavigationBar(
 private fun M3ExpressiveNavigationBar(
   selectedTab: DialerTab,
   onTabSelected: (DialerTab) -> Unit,
-  onSmsClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val view = androidx.compose.ui.platform.LocalView.current
@@ -137,7 +135,6 @@ private fun M3ExpressiveNavigationBar(
 private fun OpenUiIslandNavigationBar(
   selectedTab: DialerTab,
   onTabSelected: (DialerTab) -> Unit,
-  onSmsClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val isDark = isSystemInDarkTheme()
