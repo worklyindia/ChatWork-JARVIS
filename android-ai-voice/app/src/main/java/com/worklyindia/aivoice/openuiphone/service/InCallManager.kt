@@ -556,6 +556,33 @@ object InCallManager {
     }
   }
 
+  fun canMergeCalls(): Boolean {
+    val calls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    return calls.any { call -> call.state == Call.STATE_ACTIVE && runCatching { call.conferenceableCalls.isNotEmpty() }.getOrDefault(false) }
+  }
+
+  fun mergeCalls(context: Context): Boolean {
+    val calls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    val active = calls.firstOrNull { it.state == Call.STATE_ACTIVE }
+    if (active == null) {
+      android.widget.Toast.makeText(context, "No active call is available to merge.", android.widget.Toast.LENGTH_LONG).show()
+      return false
+    }
+    val other = runCatching { active.conferenceableCalls.firstOrNull() }.getOrNull()
+    if (other == null) {
+      android.widget.Toast.makeText(context, "Your SIM network has not enabled conference merge for these calls yet.", android.widget.Toast.LENGTH_LONG).show()
+      return false
+    }
+    return runCatching {
+      active.conference(other)
+      android.widget.Toast.makeText(context, "Merge request sent to your mobile network.", android.widget.Toast.LENGTH_SHORT).show()
+      true
+    }.getOrElse { error ->
+      Log.e("InCallManager", "Unable to merge calls", error)
+      android.widget.Toast.makeText(context, error.message ?: "Could not merge these calls.", android.widget.Toast.LENGTH_LONG).show()
+      false
+    }
+  }
   fun startAdditionalCall(context: Context, number: String) {
     if (number.trim().isBlank()) {
       android.widget.Toast.makeText(context, "Enter a phone number before adding a call.", android.widget.Toast.LENGTH_SHORT).show()
