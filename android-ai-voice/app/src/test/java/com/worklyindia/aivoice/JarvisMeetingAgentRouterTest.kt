@@ -20,6 +20,10 @@ class JarvisMeetingAgentRouterTest {
         assertEquals("editor", JarvisMeetingAgentRouter.select("Video editing kaise karu?", agents).id)
     }
 
+    @Test fun asksWhoEditsVideoRoutesToEditor() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Video edit kon karta hai?", agents).id)
+    }
+
     @Test fun explicitResearchNameSelectsResearch() {
         assertEquals("research", JarvisMeetingAgentRouter.select("Research tum bolo, aajkal trending kya hai?", agents).id)
     }
