@@ -512,13 +512,13 @@ fun ActiveCallScreen(
             Icon(
               imageVector = Icons.Rounded.Send,
               contentDescription = null,
-              tint = Color.White,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
               text = stringResource(R.string.opui_send_message),
-              color = Color.White,
+              color = MaterialTheme.colorScheme.onSurface,
               fontSize = 16.sp,
               fontWeight = FontWeight.Medium
             )
@@ -532,7 +532,7 @@ fun ActiveCallScreen(
     if (showAudioRoutePicker) {
       ModalBottomSheet(
         onDismissRequest = { showAudioRoutePicker = false },
-        containerColor = Color(0xFF1F1F2C)
+        containerColor = MaterialTheme.colorScheme.surface
       ) {
         Column(
           modifier = Modifier
@@ -541,7 +541,7 @@ fun ActiveCallScreen(
         ) {
           Text(
             text = stringResource(R.string.opui_audio_source),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
