@@ -547,21 +547,23 @@ object InCallManager {
 
   fun sendDtmfDigit(digit: Char) {
     if (digit !in "0123456789*#") return
+    val call = currentCall ?: return
+    if (call.state != Call.STATE_ACTIVE) return
     try {
-      // Serialize keypad tones so fast consecutive taps are not cut short by
-      // an earlier tone's delayed stop callback.
       dtmfToneJob?.cancel()
-      currentCall?.stopDtmfTone()
-      currentCall?.playDtmfTone(digit)
+      call.stopDtmfTone()
+      call.playDtmfTone(digit)
       dtmfToneJob = scope.launch {
-        delay(250)
-        currentCall?.stopDtmfTone()
+        delay(180)
+        try { call.stopDtmfTone() } catch (_: Exception) {}
+        delay(70)
         dtmfToneJob = null
       }
-    } catch (_: Exception) {}
-
-    _activeCall.update { current ->
-      current?.copy(dtmfDigits = (current.dtmfDigits + digit))
+      _activeCall.update { current ->
+        if (current?.state == Call.STATE_ACTIVE) current.copy(dtmfDigits = current.dtmfDigits + digit) else current
+      }
+    } catch (e: Exception) {
+      Log.w("InCallManager", "Unable to send DTMF digit", e)
     }
   }
 
