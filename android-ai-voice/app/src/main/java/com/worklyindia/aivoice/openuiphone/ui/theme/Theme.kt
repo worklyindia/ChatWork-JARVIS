@@ -145,22 +145,22 @@ private fun monetSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_C
 // Material 3 Expressive -> system Monet palette, so the UI follows the wallpaper.
 @Composable
 private fun expressiveColorScheme(darkTheme: Boolean): ColorScheme {
-  if (monetSupported()) {
+  val fallback = if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
+  val baseScheme = if (monetSupported()) {
     val context = LocalContext.current
-    val monet = try {
+    try {
       if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } catch (_: Throwable) {
-      null
+      fallback
     }
-    if (monet != null) return monet
+  } else {
+    fallback
   }
-  val resolved = monet ?: if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
-  // Keep the app canvas consistent with the native AI API Manager in dark mode,
-  // even when Android Monet supplies dynamic accent and container colors.
-  // App-wide canvas contract: never allow Android Monet or fallback palettes
-  // to change the page background. New screens should use MaterialTheme colors.
-  if (darkTheme) {
-    resolved.copy(
+
+  // Keep the app canvas consistent with the global theme contract,
+  // while retaining the system palette's accent and container colors.
+  return if (darkTheme) {
+    baseScheme.copy(
       background = DarkBackground,
       onBackground = TextPrimaryDark,
       surface = DarkSurface,
@@ -168,7 +168,7 @@ private fun expressiveColorScheme(darkTheme: Boolean): ColorScheme {
       surfaceDim = DarkBackground
     )
   } else {
-    resolved.copy(
+    baseScheme.copy(
       background = LightBackground,
       onBackground = TextPrimaryLight,
       surface = LightSurface,
