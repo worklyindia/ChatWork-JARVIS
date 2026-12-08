@@ -46,7 +46,9 @@ data class ActiveCallState(
   val isBluetoothConnected: Boolean = false,
   val bluetoothDeviceName: String? = null,
   val dtmfDigits: String = "",
-  val dtmfStatus: String = ""
+  val dtmfStatus: String = "",
+  val callCount: Int = 1,
+  val mergeAvailable: Boolean = false
 )
 
 object InCallManager {
@@ -79,6 +81,17 @@ object InCallManager {
     override fun onStateChanged(call: Call, state: Int) {
       super.onStateChanged(call, state)
       handleCallStateChange(call, state)
+      refreshCallTopology()
+    }
+
+    override fun onConferenceableCallsChanged(call: Call, conferenceableCalls: MutableList<Call>) {
+      super.onConferenceableCallsChanged(call, conferenceableCalls)
+      refreshCallTopology()
+    }
+
+    override fun onDetailsChanged(call: Call, details: Call.Details) {
+      super.onDetailsChanged(call, details)
+      refreshCallTopology()
     }
   }
 
@@ -198,6 +211,7 @@ object InCallManager {
     )
 
     handleCallStateChange(call, call.state)
+    refreshCallTopology()
   }
 
   fun onCallAdded(call: Call) {
@@ -212,6 +226,7 @@ object InCallManager {
         state = call.state
       )
       handleCallStateChange(call, call.state)
+      refreshCallTopology()
     }
   }
 
@@ -257,6 +272,7 @@ object InCallManager {
 
     currentCall = null
     IncomingCallOverlay.hide()
+    refreshCallTopology()
     if (remaining.isEmpty()) {
       scope.launch {
         delay(1200)
@@ -553,6 +569,74 @@ object InCallManager {
         telecomManager?.defaultDialerPackage == context.packageName
       }
     } catch (_: Exception) {
+      false
+    }
+  }
+
+  /** Keep the in-call UI reactive when Telecom adds, holds, removes or exposes mergeable calls. */
+  private fun refreshCallTopology() {
+    val telecomCalls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    val liveCalls = telecomCalls.filter {
+      it.state != Call.STATE_DISCONNECTED && it.state != Call.STATE_DISCONNECTING && it.state != Call.STATE_NEW
+    }
+    val mergeAvailable = liveCalls.any { call ->
+      call.state == Call.STATE_ACTIVE && runCatching { call.conferenceableCalls.isNotEmpty() }.getOrDefault(false)
+    }
+    _activeCall.update { current ->
+      current?.copy(callCount = liveCalls.size.coerceAtLeast(1), mergeAvailable = mergeAvailable)
+    }
+  }
+
+  fun canSwapCalls(): Boolean {
+    val liveCalls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    return liveCalls.any { it.state == Call.STATE_ACTIVE } &&
+      liveCalls.any { it.state == Call.STATE_HOLDING }
+  }
+
+  /** Switch the active and held SIM calls without disconnecting either participant. */
+  fun swapCalls(context: Context): Boolean {
+    val liveCalls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+    val active = liveCalls.firstOrNull { it.state == Call.STATE_ACTIVE }
+    val held = liveCalls.firstOrNull { it.state == Call.STATE_HOLDING }
+    if (active == null || held == null) {
+      android.widget.Toast.makeText(context, "Two calls are not available to switch.", android.widget.Toast.LENGTH_LONG).show()
+      return false
+    }
+    return try {
+      active.hold()
+      scope.launch {
+        var waitedMs = 0
+        while (active.state != Call.STATE_HOLDING && waitedMs < 2500) {
+          delay(100)
+          waitedMs += 100
+        }
+        if (active.state != Call.STATE_HOLDING) {
+          android.widget.Toast.makeText(context, "The network could not hold the active call. No call was switched.", android.widget.Toast.LENGTH_LONG).show()
+          return@launch
+        }
+        runCatching { held.unhold() }.onFailure { error ->
+          Log.e("InCallManager", "Unable to resume held conference participant", error)
+          runCatching { active.unhold() }
+          android.widget.Toast.makeText(context, "Could not resume the other call. Restoring the previous call.", android.widget.Toast.LENGTH_LONG).show()
+          return@launch
+        }
+        currentCall = held
+        val number = held.details?.handle?.schemeSpecificPart.orEmpty()
+        val (name, photo) = resolveContact(callService ?: appContext ?: context, number)
+        _activeCall.update { previous ->
+          (previous ?: ActiveCallState()).copy(
+            number = number,
+            name = name?.takeIf { it.isNotBlank() } ?: number,
+            photoUri = photo,
+            state = Call.STATE_ACTIVE
+          )
+        }
+        refreshCallTopology()
+      }
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to switch SIM calls", error)
+      android.widget.Toast.makeText(context, error.message ?: "Unable to switch calls.", android.widget.Toast.LENGTH_LONG).show()
       false
     }
   }
