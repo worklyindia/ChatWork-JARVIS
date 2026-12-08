@@ -26,9 +26,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.worklyindia.aivoice.R
 import com.worklyindia.aivoice.openuiphone.service.InCallManager
+import com.worklyindia.aivoice.openuiphone.model.ContactItem
 import com.worklyindia.aivoice.openuiphone.ui.theme.DialerGreen
 import com.worklyindia.aivoice.openuiphone.ui.theme.DialerRed
 import com.worklyindia.aivoice.openuiphone.ui.theme.AppThemeMode
@@ -90,7 +94,8 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveCallScreen(
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  contacts: List<ContactItem> = emptyList()
 ) {
   val activeCall by InCallManager.activeCall.collectAsState()
   val context = LocalContext.current
@@ -101,6 +106,7 @@ fun ActiveCallScreen(
   var showDtmfDialpad by remember { mutableStateOf(false) }
   var showAddCallDialog by remember { mutableStateOf(false) }
   var additionalCallNumber by remember { mutableStateOf("") }
+  var contactSearch by remember { mutableStateOf("") }
   var showMoreMenu by remember { mutableStateOf(false) }
   var showContactDetailsDialog by remember { mutableStateOf(false) }
   var showAudioRoutePicker by remember { mutableStateOf(false) }
@@ -554,13 +560,42 @@ fun ActiveCallScreen(
         onDismissRequest = { showAddCallDialog = false },
         title = { Text("Add call", color = MaterialTheme.colorScheme.onSurface) },
         text = {
-          OutlinedTextField(
-            value = additionalCallNumber,
-            onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) },
-            label = { Text("Phone number") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-          )
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+              value = additionalCallNumber,
+              onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) },
+              label = { Text("Phone number") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+              value = contactSearch,
+              onValueChange = { contactSearch = it },
+              label = { Text("Search saved contacts") },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth()
+            )
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              val matches = contacts.filter { contactSearch.isBlank() || it.name.contains(contactSearch, ignoreCase = true) || it.number.contains(contactSearch) }.take(12)
+              matches.forEach { contact ->
+                Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { additionalCallNumber = contact.number }.padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                  Column(Modifier.weight(1f)) {
+                    Text(contact.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text(contact.number, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                  }
+                  Text("Select", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                }
+              }
+              if (matches.isEmpty()) Text("No saved contact found", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+            }
+            TextButton(onClick = {
+              val numberToSave = additionalCallNumber.trim()
+              if (numberToSave.isNotBlank()) {
+                val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply { putExtra(ContactsContract.Intents.Insert.PHONE, numberToSave) }
+                runCatching { context.startActivity(intent) }.onFailure { android.widget.Toast.makeText(context, "Could not open contact save screen.", android.widget.Toast.LENGTH_LONG).show() }
+              }
+            }, enabled = additionalCallNumber.isNotBlank()) { Text("Save number to contacts") }
+          }
         },
         confirmButton = {
           Button(
@@ -569,12 +604,13 @@ fun ActiveCallScreen(
               val number = additionalCallNumber.trim()
               showAddCallDialog = false
               additionalCallNumber = ""
+              contactSearch = ""
               InCallManager.startAdditionalCall(context, number)
             }
           ) { Text("Call") }
         },
         dismissButton = {
-          TextButton(onClick = { showAddCallDialog = false }) { Text("Cancel") }
+          TextButton(onClick = { showAddCallDialog = false; contactSearch = "" }) { Text("Cancel") }
         },
         containerColor = MaterialTheme.colorScheme.background
       )
