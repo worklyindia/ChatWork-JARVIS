@@ -241,6 +241,7 @@ object InCallManager {
       dtmfToneJob = null
       dtmfTargetCall = null
     }
+    refreshCallTopology()
     if (currentCall !== call) return
 
     val remaining = try { callService?.calls.orEmpty() } catch (_: Exception) { emptyList() }
