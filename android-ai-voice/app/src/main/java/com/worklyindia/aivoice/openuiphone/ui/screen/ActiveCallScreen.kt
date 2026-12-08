@@ -433,7 +433,7 @@ fun ActiveCallScreen(
     if (showMoreMenu) {
       ModalBottomSheet(
         onDismissRequest = { showMoreMenu = false },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.background
       ) {
         Column(
           modifier = Modifier
@@ -532,7 +532,7 @@ fun ActiveCallScreen(
     if (showAudioRoutePicker) {
       ModalBottomSheet(
         onDismissRequest = { showAudioRoutePicker = false },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.background
       ) {
         Column(
           modifier = Modifier
@@ -730,7 +730,7 @@ private fun InCallDtmfDialpad(
       .fillMaxWidth()
       .padding(12.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.background)
   ) {
     Column(
       modifier = Modifier
