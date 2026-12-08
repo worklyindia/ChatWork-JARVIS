@@ -51,6 +51,8 @@ object InCallManager {
   private var callService: InCallService? = null
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
+  // DTMF commands must be serialized: Telecom forwards play/stop in call order.
+  private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
   private var pendingPhotoUri: String? = null
   private var wasRingingBeforeDisconnect = false
@@ -123,6 +125,10 @@ object InCallManager {
   fun onCallRemoved(call: Call) {
     if (currentCall == call) {
       call.unregisterCallback(callCallback)
+      try { call.stopDtmfTone() } catch (_: Exception) {}
+      dtmfToneJob?.cancel()
+      dtmfToneJob = null
+      pendingDtmfDigits.clear()
       currentCall = null
       IncomingCallOverlay.hide()
       scope.launch {
@@ -547,27 +553,53 @@ object InCallManager {
 
   fun sendDtmfDigit(digit: Char) {
     if (digit !in "0123456789*#") return
-    val call = currentCall ?: return
-    if (call.state != Call.STATE_ACTIVE) return
-    try {
-      dtmfToneJob?.cancel()
-      call.stopDtmfTone()
-      call.playDtmfTone(digit)
-      dtmfToneJob = scope.launch {
-        delay(180)
-        try { call.stopDtmfTone() } catch (_: Exception) {}
-        delay(70)
-        dtmfToneJob = null
+    val call = currentCall
+    if (call == null || call.state != Call.STATE_ACTIVE) {
+      Log.w("InCallManager", "DTMF ignored: no active Telecom call; callPresent=" + (call != null) + ", state=" + call?.state)
+      return
+    }
+
+    _activeCall.update { current ->
+      if (current?.state == Call.STATE_ACTIVE) current.copy(dtmfDigits = current.dtmfDigits + digit) else current
+    }
+    pendingDtmfDigits.add(digit)
+    if (dtmfToneJob?.isActive == true) return
+
+    // Never overlap tones. Android Telecom requires every play call to be paired
+    // with stopDtmfTone(), and forwards play/stop commands in call order.
+    dtmfToneJob = scope.launch {
+      while (pendingDtmfDigits.isNotEmpty()) {
+        val targetCall = currentCall ?: break
+        if (targetCall.state != Call.STATE_ACTIVE) break
+        val nextDigit = pendingDtmfDigits.removeAt(0)
+        try {
+          targetCall.stopDtmfTone()
+          delay(60)
+          targetCall.playDtmfTone(nextDigit)
+          Log.i("InCallManager", "DTMF play requested: " + nextDigit)
+          delay(300)
+        } catch (e: Exception) {
+          Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
+        } finally {
+          try {
+            targetCall.stopDtmfTone()
+            Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
+          } catch (e: Exception) {
+            Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
+          }
+        }
+        delay(100)
       }
-      _activeCall.update { current ->
-        if (current?.state == Call.STATE_ACTIVE) current.copy(dtmfDigits = current.dtmfDigits + digit) else current
+      if (pendingDtmfDigits.isNotEmpty()) {
+        Log.w("InCallManager", "Discarding queued DTMF: call is no longer active")
+        pendingDtmfDigits.clear()
       }
-    } catch (e: Exception) {
-      Log.w("InCallManager", "Unable to send DTMF digit", e)
+      dtmfToneJob = null
     }
   }
 
   fun clearDtmfDigits() {
+    pendingDtmfDigits.clear()
     _activeCall.update { current -> current?.copy(dtmfDigits = "") }
   }
 
