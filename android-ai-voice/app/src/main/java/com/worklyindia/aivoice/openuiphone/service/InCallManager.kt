@@ -702,6 +702,8 @@ object InCallManager {
     releaseProximityWakeLock()
     timerJob?.cancel()
     timerJob = null
+    // Never allow digits queued for a finished call to leak into the next call.
+    pendingDtmfDigits.clear()
     dtmfToneJob?.cancel()
     dtmfToneJob = null
     try { currentCall?.stopDtmfTone() } catch (_: Exception) {}
