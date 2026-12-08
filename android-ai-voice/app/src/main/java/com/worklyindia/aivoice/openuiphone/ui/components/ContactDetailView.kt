@@ -201,7 +201,8 @@ fun ContactDetailView(
           color = MaterialTheme.colorScheme.onBackground,
           fontSize = 26.sp,
           fontWeight = FontWeight.Bold,
-          textAlign = TextAlign.Center
+          textAlign = TextAlign.Center,
+          modifier = copyOnLongPress(displayName)
         )
 
         if (primaryNumber.isNotBlank()) {
@@ -245,7 +246,14 @@ fun ContactDetailView(
           Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).combinedClickable(
+              onClick = {},
+              onLongClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Email", emailAddress))
+                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+              }
+            )
           ) {
             Column(modifier = Modifier.padding(16.dp)) {
               Text("Email", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -257,7 +265,14 @@ fun ContactDetailView(
           Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp).combinedClickable(
+              onClick = {},
+              onLongClick = {
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(extra.label, extra.value))
+                android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+              }
+            )
           ) {
             Column(modifier = Modifier.padding(16.dp)) {
               Text(extra.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
