@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -55,10 +55,21 @@ class PhoneOneUIActivity : ComponentActivity() {
             PhoneOneUIHome(
                 dark = dark,
                 onBack = { finish() },
+                onPhone = { openCallHistory() },
                 onDialer = { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:"))) },
                 onContacts = { startActivity(Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)) },
                 onMessages = { openMessages() },
+                onSettings = { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) },
             )
+        }
+    }
+
+    private fun openCallHistory() {
+        val callLog = Intent(Intent.ACTION_VIEW, Uri.parse("content://call_log/calls"))
+        try {
+            startActivity(callLog)
+        } catch (_: Exception) {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:")))
         }
     }
 
@@ -69,7 +80,7 @@ class PhoneOneUIActivity : ComponentActivity() {
         } else {
             Toast.makeText(
                 this,
-                "Install the ChatWork Messages companion APK to open the full Messages interface.",
+                "Install the Messages companion APK to open the complete inbox and chat interface.",
                 Toast.LENGTH_LONG
             ).show()
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(messagesReleases)))
@@ -81,9 +92,11 @@ class PhoneOneUIActivity : ComponentActivity() {
 private fun PhoneOneUIHome(
     dark: Boolean,
     onBack: () -> Unit,
+    onPhone: () -> Unit,
     onDialer: () -> Unit,
     onContacts: () -> Unit,
     onMessages: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val background = if (dark) Color(0xFF101114) else Color(0xFFF4F5F7)
     val surface = if (dark) Color(0xFF202329) else Color.White
@@ -98,7 +111,11 @@ private fun PhoneOneUIHome(
         var showInfo by remember { mutableStateOf(false) }
         Scaffold(containerColor = background) { insets ->
             Column(
-                Modifier.fillMaxSize().padding(insets).background(background).statusBarsPadding().navigationBarsPadding()
+                Modifier.fillMaxSize()
+                    .padding(insets)
+                    .background(background)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 8.dp, bottom = 20.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp, start = 18.dp, end = 18.dp, bottom = 8.dp),
@@ -114,23 +131,24 @@ private fun PhoneOneUIHome(
                 Text("Your communication", color = foreground, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 20.dp, top = 20.dp, bottom = 12.dp))
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PhoneFeatureCard("Messages", "SMS and MMS · Full Messages app interface", "✉", surface, foreground, secondary, blue, onMessages)
-                    PhoneFeatureCard("Keypad", "Make a call using the system dialer", "⌨", surface, foreground, secondary, blue, onDialer)
-                    PhoneFeatureCard("Contacts", "Open your device contacts", "◉", surface, foreground, secondary, blue, onContacts)
+                    PhoneFeatureCard("Phone", "Recent incoming, outgoing and missed calls", "☎", surface, foreground, secondary, blue, onPhone)
+                    PhoneFeatureCard("Keypad", "Dial a number and place a call", "⌨", surface, foreground, secondary, blue, onDialer)
+                    PhoneFeatureCard("Contacts", "Search and open your device contacts", "◉", surface, foreground, secondary, blue, onContacts)
+                    PhoneFeatureCard("Messages", "SMS and MMS · Complete Messages app interface", "✉", surface, foreground, secondary, blue, onMessages)
                 }
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "Messages opens the original an1ndra/Messages app. Install its companion APK once to use its complete inbox and conversation UI here.",
-                    color = secondary, fontSize = 12.sp, lineHeight = 18.sp,
-                    modifier = Modifier.padding(horizontal = 22.dp)
-                )
+                Text("More", color = foreground, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 12.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    PhoneFeatureCard("Phone settings", "Open calling, SIM and device settings", "⚙", surface, foreground, secondary, blue, onSettings)
+                }
+                Spacer(Modifier.height(8.dp))
             }
         }
         if (showInfo) {
             AlertDialog(
                 onDismissRequest = { showInfo = false },
                 title = { Text("Phone One UI 8.5") },
-                text = { Text("The Messages option launches the upstream Messages companion app. It keeps its original SMS features and screens.") },
+                text = { Text("Phone, Keypad and Contacts continue to use your device's calling and contacts apps. Messages opens the original cloned Messages companion app.") },
                 confirmButton = { TextButton(onClick = { showInfo = false }) { Text("OK") } }
             )
         }
