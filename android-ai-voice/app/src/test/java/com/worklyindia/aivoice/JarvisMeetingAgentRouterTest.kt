@@ -78,6 +78,16 @@ class JarvisMeetingAgentRouterTest {
         assertEquals("research", JarvisMeetingAgentRouter.explicitlyAddressedRole("Boss, Research ko bolo aaj ka trend batao"))
         assertEquals(listOf("research"), JarvisMeetingWorkflow.stages("Research, aaj ka trend batao", agents).map { it.id })
     }
+    @Test fun explicitlyNamedSpecialistOverridesOtherTopicMatches() {
+        assertEquals(
+            listOf("seo"),
+            JarvisMeetingWorkflow.stages("SEO, script aur editor ke liye keywords batao", agents).map { it.id }
+        )
+        assertEquals(
+            listOf("visual"),
+            JarvisMeetingWorkflow.stages("Boss, Visual ko bolo storyboard banao, SEO ka kaam baad mein", agents).map { it.id }
+        )
+    }
 
     @Test fun managerIsRecognizedAsCoordinatorNotResearchFallback() {
         assertEquals("manager", JarvisMeetingAgentRouter.explicitlyAddressedRole("Manager, team members kitne hain?"))
