@@ -589,7 +589,8 @@ object InCallManager {
     if (dtmfToneJob?.isActive == true) return
 
     // Telecom requires each DTMF play request to be paired with stopDtmfTone().
-    // Keep each digit ordered and allow a short gap for IVR systems to detect it.
+    // Keep each digit ordered. A longer tone and inter-digit gap improve detection
+    // by IVR systems that sample DTMF less aggressively than the local keypad.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
         val targetCall = findActiveTelecomCall() ?: break
@@ -598,8 +599,10 @@ object InCallManager {
         val nextDigit = pendingDtmfDigits.removeAt(0)
         try {
           targetCall.playDtmfTone(nextDigit)
-          Log.i("InCallManager", "DTMF play requested on active Telecom call: " + nextDigit)
-          delay(250)
+          Log.i("InCallManager", "DTMF play requested: digit=" + nextDigit +
+            ", callState=" + targetCall.state +
+            ", phoneAccount=" + targetCall.details?.accountHandle?.id)
+          delay(550)
         } catch (e: Exception) {
           Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
         } finally {
@@ -610,7 +613,7 @@ object InCallManager {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
           }
         }
-        delay(100)
+        delay(220)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
         Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")
