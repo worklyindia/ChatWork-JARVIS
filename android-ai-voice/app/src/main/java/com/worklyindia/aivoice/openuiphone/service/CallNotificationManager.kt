@@ -244,8 +244,8 @@ object CallNotificationManager {
       .setAutoCancel(false)
       .setContentIntent(pendingContentIntent)
       .setColor(if (speakerOn || micMuted) 0xFF168A55.toInt() else 0xFF46505A.toInt())
-      .addAction(R.drawable.ic_stat_phone, if (micMuted) "Unmute mic" else "Mute mic", micPendingIntent)
-      .addAction(R.drawable.ic_stat_phone, if (speakerOn) "Speaker off" else "Speaker on", speakerPendingIntent)
+      .addAction(if (micMuted) R.drawable.cw_call_mic else R.drawable.cw_call_mic_off, if (micMuted) "Unmute mic" else "Mute mic", micPendingIntent)
+      .addAction(if (speakerOn) R.drawable.cw_call_volume_off else R.drawable.cw_call_volume, if (speakerOn) "Speaker off" else "Speaker on", speakerPendingIntent)
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       builder.setStyle(NotificationCompat.CallStyle.forOngoingCall(caller, endCallPendingIntent))
