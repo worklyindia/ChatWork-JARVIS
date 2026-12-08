@@ -154,7 +154,18 @@ private fun expressiveColorScheme(darkTheme: Boolean): ColorScheme {
     }
     if (monet != null) return monet
   }
-  return if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
+  val resolved = monet ?: if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
+  // Keep the app canvas consistent with the native AI API Manager in dark mode,
+  // even when Android Monet supplies dynamic accent and container colors.
+  return if (darkTheme) {
+    resolved.copy(
+      background = Color(0xFF0E1013),
+      surface = Color(0xFF171A1F),
+      surfaceDim = Color(0xFF0E1013)
+    )
+  } else {
+    resolved
+  }
 }
 
 /** True when the user set a custom picture/GIF as the app background. */
