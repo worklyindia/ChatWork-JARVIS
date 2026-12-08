@@ -130,6 +130,7 @@ fun ActiveCallScreen(
           String.format(Locale.getDefault(), "%02d:%02d", mins, secs)
         }
       }
+      Call.STATE_HOLDING -> "On hold"
       else -> "Ending call..."
     }
   }
