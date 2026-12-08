@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,7 +57,6 @@ import com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppThemeMode
 fun IslandNavigationBar(
   selectedTab: DialerTab,
   onTabSelected: (DialerTab) -> Unit,
-  onSmsClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   val themeMode = LocalAppThemeMode.current
@@ -66,7 +64,6 @@ fun IslandNavigationBar(
     M3ExpressiveNavigationBar(
       selectedTab = selectedTab,
       onTabSelected = onTabSelected,
-      onSmsClick = onSmsClick,
       modifier = modifier
     )
   } else {
@@ -133,13 +130,6 @@ private fun M3ExpressiveNavigationBar(
         modifier = Modifier.testTag("m3e_tab_${title}")
       )
     }
-    NavigationBarItem(
-      selected = false,
-      onClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP); onSmsClick() },
-      icon = { Icon(Icons.Rounded.Sms, contentDescription = stringResource(com.worklyindia.aivoice.R.string.opui_tab_sms), modifier = Modifier.size(24.dp)) },
-      label = { Text(stringResource(com.worklyindia.aivoice.R.string.opui_tab_sms), fontWeight = FontWeight.Medium, fontSize = 12.sp) },
-      modifier = Modifier.testTag("m3e_tab_SMS")
-    )
   }
 }
 
@@ -192,13 +182,6 @@ private fun OpenUiIslandNavigationBar(
         icon = Icons.Rounded.Person,
         isSelected = selectedTab == DialerTab.CONTACTS,
         onClick = { onTabSelected(DialerTab.CONTACTS) },
-        modifier = Modifier.weight(1f)
-      )
-      IslandTabItem(
-        title = stringResource(com.worklyindia.aivoice.R.string.opui_tab_sms),
-        icon = Icons.Rounded.Sms,
-        isSelected = false,
-        onClick = onSmsClick,
         modifier = Modifier.weight(1f)
       )
     }

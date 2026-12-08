@@ -401,31 +401,6 @@ fun DialerScreen(
     IslandNavigationBar(
       selectedTab = selectedTab,
       onTabSelected = { tab -> viewModel.selectTab(tab) },
-      onSmsClick = {
-        // Never redirect the SMS tab to a GitHub release page. Open the
-        // device's configured SMS application, or fall back to its SMS
-        // compose handler when the default package has no launcher activity.
-        val defaultSmsPackage = runCatching {
-          android.provider.Telephony.Sms.getDefaultSmsPackage(context)
-        }.getOrNull()
-        val smsLaunchIntent = defaultSmsPackage
-          ?.let { context.packageManager.getLaunchIntentForPackage(it) }
-        val opened = runCatching {
-          val intent = smsLaunchIntent ?: Intent(
-            Intent.ACTION_SENDTO,
-            Uri.parse("smsto:")
-          )
-          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-          context.startActivity(intent)
-        }.isSuccess
-        if (!opened) {
-          android.widget.Toast.makeText(
-            context,
-            "No SMS app is available on this device.",
-            android.widget.Toast.LENGTH_SHORT
-          ).show()
-        }
-      },
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .onSizeChanged { navigationBarHeightPx = it.height }
