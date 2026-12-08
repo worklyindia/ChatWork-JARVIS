@@ -50,9 +50,17 @@ Therefore:
 - Support interruption, human takeover, timeout, network loss, and safe fallback.
 - Add clear caller-facing disclosure that an AI assistant is participating, where appropriate.
 
-### Phase 4 — ChatWork VoIP
-- If SIM-call media access remains blocked/unreliable, implement an app-owned VoIP call path where ChatWork controls both audio tracks.
-- Complete licensing, privacy, bandwidth, and device compatibility review before choosing a third-party stack.
+### Phase 4 — ChatWork VoIP (user approved)
+- Build an app-owned VoIP calling path; ChatWork must own both local and remote audio tracks.
+- Use WebRTC for encrypted real-time media (DTLS-SRTP) and a separately authenticated signaling service for offer/answer/ICE exchange. TURN relay support is required for carrier NAT and restrictive networks.
+- Keep call signaling separate from AI inference. The selected JARVIS provider receives only consented, short-lived speech segments; do not upload or persist raw call audio by default.
+- Feed remote audio into the configured STT → selected AI provider → selected TTS pipeline. Route TTS into the local WebRTC audio source, with interruption/barge-in and immediate human takeover.
+- Add caller disclosure before the AI starts speaking, and show a persistent in-call AI-active/takeover control.
+- Do not embed service-role keys, TURN long-term secrets, or provider API credentials in the APK. Use short-lived, authenticated credentials issued by a backend.
+- Review the chosen WebRTC library's license and upstream maintenance before pinning a dependency. Do not use Linphone GPL/AGPL components in the proprietary app without a deliberate license decision.
+
+### Phase 5 — SIM-call feasibility (experimental)
+- Continue separate Shizuku/device experiments. SIM full-duplex remains disabled unless both directions are proven on the target OEM/Android build.
 
 ## Acceptance criteria
 
