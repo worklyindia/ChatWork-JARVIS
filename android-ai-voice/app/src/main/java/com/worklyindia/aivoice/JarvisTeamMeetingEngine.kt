@@ -39,6 +39,7 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val greeting = JarvisMeetingAgentRouter.greetingReply(userMessage)
+            val savedContext = JarvisMeetingHistoryContext.relevant(userMessage, priorTranscript)
             val manager = Agent(
                 "manager",
                 "Manager",
@@ -65,7 +66,7 @@ class JarvisTeamMeetingEngine(
                     appendLine("Choose exactly ONE role ID. Choose manager only when the user asks about team coordination, task ownership, planning, priorities, progress, deadlines or meeting workflow. Otherwise choose the single specialist who owns the actual task. If two separate deliverables are explicitly requested, choose the primary role for this single-turn reply; /meeting is used for multi-role collaboration.")
                     appendLine("Use prior conversation only to resolve references and likely Hindi/Gujarati/Hinglish speech-to-text errors. Do not select a role merely because its name is mentioned.")
                     appendLine("Current user message: ${userMessage.take(3000)}")
-                    if (priorTranscript.isNotBlank()) appendLine("Recent context: ${priorTranscript.takeLast(1400)}")
+                    if (savedContext.isNotBlank()) appendLine("Relevant saved meeting history from this device:\n$savedContext")
                     append("Return ONLY one exact ID from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
                 }
                 selectedId = runCatching {
@@ -114,7 +115,7 @@ class JarvisTeamMeetingEngine(
                             appendLine("User's current message (answer this message only):")
                             appendLine(userMessage.take(3000))
                             appendLine("Earlier transcript is context only. Do not answer old messages or speak for another specialist.")
-                            if (priorTranscript.isNotBlank()) appendLine(priorTranscript.takeLast(1800))
+                            if (savedContext.isNotBlank()) appendLine("Relevant saved meeting history:\n$savedContext")
                             if (agent.id == "manager") {
                                 appendLine("You are speaking because this request is specifically about team coordination.")
                                 appendLine("Own only coordination: identify the responsible specialist(s), divide tasks, set priorities, dependencies, deadlines or next steps. Do not perform their specialist deliverables.")
@@ -168,6 +169,7 @@ class JarvisTeamMeetingEngine(
         cancelled.set(false)
         active = executor.submit {
             val topic = userMessage.take(3000)
+            val savedContext = JarvisMeetingHistoryContext.relevant(topic, priorTranscript)
             val greeting = JarvisMeetingAgentRouter.greetingReply(topic)
             if (greeting != null) {
                 val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host.")
@@ -191,7 +193,7 @@ class JarvisTeamMeetingEngine(
                 appendLine("Roles:\\n$roleMap")
                 appendLine("Select only roles with a real deliverable in this topic. Return one or more exact role IDs separated by commas. Select manager ONLY if the topic is about coordination, task assignment, planning, priorities, progress, deadlines or meeting workflow; do not select manager for specialist subject questions.")
                 appendLine("Topic: $topic")
-                if (priorTranscript.isNotBlank()) appendLine("Context: ${priorTranscript.takeLast(1400)}")
+                if (savedContext.isNotBlank()) appendLine("Relevant saved meeting history from this device:\n$savedContext")
                 append("Return only IDs from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
             }
             val rosterReply = JarvisMeetingAgentRouter.rosterReply(topic)
@@ -226,7 +228,7 @@ class JarvisTeamMeetingEngine(
             }
             listener.onStatus("JARVIS selected ${stages.size} role-relevant specialist(s). Unrelated members will stay silent.")
             val handoffs = StringBuilder()
-            if (priorTranscript.isNotBlank()) handoffs.appendLine("Relevant conversation context:").appendLine(priorTranscript.takeLast(1800))
+            if (savedContext.isNotBlank()) handoffs.appendLine("Relevant saved meeting history:").appendLine(savedContext)
             var completed = 0
             stages.forEachIndexed { index, agent ->
                 if (cancelled.get() || Thread.currentThread().isInterrupted) return@forEachIndexed
@@ -288,7 +290,7 @@ class JarvisTeamMeetingEngine(
                     appendLine("If there is no material issue, return exactly PASS and nothing else.")
                     appendLine("If there is a material issue, return only a concise Manager correction that names the exact issue and the safe next step. Do not repeat the whole meeting.")
                     appendLine("Specialist handoffs:\n$handoffs")
-                    if (priorTranscript.isNotBlank()) appendLine("Earlier context (reference only): " + priorTranscript.takeLast(1200))
+                    if (savedContext.isNotBlank()) appendLine("Earlier context (reference only): " + savedContext)
                 }
                 val review = runCatching {
                     JarvisProviderInferenceEngine.generate(
@@ -510,5 +512,45 @@ internal object JarvisTeamReplyFormatter {
         value = value.replace(Regex("""[ \t]+"""), " ")
         value = value.replace(Regex("""\n{3,}"""), "\n\n")
         return value.trim().removeSurrounding("\"").removeSurrounding("'").trim()
+    }
+}
+
+/**
+ * Retrieves older Host questions and team decisions from the complete local transcript.
+ * The full transcript stays in SQLite; only relevant history plus recent turns enters prompts.
+ */
+internal object JarvisMeetingHistoryContext {
+    private val stopWords = setOf(
+        "the", "and", "for", "with", "that", "this", "what", "when", "where", "how",
+        "hai", "hain", "tha", "thi", "the", "aur", "ka", "ki", "ke", "ko", "se",
+        "mein", "main", "mujhe", "batao", "karo", "kar", "aaj", "ab", "ye", "vo",
+        "kya", "kaise", "kyu", "kyun", "please", "tell", "about", "need", "want"
+    )
+
+    fun relevant(topic: String, transcript: String, maxChars: Int = 6000): String {
+        if (transcript.isBlank() || maxChars <= 0) return ""
+        val keywords = topic.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .split(Regex("\\s+"))
+            .filter { it.length >= 3 && it !in stopWords }
+            .distinct()
+        val lines = transcript.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
+        if (lines.isEmpty()) return ""
+        val recentCount = minOf(8, lines.size)
+        val older = lines.dropLast(recentCount)
+        val matches = older.mapIndexedNotNull { index, line ->
+            val normalized = line.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            val score = keywords.count { keyword -> normalized.contains(keyword) }
+            if (score > 0) Triple(index, score, line) else null
+        }.sortedWith(compareByDescending<Triple<Int, Int, String>> { it.second }.thenByDescending { it.first })
+            .take(10)
+            .sortedBy { it.first }
+            .map { it.third }
+        return (matches + lines.takeLast(recentCount))
+            .distinct()
+            .takeLast(18)
+            .joinToString("\\n")
+            .takeLast(maxChars)
     }
 }
