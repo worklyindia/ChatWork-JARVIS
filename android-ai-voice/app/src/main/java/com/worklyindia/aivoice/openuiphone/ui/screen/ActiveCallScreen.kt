@@ -135,7 +135,7 @@ fun ActiveCallScreen(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(if (wallpaperActive) Color.Transparent else Color(0xFF14141E))
+      .background(if (wallpaperActive) Color.Transparent else MaterialTheme.colorScheme.background)
       .testTag("active_call_screen")
   ) {
     if (photoBitmap != null) {
@@ -159,9 +159,9 @@ fun ActiveCallScreen(
           .background(
             Brush.verticalGradient(
               colors = listOf(
-                Color(0xFF242238).copy(alpha = if (wallpaperActive) 0.72f else 1f),
-                Color(0xFF181824).copy(alpha = if (wallpaperActive) 0.80f else 1f),
-                Color(0xFF12121A).copy(alpha = if (wallpaperActive) 0.88f else 1f)
+                MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.72f else 1f),
+                MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.80f else 1f),
+                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.88f else 1f)
               )
             )
           )
@@ -180,20 +180,6 @@ fun ActiveCallScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(top = 0.dp)
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Center
-        ) {
-          Text(
-            text = formattedDuration,
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium
-          )
-        }
-
-        Spacer(modifier = Modifier.height(36.dp))
-
         Text(
           text = call.name.ifEmpty { call.number },
           fontSize = 32.sp,
@@ -236,6 +222,14 @@ fun ActiveCallScreen(
             )
           }
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+          text = formattedDuration,
+          color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+          fontSize = 16.sp,
+          fontWeight = FontWeight.Medium
+        )
       }
 
       Spacer(modifier = Modifier.weight(1f))
@@ -674,7 +668,7 @@ private fun InCallDtmfDialpad(
       .fillMaxWidth()
       .padding(12.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E2A))
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
   ) {
     Column(
       modifier = Modifier
@@ -689,13 +683,18 @@ private fun InCallDtmfDialpad(
       ) {
         Text(
           text = stringResource(R.string.opui_keypad),
-          color = Color.White,
+          color = MaterialTheme.colorScheme.onSurface,
           fontSize = 16.sp,
           fontWeight = FontWeight.Bold
         )
 
-        TextButton(onClick = onDismiss) {
-          Text(text = stringResource(R.string.opui_hide), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          TextButton(onClick = onClearDigits, enabled = dtmfDigits.isNotEmpty()) {
+            Text("Clear", color = MaterialTheme.colorScheme.primary)
+          }
+          TextButton(onClick = onDismiss) {
+            Text(text = stringResource(R.string.opui_hide), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+          }
         }
       }
 
@@ -708,26 +707,11 @@ private fun InCallDtmfDialpad(
       ) {
         Text(
           text = dtmfDigits.ifEmpty { "Enter number..." },
-          color = if (dtmfDigits.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f),
+          color = if (dtmfDigits.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
           fontSize = 24.sp,
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center
         )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = if (dtmfDigits.isEmpty()) "Ready for IVR input" else "Sent to call · ${dtmfDigits.length} digit(s)",
-          color = Color.White.copy(alpha = 0.72f),
-          fontSize = 12.sp
-        )
-        TextButton(onClick = onClearDigits, enabled = dtmfDigits.isNotEmpty()) {
-          Text("Clear", color = Color.White.copy(alpha = 0.85f))
-        }
       }
 
       Spacer(modifier = Modifier.height(12.dp))
@@ -750,7 +734,7 @@ private fun InCallDtmfDialpad(
                 modifier = Modifier
                   .size(64.dp)
                   .clip(CircleShape)
-                  .background(Color(0xFF2E2E3E))
+                  .background(MaterialTheme.colorScheme.surfaceVariant)
                   .clickable {
                     onDigitClick(digit)
                   },
@@ -758,7 +742,7 @@ private fun InCallDtmfDialpad(
               ) {
                 Text(
                   text = digit,
-                  color = Color.White,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
                   fontSize = 24.sp,
                   fontWeight = FontWeight.SemiBold
                 )
