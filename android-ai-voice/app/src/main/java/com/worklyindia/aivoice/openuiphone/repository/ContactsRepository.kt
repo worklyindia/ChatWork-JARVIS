@@ -187,6 +187,22 @@ object ContactsRepository {
     false
   }
 
+  /** Deletes only the selected phone-number rows, never the whole contact. */
+  fun deletePhoneNumbers(context: Context, contactId: Long, dataIds: Set<Long>): Int {
+    if (dataIds.isEmpty()) return 0
+    return try {
+      val placeholders = dataIds.joinToString(",") { "?" }
+      val args = arrayOf(contactId.toString(), *dataIds.map { it.toString() }.toTypedArray())
+      context.contentResolver.delete(
+        Data.CONTENT_URI,
+        "${Data.CONTACT_ID}=? AND ${Data.MIMETYPE}=? AND ${Data._ID} IN ($placeholders)",
+        arrayOf(contactId.toString(), Phone.CONTENT_ITEM_TYPE, *dataIds.map { it.toString() }.toTypedArray())
+      )
+    } catch (_: Exception) {
+      0
+    }
+  }
+
   fun deleteContact(context: Context, contactId: Long): Boolean = try {
     context.contentResolver.delete(
       RawContacts.CONTENT_URI,
