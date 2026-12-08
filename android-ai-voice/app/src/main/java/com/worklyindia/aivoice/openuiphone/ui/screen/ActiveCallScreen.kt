@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,9 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +73,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,9 +105,6 @@ fun ActiveCallScreen(
   var showContactDetailsDialog by remember { mutableStateOf(false) }
   var showAudioRoutePicker by remember { mutableStateOf(false) }
 
-  BackHandler(enabled = true) {
-  }
-
   val photoBitmap = remember(call.photoUri) {
     if (!call.photoUri.isNullOrEmpty()) {
       try {
@@ -139,43 +134,12 @@ fun ActiveCallScreen(
     }
   }
 
-  val wallpaperActive = com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current
-
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(if (wallpaperActive) Color.Transparent else MaterialTheme.colorScheme.background)
+      .background(MaterialTheme.colorScheme.background)
       .testTag("active_call_screen")
   ) {
-    if (photoBitmap != null) {
-      Image(
-        bitmap = photoBitmap,
-        contentDescription = null,
-        modifier = Modifier
-          .fillMaxSize()
-          .blur(40.dp),
-        contentScale = ContentScale.Crop
-      )
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(Color.Black.copy(alpha = 0.65f))
-      )
-    } else {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              colors = listOf(
-                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.72f else 1f),
-                MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.80f else 1f),
-                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.88f else 1f)
-              )
-            )
-          )
-      )
-    }
 
     Column(
       modifier = Modifier
@@ -193,7 +157,7 @@ fun ActiveCallScreen(
           text = call.name.ifEmpty { call.number },
           fontSize = 32.sp,
           fontWeight = FontWeight.Bold,
-          color = if (wallpaperActive) Color.White else MaterialTheme.colorScheme.onSurface,
+          color = MaterialTheme.colorScheme.onSurface,
           textAlign = TextAlign.Center,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis
@@ -204,7 +168,7 @@ fun ActiveCallScreen(
         Text(
           text = "${englishPhoneType(call.phoneType)} ${call.number}",
           fontSize = 15.sp,
-          color = if (wallpaperActive) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(14.dp))
@@ -223,11 +187,11 @@ fun ActiveCallScreen(
               contentScale = ContentScale.Crop
             )
           } else {
-            Icon(
-              imageVector = Icons.Rounded.Person,
-              contentDescription = "Contact profile",
-              tint = Color.White.copy(alpha = 0.85f),
-              modifier = Modifier.size(42.dp)
+            Image(
+              painter = painterResource(R.drawable.ic_chatwork_logo_foreground),
+              contentDescription = "ChatWork profile logo",
+              modifier = Modifier.fillMaxSize().padding(12.dp),
+              contentScale = ContentScale.Fit
             )
           }
         }
