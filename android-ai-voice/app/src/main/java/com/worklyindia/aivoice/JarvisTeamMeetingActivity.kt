@@ -86,8 +86,7 @@ class JarvisTeamMeetingActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
-            val dark = androidx.compose.foundation.isSystemInDarkTheme()
-            MaterialTheme(colorScheme = if (dark) darkColorScheme(background = Color(0xFF0E1013)) else lightColorScheme(background = Color(0xFFF2F2EF))) {
+            MyApplicationTheme {
                 TeamMeetingScreen(onBack = { finish() })
             }
         }
@@ -299,6 +298,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
     val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
+    val allMeetingParticipants = listOf(
+        RoomPerson("Host", "You — meeting host and final decision-maker", true),
+        RoomPerson("Manager", "Coordinates all nine specialists, assignments, priorities and final review", providers.isNotEmpty())
+    ) + participants
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -641,12 +644,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     if (showPeople || showInvite || showMore) {
         ModalBottomSheet(
             onDismissRequest = { showPeople = false; showInvite = false; showMore = false },
-            containerColor = RoomTile,
-            contentColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People" }, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People · 11" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
                 if (showInvite) {
                     Text("Coming soon", color = RoomMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
@@ -658,7 +661,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 "AI provider status" -> { showMore = false; showPeople = true }
                                 else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text(option, color = Color.White) }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(option, color = MaterialTheme.colorScheme.onSurface) }
                     }
                 } else {
                     LazyColumn(
@@ -666,17 +669,17 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(participants) { person ->
+                        items(allMeetingParticipants) { person ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RoomAgentAvatar(
                                     person,
-                                    speaking == person.name || (person.name == "You" && userSpeaking),
+                                    speaking == person.name || (person.name == "Host" && userSpeaking),
                                     1f,
-                                    micOn = if (person.name == "You") listening else speaking == person.name
+                                    micOn = if (person.name == "Host") listening else speaking == person.name
                                 )
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = RoomMuted, fontSize = 10.sp)
+                                    Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                                 }
                                 Box(Modifier.size(8.dp).background(if (person.online) RoomGreen else Color.Gray, CircleShape))
                             }
@@ -701,7 +704,7 @@ private fun RoomAgentAvatar(
     showMicBadge: Boolean = true
 ) {
     val avatar = when (person.name) {
-        "You" -> R.drawable.team_avatar_you
+        "You", "Host" -> R.drawable.team_avatar_you
         "Manager" -> R.drawable.team_avatar_manager
         "Research" -> R.drawable.team_avatar_research
         "Script" -> R.drawable.team_avatar_script
