@@ -65,7 +65,6 @@ fun AboutOpenUiDialog(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
-  val isDark = isSystemInDarkTheme()
   val githubUrl = "https://github.com/Open-UI-Project"
 
   val openGithub = {
@@ -77,9 +76,9 @@ fun AboutOpenUiDialog(
     } catch (_: Exception) {}
   }
 
-  val cardBg = if (isDark) Color(0xFF1E1E24) else Color(0xFFFFFFFF)
-  val secondaryBg = if (isDark) Color(0xFF292932) else Color(0xFFF2F2F7)
-  val textMuted = if (isDark) Color(0xFFA0A0AB) else Color(0xFF6E6E73)
+  val cardBg = MaterialTheme.colorScheme.surface
+  val secondaryBg = MaterialTheme.colorScheme.surfaceVariant
+  val textMuted = MaterialTheme.colorScheme.onSurfaceVariant
   val brandBlue = Color(0xFF2979FF)
 
   val familyPrefix = stringResource(R.string.opui_about_app_family)
@@ -218,7 +217,7 @@ fun AboutOpenUiDialog(
               title = stringResource(R.string.opui_open_source),
               modifier = Modifier.weight(1f),
               bg = secondaryBg,
-              isDark = isDark
+              isDark = androidx.compose.foundation.isSystemInDarkTheme()
             )
             FeatureBadge(
               icon = Icons.Rounded.Security,
