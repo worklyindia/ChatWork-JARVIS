@@ -425,26 +425,14 @@ fun ActiveCallScreen(
               .clip(RoundedCornerShape(12.dp))
               .clickable {
                 showMoreMenu = false
-                val contactUri = runCatching {
-                  val lookupUri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI
-                    .buildUpon()
-                    .appendPath(call.number.trim())
-                    .build()
-                  context.contentResolver.query(
-                    lookupUri,
-                    arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.Contacts.LOOKUP_KEY),
-                    null, null, null
-                  )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                      val contactId = cursor.getLong(0)
-                      val lookupKey = cursor.getString(1)
-                      ContactsContract.Contacts.getLookupUri(contactId, lookupKey)
-                    } else null
-                  }
+                val contact = runCatching {
+                  com.worklyindia.aivoice.openuiphone.repository.ContactsRepository.findContactForNumber(context, call.number)
                 }.getOrNull()
-                if (contactUri != null) {
-                  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, contactUri)) }
-                    .onFailure { showContactDetailsDialog = true }
+                if (contact != null) {
+                  val contactUri = android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, contact.id)
+                  val intent = Intent(Intent.ACTION_VIEW, contactUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  val opened = runCatching { context.startActivity(intent) }.isSuccess
+                  if (!opened) showContactDetailsDialog = true
                 } else {
                   showContactDetailsDialog = true
                 }
