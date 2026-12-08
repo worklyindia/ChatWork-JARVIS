@@ -880,7 +880,7 @@ object InCallManager {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
             if (telecomAcceptedToneRequest) {
-              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone request accepted by Android Telecom · carrier/IVR receipt cannot be confirmed") }
+              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone command issued to Android Telecom · carrier/IVR receipt cannot be confirmed") }
             }
           } catch (e: Exception) {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
