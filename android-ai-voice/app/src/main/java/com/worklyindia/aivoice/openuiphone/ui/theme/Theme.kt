@@ -157,14 +157,24 @@ private fun expressiveColorScheme(darkTheme: Boolean): ColorScheme {
   val resolved = monet ?: if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
   // Keep the app canvas consistent with the native AI API Manager in dark mode,
   // even when Android Monet supplies dynamic accent and container colors.
-  return if (darkTheme) {
+  // App-wide canvas contract: never allow Android Monet or fallback palettes
+  // to change the page background. New screens should use MaterialTheme colors.
+  if (darkTheme) {
     resolved.copy(
-      background = Color(0xFF0E1013),
-      surface = Color(0xFF171A1F),
-      surfaceDim = Color(0xFF0E1013)
+      background = DarkBackground,
+      onBackground = TextPrimaryDark,
+      surface = DarkSurface,
+      onSurface = TextPrimaryDark,
+      surfaceDim = DarkBackground
     )
   } else {
-    resolved
+    resolved.copy(
+      background = LightBackground,
+      onBackground = TextPrimaryLight,
+      surface = LightSurface,
+      onSurface = TextPrimaryLight,
+      surfaceDim = LightBackground
+    )
   }
 }
 
