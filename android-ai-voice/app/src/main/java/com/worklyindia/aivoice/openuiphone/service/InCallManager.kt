@@ -863,22 +863,28 @@ object InCallManager {
         if (targetCall.state != Call.STATE_ACTIVE) break
         currentCall = targetCall
         val nextDigit = pendingDtmfDigits.removeAt(0)
+        var telecomAcceptedToneRequest = false
         try {
           targetCall.playDtmfTone(nextDigit)
-          Log.i("InCallManager", "DTMF play requested: digit=" + nextDigit +
+          telecomAcceptedToneRequest = true
+          Log.i("InCallManager", "DTMF play request accepted by Telecom API: digit=" + nextDigit +
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
           _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
-          delay(500)
+          delay(700)
         } catch (e: Exception) {
-          Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
+          Log.e("InCallManager", "DTMF play request failed for digit " + nextDigit, e)
+          _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " failed: Android Telecom rejected the tone request") }
         } finally {
           try {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
-            _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " sent to Android Telecom · carrier response not confirmed") }
+            if (telecomAcceptedToneRequest) {
+              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone request accepted by Android Telecom · carrier/IVR receipt cannot be confirmed") }
+            }
           } catch (e: Exception) {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
+            _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone stop failed · carrier response not confirmed") }
           }
         }
         delay(250)
