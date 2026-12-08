@@ -2,11 +2,11 @@ package com.worklyindia.aivoice.openuiphone.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val DarkBackground = Color(0xFF161618)
-val PureBlackBackground = Color(0xFF000000)
-val DarkSurface = Color(0xFF222226)
-val DarkSurfaceVariant = Color(0xFF2C2C30)
-val DarkCardBackground = Color(0xFF1C1C20)
+val DarkBackground = Color(0xFF0E1013)
+val PureBlackBackground = Color(0xFF0E1013)
+val DarkSurface = Color(0xFF171A1F)
+val DarkSurfaceVariant = Color(0xFF2A2F37)
+val DarkCardBackground = Color(0xFF171A1F)
 
 val LightBackground = Color(0xFFF2F2F7)
 val LightSurface = Color(0xFFFFFFFF)
