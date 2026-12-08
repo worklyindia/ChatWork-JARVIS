@@ -74,4 +74,17 @@ Therefore:
 
 ## Current implementation status
 
-Architecture/specification only. No runtime code has yet been changed for the call-audio bridge. The current Android platform limitation must be resolved by a real-device media-path proof before autonomous SIM-call conversation can be marked complete.
+Implemented in the current draft PR:
+- A tested policy state machine for explicit activation, briefing, confirmation, media-readiness gating, sensitive-topic hand-back and human takeover.
+- A pinned BSD-3-Clause Android WebRTC SDK dependency.
+- An audio-only `JarvisWebRtcAudioEngine` that creates a microphone audio track, negotiates offer/answer SDP, exchanges ICE candidates through an injected signaling callback, receives remote audio tracks, supports mic mute and closes media resources.
+- TURN is required at engine construction; STUN-only connectivity is intentionally rejected for production calls.
+
+Still required before this is a complete usable calling feature:
+- An authenticated signaling implementation and short-lived room credentials. The media engine intentionally does not broadcast SDP/ICE over a public channel.
+- A TURN credential issuer/provider and verified relay configuration. No TURN credentials are embedded in the APK.
+- A caller-facing VoIP call UI/invitation flow and integration with the existing JARVIS STT → configured AI provider → TTS loop, including audio playback into the WebRTC uplink.
+- Foreground call service/notification, lifecycle recovery, privacy disclosure, interruption/takeover wiring, and tests on two real devices across mobile networks.
+- If calls must arrive from ordinary mobile/landline numbers, a PSTN/SIP telephony provider and a phone number/call-forwarding route are additionally required. ChatWork app-to-app WebRTC alone cannot receive a normal carrier call.
+
+The SIM-call path remains experimental. Do not mark autonomous calling complete until both remote-to-AI and AI-to-remote audio paths are verified on supported devices and networks.
