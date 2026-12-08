@@ -98,6 +98,7 @@ class JarvisMeetingAgentRouterTest {
         val history = (1..12).joinToString("\n") { "You: unrelated planning note $it" } +
             "\nYou: Workly India job board traffic plan and SEO decisions" +
             "\nResearch: We agreed to verify India traffic sources before changing SEO." +
+            (13..22).joinToString("\n") { "You: unrelated meeting note $it" } +
             "\nYou: today's unrelated cricket question"
         val context = JarvisMeetingHistoryContext.relevant("Workly India job board SEO", history)
         assertEquals(true, context.contains("Workly India job board traffic plan"))
