@@ -225,6 +225,16 @@ fun ActiveCallScreen(
           fontSize = 16.sp,
           fontWeight = FontWeight.Medium
         )
+        if (call.callCount > 1) {
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = if (call.mergeAvailable) "${call.callCount} calls · Ready to merge" else "${call.callCount} calls · One call may be on hold",
+            color = MaterialTheme.colorScheme.primary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center
+          )
+        }
       }
 
       Spacer(modifier = Modifier.weight(1f))
@@ -435,7 +445,7 @@ fun ActiveCallScreen(
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
           )
 
-          if (InCallManager.canMergeCalls()) {
+          if (call.mergeAvailable) {
             Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
               showMoreMenu = false
               InCallManager.mergeCalls(context)
@@ -443,6 +453,16 @@ fun ActiveCallScreen(
               Icon(Icons.Rounded.Call, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
               Spacer(Modifier.width(16.dp))
               Text("Merge calls", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+          }
+          if (InCallManager.canSwapCalls()) {
+            Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+              showMoreMenu = false
+              InCallManager.swapCalls(context)
+            }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Rounded.Call, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+              Spacer(Modifier.width(16.dp))
+              Text("Swap calls", color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             }
           }
           Row(
