@@ -297,8 +297,9 @@ internal object JarvisMeetingWorkflow {
 }
 
 /**
- * Deterministic intent router with a separate direct-address check and role-topic scoring.
- * A role name mentioned as context is not automatically treated as a command to that role.
+ * Deterministic intent router with a separate role-name ownership check and topic scoring.
+ * If the host names a specialist anywhere in the request, that named specialist owns the reply;
+ * every unmentioned specialist stays silent.
  */
 internal object JarvisMeetingAgentRouter {
     private val roleOrder = listOf(
@@ -348,7 +349,7 @@ internal object JarvisMeetingAgentRouter {
             "growth" to "growth"
         )
         for ((label, id) in aliases) {
-            val callPattern = Regex("^(hey |hello )?$label(?:$|[,!:]|\\s+)")
+            val callPattern = Regex("(^|\\s)$label(?:$|[,!:]|\\s)")
             if (callPattern.containsMatchIn(text)) return id
         }
         return null
