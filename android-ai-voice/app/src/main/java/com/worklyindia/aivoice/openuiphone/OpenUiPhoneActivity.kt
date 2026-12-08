@@ -19,10 +19,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
@@ -93,6 +102,17 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
     setContent {
       MyApplicationTheme {
+        // Read Compose theme values during composition, then apply them to the Window.
+        val phoneBackgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+        val useDarkStatusBarIcons = phoneBackgroundColor.luminance() > 0.5f
+        // Draw one continuous app-theme surface behind the status bar on Android 15+.
+        SideEffect {
+          @Suppress("DEPRECATION")
+          run { window.statusBarColor = android.graphics.Color.TRANSPARENT }
+          WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars =
+            useDarkStatusBarIcons
+        }
+
         LaunchedEffect(Unit) {
           // Android restricts call-log access until the app is selected as the default dialer.
           // Ask for the Dialer role first, then request runtime permissions.
@@ -108,7 +128,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
 
         Surface(
           modifier = Modifier.fillMaxSize(),
-          color = androidx.compose.ui.graphics.Color.Transparent
+          color = phoneBackgroundColor
         ) {
           DialerScreen(
             viewModel = viewModel,

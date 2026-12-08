@@ -205,6 +205,17 @@ object CallNotificationManager {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
+    val callState = InCallManager.activeCall.value
+    val speakerOn = callState?.isSpeakerOn == true
+    val micMuted = callState?.isMuted == true
+    val speakerIntent = Intent(context, CallActionReceiver::class.java).apply {
+      action = CallActionReceiver.ACTION_TOGGLE_SPEAKER
+    }
+    val speakerPendingIntent = PendingIntent.getBroadcast(context, 5, speakerIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val micIntent = Intent(context, CallActionReceiver::class.java).apply {
+      action = CallActionReceiver.ACTION_TOGGLE_MUTE
+    }
+    val micPendingIntent = PendingIntent.getBroadcast(context, 6, micIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val endCallIntent = Intent(context, CallActionReceiver::class.java).apply {
       action = CallActionReceiver.ACTION_END
     }
@@ -223,6 +234,9 @@ object CallNotificationManager {
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)
       .setContentIntent(pendingContentIntent)
+      .setColor(if (speakerOn || micMuted) 0xFF168A55.toInt() else 0xFF46505A.toInt())
+      .addAction(R.drawable.ic_stat_phone, if (speakerOn) "Speaker on" else "Speaker", speakerPendingIntent)
+      .addAction(R.drawable.ic_stat_phone, if (micMuted) "Unmute mic" else "Mute mic", micPendingIntent)
       .addAction(R.drawable.ic_stat_phone, "End call", endCallPendingIntent)
       .build()
   }

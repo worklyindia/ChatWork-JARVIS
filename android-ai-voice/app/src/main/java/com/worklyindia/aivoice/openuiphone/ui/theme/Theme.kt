@@ -145,16 +145,37 @@ private fun monetSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_C
 // Material 3 Expressive -> system Monet palette, so the UI follows the wallpaper.
 @Composable
 private fun expressiveColorScheme(darkTheme: Boolean): ColorScheme {
-  if (monetSupported()) {
+  val fallback = if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
+  val baseScheme = if (monetSupported()) {
     val context = LocalContext.current
-    val monet = try {
+    try {
       if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } catch (_: Throwable) {
-      null
+      fallback
     }
-    if (monet != null) return monet
+  } else {
+    fallback
   }
-  return if (darkTheme) M3ExpressiveFallbackDark else M3ExpressiveFallbackLight
+
+  // Keep the app canvas consistent with the global theme contract,
+  // while retaining the system palette's accent and container colors.
+  return if (darkTheme) {
+    baseScheme.copy(
+      background = DarkBackground,
+      onBackground = TextPrimaryDark,
+      surface = DarkSurface,
+      onSurface = TextPrimaryDark,
+      surfaceDim = DarkBackground
+    )
+  } else {
+    baseScheme.copy(
+      background = LightBackground,
+      onBackground = TextPrimaryLight,
+      surface = LightSurface,
+      onSurface = TextPrimaryLight,
+      surfaceDim = LightBackground
+    )
+  }
 }
 
 /** True when the user set a custom picture/GIF as the app background. */

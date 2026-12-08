@@ -16,6 +16,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -135,7 +138,7 @@ fun ActiveCallScreen(
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(if (wallpaperActive) Color.Transparent else Color(0xFF14141E))
+      .background(if (wallpaperActive) Color.Transparent else MaterialTheme.colorScheme.background)
       .testTag("active_call_screen")
   ) {
     if (photoBitmap != null) {
@@ -159,9 +162,9 @@ fun ActiveCallScreen(
           .background(
             Brush.verticalGradient(
               colors = listOf(
-                Color(0xFF242238).copy(alpha = if (wallpaperActive) 0.72f else 1f),
-                Color(0xFF181824).copy(alpha = if (wallpaperActive) 0.80f else 1f),
-                Color(0xFF12121A).copy(alpha = if (wallpaperActive) 0.88f else 1f)
+                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.72f else 1f),
+                MaterialTheme.colorScheme.surface.copy(alpha = if (wallpaperActive) 0.80f else 1f),
+                MaterialTheme.colorScheme.background.copy(alpha = if (wallpaperActive) 0.88f else 1f)
               )
             )
           )
@@ -180,25 +183,11 @@ fun ActiveCallScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(top = 0.dp)
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Center
-        ) {
-          Text(
-            text = formattedDuration,
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium
-          )
-        }
-
-        Spacer(modifier = Modifier.height(36.dp))
-
         Text(
           text = call.name.ifEmpty { call.number },
           fontSize = 32.sp,
           fontWeight = FontWeight.Bold,
-          color = Color.White,
+          color = if (wallpaperActive) Color.White else MaterialTheme.colorScheme.onSurface,
           textAlign = TextAlign.Center,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis
@@ -209,7 +198,7 @@ fun ActiveCallScreen(
         Text(
           text = "${englishPhoneType(call.phoneType)} ${call.number}",
           fontSize = 15.sp,
-          color = Color.White.copy(alpha = 0.7f),
+          color = if (wallpaperActive) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(14.dp))
@@ -236,6 +225,14 @@ fun ActiveCallScreen(
             )
           }
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+          text = formattedDuration,
+          color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+          fontSize = 16.sp,
+          fontWeight = FontWeight.Medium
+        )
       }
 
       Spacer(modifier = Modifier.weight(1f))
@@ -338,8 +335,8 @@ fun ActiveCallScreen(
               icon = if (call.isMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
               label = if (call.isMuted) stringResource(R.string.opui_mic_on) else stringResource(R.string.opui_mic_off),
               isActive = call.isMuted,
-              activeBgColor = Color.White,
-              activeIconColor = Color.Black,
+              activeBgColor = MaterialTheme.colorScheme.primaryContainer,
+              activeIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
               onClick = { InCallManager.toggleMute() }
             )
 
@@ -430,7 +427,7 @@ fun ActiveCallScreen(
     if (showMoreMenu) {
       ModalBottomSheet(
         onDismissRequest = { showMoreMenu = false },
-        containerColor = Color(0xFF1F1F2C)
+        containerColor = MaterialTheme.colorScheme.surface
       ) {
         Column(
           modifier = Modifier
@@ -439,7 +436,7 @@ fun ActiveCallScreen(
         ) {
           Text(
             text = stringResource(R.string.opui_call_options),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)
@@ -459,13 +456,13 @@ fun ActiveCallScreen(
             Icon(
               imageVector = Icons.Rounded.Person,
               contentDescription = null,
-              tint = Color.White,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
               text = stringResource(R.string.opui_view_contact),
-              color = Color.White,
+              color = MaterialTheme.colorScheme.onSurface,
               fontSize = 16.sp,
               fontWeight = FontWeight.Medium
             )
@@ -584,8 +581,8 @@ private fun CallGridButton(
   val buttonShape = if (isM3E) RoundedCornerShape(20.dp) else CircleShape
   val resolvedActiveBg = if (isM3E) MaterialTheme.colorScheme.primaryContainer else activeBgColor
   val resolvedActiveIcon = if (isM3E) MaterialTheme.colorScheme.onPrimaryContainer else activeIconColor
-  val resolvedInactiveBg = if (isM3E) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f) else Color(0xFF2C2C38).copy(alpha = 0.85f)
-  val resolvedInactiveIcon = if (isM3E) MaterialTheme.colorScheme.onSurfaceVariant else Color.White
+  val resolvedInactiveBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+  val resolvedInactiveIcon = MaterialTheme.colorScheme.onSurfaceVariant
 
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -612,7 +609,7 @@ private fun CallGridButton(
     Text(
       text = label,
       fontSize = 12.sp,
-      color = Color.White.copy(alpha = 0.85f),
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
@@ -632,7 +629,7 @@ private fun AudioRouteItem(
     modifier = Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(12.dp))
-      .background(if (isSelected) Color.White.copy(alpha = 0.1f) else Color.Transparent)
+      .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
       .clickable { onClick() }
       .padding(14.dp),
     verticalAlignment = Alignment.CenterVertically
@@ -640,13 +637,13 @@ private fun AudioRouteItem(
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = if (isSelected) DialerGreen else Color.White,
+      tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.size(24.dp)
     )
     Spacer(modifier = Modifier.width(16.dp))
     Text(
       text = title,
-      color = Color.White,
+      color = MaterialTheme.colorScheme.onSurface,
       fontSize = 16.sp,
       fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
       modifier = Modifier.weight(1f)
@@ -674,7 +671,7 @@ private fun InCallDtmfDialpad(
       .fillMaxWidth()
       .padding(12.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E2A))
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
   ) {
     Column(
       modifier = Modifier
@@ -689,13 +686,18 @@ private fun InCallDtmfDialpad(
       ) {
         Text(
           text = stringResource(R.string.opui_keypad),
-          color = Color.White,
+          color = MaterialTheme.colorScheme.onSurface,
           fontSize = 16.sp,
           fontWeight = FontWeight.Bold
         )
 
-        TextButton(onClick = onDismiss) {
-          Text(text = stringResource(R.string.opui_hide), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          TextButton(onClick = onClearDigits, enabled = dtmfDigits.isNotEmpty()) {
+            Text("Clear", color = MaterialTheme.colorScheme.primary)
+          }
+          TextButton(onClick = onDismiss) {
+            Text(text = stringResource(R.string.opui_hide), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+          }
         }
       }
 
@@ -707,27 +709,12 @@ private fun InCallDtmfDialpad(
         contentAlignment = Alignment.Center
       ) {
         Text(
-          text = dtmfDigits.ifEmpty { "Enter number..." },
-          color = if (dtmfDigits.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.4f),
+          text = dtmfDigits,
+          color = if (dtmfDigits.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
           fontSize = 24.sp,
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center
         )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Text(
-          text = if (dtmfDigits.isEmpty()) "Ready for IVR input" else "Sent to call · ${dtmfDigits.length} digit(s)",
-          color = Color.White.copy(alpha = 0.72f),
-          fontSize = 12.sp
-        )
-        TextButton(onClick = onClearDigits, enabled = dtmfDigits.isNotEmpty()) {
-          Text("Clear", color = Color.White.copy(alpha = 0.85f))
-        }
       }
 
       Spacer(modifier = Modifier.height(12.dp))
@@ -750,7 +737,7 @@ private fun InCallDtmfDialpad(
                 modifier = Modifier
                   .size(64.dp)
                   .clip(CircleShape)
-                  .background(Color(0xFF2E2E3E))
+                  .background(MaterialTheme.colorScheme.surfaceVariant)
                   .clickable {
                     onDigitClick(digit)
                   },
@@ -758,7 +745,7 @@ private fun InCallDtmfDialpad(
               ) {
                 Text(
                   text = digit,
-                  color = Color.White,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
                   fontSize = 24.sp,
                   fontWeight = FontWeight.SemiBold
                 )
@@ -794,7 +781,7 @@ private fun ContactDetailsDialog(
       .fillMaxWidth(0.85f)
       .padding(16.dp),
     shape = RoundedCornerShape(28.dp),
-    colors = CardDefaults.cardColors(containerColor = Color(0xFF222232))
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
   ) {
     Column(
       modifier = Modifier
@@ -816,13 +803,13 @@ private fun ContactDetailsDialog(
           modifier = Modifier
             .size(80.dp)
             .clip(CircleShape)
-            .background(Color(0xFF3E3E52)),
+            .background(MaterialTheme.colorScheme.surfaceVariant),
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.Rounded.Person,
             contentDescription = null,
-            tint = Color.White,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(44.dp)
           )
         }
@@ -832,7 +819,7 @@ private fun ContactDetailsDialog(
 
       Text(
         text = name,
-        color = Color.White,
+        color = MaterialTheme.colorScheme.onSurface,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center
@@ -842,7 +829,7 @@ private fun ContactDetailsDialog(
 
       Text(
         text = "${englishPhoneType(phoneType)} $number",
-        color = Color.White.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 14.sp,
         textAlign = TextAlign.Center
       )
@@ -853,7 +840,7 @@ private fun ContactDetailsDialog(
         onClick = onDismiss,
         modifier = Modifier.fillMaxWidth()
       ) {
-        Text(text = stringResource(R.string.opui_close), color = Color.White, fontSize = 16.sp)
+        Text(text = stringResource(R.string.opui_close), color = MaterialTheme.colorScheme.primary, fontSize = 16.sp)
       }
     }
   }
