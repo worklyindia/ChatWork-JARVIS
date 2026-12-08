@@ -545,10 +545,11 @@ object InCallManager {
   }
 
   fun sendDtmfDigit(digit: Char) {
+    if (digit !in "0123456789*#") return
     try {
       currentCall?.playDtmfTone(digit)
       scope.launch {
-        delay(200)
+        delay(250)
         currentCall?.stopDtmfTone()
       }
     } catch (_: Exception) {}
@@ -556,6 +557,10 @@ object InCallManager {
     _activeCall.update { current ->
       current?.copy(dtmfDigits = (current.dtmfDigits + digit))
     }
+  }
+
+  fun clearDtmfDigits() {
+    _activeCall.update { current -> current?.copy(dtmfDigits = "") }
   }
 
   fun answerCall() {
