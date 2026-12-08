@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
@@ -212,6 +214,16 @@ fun DialerScreen(
   // on the supported device window configuration. Do not add another top
   // inset here: it creates a second blank strip above every Phone tab.
   Box(modifier = modifier.fillMaxSize().background(backgroundColor)) {
+    // Use the exact same per-tab colour for the system status-bar region.
+    // Recents/Contacts use pure black in dark mode, while the dialpad uses
+    // the standard dark surface; deriving this here prevents a colour seam.
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopCenter)
+        .fillMaxWidth()
+        .windowInsetsTopHeight(WindowInsets.statusBars)
+        .background(backgroundColor)
+    )
     Box(
       modifier = Modifier
         .fillMaxSize()
