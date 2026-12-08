@@ -196,7 +196,8 @@ object CallNotificationManager {
     val textToDisplay = statusLabel ?: "Call ($durationText)"
 
     val contentIntent = Intent(context, OpenUiPhoneActivity::class.java).apply {
-      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      action = "ACTION_SHOW_ACTIVE_CALL"
     }
     val pendingContentIntent = PendingIntent.getActivity(
       context,
