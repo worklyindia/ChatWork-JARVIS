@@ -3,6 +3,7 @@
     <string name="opui_tab_keypad">Keypad</string>
     <string name="opui_tab_recents">Recents</string>
     <string name="opui_tab_contacts">Contacts</string>
+    <string name="opui_tab_sms">SMS</string>
     <string name="opui_send_sms">Send SMS</string>
     <string name="opui_erase">Erase</string>
     <string name="opui_call">Call</string>
