@@ -75,7 +75,7 @@ class JarvisPhoneActivity : Activity() {
         }
     }
     private val dark: Boolean get() = (resources.configuration.uiMode and 0x30) == 0x20
-    private val bg: Int get() = if (dark) Color.rgb(17, 18, 20) else Color.rgb(248, 249, 251)
+    private val bg: Int get() = if (dark) 0xFF0E1013.toInt() else Color.rgb(248, 249, 251)
     private val surface: Int get() = if (dark) Color.rgb(31, 32, 35) else Color.WHITE
     private val primary: Int get() = if (dark) Color.WHITE else Color.rgb(24, 27, 32)
     private val secondary: Int get() = if (dark) 0xFFB9BDC5.toInt() else 0xFF6B7078.toInt()
