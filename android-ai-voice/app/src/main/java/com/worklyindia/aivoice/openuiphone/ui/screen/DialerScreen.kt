@@ -401,6 +401,15 @@ fun DialerScreen(
     IslandNavigationBar(
       selectedTab = selectedTab,
       onTabSelected = { tab -> viewModel.selectTab(tab) },
+      onSmsClick = {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage("com.anindra.messages")
+        if (launchIntent != null) {
+          runCatching { context.startActivity(launchIntent) }
+        } else {
+          val installIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/an1ndra/Messages/releases"))
+          runCatching { context.startActivity(installIntent) }
+        }
+      },
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .onSizeChanged { navigationBarHeightPx = it.height }
