@@ -51,6 +51,7 @@ object InCallManager {
   private var callService: InCallService? = null
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
+  private var dtmfTargetCall: Call? = null
   // DTMF commands must be serialized: Telecom forwards play/stop in call order.
   private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
@@ -123,17 +124,47 @@ object InCallManager {
   }
 
   fun onCallRemoved(call: Call) {
-    if (currentCall == call) {
-      call.unregisterCallback(callCallback)
+    // Every Telecom Call gets this shared callback; always unregister the removed
+    // instance, even when a second call replaced currentCall.
+    call.unregisterCallback(callCallback)
+    if (dtmfTargetCall === call) {
       try { call.stopDtmfTone() } catch (_: Exception) {}
+      pendingDtmfDigits.clear()
       dtmfToneJob?.cancel()
       dtmfToneJob = null
-      pendingDtmfDigits.clear()
-      currentCall = null
-      IncomingCallOverlay.hide()
+      dtmfTargetCall = null
+    }
+    if (currentCall !== call) return
+
+    val remaining = try { callService?.calls.orEmpty() } catch (_: Exception) { emptyList() }
+    val replacement = remaining.firstOrNull { it.state == Call.STATE_ACTIVE }
+      ?: remaining.firstOrNull { it.state == Call.STATE_DIALING || it.state == Call.STATE_CONNECTING }
+      ?: remaining.firstOrNull { it.state == Call.STATE_HOLDING }
+
+    if (replacement != null) {
+      currentCall = replacement
+      val number = replacement.details?.handle?.schemeSpecificPart.orEmpty()
+      val (name, photo) = resolveContact(callService ?: appContext ?: return, number)
+      val previous = _activeCall.value
+      _activeCall.value = ActiveCallState(
+        number = number,
+        name = name?.takeIf { it.isNotBlank() } ?: number,
+        photoUri = photo,
+        state = replacement.state,
+        durationSeconds = if (replacement.state == Call.STATE_ACTIVE) previous?.durationSeconds ?: 0L else 0L,
+        isMuted = previous?.isMuted ?: false,
+        isSpeakerOn = previous?.isSpeakerOn ?: false
+      )
+      handleCallStateChange(replacement, replacement.state)
+      return
+    }
+
+    currentCall = null
+    IncomingCallOverlay.hide()
+    if (remaining.isEmpty()) {
       scope.launch {
         delay(1200)
-        endCallState()
+        if (callService?.calls.isNullOrEmpty()) endCallState()
       }
     }
   }
@@ -419,6 +450,16 @@ object InCallManager {
     }
   }
 
+  fun startAdditionalCall(context: Context, number: String) {
+    if (findActiveTelecomCall() == null) {
+      android.widget.Toast.makeText(context, "No active call is available to add another call.", android.widget.Toast.LENGTH_SHORT).show()
+      return
+    }
+    // Telecom handles holding the existing call and placing the second call
+    // through the active SIM/account selected by the system.
+    startOutgoingCall(context, number, null)
+  }
+
   fun startOutgoingCall(context: Context, number: String, name: String?, photoUri: String? = null) {
     try {
       val cleanNum = number.trim()
@@ -588,21 +629,23 @@ object InCallManager {
     pendingDtmfDigits.add(digit)
     if (dtmfToneJob?.isActive == true) return
 
-    // Telecom requires each DTMF play request to be paired with stopDtmfTone().
-    // Keep each digit ordered. A longer tone and inter-digit gap improve detection
-    // by IVR systems that sample DTMF less aggressively than the local keypad.
+    // Keep the complete digit sequence bound to the call on which it started.
+    // Never let queued digits leak to a newly active/second call.
+    dtmfTargetCall = call
+    // Telecom requires every play request to be paired with stopDtmfTone().
+    // 250 ms tones with a 180 ms inter-digit gap are suitable for common IVR menus.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
-        val targetCall = findActiveTelecomCall() ?: break
+        val targetCall = dtmfTargetCall ?: break
+        if (targetCall !== findActiveTelecomCall() || targetCall.state != Call.STATE_ACTIVE) break
         currentCall = targetCall
-        if (targetCall.state != Call.STATE_ACTIVE) break
         val nextDigit = pendingDtmfDigits.removeAt(0)
         try {
           targetCall.playDtmfTone(nextDigit)
           Log.i("InCallManager", "DTMF play requested: digit=" + nextDigit +
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
-          delay(550)
+          delay(250)
         } catch (e: Exception) {
           Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
         } finally {
@@ -613,24 +656,33 @@ object InCallManager {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
           }
         }
-        delay(220)
+        delay(180)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
         Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")
         pendingDtmfDigits.clear()
       }
       dtmfToneJob = null
+      dtmfTargetCall = null
     }
   }
 
   fun clearDtmfDigits() {
     pendingDtmfDigits.clear()
+    if (dtmfToneJob?.isActive == true) {
+      try { dtmfTargetCall?.stopDtmfTone() } catch (_: Exception) {}
+      dtmfToneJob?.cancel()
+      dtmfToneJob = null
+      dtmfTargetCall = null
+    }
     _activeCall.update { current -> current?.copy(dtmfDigits = "") }
   }
 
   fun answerCall() {
+    val ringingCall = try { callService?.calls?.firstOrNull { it.state == Call.STATE_RINGING } } catch (_: Exception) { null }
+      ?: currentCall?.takeIf { it.state == Call.STATE_RINGING }
     try {
-      currentCall?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
+      (ringingCall ?: currentCall)?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY)
     } catch (_: Exception) {}
     _activeCall.update { current ->
       current?.copy(state = Call.STATE_ACTIVE)
@@ -657,14 +709,16 @@ object InCallManager {
 
   fun rejectCall() {
     playEndCallTone()
+    val ringingCall = try { callService?.calls?.firstOrNull { it.state == Call.STATE_RINGING } } catch (_: Exception) { null }
+      ?: currentCall
     releaseProximityWakeLock()
     callService?.let { CallNotificationManager.cancelIncomingNotification(it) }
     appContext?.let { CallNotificationManager.cancelIncomingNotification(it) }
     try {
-      currentCall?.reject(false, null)
+      ringingCall?.reject(false, null)
     } catch (_: Exception) {
       try {
-        currentCall?.disconnect()
+        ringingCall?.disconnect()
       } catch (_: Exception) {}
     }
     IncomingCallOverlay.hide()
@@ -678,8 +732,9 @@ object InCallManager {
   fun endCall() {
     playEndCallTone()
     releaseProximityWakeLock()
+    val callToEnd = findActiveTelecomCall() ?: currentCall
     try {
-      currentCall?.disconnect()
+      callToEnd?.disconnect()
     } catch (_: Exception) {}
     _activeCall.update { it?.copy(state = Call.STATE_DISCONNECTED) }
     scope.launch {
@@ -706,6 +761,7 @@ object InCallManager {
     pendingDtmfDigits.clear()
     dtmfToneJob?.cancel()
     dtmfToneJob = null
+    dtmfTargetCall = null
     try { currentCall?.stopDtmfTone() } catch (_: Exception) {}
     currentCall = null
     wasRingingBeforeDisconnect = false
