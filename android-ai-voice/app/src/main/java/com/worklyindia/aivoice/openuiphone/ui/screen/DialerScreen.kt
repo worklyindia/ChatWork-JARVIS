@@ -581,7 +581,7 @@ fun DialerScreen(
     if (sheetNumber != null) {
       androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = { pendingAddNumber = null },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.background
       ) {
         Column(
           modifier = Modifier
@@ -846,86 +846,5 @@ private fun DialpadContent(
         }
       }
     }
-  }
-}
-
-@Composable
-private fun ReturnToCallChip(
-  state: com.worklyindia.aivoice.openuiphone.service.ActiveCallState,
-  onOpen: () -> Unit,
-  modifier: Modifier = Modifier
-) {
-  val minutes = state.durationSeconds / 60
-  val seconds = state.durationSeconds % 60
-  val duration = String.format("%02d:%02d", minutes, seconds)
-
-  Surface(
-    shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    shadowElevation = 10.dp,
-    modifier = modifier
-      .padding(top = 8.dp)
-      .clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = androidx.compose.material3.ripple(color = MaterialTheme.colorScheme.primary)
-      ) { onOpen() }
-      .testTag("return_to_call_chip")
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      Icon(
-        imageVector = Icons.Rounded.Phone,
-        contentDescription = null,
-        tint = com.worklyindia.aivoice.openuiphone.ui.theme.DialerGreen,
-        modifier = Modifier.size(18.dp)
-      )
-      Spacer(modifier = Modifier.width(8.dp))
-      Text(
-        text = state.name.ifBlank { state.number },
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-      )
-      Spacer(modifier = Modifier.width(8.dp))
-      Text(
-        text = duration,
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-      )
-    }
-  }
-}
-
-@Composable
-private fun AddNumberSheetRow(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  title: String,
-  onClick: () -> Unit
-) {
-  Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-      .clickable(onClick = onClick)
-      .padding(horizontal = 8.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.size(22.dp)
-    )
-    Spacer(modifier = Modifier.width(14.dp))
-    Text(
-      text = title,
-      fontSize = 15.sp,
-      fontWeight = FontWeight.Medium,
-      color = MaterialTheme.colorScheme.onSurface
-    )
   }
 }
