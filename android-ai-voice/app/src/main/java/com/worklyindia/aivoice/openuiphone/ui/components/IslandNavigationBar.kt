@@ -86,7 +86,7 @@ private fun M3ExpressiveNavigationBar(
 
   NavigationBar(
     modifier = modifier,
-    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    containerColor = MaterialTheme.colorScheme.background,
     tonalElevation = 4.dp
   ) {
     tabs.forEach { tab ->
