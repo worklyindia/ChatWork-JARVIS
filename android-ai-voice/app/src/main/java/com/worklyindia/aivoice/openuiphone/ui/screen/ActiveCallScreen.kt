@@ -405,6 +405,7 @@ fun ActiveCallScreen(
     ) {
       InCallDtmfDialpad(
         dtmfDigits = call.dtmfDigits,
+        dtmfStatus = call.dtmfStatus,
         onDigitClick = { digit ->
           InCallManager.sendDtmfDigit(digit[0])
         },
@@ -714,6 +715,7 @@ private fun AudioRouteItem(
 @Composable
 private fun InCallDtmfDialpad(
   dtmfDigits: String,
+  dtmfStatus: String,
   onDigitClick: (String) -> Unit,
   onClearDigits: () -> Unit,
   onDismiss: () -> Unit
@@ -767,6 +769,10 @@ private fun InCallDtmfDialpad(
           fontWeight = FontWeight.Bold,
           textAlign = TextAlign.Center
         )
+      }
+
+      if (dtmfStatus.isNotBlank()) {
+        Text(dtmfStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, textAlign = TextAlign.Center)
       }
 
       Spacer(modifier = Modifier.height(12.dp))
