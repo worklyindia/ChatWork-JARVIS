@@ -119,15 +119,7 @@ fun ContactDetailView(
   val isBlocked = blockedOverride ?: BlockedNumbers.isBlocked(context, primaryNumber)
 
 
-  val background = if (com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current) {
-    Color.Transparent
-  } else if (isM3E) {
-    MaterialTheme.colorScheme.background
-  } else if (isSystemInDarkTheme()) {
-    com.worklyindia.aivoice.openuiphone.ui.theme.PureBlackBackground
-  } else {
-    com.worklyindia.aivoice.openuiphone.ui.theme.LightBackground
-  }
+  val background = MaterialTheme.colorScheme.background
 
   Box(modifier = modifier.fillMaxSize().background(background)) {
     Column(
