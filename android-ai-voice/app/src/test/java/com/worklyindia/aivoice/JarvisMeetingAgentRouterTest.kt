@@ -63,4 +63,22 @@ class JarvisMeetingAgentRouterTest {
     @Test fun publishingRequestRoutesToPublishingManager() {
         assertEquals("publishing", JarvisMeetingAgentRouter.select("Prepare the publishing checklist", agents).id)
     }
+
+    @Test fun managerRosterAnswerAlwaysReportsElevenParticipantsAndAllNineSpecialists() {
+        val reply = JarvisMeetingAgentRouter.rosterReply("Manager, team members kitne hain aur kaun kya kaam karta hai?")
+        org.junit.Assert.assertNotNull(reply)
+        val answer = reply.orEmpty()
+        assertEquals(true, answer.contains("total 11 participants"))
+        listOf("Research", "Script", "Voice", "Visual", "Editor", "SEO", "Posting Time", "Publishing", "DM & Growth")
+            .forEach { role -> assertEquals("Missing role: $role", true, answer.contains(role)) }
+    }
+
+    @Test fun explicitSpecialistAddressKeepsEveryOtherMemberSilent() {
+        assertEquals("research", JarvisMeetingAgentRouter.explicitlyAddressedRole("Research, aaj ka trend batao"))
+        assertEquals(listOf("research"), JarvisMeetingWorkflow.stages("Research, aaj ka trend batao", agents).map { it.id })
+    }
+
+    @Test fun managerIsRecognizedAsCoordinatorNotResearchFallback() {
+        assertEquals("manager", JarvisMeetingAgentRouter.explicitlyAddressedRole("Manager, team members kitne hain?"))
+    }
 }
