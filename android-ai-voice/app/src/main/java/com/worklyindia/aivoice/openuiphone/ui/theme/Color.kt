@@ -8,7 +8,7 @@ val DarkSurface = Color(0xFF171A1F)
 val DarkSurfaceVariant = Color(0xFF2A2F37)
 val DarkCardBackground = Color(0xFF171A1F)
 
-val LightBackground = Color(0xFFF2F2F7)
+val LightBackground = Color(0xFFF2F2EF)
 val LightSurface = Color(0xFFFFFFFF)
 val LightSurfaceVariant = Color(0xFFE5E5EA)
 
