@@ -647,7 +647,7 @@ object InCallManager {
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
         val targetCall = dtmfTargetCall ?: break
-        if (targetCall !== findActiveTelecomCall() || targetCall.state != Call.STATE_ACTIVE) break
+        if (targetCall.state != Call.STATE_ACTIVE) break
         currentCall = targetCall
         val nextDigit = pendingDtmfDigits.removeAt(0)
         try {
