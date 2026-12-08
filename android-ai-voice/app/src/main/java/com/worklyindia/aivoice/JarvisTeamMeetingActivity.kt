@@ -76,7 +76,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
-private val RoomBg = Color(0xFF0E1013)
 private val RoomTile = Color(0xFF252A36)
 private val RoomBlue = Color(0xFF397BFF)
 private val RoomGreen = Color(0xFF20C997)
@@ -88,7 +87,7 @@ class JarvisTeamMeetingActivity : ComponentActivity() {
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
             val dark = androidx.compose.foundation.isSystemInDarkTheme()
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(colorScheme = if (dark) darkColorScheme(background = Color(0xFF0E1013)) else lightColorScheme(background = Color(0xFFF2F2EF))) {
                 TeamMeetingScreen(onBack = { finish() })
             }
         }
@@ -307,7 +306,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         label = "speaker-pulse-scale"
     )
 
-    Surface(Modifier.fillMaxSize(), color = RoomBg) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             // Reuse the same subtle moving particle constellation and ambient color fields
             // as the AI chat screen, kept behind all meeting controls and labels.
@@ -459,7 +458,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
                 }
             }
-            Box(Modifier.fillMaxSize().background(RoomBg)) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
                 Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                     Row(
@@ -725,7 +724,7 @@ private fun RoomAgentAvatar(
             Box(
                 Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
                     .background(if (micOn) RoomGreen else Color(0xFF596273), CircleShape)
-                    .border(2.dp, RoomBg, CircleShape),
+                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
