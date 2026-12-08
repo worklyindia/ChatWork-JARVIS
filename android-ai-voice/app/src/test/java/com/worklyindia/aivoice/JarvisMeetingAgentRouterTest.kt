@@ -75,6 +75,7 @@ class JarvisMeetingAgentRouterTest {
 
     @Test fun explicitSpecialistAddressKeepsEveryOtherMemberSilent() {
         assertEquals("research", JarvisMeetingAgentRouter.explicitlyAddressedRole("Research, aaj ka trend batao"))
+        assertEquals("research", JarvisMeetingAgentRouter.explicitlyAddressedRole("Boss, Research ko bolo aaj ka trend batao"))
         assertEquals(listOf("research"), JarvisMeetingWorkflow.stages("Research, aaj ka trend batao", agents).map { it.id })
     }
 
