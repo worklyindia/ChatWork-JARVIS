@@ -402,12 +402,28 @@ fun DialerScreen(
       selectedTab = selectedTab,
       onTabSelected = { tab -> viewModel.selectTab(tab) },
       onSmsClick = {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage("com.anindra.messages")
-        if (launchIntent != null) {
-          runCatching { context.startActivity(launchIntent) }
-        } else {
-          val installIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/an1ndra/Messages/releases"))
-          runCatching { context.startActivity(installIntent) }
+        // Never redirect the SMS tab to a GitHub release page. Open the
+        // device's configured SMS application, or fall back to its SMS
+        // compose handler when the default package has no launcher activity.
+        val defaultSmsPackage = runCatching {
+          android.provider.Telephony.Sms.getDefaultSmsPackage(context)
+        }.getOrNull()
+        val smsLaunchIntent = defaultSmsPackage
+          ?.let { context.packageManager.getLaunchIntentForPackage(it) }
+        val opened = runCatching {
+          val intent = smsLaunchIntent ?: Intent(
+            Intent.ACTION_SENDTO,
+            Uri.parse("smsto:")
+          )
+          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          context.startActivity(intent)
+        }.isSuccess
+        if (!opened) {
+          android.widget.Toast.makeText(
+            context,
+            "No SMS app is available on this device.",
+            android.widget.Toast.LENGTH_SHORT
+          ).show()
         }
       },
       modifier = Modifier
