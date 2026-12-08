@@ -307,7 +307,7 @@ fun ActiveCallScreen(
               isActive = call.isMuted,
               activeBgColor = MaterialTheme.colorScheme.primaryContainer,
               activeIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              onClick = { InCallManager.toggleMute() }
+              onClick = { if (!InCallManager.toggleMute()) android.widget.Toast.makeText(context, "Call audio service is unavailable. Reopen the ChatWork call screen.", android.widget.Toast.LENGTH_SHORT).show() }
             )
 
             CallGridButton(
@@ -333,7 +333,7 @@ fun ActiveCallScreen(
               isActive = call.isSpeakerOn,
               activeBgColor = Color.White,
               activeIconColor = Color.Black,
-              onClick = { InCallManager.toggleSpeaker() }
+              onClick = { if (!InCallManager.toggleSpeaker()) android.widget.Toast.makeText(context, "Call audio service is unavailable. Reopen the ChatWork call screen.", android.widget.Toast.LENGTH_SHORT).show() }
             )
 
             CallGridButton(
