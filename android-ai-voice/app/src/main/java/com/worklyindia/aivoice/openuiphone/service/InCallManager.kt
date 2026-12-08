@@ -454,13 +454,42 @@ object InCallManager {
   }
 
   fun startAdditionalCall(context: Context, number: String) {
-    if (findActiveTelecomCall() == null) {
-      android.widget.Toast.makeText(context, "No active call is available to add another call.", android.widget.Toast.LENGTH_SHORT).show()
+    val active = findActiveTelecomCall()
+    val service = callService
+    if (active == null || active.state != Call.STATE_ACTIVE) {
+      android.widget.Toast.makeText(context, "An active connected call is required to add another call.", android.widget.Toast.LENGTH_LONG).show()
       return
     }
-    // Telecom handles holding the existing call and placing the second call
-    // through the active SIM/account selected by the system.
-    startOutgoingCall(context, number, null)
+    if (service == null || !runCatching { service.canAddCall() }.getOrDefault(false)) {
+      android.widget.Toast.makeText(context, "Your phone or SIM network cannot add another call right now.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    val capabilities = active.details?.callCapabilities ?: 0
+    val canHold = capabilities and Call.Details.CAPABILITY_HOLD != 0
+    if (!canHold) {
+      android.widget.Toast.makeText(context, "The active call or SIM network does not support call hold/add-call.", android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    // Ask Telecom to hold the first call before requesting the second call.
+    // Telecom then manages the two-call state and the SIM/account selection.
+    try {
+      active.hold()
+      scope.launch {
+        var waitedMs = 0
+        while (active.state != Call.STATE_HOLDING && waitedMs < 2500) {
+          delay(100)
+          waitedMs += 100
+        }
+        if (active.state != Call.STATE_HOLDING) {
+          android.widget.Toast.makeText(context, "The network did not place the current call on hold. Second call was not started.", android.widget.Toast.LENGTH_LONG).show()
+          return@launch
+        }
+        startOutgoingCall(context, number, null)
+      }
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to hold current call before add-call", error)
+      android.widget.Toast.makeText(context, error.message ?: "Unable to hold the current call.", android.widget.Toast.LENGTH_LONG).show()
+    }
   }
 
   fun startOutgoingCall(context: Context, number: String, name: String?, photoUri: String? = null) {
@@ -643,7 +672,7 @@ object InCallManager {
     // Never let queued digits leak to a newly active/second call.
     dtmfTargetCall = call
     // Telecom requires every play request to be paired with stopDtmfTone().
-    // 250 ms tones with a 180 ms inter-digit gap are suitable for common IVR menus.
+    // Use a longer tone and pause to improve recognition by carrier IVR systems.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
         val targetCall = dtmfTargetCall ?: break
@@ -655,7 +684,7 @@ object InCallManager {
           Log.i("InCallManager", "DTMF play requested: digit=" + nextDigit +
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
-          delay(250)
+          delay(500)
         } catch (e: Exception) {
           Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
         } finally {
@@ -666,7 +695,7 @@ object InCallManager {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
           }
         }
-        delay(180)
+        delay(250)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
         Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")
