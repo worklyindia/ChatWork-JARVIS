@@ -177,7 +177,7 @@ fun ActiveCallScreen(
           modifier = Modifier
             .size(76.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(Color.Transparent),
           contentAlignment = Alignment.Center
         ) {
           if (photoBitmap != null) {
