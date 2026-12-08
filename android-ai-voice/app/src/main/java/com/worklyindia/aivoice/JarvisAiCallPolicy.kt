@@ -49,13 +49,23 @@ internal object JarvisAiCallPolicy {
         return Result.Accepted(session.copy(phase = Phase.WAITING_FOR_CONFIRMATION, briefing = clean))
     }
 
-    fun confirm(session: Session?, userConfirmed: Boolean, inboundMediaReady: Boolean, outboundMediaReady: Boolean): Result {
+    fun confirm(
+        session: Session?,
+        userConfirmed: Boolean,
+        inboundMediaReady: Boolean,
+        outboundMediaReady: Boolean,
+        simMediaGateResult: JarvisSimCallMediaGate.Result? = null
+    ): Result {
         if (session == null || session.phase != Phase.WAITING_FOR_CONFIRMATION) {
             return Result.Rejected("No call briefing is awaiting confirmation.")
         }
         if (!userConfirmed) return Result.Rejected("The user did not confirm the briefing.")
         if (!inboundMediaReady || !outboundMediaReady) {
             return Result.Rejected("Two-way call audio has not been verified.")
+        }
+        if (session.transport == Transport.SIM &&
+            simMediaGateResult != JarvisSimCallMediaGate.Result.READY) {
+            return Result.Rejected("SIM-call audio has not passed the current-device two-way verification.")
         }
         return Result.Accepted(session.copy(phase = Phase.ACTIVE))
     }
