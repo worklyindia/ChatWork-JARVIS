@@ -132,21 +132,21 @@ class OpenUiPhoneActivity : ComponentActivity() {
           color = phoneBackgroundColor
         ) {
           Box(modifier = Modifier.fillMaxSize()) {
-            DialerScreen(
-              viewModel = viewModel,
-              onRequestDefaultDialer = {
-                requestDefaultDialerRole(forcePrompt = true, notifyIfAlreadyDefault = true)
-                checkOverlayPermission(forcePrompt = true)
-              }
-            )
-            // Draw a solid theme-colour strip behind the status icons. This also
-            // prevents a custom wallpaper from tinting the system status-bar area.
+            // Draw the status-bar backing first so the page content remains interactive
+            // if this device lays out Compose content beneath the system status bar.
             Box(
               modifier = Modifier
                 .align(androidx.compose.ui.Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
                 .background(phoneBackgroundColor)
+            )
+            DialerScreen(
+              viewModel = viewModel,
+              onRequestDefaultDialer = {
+                requestDefaultDialerRole(forcePrompt = true, notifyIfAlreadyDefault = true)
+                checkOverlayPermission(forcePrompt = true)
+              }
             )
           }
         }
