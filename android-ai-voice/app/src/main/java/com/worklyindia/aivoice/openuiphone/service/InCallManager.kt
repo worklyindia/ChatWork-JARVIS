@@ -161,6 +161,10 @@ object InCallManager {
         isMuted = previous?.isMuted ?: false,
         isSpeakerOn = previous?.isSpeakerOn ?: false
       )
+      if (replacement.state == Call.STATE_HOLDING && remaining.none { it.state == Call.STATE_ACTIVE }) {
+        runCatching { replacement.unhold() }
+          .onFailure { Log.e("InCallManager", "Unable to resume the held call after the second call ended", it) }
+      }
       handleCallStateChange(replacement, replacement.state)
       return
     }
@@ -417,6 +421,20 @@ object InCallManager {
           name = activeState.name,
           durationSec = activeState.durationSeconds
         )
+      }
+    } else if (state == Call.STATE_HOLDING && currentCall === call) {
+      _activeCall.update { it?.copy(state = Call.STATE_HOLDING) }
+      val heldState = _activeCall.value
+      if (heldState != null) {
+        (callService ?: appContext)?.let { ctx ->
+          CallNotificationManager.showActiveCallNotification(
+            context = ctx,
+            number = heldState.number,
+            name = heldState.name,
+            durationSec = heldState.durationSeconds,
+            statusLabel = "On hold"
+          )
+        }
       }
     } else if (state == Call.STATE_DISCONNECTED) {
       playEndCallTone()
