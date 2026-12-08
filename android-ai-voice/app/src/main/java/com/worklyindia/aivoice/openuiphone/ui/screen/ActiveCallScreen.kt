@@ -184,7 +184,7 @@ fun ActiveCallScreen(
           text = call.name.ifEmpty { call.number },
           fontSize = 32.sp,
           fontWeight = FontWeight.Bold,
-          color = Color.White,
+          color = if (wallpaperActive) Color.White else MaterialTheme.colorScheme.onSurface,
           textAlign = TextAlign.Center,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis
@@ -195,7 +195,7 @@ fun ActiveCallScreen(
         Text(
           text = "${englishPhoneType(call.phoneType)} ${call.number}",
           fontSize = 15.sp,
-          color = Color.White.copy(alpha = 0.7f),
+          color = if (wallpaperActive) Color.White.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
           textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(14.dp))
