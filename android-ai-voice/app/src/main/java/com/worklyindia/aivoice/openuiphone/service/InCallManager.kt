@@ -838,6 +838,7 @@ object InCallManager {
       }
       Log.w("InCallManager", "DTMF not sent: no active Telecom call; trackedCallState=" +
         currentCall?.state + ", serviceCallStates=" + states)
+      _activeCall.update { it?.copy(dtmfStatus = "No active SIM call — key not sent") }
       appContext?.let { ctx ->
         android.widget.Toast.makeText(ctx, "Call is not active. IVR digit was not sent.", android.widget.Toast.LENGTH_SHORT).show()
       }
@@ -867,6 +868,7 @@ object InCallManager {
           Log.i("InCallManager", "DTMF play requested: digit=" + nextDigit +
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
+          _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
           delay(500)
         } catch (e: Exception) {
           Log.e("InCallManager", "DTMF play failed for digit " + nextDigit, e)
@@ -874,6 +876,7 @@ object InCallManager {
           try {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
+            _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " sent to Android Telecom · carrier response not confirmed") }
           } catch (e: Exception) {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
           }
@@ -897,7 +900,7 @@ object InCallManager {
       dtmfToneJob = null
       dtmfTargetCall = null
     }
-    _activeCall.update { current -> current?.copy(dtmfDigits = "") }
+    _activeCall.update { current -> current?.copy(dtmfDigits = "", dtmfStatus = "") }
   }
 
   fun answerCall() {
