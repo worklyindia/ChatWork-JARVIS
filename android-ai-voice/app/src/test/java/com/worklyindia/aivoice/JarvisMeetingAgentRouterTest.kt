@@ -76,4 +76,20 @@ class JarvisMeetingAgentRouterTest {
     @Test fun publishingRequestRoutesToPublishingManager() {
         assertEquals("publishing", JarvisMeetingAgentRouter.select("Prepare the publishing checklist", agents).id)
     }
+
+    @Test fun rosterQuestionInEnglishRoutesToManager() {
+        assertEquals(true, JarvisMeetingAgentRouter.isManagerRequest("How many team members are there and who does what?"))
+    }
+
+    @Test fun rosterQuestionInHindiRomanRoutesToManager() {
+        assertEquals(true, JarvisMeetingAgentRouter.isManagerRequest("Team mein kitne members hain aur kon kya kaam karta hai?"))
+    }
+
+    @Test fun singleSpeakerChoosesStrongestIntentInsteadOfFirstRoleInRoster() {
+        assertEquals("editor", JarvisMeetingAgentRouter.select("Research the best video editing workflow and explain how to cut clips", agents).id)
+    }
+
+    @Test fun directSpecialistAddressStillOverridesTopicScoring() {
+        assertEquals("seo", JarvisMeetingAgentRouter.select("SEO, research karke is reel ke hashtags do", agents).id)
+    }
 }
