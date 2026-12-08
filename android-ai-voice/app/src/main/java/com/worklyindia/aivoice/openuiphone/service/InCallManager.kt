@@ -583,7 +583,10 @@ object InCallManager {
   /** Count conference leaves once, rather than counting a conference parent and its children twice. */
   private fun conferenceParticipantCount(calls: List<Call>): Int {
     val live = calls.toSet()
-    val roots = calls.filter { runCatching { it.parent }.getOrNull() !in live }
+    val roots = calls.filter { call ->
+      val parent = runCatching { call.parent }.getOrNull()
+      parent == null || parent !in live
+    }
     fun countLeaves(call: Call): Int {
       val children = runCatching { call.children.filter { it in live } }.getOrDefault(emptyList())
       return if (children.isEmpty()) 1 else children.sumOf { countLeaves(it) }
