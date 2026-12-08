@@ -326,6 +326,9 @@ fun DialerScreen(
           DialerTab.DIALPAD -> {
             DialpadContent(
               number = rawNumber,
+              contacts = contacts,
+              recents = recents,
+              onSelectMatch = { matchedNumber -> viewModel.selectNumber(matchedNumber) },
               bottomPadding = bottomUiPadding,
               onDigitClick = { digit -> viewModel.onDigitClick(digit, context) },
               onDigitLongClick = { digit, symbol -> viewModel.onDigitLongClick(digit, symbol, context) },
@@ -642,6 +645,9 @@ fun DialerScreen(
 @Composable
 private fun DialpadContent(
   number: String,
+  contacts: List<com.worklyindia.aivoice.openuiphone.model.ContactItem>,
+  recents: List<com.worklyindia.aivoice.openuiphone.model.RecentCall>,
+  onSelectMatch: (String) -> Unit,
   bottomPadding: Dp,
   onDigitClick: (String) -> Unit,
   onDigitLongClick: (digit: String, symbol: String) -> Unit,
@@ -665,7 +671,48 @@ private fun DialpadContent(
         .weight(1f),
     contentAlignment = Alignment.BottomCenter
     ) {
-      NumberDisplayArea(number = number)
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+      ) {
+        NumberDisplayArea(number = number)
+        val digits = number.filter { it.isDigit() }
+        if (digits.length >= 3) {
+          val contactMatches = contacts.filter { contact ->
+            contact.number.filter { it.isDigit() }.contains(digits)
+          }.take(3)
+          val recentMatches = recents.filter { call ->
+            call.number.filter { it.isDigit() }.contains(digits) &&
+              contactMatches.none { it.number.filter { ch -> ch.isDigit() } == call.number.filter { ch -> ch.isDigit() } }
+          }.take(2)
+          (contactMatches.map { Triple(it.name, it.number, it.photoUri) } +
+            recentMatches.map { Triple(it.displayName, it.number, it.photoUri) })
+            .take(4)
+            .forEach { (matchName, matchNumber, _) ->
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { onSelectMatch(matchNumber) }
+                  .padding(horizontal = 28.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = matchName,
+                  color = MaterialTheme.colorScheme.onBackground,
+                  fontSize = 13.sp,
+                  modifier = Modifier.weight(1f),
+                  maxLines = 1
+                )
+                Text(
+                  text = matchNumber,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  fontSize = 12.sp,
+                  maxLines = 1
+                )
+              }
+            }
+        }
+      }
     }
 
     Spacer(modifier = Modifier.height(10.dp))
