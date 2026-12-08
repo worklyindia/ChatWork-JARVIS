@@ -721,7 +721,7 @@ private fun MainContactsView(
         DropdownMenu(
           expanded = isStorageMenuExpanded,
           onDismissRequest = { isStorageMenuExpanded = false },
-          modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+          modifier = Modifier.background(MaterialTheme.colorScheme.background)
         ) {
           DropdownMenuItem(
             text = { Text("On this phone", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp) },
@@ -812,7 +812,7 @@ private fun MainContactsView(
         DropdownMenu(
           expanded = isMenuExpanded,
           onDismissRequest = { isMenuExpanded = false },
-          modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+          modifier = Modifier.background(MaterialTheme.colorScheme.background)
         ) {
           DropdownMenuItem(
             text = {
