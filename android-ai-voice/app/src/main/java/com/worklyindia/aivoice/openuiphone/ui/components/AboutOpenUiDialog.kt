@@ -216,15 +216,13 @@ fun AboutOpenUiDialog(
               icon = Icons.Rounded.Code,
               title = stringResource(R.string.opui_open_source),
               modifier = Modifier.weight(1f),
-              bg = secondaryBg,
-              isDark = androidx.compose.foundation.isSystemInDarkTheme()
+              bg = secondaryBg
             )
             FeatureBadge(
               icon = Icons.Rounded.Security,
               title = stringResource(R.string.opui_no_tracking),
               modifier = Modifier.weight(1f),
-              bg = secondaryBg,
-              isDark = isDark
+              bg = secondaryBg
             )
             FeatureBadge(
               icon = Icons.Rounded.Favorite,
@@ -309,7 +307,6 @@ private fun FeatureBadge(
   icon: ImageVector,
   title: String,
   bg: Color,
-  isDark: Boolean,
   modifier: Modifier = Modifier
 ) {
   Column(
@@ -330,7 +327,7 @@ private fun FeatureBadge(
       text = title,
       fontSize = 11.sp,
       fontWeight = FontWeight.Medium,
-      color = if (isDark) Color.White else Color.Black,
+      color = MaterialTheme.colorScheme.onSurface,
       textAlign = TextAlign.Center
     )
   }
