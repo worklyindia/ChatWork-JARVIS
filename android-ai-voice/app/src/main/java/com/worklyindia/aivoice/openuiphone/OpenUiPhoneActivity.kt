@@ -98,6 +98,7 @@ class OpenUiPhoneActivity : ComponentActivity() {
     com.worklyindia.aivoice.openuiphone.ui.theme.ThemeManager.init(this)
     com.worklyindia.aivoice.openuiphone.util.ContactsStorageStore.init(this)
     handleAnswerIntent(intent)
+    handleCallScreenIntent(intent)
     handleDialOrCallIntent(intent)
 
     setContent {
@@ -150,6 +151,13 @@ class OpenUiPhoneActivity : ComponentActivity() {
     }
     handleAnswerIntent(intent)
     handleDialOrCallIntent(intent)
+  }
+
+  private fun handleCallScreenIntent(intent: Intent?) {
+    if (intent?.action == "ACTION_SHOW_ACTIVE_CALL") {
+      InCallManager.requestCallScreen()
+      intent.action = null
+    }
   }
 
   private fun handleAnswerIntent(intent: Intent?) {
