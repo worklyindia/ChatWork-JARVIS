@@ -83,6 +83,7 @@ private val RoomGreen = Color(0xFF20C997)
 class JarvisTeamMeetingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.worklyindia.aivoice.openuiphone.ui.theme.ThemeManager.init(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
             MyApplicationTheme {
@@ -643,8 +644,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     if (showPeople || showInvite || showMore) {
         ModalBottomSheet(
             onDismissRequest = { showPeople = false; showInvite = false; showMore = false },
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
