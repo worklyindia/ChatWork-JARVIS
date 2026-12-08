@@ -218,17 +218,7 @@ fun ContactEditView(
   Column(
     modifier = modifier
       .fillMaxSize()
-      .background(
-        if (com.worklyindia.aivoice.openuiphone.ui.theme.LocalAppWallpaperActive.current) {
-          Color.Transparent
-        } else if (isM3E) {
-          MaterialTheme.colorScheme.background
-        } else if (androidx.compose.foundation.isSystemInDarkTheme()) {
-          com.worklyindia.aivoice.openuiphone.ui.theme.PureBlackBackground
-        } else {
-          com.worklyindia.aivoice.openuiphone.ui.theme.LightBackground
-        }
-      )
+      .background(MaterialTheme.colorScheme.background)
   ) {
     Row(
       modifier = Modifier
