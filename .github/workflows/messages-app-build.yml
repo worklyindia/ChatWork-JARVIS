@@ -7,6 +7,9 @@ on:
       - '.gitmodules'
       - 'MESSAGES_APP_SETUP.md'
       - 'android-ai-voice/messages-app'
+      - 'android-ai-voice/app/src/main/AndroidManifest.xml'
+      - 'android-ai-voice/app/src/main/java/com/worklyindia/aivoice/OfflineAiChatActivity.kt'
+      - 'android-ai-voice/app/src/main/java/com/worklyindia/aivoice/PhoneOneUIActivity.kt'
       - '.github/workflows/messages-app-build.yml'
 
 permissions:
@@ -41,19 +44,11 @@ jobs:
         with:
           packages: 'platform-tools'
 
-      # The upstream pinned revision requests API 37.2, which is not present
-      # in the hosted runner SDK repository yet. Build against the stable API 36
-      # platform while preserving all upstream app source and runtime behavior.
-      - name: Install stable Android compile SDK
+      # The pinned upstream revision requires the Android 37.2 platform.
+      - name: Install Android 37.2 compile SDK
         run: |
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-
-      - name: Apply hosted-runner compile SDK compatibility
-        working-directory: android-ai-voice/messages-app
-        run: |
-          sed -i '/compileSdkMinor = 2/d; s/compileSdk = 37/compileSdk = 36/' app/build.gradle.kts mms/build.gradle.kts
-          grep -n 'compileSdk' app/build.gradle.kts mms/build.gradle.kts
+          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
 
       - name: Validate Gradle wrapper and set up Gradle
         uses: gradle/actions/setup-gradle@67621b124fd2e251c5e8a0e6e3b91318f2287669 # v6.3.0
