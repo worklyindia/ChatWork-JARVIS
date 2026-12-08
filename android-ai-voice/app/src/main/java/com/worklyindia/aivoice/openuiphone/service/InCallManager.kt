@@ -401,12 +401,9 @@ object InCallManager {
     } else if (state == Call.STATE_ACTIVE) {
       wasRingingBeforeDisconnect = false
       _activeCall.update { it?.copy(state = Call.STATE_ACTIVE) }
-      val updatedState = _activeCall.value
-      if (context != null && updatedState != null &&
-        (IncomingCallOverlay.isVisible() || !AppVisibility.isForeground)
-      ) {
-        IncomingCallOverlay.showActive(context, updatedState)
-      }
+      // Once answered, dismiss the incoming floating card. Ongoing calls use
+      // the persistent system call notification instead of a floating mini-window.
+      IncomingCallOverlay.hide()
       startDurationTimer()
       acquireCpuWakeLock(context)
       updateProximitySensor(
@@ -549,7 +546,6 @@ object InCallManager {
         val newDuration = current.durationSeconds + 1
         _activeCall.value = current.copy(durationSeconds = newDuration)
 
-        IncomingCallOverlay.update(_activeCall.value ?: current)
 
         val notifContext = callService ?: appContext
         notifContext?.let { ctx ->
@@ -571,7 +567,6 @@ object InCallManager {
       callService?.setMuted(newMuted)
     } catch (_: Exception) {}
     _activeCall.update { it?.copy(isMuted = newMuted) }
-    _activeCall.value?.let { IncomingCallOverlay.update(it) }
   }
 
   fun toggleSpeaker() {
