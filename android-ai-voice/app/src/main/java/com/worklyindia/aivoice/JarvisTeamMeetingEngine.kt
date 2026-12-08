@@ -29,7 +29,7 @@ class JarvisTeamMeetingEngine(
         Agent("editor", "Editor", "Handles cuts, transitions, captions, audio sync, polish and final quality checks", "You are the Editor specialist. Identify gaps, challenge assumptions and suggest precise improvements."),
         Agent("seo", "SEO", "Creates searchable titles, keywords, descriptions, hashtags and metadata", "You are the SEO specialist. Create platform-specific searchable titles, accurate keywords, descriptions and hashtags. Never promise rankings or stuff keywords."),
         Agent("posting_time", "Posting Time", "Uses audience activity and analytics to recommend IST posting schedules and test windows", "You are the Posting Time Strategist. Recommend audience-local test windows and explain how to validate them with analytics; never claim generic peak times are guaranteed."),
-        Agent("publishing", "Publishing", "Checks upload, metadata, visibility, scheduling and live URL after publishing", "You are the Publishing Manager. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
+        Agent("publishing", "Publishing", "Checks upload, metadata, visibility, scheduling and live URL after publishing", "You are the Publishing specialist. Prepare a pre-publish checklist, scheduling instructions and post-publish verification. Do not claim to upload or publish."),
         Agent("growth", "DM & Growth", "Handles comments, DMs, community replies, engagement, follow-ups and audience growth", "You are the DM & Community specialist. Draft captions, comment replies and community engagement ideas; never claim to send DMs.")
     )
     fun startRound(userMessage: String, priorTranscript: String = "") {
@@ -240,13 +240,14 @@ class JarvisTeamMeetingEngine(
                         return@forEachIndexed
                     }
                     val stagePrompt = buildString {
-                        appendLine("You are participating in a structured Editz Agents creator meeting.")
+                        appendLine("You are participating in a structured ChatWork JARVIS team meeting.")
                         appendLine("Boss's objective: $topic")
                         appendLine("Your role: ${agent.name} — ${agent.role}.")
                         appendLine("LOCKED TOPIC: Answer only the Boss's objective stated above. Treat earlier transcript and handoffs as supporting context, never as a new question or a replacement topic.")
                         appendLine("ROLE-OWNED CONTRIBUTION: ${roleDirective(agent.id)}")
                         appendLine("Relevance test: every sentence must directly help achieve the locked objective from your specialist role. If a detail is outside your role, do not guess or take over another specialist's work.")
                         appendLine("Use simple Hinglish/Roman Hindi unless the user uses English. Keep names, numbers and requested constraints consistent with earlier handoffs.")
+                        appendLine("Accuracy rule: never invent facts, statistics, sources, quotes, names, deadlines or completed actions. Separate verified information from assumptions. If a claim depends on live or missing evidence, label it unverified and say what must be checked. Do not present guesses as facts.")
                         appendLine("Previous team handoffs (use them only when relevant; do not repeat or contradict them):")
                         appendLine(handoffs.toString().takeLast(6500))
                         appendLine("Only the specialists selected for this objective may contribute. Unselected specialists must remain completely silent. Do not invent work merely to fill a nine-person sequence.")
@@ -273,8 +274,40 @@ class JarvisTeamMeetingEngine(
                     }
                 }
             }
+            // For multi-specialist discussions, Manager performs a final silent
+            // consistency/accuracy review and speaks only when a concrete issue
+            // or unverified claim needs the Host's attention. A directly named
+            // specialist remains the sole speaker for that request.
+            var managerReviewCompleted = 0
+            if (!cancelled.get() && addressedRole == null && rosterReply == null && stages.size > 1 && completed > 0) {
+                val reviewPrompt = buildString {
+                    appendLine("You are the ChatWork JARVIS Manager performing the final quality review.")
+                    appendLine("Locked Host objective: $topic")
+                    appendLine("Review only the specialist handoffs below for contradictions, unsupported factual claims, role drift, missing critical steps and unsafe certainty.")
+                    appendLine("You cannot browse or independently verify live facts here. Never invent replacement facts or pretend to verify sources. If a claim has no evidence in the handoffs/context, mark it UNVERIFIED and say exactly what source or check is needed.")
+                    appendLine("If there is no material issue, return exactly PASS and nothing else.")
+                    appendLine("If there is a material issue, return only a concise Manager correction that names the exact issue and the safe next step. Do not repeat the whole meeting.")
+                    appendLine("Specialist handoffs:\n$handoffs")
+                    if (priorTranscript.isNotBlank()) appendLine("Earlier context (reference only): " + priorTranscript.takeLast(1200))
+                }
+                val review = runCatching {
+                    JarvisProviderInferenceEngine.generate(
+                        managerProvider,
+                        JarvisInferenceRequest(reviewPrompt, manager.system + " You are the final silent quality reviewer. Do not create new deliverables.", 0.0, 120, 30_000)
+                    ).text.trim()
+                }.getOrNull()
+                if (!review.isNullOrBlank() && !review.equals("PASS", ignoreCase = true)) {
+                    val managerReply = JarvisTeamReplyFormatter.clean(review)
+                    if (managerReply.isNotBlank()) {
+                        listener.onAgentStarted(manager, managerProvider.provider.label, managerProvider.model)
+                        listener.onAgentReply(manager, managerProvider.provider.label, managerProvider.model, managerReply)
+                        completed++
+                        managerReviewCompleted = 1
+                    }
+                }
+            }
             listener.onStatus(if (cancelled.get()) "Team meeting stopped." else "Role-relevant team discussion completed. Unrelated specialists stayed silent.")
-            listener.onRoundFinished(completed, stages.size)
+            listener.onRoundFinished(completed, stages.size + managerReviewCompleted)
         }
     }
 
@@ -356,9 +389,9 @@ internal object JarvisMeetingAgentRouter {
         )
         for ((label, id) in aliases) {
             val role = Regex.escape(label)
-            val atStart = Regex("^(hey |hello )?$role(?:$|[,!:]|\\s+)")
-            val explicitlyCalled = Regex("\\b(?:ask|tell|call|suno|bulao|pucho|poochho|talk to|let)\\s+$role\\b")
-            val addressedByName = Regex("\\b$role\\s+(?:ko|ji|please|suno|batao|bol|bolo|reply|answer)\\b")
+            val atStart = Regex("^(hey |hello |please |boss[ ,:]*)?$role(?:$|[,!:]|\\s+)")
+            val explicitlyCalled = Regex("\\b(?:ask|tell|call|suno|bulao|pucho|poochho|talk to|speak to|let|from)\\s+$role\\b")
+            val addressedByName = Regex("\\b$role\\s+(?:ko|se|ji|please|suno|batao|bol|bolo|reply|answer)\\b")
             if (atStart.containsMatchIn(text) || explicitlyCalled.containsMatchIn(text) || addressedByName.containsMatchIn(text)) return id
         }
         return null
