@@ -76,10 +76,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 
-private val RoomTile = Color(0xFF252A36)
 private val RoomBlue = Color(0xFF397BFF)
 private val RoomGreen = Color(0xFF20C997)
-private val RoomMuted = Color(0xFF9BA3B4)
 
 class JarvisTeamMeetingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -313,7 +311,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             // Reuse the same subtle moving particle constellation and ambient color fields
             // as the AI chat screen, kept behind all meeting controls and labels.
-            ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
+            ChatWorkAmbientBackground(dark = MaterialTheme.colorScheme.background.luminance() < 0.5f, modifier = Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
@@ -323,7 +321,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
                 // Timer and LIVE badge sit in their own top row, directly below Android's status bar.
                 Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(timerText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(timerText, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFD92D3A)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -346,10 +344,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             micOn = listening && !assistantAudioActive
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("You · HOST", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("You · HOST", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             when { !listening -> "Mic off"; assistantAudioActive -> "AI speaking · Mic paused"; userSpeaking -> "Speaking"; else -> "Listening" },
-                            color = if (listening && (userSpeaking || assistantAudioActive)) RoomGreen else RoomMuted,
+                            color = if (listening && (userSpeaking || assistantAudioActive)) RoomGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 10.sp
                         )
                     }
@@ -366,10 +364,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             micOn = managerSpeaking
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("Manager", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Manager", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (managerSpeaking) "Speaking" else "Listening",
-                            color = RoomMuted,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 10.sp
                         )
                     }
@@ -396,10 +394,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 avatarSize = 86.dp
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(person.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (active) "Speaking" else "Listening",
-                                color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
+                                color = if (active) RoomGreen else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 1
                             )
                         }
                     }
@@ -433,7 +431,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
                         modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
-                    Text("End", color = RoomMuted, fontSize = 9.sp)
+                    Text("End", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                 }
             }
             }
@@ -458,7 +456,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = MaterialTheme.colorScheme.background.luminance() > 0.5f
                 }
             }
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -471,7 +469,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     ) {
                         RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 34.dp, showMicBadge = false)
                         Spacer(Modifier.width(10.dp))
-                        Text("Meeting Chat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Meeting Chat", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                     // Overlay layout: chat continues scrolling behind the fixed floating composer.
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -522,7 +520,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     } else {
                                         Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                                     },
-                                    color = Color.White, fontSize = 16.sp, lineHeight = 24.sp
+                                    color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 24.sp
                                 )
                             }
                         }
@@ -537,7 +535,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                     val expandedComposer = composer.contains('\n') || textMeasurer.measure(
                         text = androidx.compose.ui.text.AnnotatedString(composer),
-                        style = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                        style = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 22.sp),
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = compactTextWidth)
                     ).lineCount > 1
                     Layout(
@@ -545,8 +543,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         // Solid inner surface keeps scrolling chat messages from showing through.
-                        .background(Color(0xFF191C25))
-                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
                         BasicTextField(
@@ -554,12 +552,12 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             onValueChange = { composer = it },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 132.dp)
                                 .padding(horizontal = 5.dp, vertical = 8.dp),
-                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 22.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
                             maxLines = 6,
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
-                                    if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
+                                    if (composer.isEmpty()) Text("Message the team…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
                                     inner()
                                 }
                             }
@@ -569,10 +567,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             modifier = Modifier.size(40.dp),
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = Color.Transparent,
-                                contentColor = RoomMuted
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
+                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(
                             onClick = {
@@ -633,7 +631,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     onClick = { showChat = false },
                     modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp)
                 ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
 
@@ -652,7 +650,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People · 11" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
                 if (showInvite) {
-                    Text("Coming soon", color = RoomMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
+                    Text("Coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
                 } else if (showMore) {
                     listOf("Meeting transcript", "AI provider status", "End meeting").forEach { option ->
                         TextButton(onClick = {
@@ -748,6 +746,6 @@ private fun RoomControl(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             onClick = onClick,
             modifier = Modifier.size(48.dp).background(if (selected) RoomBlue else Color(0xFF282D39), CircleShape)
         ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(23.dp)) }
-        Text(label, color = RoomMuted, fontSize = 9.sp, maxLines = 1)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
     }
 }
