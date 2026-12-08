@@ -45,33 +45,14 @@ class JarvisTeamMeetingEngine(
                 "Team coordination, task assignment, priorities and progress",
                 "You are the JARVIS team Manager. Speak only about team coordination, assigning work, priorities, progress, deadlines, planning, meeting workflow, and factual questions about the team roster. For specialist subject matter, stay silent and let the correct specialist answer. The roster is fixed: 9 specialist members — Research (facts and evidence), Script (ideas, hooks and scripts), Voice (narration, tone and delivery), Visual (storyboards, graphics and visual concepts), Editor (cuts, captions, audio and final quality), SEO (titles, keywords, descriptions and hashtags), Posting Time (audience timing and analytics-based schedule), Publishing (upload preparation, scheduling checklist and post-publish verification), and DM & Growth (comments, DMs, community engagement and growth). In addition there is 1 Manager (you) and 1 Host (the user, who owns the meeting and final approvals): 11 participants total. Never omit or invent a role when asked who is on the team."
             )
-            var selectedId = if (greeting != null) "host" else ""
             val managerProvider = providers.first()
-            if (greeting == null && !cancelled.get()) {
-                listener.onStatus("Manager is reviewing the request against all nine specialist roles.")
-                val roleMap = agents.joinToString("\n") { "- ${it.id}: ${it.role}" } +
-                    "\n- manager: team coordination, task assignment, priorities, progress, deadlines and workflow"
-                val routingPrompt = buildString {
-                    appendLine("You are the JARVIS Manager and routing coordinator.")
-                    appendLine("Privately evaluate the user's current request against EVERY role below. Do not answer the user and do not generate a team reply.")
-                    appendLine("Available roles:\n$roleMap")
-                    appendLine("Choose exactly ONE role ID. Choose manager when the user asks about team coordination, task ownership, planning, priorities, progress, deadlines, meeting workflow, team size, roster, participant count, or who does what. The roster is exactly nine specialists: Research (facts/evidence), Script (ideas/hooks/scripts), Voice (narration/tone/delivery), Visual (storyboards/graphics/concepts), Editor (cuts/captions/audio/final quality), SEO (titles/keywords/descriptions/hashtags), Posting Time (audience timing/schedule), Publishing (upload preparation/scheduling/checklist), DM & Growth (comments/DMs/community/growth), plus Manager and the user as Host: 11 total. Otherwise choose the single specialist who owns the actual task. If two separate deliverables are explicitly requested, choose the primary role for this single-turn reply; /meeting is used for multi-role collaboration.")
-                    appendLine("Use prior conversation only to resolve references and likely Hindi/Gujarati/Hinglish speech-to-text errors. Do not select a role merely because its name is mentioned.")
-                    appendLine("Current user message: ${userMessage.take(3000)}")
-                    if (priorTranscript.isNotBlank()) appendLine("Recent context: ${priorTranscript.takeLast(1400)}")
-                    append("Return ONLY one exact ID from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
-                }
-                selectedId = runCatching {
-                    JarvisProviderInferenceEngine.generate(
-                        managerProvider,
-                        JarvisInferenceRequest(routingPrompt, manager.system + " You are a silent intent classifier. Never write the user-facing answer.", 0.0, 24, 25_000)
-                    ).text.trim().lowercase(Locale.ROOT)
-                        .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b").find(raw)?.groupValues?.get(1) ?: "" }
-                }.getOrDefault("")
-                if (selectedId !in (agents.map { it.id } + "manager")) {
-                    selectedId = JarvisMeetingAgentRouter.selectRelevantIds(userMessage).firstOrNull()
-                        ?: JarvisMeetingAgentRouter.select(userMessage, agents).id
-                }
+            // Route deterministically: a model-generated explanation must never be
+            // parsed for role names, because it can accidentally activate the wrong speaker.
+            val selectedId = when {
+                greeting != null -> "host"
+                JarvisMeetingAgentRouter.isManagerRequest(userMessage) -> "manager"
+                else -> JarvisMeetingAgentRouter.selectRelevantIds(userMessage).firstOrNull()
+                    ?: JarvisMeetingAgentRouter.select(userMessage, agents).id
             }
             val agent = when {
                 greeting != null -> Agent("host", "Host", "Meeting greeting", "Welcome the user and invite the topic.")
@@ -173,29 +154,12 @@ class JarvisTeamMeetingEngine(
                 "You are the JARVIS team Manager. Speak only about team coordination, task assignment, priorities, progress, deadlines, planning, meeting workflow, and factual questions about the team roster. Do not perform specialist work. The roster is fixed: 9 specialists — Research (facts/evidence), Script (ideas/hooks/scripts), Voice (narration/tone/delivery), Visual (storyboards/graphics/concepts), Editor (cuts/captions/audio/final quality), SEO (titles/keywords/descriptions/hashtags), Posting Time (audience timing/schedule), Publishing (upload preparation/scheduling/checklist), and DM & Growth (comments/DMs/community/growth) — plus 1 Manager and 1 Host (the user): 11 participants total."
             )
             listener.onStatus("Manager is reviewing the topic against all nine specialist responsibilities.")
-            val roleMap = agents.joinToString("\\n") { "- ${it.id}: ${it.role}" } +
-                "\\n- manager: coordination, task ownership, priorities, deadlines, progress and workflow"
-            val managerReviewPrompt = buildString {
-                appendLine("You are the JARVIS Manager. Evaluate the topic against all nine specialist roles before assigning work.")
-                appendLine("Roles:\\n$roleMap")
-                appendLine("Select only roles with a real deliverable in this topic. Return one or more exact role IDs separated by commas. Select manager ONLY if the topic is about coordination, task assignment, planning, priorities, progress, deadlines or meeting workflow; do not select manager for specialist subject questions.")
-                appendLine("Topic: $topic")
-                if (priorTranscript.isNotBlank()) appendLine("Context: ${priorTranscript.takeLast(1400)}")
-                append("Return only IDs from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
-            }
-            val reviewedIds = runCatching {
-                JarvisProviderInferenceEngine.generate(
-                    providers.first(),
-                    JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
-                ).text.lowercase(Locale.ROOT)
-                    .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b")
-                        .findAll(raw).map { it.groupValues[1] }.toList().distinct() }
-            }.getOrDefault(emptyList())
-            val stages = when {
-                reviewedIds.contains("manager") -> listOf(manager)
-                reviewedIds.any { id -> agents.any { it.id == id } } ->
-                    reviewedIds.mapNotNull { id -> agents.firstOrNull { it.id == id } }
-                else -> JarvisMeetingWorkflow.stages(topic, agents)
+            // Use the same deterministic router as single-turn replies. Do not
+            // parse free-form model output for role IDs: that can wake unrelated agents.
+            val stages = if (JarvisMeetingAgentRouter.isManagerRequest(topic)) {
+                listOf(manager)
+            } else {
+                JarvisMeetingWorkflow.stages(topic, agents)
             }
             if (stages.isEmpty()) {
                 val host = Agent("host", "Host", "Meeting coordinator", "You are the JARVIS meeting host.")
@@ -386,6 +350,15 @@ internal object JarvisMeetingAgentRouter {
         )
         if (text !in greetings) return null
         return "Hello Boss! Team ready hai. Bataiye, aaj kya discuss karna hai?"
+    }
+
+    fun isManagerRequest(message: String): Boolean {
+        val text = normalize(message)
+        return Regex(
+            "(\\\\b(team roster|team members|team member|team size|participant count|how many (people|members)|who does what|who is responsible|roles and responsibilities|team responsibilities|manager.*team|team.*manager)\\\\b|कितने (मेंबर|सदस्य)|कौन क्या काम|टीम में कौन)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(text) ||
+            listOf("team mein kitne", "team me kitne", "kitne team member", "kaun kya kaam", "kon kya kaam", "team members kitne", "who are the team").any(text::contains)
     }
 
     fun selectRelevantIds(message: String): List<String> {
