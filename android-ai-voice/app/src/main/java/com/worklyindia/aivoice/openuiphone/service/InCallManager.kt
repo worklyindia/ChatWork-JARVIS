@@ -590,33 +590,49 @@ object InCallManager {
     }
   }
 
-  fun toggleMute() {
+  fun toggleMute(): Boolean {
+    val service = callService ?: return false
+    if (findActiveTelecomCall() == null) return false
     val currentMuted = _activeCall.value?.isMuted ?: false
     val newMuted = !currentMuted
-    try {
-      callService?.setMuted(newMuted)
-    } catch (_: Exception) {}
-    _activeCall.update { it?.copy(isMuted = newMuted) }
+    return try {
+      service.setMuted(newMuted)
+      _activeCall.update { it?.copy(isMuted = newMuted) }
+      Log.i("InCallManager", "Call mute changed: muted=$newMuted")
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to change call mute state", error)
+      false
+    }
   }
 
-  fun toggleSpeaker() {
-    val currentSpeaker = _activeCall.value?.isSpeakerOn ?: false
-    val newSpeaker = !currentSpeaker
+  fun toggleSpeaker(): Boolean {
+    val service = callService ?: return false
+    if (findActiveTelecomCall() == null) return false
+    val currentRoute = runCatching { service.callAudioState?.route }.getOrNull()
+      ?: _activeCall.value?.audioRoute
+      ?: CallAudioState.ROUTE_EARPIECE
+    val newSpeaker = currentRoute != CallAudioState.ROUTE_SPEAKER
     val route = if (newSpeaker) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE
-    try {
-      callService?.setAudioRoute(route)
-    } catch (_: Exception) {}
-    _activeCall.update {
-      it?.copy(
+    return try {
+      service.setAudioRoute(route)
+      _activeCall.update {
+        it?.copy(
+          isSpeakerOn = newSpeaker,
+          audioRoute = route,
+          audioRouteName = if (newSpeaker) "Speaker" else "Earpiece"
+        )
+      }
+      updateProximitySensor(
         isSpeakerOn = newSpeaker,
-        audioRoute = route,
-        audioRouteName = if (newSpeaker) "Динамик" else "Разговорный динамик"
+        isBluetoothOn = _activeCall.value?.isBluetoothConnected ?: false
       )
+      Log.i("InCallManager", "Call audio route requested: route=$route")
+      true
+    } catch (error: Exception) {
+      Log.e("InCallManager", "Unable to change call audio route", error)
+      false
     }
-    updateProximitySensor(
-      isSpeakerOn = newSpeaker,
-      isBluetoothOn = _activeCall.value?.isBluetoothConnected ?: false
-    )
   }
 
   fun setAudioRoute(route: Int) {
