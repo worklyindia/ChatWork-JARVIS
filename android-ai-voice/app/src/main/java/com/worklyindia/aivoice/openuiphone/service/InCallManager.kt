@@ -484,7 +484,7 @@ object InCallManager {
           android.widget.Toast.makeText(context, "The network did not place the current call on hold. Second call was not started.", android.widget.Toast.LENGTH_LONG).show()
           return@launch
         }
-        startOutgoingCall(context, number, null)
+        startOutgoingCall(context, number, null, heldCallToRestore = active)
       }
     } catch (error: Exception) {
       Log.e("InCallManager", "Unable to hold current call before add-call", error)
@@ -492,7 +492,7 @@ object InCallManager {
     }
   }
 
-  fun startOutgoingCall(context: Context, number: String, name: String?, photoUri: String? = null) {
+  fun startOutgoingCall(context: Context, number: String, name: String?, photoUri: String? = null, heldCallToRestore: Call? = null) {
     try {
       val cleanNum = number.trim()
       if (cleanNum.isBlank()) return
@@ -562,6 +562,9 @@ object InCallManager {
       telecomManager.placeCall(uri, extras)
     } catch (e: Exception) {
       Log.e("InCallManager", "Failed to start outgoing call: ${e.message}", e)
+      heldCallToRestore?.takeIf { it.state == Call.STATE_HOLDING }?.let { held ->
+        runCatching { held.unhold() }.onFailure { Log.e("InCallManager", "Unable to restore the original call after add-call failure", it) }
+      }
       android.widget.Toast.makeText(context, e.message ?: "Unable to place call.", android.widget.Toast.LENGTH_LONG).show()
       endCallState()
     }
