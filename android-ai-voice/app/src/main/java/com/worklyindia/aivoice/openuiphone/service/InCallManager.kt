@@ -50,6 +50,7 @@ object InCallManager {
   private var currentCall: Call? = null
   private var callService: InCallService? = null
   private var timerJob: Job? = null
+  private var dtmfToneJob: Job? = null
   private var pendingName: String? = null
   private var pendingPhotoUri: String? = null
   private var wasRingingBeforeDisconnect = false
@@ -547,10 +548,15 @@ object InCallManager {
   fun sendDtmfDigit(digit: Char) {
     if (digit !in "0123456789*#") return
     try {
+      // Serialize keypad tones so fast consecutive taps are not cut short by
+      // an earlier tone's delayed stop callback.
+      dtmfToneJob?.cancel()
+      currentCall?.stopDtmfTone()
       currentCall?.playDtmfTone(digit)
-      scope.launch {
+      dtmfToneJob = scope.launch {
         delay(250)
         currentCall?.stopDtmfTone()
+        dtmfToneJob = null
       }
     } catch (_: Exception) {}
 
@@ -637,6 +643,9 @@ object InCallManager {
     releaseProximityWakeLock()
     timerJob?.cancel()
     timerJob = null
+    dtmfToneJob?.cancel()
+    dtmfToneJob = null
+    try { currentCall?.stopDtmfTone() } catch (_: Exception) {}
     currentCall = null
     wasRingingBeforeDisconnect = false
     _activeCall.value = null
