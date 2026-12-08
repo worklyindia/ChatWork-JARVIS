@@ -73,6 +73,7 @@ fun IslandNavigationBar(
     OpenUiIslandNavigationBar(
       selectedTab = selectedTab,
       onTabSelected = onTabSelected,
+      onSmsClick = onSmsClick,
       modifier = modifier
     )
   }
