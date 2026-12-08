@@ -22,6 +22,14 @@ class CallActionReceiver : BroadcastReceiver() {
         CallNotificationManager.cancelIncomingNotification(context)
         InCallManager.rejectCall()
       }
+      ACTION_TOGGLE_SPEAKER -> {
+        InCallManager.toggleSpeaker()
+        refreshActiveCallNotification(context)
+      }
+      ACTION_TOGGLE_MUTE -> {
+        InCallManager.toggleMute()
+        refreshActiveCallNotification(context)
+      }
       ACTION_END -> {
         CallNotificationManager.cancelActiveNotification(context)
         InCallManager.endCall()
@@ -36,7 +44,14 @@ class CallActionReceiver : BroadcastReceiver() {
     }
   }
 
+  private fun refreshActiveCallNotification(context: Context) {
+    val call = InCallManager.activeCall.value ?: return
+    CallNotificationManager.showActiveCallNotification(context, call.number, call.name, call.durationSeconds)
+  }
+
   companion object {
+    const val ACTION_TOGGLE_SPEAKER = "com.worklyindia.aivoice.openuiphone.ACTION_TOGGLE_SPEAKER"
+    const val ACTION_TOGGLE_MUTE = "com.worklyindia.aivoice.openuiphone.ACTION_TOGGLE_MUTE"
     const val ACTION_ANSWER = "com.worklyindia.aivoice.openuiphone.ACTION_ANSWER_CALL"
     const val ACTION_REJECT = "com.worklyindia.aivoice.openuiphone.ACTION_REJECT_CALL"
     const val ACTION_END = "com.worklyindia.aivoice.openuiphone.ACTION_END_CALL"
