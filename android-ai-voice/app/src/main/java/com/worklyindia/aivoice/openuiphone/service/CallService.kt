@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice.openuiphone.service
 
 import android.app.Notification
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.telecom.Call
@@ -27,6 +28,20 @@ class CallService : InCallService() {
   override fun onCallAudioStateChanged(audioState: CallAudioState) {
     super.onCallAudioStateChanged(audioState)
     InCallManager.updateAudioState(audioState)
+  }
+
+  override fun onBringToForeground(showDialpad: Boolean) {
+    super.onBringToForeground(showDialpad)
+    // Telecom asks the selected default dialer to foreground its in-call UI.
+    // Reopen the ChatWork call activity instead of showing a floating mini-call card.
+    runCatching {
+      val intent = Intent(this, com.worklyindia.aivoice.openuiphone.OpenUiPhoneActivity::class.java).apply {
+        action = "ACTION_SHOW_ACTIVE_CALL"
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra("SHOW_CALL_DIALPAD", showDialpad)
+      }
+      startActivity(intent)
+    }.onFailure { Log.e("CallService", "Unable to foreground ChatWork call screen", it) }
   }
 
   fun startCallForeground(notification: Notification) {
