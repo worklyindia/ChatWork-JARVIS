@@ -566,66 +566,48 @@ fun ActiveCallScreen(
     }
 
     if (showAddCallDialog) {
-      AlertDialog(
-        onDismissRequest = { showAddCallDialog = false },
-        title = { Text("Add call", color = MaterialTheme.colorScheme.onSurface) },
-        text = {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-              value = additionalCallNumber,
-              onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) },
-              label = { Text("Phone number") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-              value = contactSearch,
-              onValueChange = { contactSearch = it },
-              label = { Text("Search saved contacts") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth()
-            )
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              val matches = contacts.filter { contactSearch.isBlank() || it.name.contains(contactSearch, ignoreCase = true) || it.number.contains(contactSearch) }.take(12)
-              matches.forEach { contact ->
-                Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { additionalCallNumber = contact.number }.padding(horizontal = 8.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                  Column(Modifier.weight(1f)) {
-                    Text(contact.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                    Text(contact.number, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                  }
-                  Text("Select", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+      ModalBottomSheet(
+        onDismissRequest = { showAddCallDialog = false; contactSearch = "" },
+        containerColor = MaterialTheme.colorScheme.background
+      ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text("Add call", color = MaterialTheme.colorScheme.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+          OutlinedTextField(value = additionalCallNumber, onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) }, label = { Text("Phone number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          OutlinedTextField(value = contactSearch, onValueChange = { contactSearch = it }, label = { Text("Search saved contacts") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+          Column(modifier = Modifier.fillMaxWidth().heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val matches = contacts.filter { contactSearch.isBlank() || it.name.contains(contactSearch, ignoreCase = true) || it.number.contains(contactSearch) }.take(16)
+            matches.forEach { contact ->
+              Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { additionalCallNumber = contact.number }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                  Text(contact.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                  Text(contact.number, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
+                Text("Select", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
               }
-              if (matches.isEmpty()) Text("No saved contact found", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
             }
-            TextButton(onClick = {
-              val numberToSave = additionalCallNumber.trim()
-              if (numberToSave.isNotBlank()) {
-                val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply { putExtra(ContactsContract.Intents.Insert.PHONE, numberToSave) }
-                runCatching { context.startActivity(intent) }.onFailure { android.widget.Toast.makeText(context, "Could not open contact save screen.", android.widget.Toast.LENGTH_LONG).show() }
-              }
-            }, enabled = additionalCallNumber.isNotBlank()) { Text("Save number to contacts") }
+            if (matches.isEmpty()) Text("No saved contact found", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
           }
-        },
-        confirmButton = {
-          Button(
-            enabled = additionalCallNumber.isNotBlank(),
-            onClick = {
+          TextButton(onClick = {
+            val numberToSave = additionalCallNumber.trim()
+            if (numberToSave.isNotBlank()) {
+              val intent = Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI).apply { putExtra(ContactsContract.Intents.Insert.PHONE, numberToSave) }
+              runCatching { context.startActivity(intent) }.onFailure { android.widget.Toast.makeText(context, "Could not open contact save screen.", android.widget.Toast.LENGTH_LONG).show() }
+            }
+          }, enabled = additionalCallNumber.isNotBlank()) { Text("Save number to contacts") }
+          Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { showAddCallDialog = false; contactSearch = "" }) { Text("Cancel") }
+            Spacer(Modifier.weight(1f))
+            Button(enabled = additionalCallNumber.isNotBlank(), onClick = {
               val number = additionalCallNumber.trim()
               showAddCallDialog = false
               additionalCallNumber = ""
               contactSearch = ""
               InCallManager.startAdditionalCall(context, number)
-            }
-          ) { Text("Call") }
-        },
-        dismissButton = {
-          TextButton(onClick = { showAddCallDialog = false; contactSearch = "" }) { Text("Cancel") }
-        },
-        containerColor = MaterialTheme.colorScheme.background
-      )
+            }) { Text("Call") }
+          }
+        }
+      }
     }
-
     if (showContactDetailsDialog) {
       ContactDetailsDialog(
         name = call.name,
