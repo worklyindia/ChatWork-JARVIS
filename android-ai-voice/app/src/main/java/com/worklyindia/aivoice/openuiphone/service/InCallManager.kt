@@ -526,9 +526,15 @@ object InCallManager {
         putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, false)
       }
 
-      if (telecomManager != null && hasCallPermission) {
-        telecomManager.placeCall(uri, extras)
+      if (!hasCallPermission) {
+        android.widget.Toast.makeText(context, "Phone permission is required to place the call.", android.widget.Toast.LENGTH_LONG).show()
+        return
       }
+      if (telecomManager == null) {
+        android.widget.Toast.makeText(context, "Android Telecom is unavailable.", android.widget.Toast.LENGTH_LONG).show()
+        return
+      }
+      telecomManager.placeCall(uri, extras)
     } catch (e: Exception) {
       Log.e("InCallManager", "Failed to start outgoing call: ${e.message}")
     }
@@ -625,6 +631,9 @@ object InCallManager {
       }
       Log.w("InCallManager", "DTMF not sent: no active Telecom call; trackedCallState=" +
         currentCall?.state + ", serviceCallStates=" + states)
+      appContext?.let { ctx ->
+        android.widget.Toast.makeText(ctx, "Call is not active. IVR digit was not sent.", android.widget.Toast.LENGTH_SHORT).show()
+      }
       return
     }
     currentCall = call
