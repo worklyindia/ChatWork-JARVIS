@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
 import androidx.activity.compose.BackHandler
@@ -45,12 +46,15 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,6 +101,8 @@ fun ActiveCallScreen(
 
   val call = activeCall!!
   var showDtmfDialpad by remember { mutableStateOf(false) }
+  var showAddCallDialog by remember { mutableStateOf(false) }
+  var additionalCallNumber by remember { mutableStateOf("") }
   var showMoreMenu by remember { mutableStateOf(false) }
   var showContactDetailsDialog by remember { mutableStateOf(false) }
   var showAudioRoutePicker by remember { mutableStateOf(false) }
@@ -328,7 +334,7 @@ fun ActiveCallScreen(
               icon = Icons.Rounded.Add,
               label = stringResource(R.string.opui_add_call),
               isActive = false,
-              onClick = {}
+              onClick = { showAddCallDialog = true }
             )
 
             CallGridButton(
@@ -448,7 +454,29 @@ fun ActiveCallScreen(
               .clip(RoundedCornerShape(12.dp))
               .clickable {
                 showMoreMenu = false
-                showContactDetailsDialog = true
+                val contactUri = runCatching {
+                  val lookupUri = Uri.withAppendedPath(
+                    ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    Uri.encode(call.number)
+                  )
+                  context.contentResolver.query(
+                    lookupUri,
+                    arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.Contacts.LOOKUP_KEY),
+                    null, null, null
+                  )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                      val contactId = cursor.getLong(0)
+                      val lookupKey = cursor.getString(1)
+                      ContactsContract.Contacts.getLookupUri(contactId, lookupKey)
+                    } else null
+                  }
+                }.getOrNull()
+                if (contactUri != null) {
+                  runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, contactUri)) }
+                    .onFailure { showContactDetailsDialog = true }
+                } else {
+                  showContactDetailsDialog = true
+                }
               }
               .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -554,6 +582,37 @@ fun ActiveCallScreen(
           Spacer(modifier = Modifier.height(24.dp))
         }
       }
+    }
+
+    if (showAddCallDialog) {
+      AlertDialog(
+        onDismissRequest = { showAddCallDialog = false },
+        title = { Text("Add call", color = MaterialTheme.colorScheme.onSurface) },
+        text = {
+          OutlinedTextField(
+            value = additionalCallNumber,
+            onValueChange = { additionalCallNumber = it.filter { ch -> ch.isDigit() || ch in "+*#" }.take(24) },
+            label = { Text("Phone number") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+          )
+        },
+        confirmButton = {
+          Button(
+            enabled = additionalCallNumber.isNotBlank(),
+            onClick = {
+              val number = additionalCallNumber.trim()
+              showAddCallDialog = false
+              additionalCallNumber = ""
+              InCallManager.startOutgoingCall(context, number, null)
+            }
+          ) { Text("Call") }
+        },
+        dismissButton = {
+          TextButton(onClick = { showAddCallDialog = false }) { Text("Cancel") }
+        },
+        containerColor = MaterialTheme.colorScheme.surface
+      )
     }
 
     if (showContactDetailsDialog) {
