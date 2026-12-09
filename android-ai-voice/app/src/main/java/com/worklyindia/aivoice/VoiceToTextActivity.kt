@@ -332,7 +332,7 @@ class VoiceToTextActivity : Activity() {
         panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
         panel.addView(label("LANGUAGE"))
         panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        AlertDialog.Builder(this).setTitle("Voice To Text Settings").setView(panel).setPositiveButton("Done", null).show()
+        AlertDialog.Builder(this).setTitle("Voice To Text Settings").setView(panel).setPositiveButton("Done", null).create().also { dialog -> dialog.setOnDismissListener { panel.removeAllViews() }; dialog.show() }
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -476,7 +476,7 @@ class VoiceToTextActivity : Activity() {
                     copyButton.isEnabled = true
                     status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
                     convertButton.isEnabled = true
-                    convertButton.text = "Converter Test"
+                    convertButton.text = "Converter Text"
                 }
             } catch (error: Throwable) {
                 val detail = generateSequence(error) { it.cause }
