@@ -177,8 +177,12 @@ class VoiceToTextActivity : Activity() {
                 recorder = mic
                 check(mic.state == AudioRecord.STATE_INITIALIZED) { "Android could not open the microphone." }
                 activeRecorder = mic
-                val pcm = ShortArray(rate * 5)
+                // Shruti is an offline Moonshine recognizer, not a word-by-word streaming model.
+                // Use phrase-sized windows and a short overlap instead of resetting its context every 5 seconds.
+                val pcm = ShortArray(if (isShruti) rate * 25 else rate * 5)
+                val overlapSamples = if (isShruti) ShortArray(rate) else ShortArray(0)
                 val transcript = StringBuilder()
+                var previousChunkText = ""
                 mic.startRecording()
                 while (recording) {
                     var count = 0
@@ -188,9 +192,23 @@ class VoiceToTextActivity : Activity() {
                         else if (read < 0) throw IllegalStateException("Microphone read failed ($read).")
                     }
                     if (count <= 0) continue
-                    val samples = FloatArray(count) { pcm[it] / 32768f }
-                    val text = if (isShruti) shruti!!.decode(samples) else indic!!.transcribe(samples)
+                    val samples = if (isShruti && previousChunkText.isNotEmpty()) {
+                        FloatArray(overlapSamples.size + count).also { combined ->
+                            for (i in overlapSamples.indices) combined[i] = overlapSamples[i] / 32768f
+                            for (i in 0 until count) combined[overlapSamples.size + i] = pcm[i] / 32768f
+                        }
+                    } else FloatArray(count) { pcm[it] / 32768f }
+                    val decoded = if (isShruti) shruti!!.decode(samples) else indic!!.transcribe(samples)
                     samples.fill(0f)
+                    if (isShruti) {
+                        previousChunkText = decoded
+                        val keep = minOf(overlapSamples.size, count)
+                        for (i in 0 until keep) overlapSamples[i] = pcm[count - keep + i]
+                    }
+                    val text = if (isShruti) {
+                        // A one-second audio overlap may repeat a few leading words.
+                        removeTranscriptOverlap(previousChunkText, decoded)
+                    } else decoded
                     if (text.isNotBlank()) {
                         if (transcript.isNotEmpty()) transcript.append(" ")
                         transcript.append(text)
@@ -198,11 +216,12 @@ class VoiceToTextActivity : Activity() {
                             if (!isFinishing && !isDestroyed) {
                                 resultText.setText(transcript.toString())
                                 resultText.setSelection(resultText.text.length)
-                                status.text = "Live transcription · ${transcript.length} characters · offline on this phone"
+                                status.text = if (isShruti) "Shruti offline transcription · phrase processed · tap Stop to finish" else "Live transcription · ${transcript.length} characters · offline on this phone"
                                 copyButton.isEnabled = true
                             }
                         }
                     }
+                    if (!recording && count < pcm.size) break
                 }
             } catch (error: Throwable) {
                 if (recording) runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Live transcription stopped: ${error.message ?: error.javaClass.simpleName}" }
@@ -225,6 +244,18 @@ class VoiceToTextActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun removeTranscriptOverlap(previous: String, current: String): String {
+        if (previous.isBlank() || current.isBlank()) return current
+        val left = previous.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        val right = current.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        for (count in minOf(8, left.size, right.size) downTo 1) {
+            if ((0 until count).all { left[left.size - count + it].equals(right[it], ignoreCase = true) }) {
+                return right.drop(count).joinToString(" ")
+            }
+        }
+        return current
     }
 
     private fun stopLiveMic() {
