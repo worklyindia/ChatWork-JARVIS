@@ -93,33 +93,53 @@ class SpeechDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(14), dp(12), dp(28)) }
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        list.addView(label("AI AVATAR · OFFLINE DIGITAL HUMAN",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(4),dp(2),dp(8)) })
-        list.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
-        list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
-        addSpeechPack(list,"JARVIS · Vosk English Wake Word","Default offline English engine · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
-        list.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        addSpeechPack(list,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
-        addSpeechPack(list,"Shruti Gujarati · English","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("gu"))
+        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR")
+        val categoryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val categoryScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(categoryStrip) }
+        val categoryContainers = linkedMapOf<String, LinearLayout>()
+        categories.forEach { category ->
+            val chip = TextView(this).apply {
+                text = category; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(primary); setPadding(dp(16), dp(12), dp(16), dp(12)); isClickable = true
+                setOnClickListener { categoryContainers.forEach { (name, section) -> section.visibility = if (name == category) View.VISIBLE else View.GONE }; categoryStrip.tag = category }
+            }
+            categoryStrip.addView(chip)
+        }
+        list.addView(categoryScroll)
+        fun section(name: String): LinearLayout {
+            val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (name == "WAKE WORD") View.VISIBLE else View.GONE }
+            categoryContainers[name] = container
+            list.addView(container)
+            return container
+        }
+        val wakeSection = section("WAKE WORD")
+        val sttSection = section("STT")
+        val ttsSection = section("TTS")
+        val aiSection = section("AI")
+        val avatarSection = section("AVATAR")
+        avatarSection.addView(label("AI AVATAR · OFFLINE DIGITAL HUMAN",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
+        avatarSection.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
+        wakeSection.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
+        addSpeechPack(wakeSection,"JARVIS · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
+        sttSection.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
+        addSpeechPack(sttSection,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
+        addSpeechPack(sttSection,"Shruti Gujarati · English","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("gu"))
         val recognitionLanguages = listOf("gu" to "Gujarati", "hi" to "Hindi", "en" to "English")
         recognitionLanguages.forEach { (code, language) ->
-            addSpeechPack(list,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
+            addSpeechPack(sttSection,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
         }
-        list.addView(label("TEXT TO VOICE",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        addSpeechPack(list,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
+        ttsSection.addView(label("TEXT TO VOICE",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
+        addSpeechPack(ttsSection,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
         addSpeechPack(list,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
         addSpeechPack(list,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
-        addSpeechPack(list,"iTantra VITS · Gujarati","Sherpa-ONNX · Mimic3/CMU-Indic · offline voice",SpeechModelCatalog.itantraVits("gu"))
+        addSpeechPack(ttsSection,"iTantra VITS · Gujarati","Sherpa-ONNX · Mimic3/CMU-Indic · offline voice",SpeechModelCatalog.itantraVits("gu"))
         addSpeechPack(list,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
         addSpeechPack(list,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
-        addSpeechPack(list,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
+        addSpeechPack(ttsSection,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
         // Keep the speech models near the top so they are easy to find without scrolling through chat-model cards.
-        list.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(22),dp(2),dp(8)) })
-        qwenManager.models.forEach { addQwenCard(list,it) }
-        
-        list.addView(label("ON-DEVICE AI · MOBILE ONLY",16,primary,true).apply { setPadding(dp(2),dp(22),dp(2),dp(8)) })
-        addLocalOnlyCard(list,"Image Generation","No verified lightweight image model is configured for this phone. Image generation stays unavailable until a compatible on-device model is integrated.")
-        addLocalOnlyCard(list,"Wan 2.1 Text-to-Video 1.3B","Not supported on this phone: Wan needs a multi-gigabyte model pack and substantially more RAM. Download is disabled to prevent storage and memory failures.")
-        addLocalOnlyCard(list,"Offline Translation · ML Kit","Lightweight language packs are downloaded to this phone on first use (about 30 MB per language). Translation runs on-device; no translation server is used.")
+        aiSection.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
+        qwenManager.models.forEach { addQwenCard(aiSection,it) }
+
         
         setContentView(page)
     }
@@ -168,7 +188,7 @@ class SpeechDownloadsActivity : Activity() {
         }))
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
-        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · memory-mapped GGUF · run Test Model before selection")
+        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", "")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -178,7 +198,7 @@ class SpeechDownloadsActivity : Activity() {
             visibility = View.GONE
         }
         val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
-        val test = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Test Model"; visibility = View.GONE })
+        val test = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
         val updateStatus = label("", 12, secondary, false).apply { visibility = View.GONE; maxLines = 2 }
         val updateAction = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
         modelCard.addView(status)
@@ -194,7 +214,7 @@ class SpeechDownloadsActivity : Activity() {
             val supported = storageOk && ramOk
             progress.progress = snapshot.progressPercent
             progress.visibility = if (snapshot.state == QwenModelManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (snapshot.state == QwenModelManager.State.READY) View.VISIBLE else View.GONE
+            test.visibility = View.GONE
             val updateText = qwenManager.updateStatus(model)
             updateStatus.text = updateText
             updateStatus.visibility = if (snapshot.state == QwenModelManager.State.READY && updateText != "Automatic model updates check daily using mobile data.") View.VISIBLE else View.GONE
@@ -247,7 +267,7 @@ class SpeechDownloadsActivity : Activity() {
                             }
                             .show()
                     }
-                    test.setOnClickListener { runQwenModelTest(model, status, test, action) }
+                    test.setOnClickListener { }
                 }
                 QwenModelManager.State.NEEDS_TEST -> {
                     status.visibility = View.VISIBLE
@@ -260,7 +280,7 @@ class SpeechDownloadsActivity : Activity() {
                     if (!previousFailure.isNullOrBlank()) {
                         status.setTextColor(if (deferred) android.graphics.Color.rgb(205, 145, 35) else android.graphics.Color.rgb(190, 45, 45))
                     }
-                    action.text = "Test Model"
+                    action.text = "Download"
                     action.isEnabled = true
                     action.setOnClickListener { runQwenModelTest(model, status, action, test) }
                 }
@@ -351,7 +371,7 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun addSpeechPack(parent: LinearLayout, title: String, subtitle: String, pack: SpeechModelCatalog.Pack) {
-        val modelCard = card(parent, title, subtitle)
+        val modelCard = card(parent, title, "")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -367,19 +387,15 @@ class SpeechDownloadsActivity : Activity() {
         val isShruti = pack.id.startsWith("shruti-")
         val displaySize = when { pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
-        val test = JarvisUiStyle.styleButton(this, Button(this).apply {
-            text = "Test Model"
-            visibility = View.GONE
-        })
-        val editWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply {
-            text = "Edit Voice Command"
-            visibility = if (isWakeWord) View.VISIBLE else View.GONE
-        })
+        val test = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
+        val wakeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val editWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Edit Voice Command"; visibility = View.GONE })
+        val deleteWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Delete"; visibility = View.GONE })
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
         modelCard.addView(test)
-        if (isWakeWord) modelCard.addView(editWakePhrase)
+        if (isWakeWord) { wakeActions.addView(editWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) }); wakeActions.addView(deleteWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) }); modelCard.addView(wakeActions) }
         test.setOnClickListener {
             when {
                 isShruti -> startActivity(Intent(this, VoiceToTextActivity::class.java))
@@ -390,13 +406,16 @@ class SpeechDownloadsActivity : Activity() {
             }
         }
         editWakePhrase.setOnClickListener { showWakePhraseEditor() }
+        deleteWakePhrase.setOnClickListener { action.performClick() }
         val row = DownloadRow(status, progress, action) {
             val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull() ?: return@DownloadRow
             val supportedReason = speechPackSupportReason(pack)
             val installed = snapshot.state == SpeechPackDownloadManager.State.COMPLETE
             progress.progress = snapshot.percent
             progress.visibility = if (snapshot.state == SpeechPackDownloadManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (installed && (isTts || isSherpaVits || isSupertonic || isShruti || isWakeWord)) View.VISIBLE else View.GONE
+            test.visibility = View.GONE
+            editWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
+            deleteWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             if (installed) {
                 status.visibility = View.GONE
                 action.text = "Delete"
