@@ -118,13 +118,11 @@ class VoiceToTextActivity : Activity() {
         audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
         fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); maxLines = 2 }
         audioControls.addView(fileName, LinearLayout.LayoutParams(0, -2, 1f))
-        val playAudio = Button(this).apply { text = "▶"; isAllCaps = false; contentDescription = "Play selected audio"; setOnClickListener { playSelectedAudio() } }
+        val playAudio = Button(this).apply { tag = "audio-play"; text = "▶"; isAllCaps = false; contentDescription = "Play selected audio"; setOnClickListener { toggleSelectedAudio(this) } }
         val removeAudio = Button(this).apply { text = "✕"; isAllCaps = false; contentDescription = "Remove selected audio"; setOnClickListener { clearSelectedAudio() } }
-        audioControls.addView(JarvisUiStyle.styleButton(this, playAudio), LinearLayout.LayoutParams(dp(48), dp(44)))
-        audioControls.addView(JarvisUiStyle.styleButton(this, removeAudio), LinearLayout.LayoutParams(dp(48), dp(44)))
+        audioControls.addView(JarvisUiStyle.styleButton(this, playAudio), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
+        audioControls.addView(JarvisUiStyle.styleButton(this, removeAudio), LinearLayout.LayoutParams(dp(44), dp(44)))
         content.addView(audioControls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
-        micButton = Button(this).apply { text = "Start Live Microphone"; isAllCaps = false; setOnClickListener { if (recording) stopLiveMic() else startLiveMic() } }
-        content.addView(JarvisUiStyle.styleButton(this, micButton), LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         status = TextView(this).apply { text = if (models.isEmpty()) "No downloaded speech model. Tap here to open Download Models." else "Select an audio file or start the live microphone."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true); isClickable = true; setOnClickListener { if (models.isEmpty()) startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }
         content.addView(status)
         content.addView(label("CONVERTED TEXT"))
@@ -299,31 +297,35 @@ class VoiceToTextActivity : Activity() {
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
         audioControls.visibility = View.VISIBLE
         convertButton.isEnabled = models.isNotEmpty() && selectedLanguage() != null
-        status.text = "Audio selected. It will be processed on this phone; no audio upload or internet is used."
+        status.text = ""
         resultText.setText(""); copyButton.isEnabled = false
     }
 
-    private fun playSelectedAudio() {
+    private fun toggleSelectedAudio(button: Button) {
         val uri = selectedAudio ?: return
+        if (audioPlayer?.isPlaying == true) {
+            audioPlayer?.pause(); button.text = "▶"; button.contentDescription = "Play selected audio"; return
+        }
         runCatching {
-            audioPlayer?.release()
+            if (audioPlayer != null) { audioPlayer?.start(); button.text = "Ⅱ"; button.contentDescription = "Pause selected audio"; return }
             audioPlayer = MediaPlayer().apply {
                 setDataSource(this@VoiceToTextActivity, uri)
-                setOnPreparedListener { player -> player.start() }
-                setOnCompletionListener { player -> player.release(); audioPlayer = null }
+                setOnPreparedListener { player -> player.start(); button.text = "Ⅱ"; button.contentDescription = "Pause selected audio" }
+                setOnCompletionListener { player -> player.release(); audioPlayer = null; button.text = "▶"; button.contentDescription = "Play selected audio" }
                 prepareAsync()
             }
-        }.onFailure { error -> status.text = "Audio playback failed: " + (error.message ?: "unknown error") }
+        }.onFailure { error -> status.text = "Audio playback failed: " + (error.message ?: "unknown error"); button.text = "▶" }
     }
 
     private fun clearSelectedAudio() {
         audioPlayer?.release(); audioPlayer = null
+        audioControls.findViewWithTag<Button>("audio-play")?.apply { text = "▶"; contentDescription = "Play selected audio" }
         selectedAudio = null
         audioControls.visibility = View.GONE
         fileName.text = "No audio selected"
         convertButton.isEnabled = false
         resultText.setText(""); copyButton.isEnabled = false
-        status.text = "Choose an audio file or start the live microphone."
+        status.text = ""
     }
 
     private fun openSpeechSettings() {
@@ -401,7 +403,7 @@ class VoiceToTextActivity : Activity() {
         val ready = isSpeechPackReady(pack, isShruti)
         val state = snapshot?.state ?: SpeechPackDownloadManager.State.NOT_DOWNLOADED
         status.text = when {
-            ready -> if (selectedAudio == null) "Model ready · choose an audio file or start the live microphone." else "Model ready · offline conversion is available."
+            ready -> ""
             state == SpeechPackDownloadManager.State.RUNNING -> "Downloading ${choice.label} · ${snapshot?.percent}% · ${snapshot?.downloadedBytes?.div(1_000_000)} / ${snapshot?.totalBytes?.div(1_000_000)} MB"
             state == SpeechPackDownloadManager.State.PENDING -> "Download queued · ${choice.label}"
             state == SpeechPackDownloadManager.State.PAUSED -> "Download paused · waiting for network"
