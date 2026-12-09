@@ -144,7 +144,10 @@ fun DialerScreen(
   var pickerNumber by remember { mutableStateOf<String?>(null) }
 
   LaunchedEffect(activeCallState?.state) {
-    if (activeCallState == null || activeCallState?.state == android.telecom.Call.STATE_DISCONNECTED) {
+    if (activeCallState?.state == android.telecom.Call.STATE_RINGING ||
+      activeCallState == null ||
+      activeCallState?.state == android.telecom.Call.STATE_DISCONNECTED
+    ) {
       callUiMinimized = false
     }
   }
