@@ -556,7 +556,9 @@ object InCallManager {
         }
       }
     } else if (state == Call.STATE_DISCONNECTED) {
-      playEndCallTone()
+      // Play the end prompt only when the last live Telecom call has ended.
+      // This avoids duplicate prompts when a conference has multiple Call objects.
+      if (liveTelecomCalls().none { it !== call }) playEndCallTone()
       IncomingCallOverlay.hide()
       releaseProximityWakeLock()
       if (wasRingingBeforeDisconnect && context != null && activeState != null) {
@@ -1100,7 +1102,7 @@ object InCallManager {
   }
 
   fun rejectCall() {
-    playEndCallTone()
+    // The Telecom STATE_DISCONNECTED callback owns the single end-call prompt.
     val ringingCall = try { callService?.calls?.firstOrNull { it.state == Call.STATE_RINGING } } catch (_: Exception) { null }
       ?: currentCall
     releaseProximityWakeLock()
@@ -1122,7 +1124,7 @@ object InCallManager {
   }
 
   fun endCall() {
-    playEndCallTone()
+    // Avoid playing here as well as in STATE_DISCONNECTED; Telecom callback plays it once.
     releaseProximityWakeLock()
     val callToEnd = findActiveTelecomCall() ?: currentCall
     try {
