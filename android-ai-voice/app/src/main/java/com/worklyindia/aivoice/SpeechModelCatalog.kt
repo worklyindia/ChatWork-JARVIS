@@ -281,8 +281,34 @@ object SpeechModelCatalog {
         val code = language.lowercase()
         require(code == "hi" || code == "gu") { "Shruti currently exposes Hindi and Gujarati packs in ChatWork." }
         val base = "https://huggingface.co/udgamlabs/Shruti-ONNX/resolve/main/$code/sherpa-onnx"
-        val files = listOf("preprocess.onnx", "encode.onnx", "uncached_decode.onnx", "cached_decode.onnx", "tokens.txt")
-            .map { name -> ModelFile(name, "$base/$name", 0L) }
+        // Exact byte counts and SHA-256 values from Udgam Labs' published MANIFEST.json.
+        val encode = if (code == "hi") {
+            19_637_087L to "7ea1ff910d43a70463bc1938cc8dc75438df851787de9bd0ada84c9d6e427754"
+        } else {
+            19_637_087L to "6316ef8a3bae0aa7edb5cfd06595d7d7615da1162f62a10d254ee4c9d00c004a"
+        }
+        val uncached = if (code == "hi") {
+            418_654L to "e28312e760ac79dad7e28046ba4dabfb9b1adb6d8b01bef8059bd9c71b5242be"
+        } else {
+            421_454L to "bb50aaeffa579692be00448ec51ba24b73589864fe7e2c42cf3f1c6cf991b510"
+        }
+        val cached = if (code == "hi") {
+            32_241_067L to "5bf4a6cd95a15bea7506f1bc6c159a42c4ef9a8ed3fc1239e66ee19de4e1b0b3"
+        } else {
+            32_801_767L to "633218648ef48becead66029ca5d840dca4dc3f04a906a7094a4da41a7247817"
+        }
+        val tokens = if (code == "hi") {
+            110_114L to "7dde32df5c450b1cc7440bd614625d9ba57aaedcb9c6d4dc0e3fedbca2f116c8"
+        } else {
+            120_164L to "28cba5bf919581329b6760e2d261d4a9970ba558e4655c1870d1bbc11954c9e8"
+        }
+        val files = listOf(
+            ModelFile("preprocess.onnx", "$base/preprocess.onnx", 912_310L, "859b1bac985a6c0a9bff5b0ee520779e5ed14adbdcbe9188c664d3e918fb2203"),
+            ModelFile("encode.onnx", "$base/encode.onnx", encode.first, encode.second),
+            ModelFile("uncached_decode.onnx", "$base/uncached_decode.onnx", uncached.first, uncached.second),
+            ModelFile("cached_decode.onnx", "$base/cached_decode.onnx", cached.first, cached.second),
+            ModelFile("tokens.txt", "$base/tokens.txt", tokens.first, tokens.second)
+        )
         return Pack(
             id = "shruti-$code",
             title = if (code == "hi") "Shruti Hindi · English · Hinglish" else "Shruti Gujarati · English",
