@@ -89,6 +89,9 @@ android {
             // Wan is launched as a child process from nativeLibraryDir, so Android
             // must extract the executable instead of loading it only from the APK.
             useLegacyPackaging = true
+            // duix-sdk also bundles ONNX Runtime. Keep one copy in each APK;
+            // the app's pinned 1.28.2 runtime is declared first below.
+            pickFirsts += "**/libonnxruntime.so"
         }
     }
     bundle {
@@ -336,6 +339,9 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadOnnxRuntimeAar)
 }
 dependencies {
+    // Declare the app-pinned ONNX Runtime before duix-sdk, which bundles a
+    // duplicate native libonnxruntime.so. packaging.pickFirst keeps one copy.
+    implementation(files("libs/onnxruntime-android-1.28.2.aar"))
     implementation(project(":duix-sdk"))
     implementation("com.google.android.exoplayer:exoplayer:2.14.2")
     // Audio-only WebRTC media engine for ChatWork-owned VoIP calls (BSD-3-Clause upstream).
@@ -373,10 +379,7 @@ dependencies {
     implementation("com.airbnb.android:lottie:6.7.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.firebase:firebase-messaging:24.1.2")
-    // Keep one consistent ONNX Runtime 1.28.2 Java + native runtime for every ONNX engine.
-    // Put the verified ORT AAR first: packaging uses pickFirst for duplicate libonnxruntime.so
-    // entries, so this prevents an older native copy inside a speech AAR winning the APK merge.
-    implementation(files("libs/onnxruntime-android-1.28.2.aar"))
+    // One pinned ONNX Runtime 1.28.2 dependency is declared first above.
     // Official Sherpa Android text frontend; embeds its own espeak-ng data.
     // Use the checksum-verified official Sherpa Android AAR downloaded by preBuild.
     implementation(files(sanitizedSherpaAar))
