@@ -51,7 +51,7 @@ class VoiceToTextActivity : Activity() {
     ).map { Choice(it.second, it.first) }
     private var languages: List<Choice> = supportedLanguages
     private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
-    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
+    private val surface get() = bg
     private val ink get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val muted get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
 
@@ -73,11 +73,7 @@ class VoiceToTextActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "‹"; textSize = 34f; gravity = Gravity.CENTER
             setTextColor(ink); contentDescription = "Back"
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(surface)
-                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
-            }
+            background = null
             isClickable = true; isFocusable = true
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
@@ -127,7 +123,7 @@ class VoiceToTextActivity : Activity() {
                 setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
             }
             isVerticalScrollBarEnabled = true
-            setOnFocusChangeListener { _, focused -> if (focused) scroll.post { scroll.smoothScrollTo(0, resultText.bottom) } }
+            setOnFocusChangeListener { _, focused -> if (focused) scroll.postDelayed({ scroll.smoothScrollTo(0, resultText.bottom) }, 250L) }
         }
         content.addView(resultText, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(12) })
         copyButton = Button(this).apply { text = "Copy Text"; isAllCaps = false; isEnabled = false; setOnClickListener { copyResult() } }
