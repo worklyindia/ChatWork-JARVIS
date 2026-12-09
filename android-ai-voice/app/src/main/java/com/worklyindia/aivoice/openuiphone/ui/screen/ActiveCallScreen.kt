@@ -91,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.worklyindia.aivoice.R
+import com.worklyindia.aivoice.ChatWorkAmbientBackground
 import com.worklyindia.aivoice.openuiphone.service.InCallManager
 import com.worklyindia.aivoice.openuiphone.model.ContactItem
 import com.worklyindia.aivoice.openuiphone.ui.components.ContactDetailView
@@ -112,6 +113,8 @@ fun ActiveCallScreen(
   if (activeCall == null) return
 
   val call = activeCall!!
+  val callDark = androidx.compose.foundation.isSystemInDarkTheme()
+  val callBackground = if (callDark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
   var showDtmfDialpad by remember { mutableStateOf(false) }
   var showAddCallDialog by remember { mutableStateOf(false) }
   var additionalCallNumber by remember { mutableStateOf("") }
@@ -152,16 +155,13 @@ fun ActiveCallScreen(
     }
   }
 
-  val ambient = rememberInfiniteTransition(label = "call-ambient-glow")
-  val ambientAlpha by ambient.animateFloat(0.025f, 0.085f, infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ambient-alpha")
   Box(
     modifier = modifier
       .fillMaxSize()
-      .background(MaterialTheme.colorScheme.background)
+      .background(callBackground)
       .testTag("active_call_screen")
   ) {
-    Box(Modifier.align(Alignment.TopStart).offset(x = (-150).dp, y = (-120).dp).size(390.dp).background(Brush.radialGradient(listOf(Color(0xFF0A84FF).copy(alpha = ambientAlpha), Color.Transparent)), CircleShape))
-    Box(Modifier.align(Alignment.BottomEnd).offset(x = 150.dp, y = 130.dp).size(360.dp).background(Brush.radialGradient(listOf(Color(0xFFE4572E).copy(alpha = ambientAlpha * 0.65f), Color.Transparent)), CircleShape))
+    ChatWorkAmbientBackground(dark = callDark, modifier = Modifier.fillMaxSize())
 
     Column(
       modifier = Modifier
