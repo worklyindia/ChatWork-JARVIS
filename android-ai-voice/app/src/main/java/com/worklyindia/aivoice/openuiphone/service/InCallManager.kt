@@ -67,8 +67,8 @@ object InCallManager {
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
   private var dtmfTargetCall: Call? = null
-  private const val DTMF_TONE_DURATION_MS = 260L
-  private const val DTMF_INTER_DIGIT_GAP_MS = 300L
+  private const val DTMF_TONE_DURATION_MS = 500L
+  private const val DTMF_INTER_DIGIT_GAP_MS = 500L
   // DTMF commands must be serialized: Telecom forwards play/stop in call order.
   private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
@@ -1003,9 +1003,11 @@ object InCallManager {
         try {
           targetCall.playDtmfTone(nextDigit)
           telecomAcceptedToneRequest = true
-          Log.i("InCallManager", "DTMF play request accepted by Telecom API: digit=" + nextDigit +
+          Log.i("InCallManager", "DTMF play request issued: digit=" + nextDigit +
             ", callState=" + targetCall.state +
-            ", phoneAccount=" + targetCall.details?.accountHandle?.id)
+            ", callCapabilities=" + targetCall.details?.callCapabilities +
+            ", phoneAccount=" + targetCall.details?.accountHandle?.id +
+            ", telecomCallCount=" + runCatching { callService?.calls?.size }.getOrNull())
           _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
           delay(DTMF_TONE_DURATION_MS)
         } catch (cancelled: CancellationException) {
@@ -1021,7 +1023,7 @@ object InCallManager {
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
             if (telecomAcceptedToneRequest && dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
               _activeCall.update {
-                it?.copy(dtmfStatus = "Key " + nextDigit + " tone sent. If the IVR menu did not advance, tap the key again.")
+                it?.copy(dtmfStatus = "Key " + nextDigit + " tone request sent to Android Telecom. IVR receipt is not confirmed; if the menu did not advance, retry once.")
               }
             }
           } catch (error: Exception) {
