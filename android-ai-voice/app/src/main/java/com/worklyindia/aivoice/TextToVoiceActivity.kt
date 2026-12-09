@@ -187,7 +187,7 @@ class TextToVoiceActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::modelSpinner.isInitialized) updateModel()
+        if (::modelSpinner.isInitialized) refreshDownload(selectedPack())
     }
 
     private lateinit var resultActions: LinearLayout
