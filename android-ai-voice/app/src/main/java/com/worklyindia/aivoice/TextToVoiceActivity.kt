@@ -294,7 +294,7 @@ class TextToVoiceActivity : Activity() {
         val locale = when (language) {
             "hi" -> "hi-IN"
             "gu" -> "gu-IN"
-            "en-US" -> "en-US"
+            "en", "en-US" -> "en-US"
             else -> language
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
