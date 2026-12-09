@@ -24,9 +24,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import android.os.SystemClock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -52,77 +55,118 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.Layout
 
-/** Subtle live ambient motion behind the conversation; intentionally low contrast for readability. */
+/** Shared, phase-locked ambient motion used by AI Chat, Meeting and both call states.
+ * The phase comes from device uptime, not a composable-local animation clock, so
+ * switching Activities/screens does not visibly restart the background.
+ */
 @Composable
 internal fun ChatWorkAmbientBackground(dark: Boolean, modifier: Modifier = Modifier) {
-    val motion = rememberInfiniteTransition(label = "chat-ambient-motion")
-    val drift by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = androidx.compose.animation.core.LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "chat-ambient-drift"
-    )
-    val breathe by motion.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "chat-ambient-breathe"
-    )
+    var frameTimeMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos {
+                frameTimeMs = SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
+    val phase = ((frameTimeMs % 24000L).toDouble() / 24000.0) * (2.0 * Math.PI)
+    val breathPhase = ((frameTimeMs % 7600L).toDouble() / 7600.0) * (2.0 * Math.PI)
+    val breathe = (0.78 + 0.22 * (0.5 + 0.5 * kotlin.math.sin(breathPhase))).toFloat()
+
     Canvas(modifier) {
         val width = size.width
         val height = size.height
+        if (width <= 0f || height <= 0f) return@Canvas
+
         val cyan = if (dark) Color(0xFF32C5F4) else Color(0xFF168FC2)
-        val violet = if (dark) Color(0xFF8A70F5) else Color(0xFF7866C9)
+        val violet = if (dark) Color(0xFF987BFF) else Color(0xFF7866C9)
         val blue = if (dark) Color(0xFF397DFF) else Color(0xFF4A91C7)
-        val phase = drift.toDouble()
-        val points = (0 until 15).map { index ->
-            val seed = index * 0.83
-            val x = width * (0.08f + 0.84f * ((0.5 + 0.42 * kotlin.math.sin(phase * 0.42 + seed)).toFloat()))
-            val y = height * (0.08f + 0.84f * ((0.5 + 0.42 * kotlin.math.cos(phase * 0.31 + seed * 1.37)).toFloat()))
-            Offset(x, y)
-        }
-        // Large, slow-moving color fields add depth without sitting under text at high opacity.
-        val glowRadius = width * 0.48f
+        val teal = if (dark) Color(0xFF27D6C2) else Color(0xFF299F91)
+        val glowRadius = width * 0.52f
+
+        val upperGlow = Offset(
+            width * (0.14f + 0.075f * kotlin.math.sin(phase * 0.48).toFloat()),
+            height * (0.20f + 0.055f * kotlin.math.cos(phase * 0.34).toFloat())
+        )
+        val lowerGlow = Offset(
+            width * (0.84f + 0.065f * kotlin.math.cos(phase * 0.37).toFloat()),
+            height * (0.70f + 0.075f * kotlin.math.sin(phase * 0.29).toFloat())
+        )
+        val centerGlow = Offset(
+            width * (0.48f + 0.11f * kotlin.math.sin(phase * 0.22 + 1.4).toFloat()),
+            height * (0.48f + 0.13f * kotlin.math.cos(phase * 0.25 + 0.8).toFloat())
+        )
+
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(cyan.copy(alpha = (if (dark) 0.105f else 0.055f) * breathe), Color.Transparent),
-                center = Offset(width * (0.12f + 0.08f * kotlin.math.sin(phase * 0.5).toFloat()), height * 0.23f),
+                colors = listOf(cyan.copy(alpha = (if (dark) 0.145f else 0.075f) * breathe), Color.Transparent),
+                center = upperGlow,
                 radius = glowRadius
             ),
             radius = glowRadius,
-            center = Offset(width * 0.16f, height * 0.24f)
+            center = upperGlow
         )
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(violet.copy(alpha = if (dark) 0.085f else 0.045f), Color.Transparent),
-                center = Offset(width * 0.86f, height * (0.66f + 0.08f * kotlin.math.cos(phase * 0.38).toFloat())),
-                radius = glowRadius * 0.9f
+                colors = listOf(violet.copy(alpha = (if (dark) 0.12f else 0.062f) * breathe), Color.Transparent),
+                center = lowerGlow,
+                radius = glowRadius * 0.92f
             ),
-            radius = glowRadius * 0.9f,
-            center = Offset(width * 0.84f, height * 0.68f)
+            radius = glowRadius * 0.92f,
+            center = lowerGlow
         )
-        // A faint moving constellation links the particles as the conversation stays active.
-        for (index in 0 until points.lastIndex) {
-            val next = points[index + 1]
-            drawLine(
-                color = blue.copy(alpha = if (dark) 0.075f else 0.045f),
-                start = points[index],
-                end = next,
-                strokeWidth = 1.dp.toPx()
-            )
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(teal.copy(alpha = if (dark) 0.052f else 0.028f), Color.Transparent),
+                center = centerGlow,
+                radius = glowRadius * 0.72f
+            ),
+            radius = glowRadius * 0.72f,
+            center = centerGlow
+        )
+
+        // Deterministic particles drift on a shared uptime phase, so the constellation
+        // occupies the same position when a new call/meeting surface appears.
+        val points = (0 until 20).map { index ->
+            val seed = index * 0.73
+            val x = width * (0.07f + 0.86f * (0.5 + 0.42 * kotlin.math.sin(phase * 0.43 + seed)).toFloat())
+            val y = height * (0.07f + 0.86f * (0.5 + 0.42 * kotlin.math.cos(phase * 0.32 + seed * 1.31)).toFloat())
+            Offset(x, y)
         }
+
+        // Fine, low-contrast links create depth without competing with call controls or text.
+        for (index in points.indices) {
+            val point = points[index]
+            val next = points[(index + 1) % points.size]
+            val far = points[(index + 6) % points.size]
+            drawLine(
+                color = blue.copy(alpha = if (dark) 0.062f else 0.034f),
+                start = point,
+                end = next,
+                strokeWidth = 0.85.dp.toPx()
+            )
+            if (index % 2 == 0) {
+                drawLine(
+                    color = cyan.copy(alpha = if (dark) 0.032f else 0.018f),
+                    start = point,
+                    end = far,
+                    strokeWidth = 0.65.dp.toPx()
+                )
+            }
+        }
+
         points.forEachIndexed { index, point ->
-            val twinkle = (0.55f + 0.45f * kotlin.math.sin((phase + index * 0.7).toFloat())).coerceIn(0.1f, 1f)
-            val tint = when (index % 3) { 0 -> cyan; 1 -> violet; else -> blue }
+            val twinkle = (0.52 + 0.48 * kotlin.math.sin(phase * 1.15 + index * 0.61)).toFloat().coerceIn(0.12f, 1f)
+            val tint = when (index % 4) { 0 -> cyan; 1 -> violet; 2 -> blue; else -> teal }
             drawCircle(
-                color = tint.copy(alpha = (if (dark) 0.22f else 0.13f) * twinkle),
-                radius = (if (index % 4 == 0) 2.4f else 1.5f) * density,
+                color = tint.copy(alpha = (if (dark) 0.052f else 0.026f) * twinkle),
+                radius = (if (index % 5 == 0) 8.5f else 5.5f) * density,
+                center = point
+            )
+            drawCircle(
+                color = tint.copy(alpha = (if (dark) 0.24f else 0.13f) * twinkle),
+                radius = (if (index % 5 == 0) 2.25f else 1.45f) * density,
                 center = point
             )
         }
