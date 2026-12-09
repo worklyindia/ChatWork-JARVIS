@@ -97,13 +97,28 @@ class SpeechDownloadsActivity : Activity() {
         val categoryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         val categoryScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(categoryStrip) }
         val categoryContainers = linkedMapOf<String, LinearLayout>()
+        val categoryChips = linkedMapOf<String, TextView>()
+        fun styleCategoryChip(chip: TextView, selected: Boolean) {
+            chip.setTextColor(if (selected) 0xFFFFFFFF.toInt() else primary)
+            chip.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(if (selected) 0xFF315F9D.toInt() else surface)
+                setStroke(dp(1), if (selected) 0xFF315F9D.toInt() else if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
+            }
+        }
         categories.forEach { category ->
             val chip = TextView(this).apply {
                 text = category; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(primary); setPadding(dp(16), dp(12), dp(16), dp(12)); isClickable = true
-                setOnClickListener { categoryContainers.forEach { (name, section) -> section.visibility = if (name == category) View.VISIBLE else View.GONE }; categoryStrip.tag = category }
+                setPadding(dp(16), dp(10), dp(16), dp(10)); isClickable = true
+                setOnClickListener {
+                    categoryContainers.forEach { (name, section) -> section.visibility = if (name == category) View.VISIBLE else View.GONE }
+                    categoryChips.forEach { (name, item) -> styleCategoryChip(item, name == category) }
+                    categoryStrip.tag = category
+                }
             }
-            categoryStrip.addView(chip)
+            categoryChips[category] = chip
+            styleCategoryChip(chip, category == "WAKE WORD")
+            categoryStrip.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(8) })
         }
         list.addView(categoryScroll)
         fun section(name: String): LinearLayout {
@@ -138,7 +153,6 @@ class SpeechDownloadsActivity : Activity() {
         addSpeechPack(ttsSection,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
         addSpeechPack(ttsSection,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
         // Keep the speech models near the top so they are easy to find without scrolling through chat-model cards.
-        aiSection.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
         qwenManager.models.forEach { addQwenCard(aiSection,it) }
 
         
