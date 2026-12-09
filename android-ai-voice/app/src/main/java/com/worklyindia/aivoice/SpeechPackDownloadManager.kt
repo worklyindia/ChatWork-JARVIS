@@ -59,7 +59,7 @@ class SpeechPackDownloadManager(context: Context) {
                     }
                 }
             }
-            edit.putBoolean("cellular_only_download_migration_v1", true).apply()
+            edit.putBoolean("multi_network_download_migration_v2", true).apply()
         }
         // Remove the retired PocketSphinx/Hark pack and cancel any queued downloads
         // left by older ChatWork versions. Vosk English is now the only wake engine.
@@ -95,7 +95,7 @@ class SpeechPackDownloadManager(context: Context) {
                 .setDescription("Downloading offline speech model")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 // Use Wi-Fi or mobile data so large offline speech packs can use the fastest available connection.
-                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
+                .setAllowedNetworkTypes(if (allowMobileData) DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE else DownloadManager.Request.NETWORK_WIFI)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(
