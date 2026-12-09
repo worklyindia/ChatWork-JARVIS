@@ -53,14 +53,14 @@ data class ActiveCallState(
   val mergeAvailable: Boolean = false
 )
 
-data class ConnectedCallInfo(
-  val number: String,
-  val name: String,
-  val stateLabel: String,
-  val phoneAccountLabel: String
-)
-
 object InCallManager {
+  data class ConnectedCallInfo(
+    val number: String,
+    val name: String,
+    val stateLabel: String,
+    val phoneAccountLabel: String
+  )
+
   private val _activeCall = MutableStateFlow<ActiveCallState?>(null)
   val activeCall: StateFlow<ActiveCallState?> = _activeCall.asStateFlow()
   private val _callScreenRequests = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
