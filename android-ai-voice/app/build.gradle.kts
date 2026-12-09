@@ -5,6 +5,9 @@ import java.net.HttpURLConnection
 import java.nio.file.Files
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -260,15 +263,14 @@ val sanitizeSherpaAar by tasks.registering {
         val source = sherpaOnnxAar.asFile
         val target = sanitizedSherpaAar.get().asFile
         target.parentFile.mkdirs()
-        java.util.zip.ZipFile(source).use { input ->
-            java.util.zip.ZipOutputStream(target.outputStream().buffered()).use { output ->
+        ZipFile(source).use { input ->
+            ZipOutputStream(target.outputStream().buffered()).use { output ->
                 val entries = input.entries()
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
-                    val normalized = entry.name.replace('\\\\', '/')
-                    val isDuplicateOrtRuntime = Regex("""^jni/[^/]+/libonnxruntime\.so$""").matches(normalized)
+                    val isDuplicateOrtRuntime = Regex("""^jni/[^/]+/libonnxruntime\.so$""").matches(entry.name)
                     if (!isDuplicateOrtRuntime) {
-                        output.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                        output.putNextEntry(ZipEntry(entry.name))
                         if (!entry.isDirectory) input.getInputStream(entry).use { it.copyTo(output) }
                         output.closeEntry()
                     }
