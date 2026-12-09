@@ -158,7 +158,7 @@ class TextToVoiceActivity : Activity() {
                 setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
             }
             isVerticalScrollBarEnabled = true
-            setOnFocusChangeListener { _, focused -> if (focused) scroll.postDelayed({ scroll.smoothScrollTo(0, textInput.bottom) }, 250L) }
+            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ val rect = android.graphics.Rect(0, 0, view.width, view.height); scroll.offsetDescendantRectToMyCoords(view, rect); scroll.requestChildRectangleOnScreen(view, rect, true) }, 350L) }
         }
         content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
         val speakTextButton=Button(this).apply {
