@@ -84,12 +84,11 @@ class SpeechPackDownloadManager(context: Context) {
             val target = targetFile(pack, modelFile.relativePath)
             if (isCompleteFile(target, modelFile)) return@forEachIndexed
 
-            // Remove a stale/corrupt partial or checksum-mismatched file before retrying
-            // the same destination; otherwise DownloadManager may retain the bad artifact.
-            if (target.exists()) target.delete()
-
             val savedId = prefs.getLong(fileKey(pack.id, modelFile.relativePath), -1L)
             if (isActiveDownload(savedId)) return@forEachIndexed
+
+            // Remove a stale/corrupt completed artifact before retrying the same destination.
+            if (target.exists()) target.delete()
 
             val request = DownloadManager.Request(Uri.parse(modelFile.url))
                 .setTitle("${pack.title} (${index + 1}/${pack.files.size})")
