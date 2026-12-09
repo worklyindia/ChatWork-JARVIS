@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -104,7 +106,11 @@ class OpenUiPhoneActivity : ComponentActivity() {
     setContent {
       MyApplicationTheme {
         // Read Compose theme values during composition, then apply them to the Window.
-        val phoneBackgroundColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+        val activeCallState by InCallManager.activeCall.collectAsState()
+        val phoneBackgroundColor = if (activeCallState != null) {
+          if (androidx.compose.foundation.isSystemInDarkTheme()) androidx.compose.ui.graphics.Color(0xFF0E1013)
+          else androidx.compose.ui.graphics.Color(0xFFF2F2EF)
+        } else androidx.compose.material3.MaterialTheme.colorScheme.background
         val useDarkStatusBarIcons = phoneBackgroundColor.luminance() > 0.5f
         // Draw one continuous app-theme surface behind the status bar on Android 15+.
         SideEffect {
