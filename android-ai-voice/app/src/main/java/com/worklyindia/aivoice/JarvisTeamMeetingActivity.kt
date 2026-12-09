@@ -311,8 +311,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
     val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
-    // The app itself is the Manager; only the nine specialists are team members in the roster.
-    val allMeetingParticipants = participants
+    // People roster includes the Host, Team Manager, and all nine specialist members.
+    val allMeetingParticipants = listOf(
+        RoomPerson("Host", "HOST", true),
+        RoomPerson("Manager", "Team Manager", providers.isNotEmpty())
+    ) + participants
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -389,9 +392,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             micOn = managerSpeaking
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("ChatWork JARVIS", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Team Manager", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (managerSpeaking) "Manager · coordinating" else "App Manager",
+                            if (managerSpeaking) "Speaking" else "Listening",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 10.sp
                         )
@@ -672,7 +675,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "Team members · 9" }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People · " + allMeetingParticipants.size }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
                 if (showInvite) {
                     Text("Coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
