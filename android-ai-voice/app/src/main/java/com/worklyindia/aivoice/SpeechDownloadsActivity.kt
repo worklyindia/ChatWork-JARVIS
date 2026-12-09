@@ -120,7 +120,8 @@ class SpeechDownloadsActivity : Activity() {
         avatarSection.addView(label("AI AVATAR · OFFLINE DIGITAL HUMAN",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
         avatarSection.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
         wakeSection.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
-        addSpeechPack(wakeSection,"JARVIS · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
+        val wakePhraseLabel = JarvisSettingsStore.read(this).wakeWordPhrase.trim().ifBlank { "JARVIS" }
+        addSpeechPack(wakeSection,"$wakePhraseLabel · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
         sttSection.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
         addSpeechPack(sttSection,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
         addSpeechPack(sttSection,"Shruti Gujarati · English","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("gu"))
@@ -130,11 +131,11 @@ class SpeechDownloadsActivity : Activity() {
         }
         ttsSection.addView(label("TEXT TO VOICE",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
         addSpeechPack(ttsSection,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
-        addSpeechPack(list,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
-        addSpeechPack(list,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
+        addSpeechPack(ttsSection,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
+        addSpeechPack(ttsSection,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
         addSpeechPack(ttsSection,"iTantra VITS · Gujarati","Sherpa-ONNX · Mimic3/CMU-Indic · offline voice",SpeechModelCatalog.itantraVits("gu"))
-        addSpeechPack(list,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
-        addSpeechPack(list,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
+        addSpeechPack(ttsSection,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
+        addSpeechPack(ttsSection,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
         addSpeechPack(ttsSection,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
         // Keep the speech models near the top so they are easy to find without scrolling through chat-model cards.
         aiSection.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
@@ -221,7 +222,7 @@ class SpeechDownloadsActivity : Activity() {
             val updateDownloaded = qwenManager.updateDownloadComplete(model)
             val updateTested = qwenManager.updateTested(model)
             updateAction.visibility = if (snapshot.state == QwenModelManager.State.READY && updateDownloaded) View.VISIBLE else View.GONE
-            updateAction.text = if (updateTested) "Install Update" else "Test Update"
+            updateAction.text = if (updateTested) "Install Update" else "Verify & Install"
             updateAction.setOnClickListener {
                 if (updateTested) {
                     if (WakeWordAssistantService.isRunning) {
@@ -394,7 +395,6 @@ class SpeechDownloadsActivity : Activity() {
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
-        modelCard.addView(test)
         if (isWakeWord) { wakeActions.addView(editWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) }); wakeActions.addView(deleteWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) }); modelCard.addView(wakeActions) }
         test.setOnClickListener {
             when {
