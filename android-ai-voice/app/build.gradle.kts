@@ -79,11 +79,15 @@ android {
             version = "3.22.1"
         }
     }
-    sourceSets.getByName("main").jniLibs.srcDirs(
+    // Put the app-pinned ONNX Runtime native library first. Duix SDK ships a
+    // different libonnxruntime.so; pickFirst must resolve to this matching 1.28.2 copy.
+    sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(
+        layout.buildDirectory.dir("generated/ort-jni"),
+        layout.projectDirectory.dir("src/main/jniLibs"),
         layout.buildDirectory.dir("generated/wan-jni"),
         layout.buildDirectory.dir("generated/qwen3-jni"),
         layout.buildDirectory.dir("generated/qvac-jni")
-    )
+    ))
     packaging {
         jniLibs {
             // Wan is launched as a child process from nativeLibraryDir, so Android
@@ -337,6 +341,28 @@ val downloadOnnxRuntimeAar by tasks.registering {
 }
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadOnnxRuntimeAar)
+}
+
+// Extract the exact native lib paired with ONNX Runtime 1.28.2's Java/JNI bridge.
+// This explicit first-party jniLibs source wins over the incompatible Duix copy.
+val extractPinnedOrtNative by tasks.registering {
+    dependsOn(downloadOnnxRuntimeAar)
+    val output = layout.buildDirectory.file("generated/ort-jni/arm64-v8a/libonnxruntime.so")
+    outputs.file(output)
+    doLast {
+        val target = output.get().asFile
+        target.parentFile.mkdirs()
+        ZipFile(onnxRuntimeAar.asFile).use { aar ->
+            val entry = aar.getEntry("jni/arm64-v8a/libonnxruntime.so")
+                ?: error("Pinned ONNX Runtime AAR has no arm64-v8a libonnxruntime.so")
+            aar.getInputStream(entry).use { input -> target.outputStream().buffered().use { input.copyTo(it) } }
+        }
+        check(target.isFile && target.length() > 0L) { "Could not extract pinned ONNX Runtime native library." }
+        logger.lifecycle("Extracted pinned ONNX Runtime 1.28.2 arm64 native library ahead of Duix SDK libraries.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(extractPinnedOrtNative)
 }
 dependencies {
     // Declare the app-pinned ONNX Runtime before duix-sdk, which bundles a
