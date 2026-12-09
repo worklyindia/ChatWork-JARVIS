@@ -64,6 +64,21 @@ $history
 """.trimIndent()
     }
 
+    /**
+     * Reject provider replies that are almost certainly truncated rather than
+     * valid answers. Short acknowledgements remain allowed for short prompts.
+     */
+    fun isSuspiciouslyShortReply(prompt: String, answer: String): Boolean {
+        val promptLetters = prompt.codePoints().toArray().count { Character.isLetterOrDigit(it) }
+        val answerLetters = answer.codePoints().toArray().count { Character.isLetterOrDigit(it) }
+        return promptLetters >= 24 && answerLetters <= 2
+    }
+
+    fun incompleteReplyFallback(language: String): String = when (language) {
+        "gu" -> "માફ કરશો, જવાબ અધૂરો મળ્યો. કૃપા કરીને ફરી પૂછો."
+        "hi" -> "माफ़ कीजिए, जवाब अधूरा मिला। कृपया एक बार फिर पूछें।"
+        else -> "Sorry, the reply came back incomplete. Please try once more."
+    }
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
         var text = value
