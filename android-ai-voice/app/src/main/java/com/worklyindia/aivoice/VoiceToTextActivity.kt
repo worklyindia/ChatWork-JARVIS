@@ -183,6 +183,7 @@ class VoiceToTextActivity : Activity() {
                 val overlapSamples = if (isShruti) ShortArray(rate) else ShortArray(0)
                 val transcript = StringBuilder()
                 var previousChunkText = ""
+                var hasPreviousShrutiChunk = false
                 mic.startRecording()
                 while (recording) {
                     var count = 0
@@ -192,7 +193,7 @@ class VoiceToTextActivity : Activity() {
                         else if (read < 0) throw IllegalStateException("Microphone read failed ($read).")
                     }
                     if (count <= 0) continue
-                    val samples = if (isShruti && previousChunkText.isNotEmpty()) {
+                    val samples = if (isShruti && hasPreviousShrutiChunk) {
                         FloatArray(overlapSamples.size + count).also { combined ->
                             for (i in overlapSamples.indices) combined[i] = overlapSamples[i] / 32768f
                             for (i in 0 until count) combined[overlapSamples.size + i] = pcm[i] / 32768f
@@ -205,6 +206,7 @@ class VoiceToTextActivity : Activity() {
                         val keep = minOf(overlapSamples.size, count)
                         for (i in 0 until keep) overlapSamples[i] = pcm[count - keep + i]
                         previousChunkText = decoded
+                        hasPreviousShrutiChunk = true
                     }
                     val text = if (isShruti) {
                         // A one-second audio overlap may repeat a few leading words.
