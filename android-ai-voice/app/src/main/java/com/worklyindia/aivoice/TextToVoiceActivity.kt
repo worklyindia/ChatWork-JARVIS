@@ -295,7 +295,7 @@ class TextToVoiceActivity : Activity() {
         panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
         panel.addView(label("VOICE", 11, secondary, true))
         panel.addView(voiceSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        AlertDialog.Builder(this).setTitle("Text To Voice Settings").setView(panel).setPositiveButton("Done", null).show()
+        AlertDialog.Builder(this).setTitle("Text To Voice Settings").setView(panel).setPositiveButton("Done", null).create().also { dialog -> dialog.setOnDismissListener { panel.removeAllViews() }; dialog.show() }
     }
 
     private fun startSpeechInput() {
@@ -342,7 +342,7 @@ class TextToVoiceActivity : Activity() {
     private fun convert() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
-        val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id
+        val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
         if (model == "mobiletts") {
             val mobileLanguages = languages.getValue("mobiletts")
             val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
