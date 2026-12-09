@@ -2,10 +2,12 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -36,6 +38,8 @@ class VoiceToTextActivity : Activity() {
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
     private lateinit var fileName: TextView
+    private var audioPlayer: MediaPlayer? = null
+    private lateinit var audioControls: LinearLayout
     private lateinit var status: TextView
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
@@ -83,24 +87,19 @@ class VoiceToTextActivity : Activity() {
             text = "Voice To Text"; textSize = 18f; gravity = Gravity.CENTER_VERTICAL
             setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "⚙"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(ink)
+            contentDescription = "Speech settings"; isClickable = true
+            setOnClickListener { openSpeechSettings() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(36)) }
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val selectors = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-        fun selector(title: String, spinner: Spinner, weight: Float) {
-            val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            column.addView(label(title))
-            column.addView(spinner, LinearLayout.LayoutParams(-1, dp(48)))
-            selectors.addView(column, LinearLayout.LayoutParams(0, -2, weight).apply { marginEnd = dp(6) })
-        }
         modelSpinner = Spinner(this); modelSpinner.adapter = adapter(models)
         languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
-        selector("MODEL", modelSpinner, 1.35f)
-        selector("LANGUAGE", languageSpinner, 1f)
-        content.addView(selectors)
         modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshDownloadedLanguages(); refreshModelStatus() }
@@ -110,15 +109,22 @@ class VoiceToTextActivity : Activity() {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshModelStatus() }
         }
         content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
-        content.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose Audio File"; setOnClickListener { chooseAudio() } }), LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
-        fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); setPadding(0, dp(7), 0, dp(12)) }
-        content.addView(fileName)
-        val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
+        convertButton = Button(this).apply { text = "Converter Text"; isAllCaps = false; setOnClickListener { convertAudio() } }
+        audioActionRow.addView(JarvisUiStyle.styleButton(this, chooseButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(5) })
+        audioActionRow.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
+        content.addView(audioActionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); maxLines = 2 }
+        audioControls.addView(fileName, LinearLayout.LayoutParams(0, -2, 1f))
+        val playAudio = Button(this).apply { text = "▶"; isAllCaps = false; contentDescription = "Play selected audio"; setOnClickListener { playSelectedAudio() } }
+        val removeAudio = Button(this).apply { text = "✕"; isAllCaps = false; contentDescription = "Remove selected audio"; setOnClickListener { clearSelectedAudio() } }
+        audioControls.addView(JarvisUiStyle.styleButton(this, playAudio), LinearLayout.LayoutParams(dp(48), dp(44)))
+        audioControls.addView(JarvisUiStyle.styleButton(this, removeAudio), LinearLayout.LayoutParams(dp(48), dp(44)))
+        content.addView(audioControls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         micButton = Button(this).apply { text = "Start Live Microphone"; isAllCaps = false; setOnClickListener { if (recording) stopLiveMic() else startLiveMic() } }
-        convertButton = Button(this).apply { text = "Converter Test"; isAllCaps = false; setOnClickListener { convertAudio() } }
-        actionRow.addView(JarvisUiStyle.styleButton(this, micButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
-        actionRow.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
-        content.addView(actionRow, LinearLayout.LayoutParams(-1, dp(54)).apply { bottomMargin = dp(8) })
+        content.addView(JarvisUiStyle.styleButton(this, micButton), LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         status = TextView(this).apply { text = if (models.isEmpty()) "No downloaded speech model. Tap here to open Download Models." else "Select an audio file or start the live microphone."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true); isClickable = true; setOnClickListener { if (models.isEmpty()) startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }
         content.addView(status)
         content.addView(label("CONVERTED TEXT"))
@@ -291,8 +297,42 @@ class VoiceToTextActivity : Activity() {
         selectedAudio = uri
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
+        audioControls.visibility = View.VISIBLE
+        convertButton.isEnabled = models.isNotEmpty() && selectedLanguage() != null
         status.text = "Audio selected. It will be processed on this phone; no audio upload or internet is used."
         resultText.setText(""); copyButton.isEnabled = false
+    }
+
+    private fun playSelectedAudio() {
+        val uri = selectedAudio ?: return
+        runCatching {
+            audioPlayer?.release()
+            audioPlayer = MediaPlayer().apply {
+                setDataSource(this@VoiceToTextActivity, uri)
+                setOnPreparedListener { player -> player.start() }
+                setOnCompletionListener { player -> player.release(); audioPlayer = null }
+                prepareAsync()
+            }
+        }.onFailure { error -> status.text = "Audio playback failed: " + (error.message ?: "unknown error") }
+    }
+
+    private fun clearSelectedAudio() {
+        audioPlayer?.release(); audioPlayer = null
+        selectedAudio = null
+        audioControls.visibility = View.GONE
+        fileName.text = "No audio selected"
+        convertButton.isEnabled = false
+        resultText.setText(""); copyButton.isEnabled = false
+        status.text = "Choose an audio file or start the live microphone."
+    }
+
+    private fun openSpeechSettings() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
+        panel.addView(label("MODEL"))
+        panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        panel.addView(label("LANGUAGE"))
+        panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        AlertDialog.Builder(this).setTitle("Voice To Text Settings").setView(panel).setPositiveButton("Done", null).show()
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -485,7 +525,7 @@ class VoiceToTextActivity : Activity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    override fun onDestroy() { stopLiveMic(); worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { stopLiveMic(); audioPlayer?.release(); audioPlayer = null; worker.shutdownNow(); super.onDestroy() }
 
     companion object { private const val REQUEST_AUDIO = 2401; private const val REQUEST_MIC = 2402 }
 }
