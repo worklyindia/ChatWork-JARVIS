@@ -281,8 +281,10 @@ class TextToVoiceActivity : Activity() {
         if (!::modelStatus.isInitialized) return
         val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
         val ready = selectedModel == "mobiletts" || runCatching { isPackReady(selectedPack()) }.getOrDefault(false)
-        modelStatus.text = if (selectedModel == "mobiletts") "Using Android phone TTS · no model download required" else if (ready) "Downloaded model ready · offline conversion available" else "No downloaded model selected. Tap here to manage speech models."
-        modelStatus.isClickable = true
+        val showStatus = !ready
+        modelStatus.text = if (showStatus) "No downloaded model selected. Tap here to manage speech models." else ""
+        modelStatus.visibility = if (showStatus) View.VISIBLE else View.GONE
+        modelStatus.isClickable = showStatus
         convertButton.isEnabled = ready
         JarvisUiStyle.styleButton(this, convertButton)
     }
