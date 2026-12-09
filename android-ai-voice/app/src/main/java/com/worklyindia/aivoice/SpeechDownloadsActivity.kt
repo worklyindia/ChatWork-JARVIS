@@ -132,8 +132,7 @@ class SpeechDownloadsActivity : Activity() {
         val ttsSection = section("TTS")
         val aiSection = section("AI")
         val avatarSection = section("AVATAR")
-        avatarSection.addView(label("AI AVATAR · OFFLINE DIGITAL HUMAN",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
-        avatarSection.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
+        addInlineAvatarCatalog(avatarSection)
         wakeSection.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true))
         val wakePhraseLabel = JarvisSettingsStore.read(this).wakeWordPhrase.trim().ifBlank { "JARVIS" }
         addSpeechPack(wakeSection,"$wakePhraseLabel · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
