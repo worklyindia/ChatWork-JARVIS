@@ -158,7 +158,7 @@ class TextToVoiceActivity : Activity() {
                 setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
             }
             isVerticalScrollBarEnabled = true
-            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ val rect = android.graphics.Rect(0, 0, view.width, view.height); scroll.offsetDescendantRectToMyCoords(view, rect); scroll.requestChildRectangleOnScreen(view, rect, true) }, 350L) }
+            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
         }
         content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
         val speakTextButton=Button(this).apply {
@@ -530,6 +530,16 @@ class TextToVoiceActivity : Activity() {
 
     private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
     private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
+    /** Keep the focused editor above the IME while allowing the page to scroll. */
+    private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
+        if (!editor.isShown || !editor.hasFocus()) return
+        val rect = android.graphics.Rect(0, 0, editor.width, editor.height)
+        scroll.offsetDescendantRectToMyCoords(editor, rect)
+        val visibleBottom = scroll.scrollY + scroll.height - dp(20)
+        val target = if (rect.bottom > visibleBottom) rect.bottom - scroll.height + dp(28) else rect.top - dp(12)
+        if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
+    }
+
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
 
     companion object { private const val REQUEST_SPEECH_INPUT = 1401 }
