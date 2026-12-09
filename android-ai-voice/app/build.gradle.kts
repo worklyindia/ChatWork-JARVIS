@@ -86,8 +86,6 @@ android {
             // Wan is launched as a child process from nativeLibraryDir, so Android
             // must extract the executable instead of loading it only from the APK.
             useLegacyPackaging = true
-            // Sherpa and the ORT 1.28.2 AAR carry the same runtime version.
-            pickFirsts += setOf("**/libonnxruntime.so")
         }
     }
     bundle {
@@ -249,6 +247,42 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadSherpaOnnxAar)
 }
 
+// The Sherpa 2.0.3 JNI binary and the ONNX Runtime Java bridge must resolve
+// against one identical libonnxruntime.so. Keep the verified 1.28.2 native
+// runtime from the ORT AAR as the sole owner; strip only Sherpa's duplicate
+// copy while retaining libsherpa-onnx-jni.so and all model/runtime assets.
+val sanitizedSherpaAar = layout.buildDirectory.file("generated/sherpa/sherpa-onnx-2.0.3-no-ort.aar")
+val sanitizeSherpaAar by tasks.registering {
+    dependsOn(downloadSherpaOnnxAar)
+    inputs.file(sherpaOnnxAar)
+    outputs.file(sanitizedSherpaAar)
+    doLast {
+        val source = sherpaOnnxAar.asFile
+        val target = sanitizedSherpaAar.get().asFile
+        target.parentFile.mkdirs()
+        java.util.zip.ZipFile(source).use { input ->
+            java.util.zip.ZipOutputStream(target.outputStream().buffered()).use { output ->
+                val entries = input.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val normalized = entry.name.replace('\\\\', '/')
+                    val isDuplicateOrtRuntime = Regex("""^jni/[^/]+/libonnxruntime\\.so$""").matches(normalized)
+                    if (!isDuplicateOrtRuntime) {
+                        output.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                        if (!entry.isDirectory) input.getInputStream(entry).use { it.copyTo(output) }
+                        output.closeEntry()
+                    }
+                }
+            }
+        }
+        check(target.isFile && target.length() > 0L) { "Could not create sanitized Sherpa-ONNX AAR." }
+        logger.lifecycle("Prepared Sherpa-ONNX AAR using the single verified ONNX Runtime 1.28.2 native library.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(sanitizeSherpaAar)
+}
+
 // Sherpa-ONNX 2.0.3 uses the matching ONNX Runtime 1.28.2 runtime. Fetch the exact
 // Android AAR bundle (Java classes + matching JNI/native libraries) from the
 // sherpa-onnx maintainer release repository and verify its published SHA-256.
@@ -343,7 +377,7 @@ dependencies {
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
     // Official Sherpa Android text frontend; embeds its own espeak-ng data.
     // Use the checksum-verified official Sherpa Android AAR downloaded by preBuild.
-    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    implementation(files(sanitizedSherpaAar))
     // Piper phonemizer remains a separate Java/native dependency.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
