@@ -962,7 +962,7 @@ object InCallManager {
     // Never let queued digits leak to a newly active/second call.
     dtmfTargetCall = call
     // Telecom requires every play request to be paired with stopDtmfTone().
-    // Use a longer tone and pause to improve recognition by carrier IVR systems.
+    // Use a short standard DTMF burst and a clean inter-digit gap; very long tones can be ignored by some IVRs.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
         val targetCall = dtmfTargetCall ?: break
@@ -977,7 +977,7 @@ object InCallManager {
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
           _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
-          delay(700)
+          delay(180)
         } catch (e: Exception) {
           Log.e("InCallManager", "DTMF play request failed for digit " + nextDigit, e)
           _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " failed: Android Telecom rejected the tone request") }
@@ -986,14 +986,14 @@ object InCallManager {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
             if (telecomAcceptedToneRequest) {
-              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone command issued to Android Telecom · carrier/IVR receipt cannot be confirmed") }
+              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " sent to Android Telecom · check IVR response (carrier receipt is not exposed)") }
             }
           } catch (e: Exception) {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
             _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone stop failed · carrier response not confirmed") }
           }
         }
-        delay(250)
+        delay(220)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
         Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")
