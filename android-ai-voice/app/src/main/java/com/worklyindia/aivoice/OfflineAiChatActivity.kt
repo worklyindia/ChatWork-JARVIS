@@ -892,7 +892,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             val screenInspectionUnavailable =
                 screenContext.startsWith("LIVE SCREEN INSPECTION UNAVAILABLE:") ||
                 screenContext.startsWith("LIVE SCREEN INSPECTION FAILED:")
-            val answer = when {
+            val initialAnswer = when {
                 screenInspectionUnavailable -> screenContext
                 screenContext.isNotBlank() -> try {
                     statusOnUiThread("Analyzing the captured screen on this phone…")
@@ -940,6 +940,22 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 }
             }
+            val answer = if (JarvisSpeechText.isSuspiciouslyShortReply(prompt, initialAnswer)) {
+                statusOnUiThread("The AI reply looks incomplete. Retrying once…")
+                val retryPrompt = requestContextPrompt +
+                    "\n\nIMPORTANT RESPONSE CHECK: Your previous attempt returned only a one/two-character fragment. Answer the user's complete request in the required language and script. Return a complete, natural response; do not return a single letter or partial token."
+                val retried = runCatching {
+                    JarvisSettingsStore.generateReply(this, retryPrompt, JarvisSettingsStore.read(this)).trim()
+                }.getOrDefault("")
+                if (retried.isNotBlank() && !JarvisSpeechText.isSuspiciouslyShortReply(prompt, retried)) retried
+                else JarvisSpeechText.incompleteReplyFallback(
+                    when (JarvisSettingsStore.read(this).primaryLanguage) {
+                        "gu" -> "gu"
+                        "hi" -> "hi"
+                        else -> "en"
+                    }
+                )
+            } else initialAnswer
             val durationMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
             val elapsedSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
