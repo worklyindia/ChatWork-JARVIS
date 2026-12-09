@@ -39,14 +39,24 @@ internal object JarvisSimCallMediaGate {
         val inbound = valid.filter { it.direction == Direction.CALLER_TO_JARVIS }
         val outbound = valid.filter { it.direction == Direction.JARVIS_TO_CALLER }
         if (inbound.isEmpty()) {
-            return if (evidence.any { it.direction == Direction.CALLER_TO_JARVIS && it.passed }) {
-                Result.STALE_EVIDENCE
-            } else Result.MISSING_INBOUND
+            return if (evidence.any {
+                    it.direction == Direction.CALLER_TO_JARVIS &&
+                        it.passed &&
+                        it.deviceFingerprint == currentDeviceFingerprint &&
+                        it.androidSdk == currentAndroidSdk &&
+                        it.verifiedAtEpochMillis <= nowEpochMillis &&
+                        nowEpochMillis - it.verifiedAtEpochMillis > MAX_EVIDENCE_AGE_MILLIS
+                }) Result.STALE_EVIDENCE else Result.MISSING_INBOUND
         }
         if (outbound.isEmpty()) {
-            return if (evidence.any { it.direction == Direction.JARVIS_TO_CALLER && it.passed }) {
-                Result.STALE_EVIDENCE
-            } else Result.MISSING_OUTBOUND
+            return if (evidence.any {
+                    it.direction == Direction.JARVIS_TO_CALLER &&
+                        it.passed &&
+                        it.deviceFingerprint == currentDeviceFingerprint &&
+                        it.androidSdk == currentAndroidSdk &&
+                        it.verifiedAtEpochMillis <= nowEpochMillis &&
+                        nowEpochMillis - it.verifiedAtEpochMillis > MAX_EVIDENCE_AGE_MILLIS
+                }) Result.STALE_EVIDENCE else Result.MISSING_OUTBOUND
         }
         if (inbound.none { inEvidence ->
                 outbound.any { outEvidence -> outEvidence.route == inEvidence.route }
