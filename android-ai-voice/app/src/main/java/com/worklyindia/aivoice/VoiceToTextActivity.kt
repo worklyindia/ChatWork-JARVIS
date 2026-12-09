@@ -59,6 +59,7 @@ class VoiceToTextActivity : Activity() {
         super.onCreate(savedInstanceState)
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         languages = downloadedLanguages()
@@ -70,17 +71,24 @@ class VoiceToTextActivity : Activity() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)) }
         header.addView(TextView(this).apply {
-            text = "‹"; textSize = 36f; gravity = Gravity.CENTER; translationY = -dp(4).toFloat()
-            setTextColor(ink); contentDescription = "Back"; setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(42), dp(48)))
+            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
+            setTextColor(ink); contentDescription = "Back"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            isClickable = true; isFocusable = true
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
         header.addView(TextView(this).apply {
             text = "Voice To Text"; textSize = 18f; gravity = Gravity.CENTER_VERTICAL
             setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(28)) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(36)) }
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         content.addView(label("OFFLINE MODEL"))
@@ -99,24 +107,31 @@ class VoiceToTextActivity : Activity() {
         }
         content.addView(languageSpinner, fieldParams())
         content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
-        content.addView(Button(this).apply { text = "Download / Manage Speech Models"; isAllCaps = false; setOnClickListener { startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }, LinearLayout.LayoutParams(-1, dp(48)))
-        content.addView(Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }, LinearLayout.LayoutParams(-1, dp(50)))
+        content.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Download / Manage Speech Models"; setOnClickListener { startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
+        content.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose Audio File"; setOnClickListener { chooseAudio() } }), LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); setPadding(0, dp(7), 0, dp(12)) }
         content.addView(fileName)
         micButton = Button(this).apply { text = "Start Live Microphone"; isAllCaps = false; setOnClickListener { if (recording) stopLiveMic() else startLiveMic() } }
-        content.addView(micButton, LinearLayout.LayoutParams(-1, dp(50)))
+        content.addView(JarvisUiStyle.styleButton(this, micButton), LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(10) })
         convertButton = Button(this).apply { text = "Convert Offline"; isAllCaps = false; setOnClickListener { convertAudio() } }
-        content.addView(convertButton, LinearLayout.LayoutParams(-1, dp(52)))
+        content.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
         status = TextView(this).apply { text = "Select a downloaded speech model and an audio file."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true) }
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
             minLines = 7; maxLines = 18; gravity = Gravity.TOP; textSize = 16f
-            hint = "Your converted text will appear here…"; setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(surface); setTextColor(ink); setHintTextColor(muted)
+            hint = "Your converted text will appear here…"; setPadding(dp(14), dp(14), dp(14), dp(14))
+            setTextColor(ink); setHintTextColor(muted)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            isVerticalScrollBarEnabled = true
+            setOnFocusChangeListener { _, focused -> if (focused) scroll.post { scroll.smoothScrollTo(0, resultText.bottom) } }
         }
-        content.addView(resultText, LinearLayout.LayoutParams(-1, dp(210)))
+        content.addView(resultText, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(12) })
         copyButton = Button(this).apply { text = "Copy Text"; isAllCaps = false; isEnabled = false; setOnClickListener { copyResult() } }
-        content.addView(copyButton, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(JarvisUiStyle.styleButton(this, copyButton), LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(2) })
         setContentView(page)
     }
 
