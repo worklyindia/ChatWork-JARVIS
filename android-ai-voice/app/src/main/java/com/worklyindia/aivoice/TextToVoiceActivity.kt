@@ -90,6 +90,7 @@ class TextToVoiceActivity : Activity() {
         // Use the same stable, always-visible system bars as the Workly India app.
         // The page and its ScrollView are laid out below the status bar, never behind it.
         ChatWorkTheme.applyWindow(this)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = background
         window.navigationBarColor = background
         buildUi()
@@ -111,13 +112,19 @@ class TextToVoiceActivity : Activity() {
         }
         header.addView(TextView(this).apply {
             text = "‹"
-            textSize = 36f
+            textSize = 34f
             gravity = Gravity.CENTER
-            translationY = -dp(4).toFloat()
             setTextColor(primary)
             contentDescription = "Back"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            isClickable = true
+            isFocusable = true
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
         header.addView(TextView(this).apply {
             text = "Text To Voice"
             textSize = 18f
@@ -127,8 +134,8 @@ class TextToVoiceActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val scroll=ScrollView(this)
-        val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(16),dp(18),dp(24)) }
+        val scroll=ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
+        val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }
         scroll.addView(content)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         content.addView(label("MODEL",12,secondary,true))
@@ -146,16 +153,26 @@ class TextToVoiceActivity : Activity() {
         voiceSpinner=Spinner(this)
         content.addView(voiceSpinner)
         content.addView(label("TEXT",12,secondary,true))
-        textInput=EditText(this).apply { minLines=5; maxLines=10; gravity=Gravity.TOP; textSize=16f; hint="Type or paste text here"; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(surface); setTextColor(primary); setHintTextColor(secondary) }
-        content.addView(textInput,LinearLayout.LayoutParams(-1,dp(150)))
+        textInput=EditText(this).apply {
+            minLines=5; maxLines=10; gravity=Gravity.TOP; textSize=16f; hint="Type or paste text here"
+            setPadding(dp(14),dp(14),dp(14),dp(14)); setTextColor(primary); setHintTextColor(secondary)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            isVerticalScrollBarEnabled = true
+            setOnFocusChangeListener { _, focused -> if (focused) scroll.post { scroll.smoothScrollTo(0, textInput.bottom) } }
+        }
+        content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
         val speakTextButton=Button(this).apply {
             text="Speak Text"
             isAllCaps=false
             setOnClickListener { startSpeechInput() }
         }
-        content.addView(speakTextButton,LinearLayout.LayoutParams(-1,dp(46)))
+        content.addView(speakTextButton,LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin = dp(10) })
         convertButton=Button(this).apply { text="Convert To Voice"; isAllCaps=false; setOnClickListener { convert() } }
-        content.addView(convertButton,LinearLayout.LayoutParams(-1,dp(52)))
+        content.addView(convertButton,LinearLayout.LayoutParams(-1,dp(52)).apply { bottomMargin = dp(10) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
         playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
         saveButton=Button(this).apply { text="Download Audio"; isAllCaps=false; setOnClickListener { saveOutput() } }
@@ -166,6 +183,11 @@ class TextToVoiceActivity : Activity() {
         modelSpinner.onItemSelectedListener=selectionListener { updateModel() }
         languageSpinner.onItemSelectedListener=selectionListener { updateLanguage() }
         setContentView(page)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::modelSpinner.isInitialized) updateModel()
     }
 
     private lateinit var resultActions: LinearLayout
