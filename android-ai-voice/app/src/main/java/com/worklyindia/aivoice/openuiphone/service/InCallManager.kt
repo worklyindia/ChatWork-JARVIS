@@ -1038,7 +1038,7 @@ object InCallManager {
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
             if (telecomAcceptedToneRequest && dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
               _activeCall.update {
-                it?.copy(dtmfStatus = "Key " + nextDigit + " tone request sent to Android Telecom. IVR receipt is not confirmed; if the menu did not advance, retry once.")
+                it?.copy(dtmfStatus = "Key " + nextDigit + " pressed · Android Telecom tone request returned. IVR response is not available to ChatWork.")
               }
             }
           } catch (error: Exception) {
