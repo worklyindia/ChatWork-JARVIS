@@ -67,17 +67,15 @@ class ShrutiEngine(modelDirectory: File, threads: Int = 2) : AutoCloseable {
         if (samples16k.isEmpty()) return
         val chunkSamples = CHUNK_SECONDS * SAMPLE_RATE
         val strideSamples = chunkSamples - OVERLAP_SECONDS * SAMPLE_RATE
-        val total = ((samples16k.size - 1) / strideSamples) + 1
+        val total = ((maxOf(0, samples16k.size - chunkSamples) + strideSamples - 1) / strideSamples) + 1
         var previousText = ""
         var start = 0
         for (index in 0 until total) {
             val end = minOf(start + chunkSamples, samples16k.size)
             val decoded = decode(samples16k.copyOfRange(start, end))
             val text = if (index == 0) decoded else removeLeadingOverlap(previousText, decoded)
-            if (text.isNotBlank()) {
-                onChunk(text, index + 1, total)
-                previousText = decoded
-            }
+            if (text.isNotBlank()) onChunk(text, index + 1, total)
+            previousText = decoded
             if (end == samples16k.size) break
             start = end - OVERLAP_SECONDS * SAMPLE_RATE
         }
