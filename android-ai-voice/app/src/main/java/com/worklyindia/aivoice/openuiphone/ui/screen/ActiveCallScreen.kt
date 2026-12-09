@@ -121,6 +121,9 @@ fun ActiveCallScreen(
   var contactSearch by remember { mutableStateOf("") }
   var showMoreMenu by remember { mutableStateOf(false) }
   var showContactDetailsDialog by remember { mutableStateOf(false) }
+  var showConnectedCallsSheet by remember { mutableStateOf(false) }
+  var connectedCallDetails by remember { mutableStateOf<List<InCallManager.ConnectedCallInfo>>(emptyList()) }
+  var selectedCallInfo by remember { mutableStateOf<InCallManager.ConnectedCallInfo?>(null) }
   var viewContactItem by remember { mutableStateOf<ContactItem?>(null) }
   val isM3E = LocalAppThemeMode.current == AppThemeMode.MATERIAL_3_EXPRESSIVE
   var showAudioRoutePicker by remember { mutableStateOf(false) }
@@ -471,15 +474,16 @@ fun ActiveCallScreen(
               .clip(RoundedCornerShape(12.dp))
               .clickable {
                 showMoreMenu = false
-                val contact = runCatching {
-                  com.worklyindia.aivoice.openuiphone.repository.ContactsRepository.findContactForNumber(context, call.number)
-                }.getOrNull()
-                if (contact != null) {
-                  // Open the same in-app contact detail/photo page used by the Contacts tab.
-                  viewContactItem = contact
-                } else {
-                  showContactDetailsDialog = true
+                connectedCallDetails = InCallManager.connectedCallDetails(context)
+                if (connectedCallDetails.isEmpty()) {
+                  selectedCallInfo = InCallManager.ConnectedCallInfo(
+                    number = call.number,
+                    name = call.name,
+                    stateLabel = "Connected",
+                    phoneAccountLabel = ""
+                  )
                 }
+                showConnectedCallsSheet = true
               }
               .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -528,6 +532,53 @@ fun ActiveCallScreen(
           }
 
           Spacer(modifier = Modifier.height(24.dp))
+        }
+      }
+    }
+
+    if (showConnectedCallsSheet) {
+      ModalBottomSheet(
+        onDismissRequest = { showConnectedCallsSheet = false },
+        containerColor = MaterialTheme.colorScheme.background
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+          Text(
+            text = "Connected call details",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 12.dp)
+          )
+          val entries = connectedCallDetails.ifEmpty {
+            listOf(InCallManager.ConnectedCallInfo(call.number, call.name, "Connected", ""))
+          }
+          entries.forEachIndexed { index, entry ->
+            Row(
+              modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .clickable {
+                  selectedCallInfo = entry
+                  showConnectedCallsSheet = false
+                  val contact = runCatching {
+                    com.worklyindia.aivoice.openuiphone.repository.ContactsRepository.findContactForNumber(context, entry.number)
+                  }.getOrNull()
+                  if (contact != null) viewContactItem = contact else showContactDetailsDialog = true
+                }
+                .padding(vertical = 14.dp, horizontal = 8.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+              Spacer(Modifier.width(14.dp))
+              Column(Modifier.weight(1f)) {
+                Text(entry.name.ifBlank { entry.number }, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(entry.number, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(entry.stateLabel + if (entry.phoneAccountLabel.isNotBlank()) " · SIM ${entry.phoneAccountLabel}" else "", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+              }
+            }
+            if (index < entries.lastIndex) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+          }
+          Spacer(Modifier.height(20.dp))
         }
       }
     }
@@ -675,11 +726,11 @@ fun ActiveCallScreen(
     }
     if (showContactDetailsDialog) {
       ContactDetailsDialog(
-        name = call.name,
-        number = call.number,
-        phoneType = call.phoneType,
-        photoBitmap = photoBitmap,
-        onDismiss = { showContactDetailsDialog = false }
+        name = selectedCallInfo?.name ?: call.name,
+        number = selectedCallInfo?.number ?: call.number,
+        phoneType = selectedCallInfo?.stateLabel ?: call.phoneType,
+        photoBitmap = if (selectedCallInfo?.number == null || selectedCallInfo?.number == call.number) photoBitmap else null,
+        onDismiss = { showContactDetailsDialog = false; selectedCallInfo = null }
       )
     }
   }
