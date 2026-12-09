@@ -182,13 +182,13 @@ class VoiceToTextActivity : Activity() {
                 recorder = mic
                 check(mic.state == AudioRecord.STATE_INITIALIZED) { "Android could not open the microphone." }
                 activeRecorder = mic
-                // Shruti is an offline Moonshine recognizer, not a word-by-word streaming model.
-                // Use phrase-sized windows and a short overlap instead of resetting its context every 5 seconds.
+                // Both offline engines process short rolling windows. A one-second overlap
+                // preserves words at chunk boundaries while updating the transcript about every five seconds.
                 val pcm = ShortArray(rate * 5)
                 val overlapSamples = ShortArray(rate)
                 val transcript = StringBuilder()
                 var previousChunkText = ""
-                var hasPreviousShrutiChunk = false
+                var hasPreviousChunk = false
                 mic.startRecording()
                 while (recording) {
                     var count = 0
@@ -198,7 +198,7 @@ class VoiceToTextActivity : Activity() {
                         else if (read < 0) throw IllegalStateException("Microphone read failed ($read).")
                     }
                     if (count <= 0) continue
-                    val samples = if (hasPreviousShrutiChunk) {
+                    val samples = if (hasPreviousChunk) {
                         FloatArray(overlapSamples.size + count).also { combined ->
                             for (i in overlapSamples.indices) combined[i] = overlapSamples[i] / 32768f
                             for (i in 0 until count) combined[overlapSamples.size + i] = pcm[i] / 32768f
@@ -210,11 +210,9 @@ class VoiceToTextActivity : Activity() {
                     val keep = minOf(overlapSamples.size, count)
                     for (i in 0 until keep) overlapSamples[i] = pcm[count - keep + i]
                     previousChunkText = decoded
-                    hasPreviousShrutiChunk = true
-                    val text = if (isShruti) {
-                        // A one-second audio overlap may repeat a few leading words.
-                        removeTranscriptOverlap(previousText, decoded)
-                    } else decoded
+                    hasPreviousChunk = true
+                    // The rolling audio overlap may repeat leading words for either engine.
+                    val text = removeTranscriptOverlap(previousText, decoded)
                     if (text.isNotBlank()) {
                         if (transcript.isNotEmpty()) transcript.append(" ")
                         transcript.append(text)
