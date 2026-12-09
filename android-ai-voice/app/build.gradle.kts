@@ -266,7 +266,7 @@ val sanitizeSherpaAar by tasks.registering {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     val normalized = entry.name.replace('\\\\', '/')
-                    val isDuplicateOrtRuntime = Regex("""^jni/[^/]+/libonnxruntime\\.so$""").matches(normalized)
+                    val isDuplicateOrtRuntime = Regex("""^jni/[^/]+/libonnxruntime\.so$""").matches(normalized)
                     if (!isDuplicateOrtRuntime) {
                         output.putNextEntry(java.util.zip.ZipEntry(entry.name))
                         if (!entry.isDirectory) input.getInputStream(entry).use { it.copyTo(output) }
