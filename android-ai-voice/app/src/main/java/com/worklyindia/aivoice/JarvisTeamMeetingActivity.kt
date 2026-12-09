@@ -322,6 +322,18 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
 
     val meetingDark = isSystemInDarkTheme()
     val meetingBackground = if (meetingDark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
+    val meetingView = LocalView.current
+    SideEffect {
+        val window = (meetingView.context as? android.app.Activity)?.window
+        if (window != null) {
+            @Suppress("DEPRECATION")
+            run {
+                window.statusBarColor = if (meetingDark) android.graphics.Color.rgb(14, 16, 19)
+                    else android.graphics.Color.rgb(242, 242, 239)
+            }
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !meetingDark
+        }
+    }
     Surface(Modifier.fillMaxSize(), color = meetingBackground) {
         Box(Modifier.fillMaxSize().background(meetingBackground)) {
             ChatWorkAmbientBackground(dark = meetingDark, modifier = Modifier.fillMaxSize())
