@@ -112,6 +112,7 @@ class VoiceToTextActivity : Activity() {
         convertButton = Button(this).apply { text = "Convert Offline"; isAllCaps = false; setOnClickListener { convertAudio() } }
         content.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
         status = TextView(this).apply { text = "Select a downloaded speech model and an audio file."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true) }
+        content.addView(status)
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
             minLines = 7; maxLines = 18; gravity = Gravity.TOP; textSize = 16f
@@ -123,7 +124,7 @@ class VoiceToTextActivity : Activity() {
                 setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
             }
             isVerticalScrollBarEnabled = true
-            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ val rect = android.graphics.Rect(0, 0, view.width, view.height); scroll.offsetDescendantRectToMyCoords(view, rect); scroll.requestChildRectangleOnScreen(view, rect, true) }, 350L) }
+            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
         }
         content.addView(resultText, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(12) })
         copyButton = Button(this).apply { text = "Copy Text"; isAllCaps = false; isEnabled = false; setOnClickListener { copyResult() } }
@@ -327,7 +328,19 @@ class VoiceToTextActivity : Activity() {
         val pack = if (isShruti) SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
         val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull()
         val ready = if (isShruti) snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && pack.files.all { File(speechManager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } } else snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && OfflineSpeechEngineFactory.isReady(this, pack)
-        status.text = if (ready) "" else if (isShruti) "Shruti ${choice.label} is not downloaded. Open Download Models and download the matching Shruti pack first (~54 MB)." else "Model not downloaded for ${choice.label}. Open Download Models and download AI4Bharat IndicConformer INT8 · ${choice.label} first (about ${pack.totalBytes / 1_000_000} MB)."
+        val state = snapshot?.state ?: SpeechPackDownloadManager.State.NOT_DOWNLOADED
+        status.text = when {
+            ready -> if (selectedAudio == null) "Model ready · choose an audio file or start the live microphone." else "Model ready · offline conversion is available."
+            state == SpeechPackDownloadManager.State.RUNNING -> "Downloading ${choice.label} · ${snapshot?.percent}% · ${snapshot?.downloadedBytes?.div(1_000_000)} / ${snapshot?.totalBytes?.div(1_000_000)} MB"
+            state == SpeechPackDownloadManager.State.PENDING -> "Download queued · ${choice.label}"
+            state == SpeechPackDownloadManager.State.PAUSED -> "Download paused · waiting for network"
+            state == SpeechPackDownloadManager.State.FAILED -> "Download failed · open Download Models and retry ${choice.label}."
+            isShruti -> "Shruti ${choice.label} is not downloaded. Open Download Models and download the matching Shruti pack first (~54 MB)."
+            else -> "Model not downloaded for ${choice.label}. Open Download Models and download AI4Bharat IndicConformer INT8 · ${choice.label} first (about ${pack.totalBytes / 1_000_000} MB)."
+        }
+        if (state == SpeechPackDownloadManager.State.RUNNING || state == SpeechPackDownloadManager.State.PENDING || state == SpeechPackDownloadManager.State.PAUSED) {
+            status.postDelayed({ if (!isFinishing && !recording) refreshModelStatus() }, 1000L)
+        }
         convertButton.isEnabled = ready && selectedAudio != null
     }
 
@@ -428,6 +441,16 @@ class VoiceToTextActivity : Activity() {
     }
     private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
     private fun <T> adapter(items: List<T>) = ArrayAdapter(this, android.R.layout.simple_spinner_item, items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    /** Keep the focused editor above the IME while allowing the page to scroll. */
+    private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
+        if (!editor.isShown || !editor.hasFocus()) return
+        val rect = android.graphics.Rect(0, 0, editor.width, editor.height)
+        scroll.offsetDescendantRectToMyCoords(editor, rect)
+        val visibleBottom = scroll.scrollY + scroll.height - dp(20)
+        val target = if (rect.bottom > visibleBottom) rect.bottom - scroll.height + dp(28) else rect.top - dp(12)
+        if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     override fun onDestroy() { stopLiveMic(); worker.shutdownNow(); super.onDestroy() }
 
