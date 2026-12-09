@@ -44,7 +44,6 @@ class VoiceToTextActivity : Activity() {
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
     private lateinit var copyButton: Button
-    private lateinit var micButton: Button
     @Volatile private var recording = false
     @Volatile private var activeRecorder: AudioRecord? = null
     private val allModels = listOf(Choice("AI4Bharat IndicConformer INT8", "indicconformer"), Choice("Shruti · Offline", "shruti"))
@@ -123,7 +122,7 @@ class VoiceToTextActivity : Activity() {
         audioControls.addView(JarvisUiStyle.styleButton(this, playAudio), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
         audioControls.addView(JarvisUiStyle.styleButton(this, removeAudio), LinearLayout.LayoutParams(dp(44), dp(44)))
         content.addView(audioControls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
-        status = TextView(this).apply { text = if (models.isEmpty()) "No downloaded speech model. Tap here to open Download Models." else "Select an audio file or start the live microphone."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true); isClickable = true; setOnClickListener { if (models.isEmpty()) startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }
+        status = TextView(this).apply { text = if (models.isEmpty()) "No downloaded speech model. Tap here to open Download Models." else "Choose an audio file to convert it to text."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true); isClickable = true; setOnClickListener { if (models.isEmpty()) startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }
         content.addView(status)
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
@@ -159,7 +158,6 @@ class VoiceToTextActivity : Activity() {
         else OfflineSpeechEngineFactory.isReady(this, pack)
         if (!ready) { status.text = "Download the selected offline model before using the microphone."; return }
         recording = true
-        micButton.text = "Stop Live Microphone"
         modelSpinner.isEnabled = false
         languageSpinner.isEnabled = false
         convertButton.isEnabled = false
@@ -243,7 +241,6 @@ class VoiceToTextActivity : Activity() {
                 if (reserved) JarvisRuntimeArbiter.releaseSpeech()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        micButton.text = "Start Live Microphone"
                         modelSpinner.isEnabled = true
                         languageSpinner.isEnabled = true
                         convertButton.isEnabled = selectedAudio != null
@@ -382,9 +379,7 @@ class VoiceToTextActivity : Activity() {
         if (models.isEmpty() || languages.isEmpty()) {
             status.text = "No downloaded speech model or language is available. Tap here to open Download Models."
             convertButton.isEnabled = false
-            micButton.isEnabled = false
         } else {
-            micButton.isEnabled = true
         }
     }
 
@@ -416,7 +411,6 @@ class VoiceToTextActivity : Activity() {
         }
         convertButton.isEnabled = ready && selectedAudio != null
         JarvisUiStyle.styleButton(this, convertButton)
-        JarvisUiStyle.styleButton(this, micButton)
     }
 
     private fun convertAudio() {
@@ -527,7 +521,7 @@ class VoiceToTextActivity : Activity() {
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    override fun onDestroy() { stopLiveMic(); audioPlayer?.release(); audioPlayer = null; worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { recording = false; runCatching { activeRecorder?.stop() }; runCatching { activeRecorder?.release() }; activeRecorder = null; audioPlayer?.release(); audioPlayer = null; worker.shutdownNow(); super.onDestroy() }
 
     companion object { private const val REQUEST_AUDIO = 2401; private const val REQUEST_MIC = 2402 }
 }
