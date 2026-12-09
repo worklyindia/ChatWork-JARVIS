@@ -50,7 +50,7 @@ class SpeechDownloadsActivity : Activity() {
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
-    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; if (rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
+    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); val pendingAvatar = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE).getString("pending_id","").orEmpty().isNotBlank(); if (pendingAvatar || rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -985,6 +985,107 @@ class SpeechDownloadsActivity : Activity() {
             .show()
     }
 
+    private data class InlineAvatar(val id: String, val name: String, val sizeMb: Int, val url: String)
+    private val inlineAvatars = listOf(
+        InlineAvatar("yiyao","Yi Yao",271,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"),
+        InlineAvatar("sophie","Sophie",45,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"),
+        InlineAvatar("murongxiao","Mu Rong Xiao",397,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"),
+        InlineAvatar("coldflame","Cold Flame",149,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193451931/lengyan_20240407.zip"),
+        InlineAvatar("amelia","Amelia",408,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193625986/amelia_20240411.zip"),
+        InlineAvatar("zhaoya","Zhao Ya",111,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194234727/zhaoya_20240411.zip"),
+        InlineAvatar("xinyan","Xin Yan",401,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194373660/xinyan_20240411.zip"),
+        InlineAvatar("xiaoxuan","Xiao Xuan",356,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194313414/xiaoxuan_20240418.zip"),
+        InlineAvatar("siyao","Si Yao",410,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194450521/siyao_20240418.zip"),
+        InlineAvatar("shiya","Shi Ya",61,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194516880/shiya_20240409.zip"),
+        InlineAvatar("dearsister","Dear Sister",58,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194007931/bendi1_0329.zip")
+    )
+    private val avatarPrefs by lazy { getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE) }
+    private val avatarStates = linkedMapOf<String, TextView>()
+    private val avatarActions = linkedMapOf<String, Button>()
+    private fun avatarFile(id: String) = File(getExternalFilesDir("avatar_models"), "$id.zip")
+
+    private fun addInlineAvatarCatalog(parent: LinearLayout) {
+        parent.addView(label("Choose one human avatar · download one model only",14,secondary,false))
+        parent.addView(label("6 GB RAM device: real-time avatar rendering may be slower. Downloading a model does not itself connect the rendering engine.",12,secondary,false))
+        inlineAvatars.forEach { avatar ->
+            val item = card(parent, avatar.name, "")
+            item.addView(label("${avatar.sizeMb} MB · Offline human avatar",13,secondary,false))
+            val state = label("",12,secondary,false)
+            val action = JarvisUiStyle.styleButton(this, Button(this).apply { isAllCaps = false; minHeight = dp(46) })
+            avatarStates[avatar.id] = state
+            avatarActions[avatar.id] = action
+            item.addView(state)
+            item.addView(action,LinearLayout.LayoutParams(-1,dp(46)))
+            action.setOnClickListener { onInlineAvatarAction(avatar) }
+        }
+        refreshInlineAvatarCards()
+    }
+
+    private fun onInlineAvatarAction(avatar: InlineAvatar) {
+        val file = avatarFile(avatar.id)
+        val installed = avatarPrefs.getString("downloaded_id","").orEmpty()
+        val active = avatarPrefs.getString("active_id","").orEmpty()
+        if (file.isFile && file.length() > 10_000L) {
+            if (active == avatar.id) avatarPrefs.edit().putString("active_id","").apply()
+            else avatarPrefs.edit().putString("downloaded_id",avatar.id).putString("active_id",avatar.id).apply()
+            refreshInlineAvatarCards()
+            Toast.makeText(this, if (active == avatar.id) "Avatar turned off." else "${avatar.name} selected for Video Call.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val oldName = inlineAvatars.firstOrNull { it.id == installed }?.name
+        val prompt = if (oldName != null) "Only one avatar is kept. Downloading ${avatar.name} will replace $oldName." else "Download ${avatar.name} (${avatar.sizeMb} MB)? Other avatars will not be downloaded."
+        AlertDialog.Builder(this).setTitle("Download ${avatar.name}?").setMessage(prompt)
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Download") { _,_ ->
+                val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val request = android.app.DownloadManager.Request(Uri.parse(avatar.url)).apply {
+                    setTitle("ChatWork Avatar · ${avatar.name}")
+                    setDescription("Downloading one selected human avatar")
+                    setAllowedOverMetered(true); setAllowedOverRoaming(false)
+                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+                    setDestinationInExternalFilesDir(this@SpeechDownloadsActivity,"avatar_models","${avatar.id}.zip")
+                }
+                val id = manager.enqueue(request)
+                avatarPrefs.edit().putLong("download_id",id).putString("pending_id",avatar.id).putString("replace_id",installed).apply()
+                refreshInlineAvatarCards()
+                handler.removeCallbacks(poll); handler.post(poll)
+            }.show()
+    }
+
+    private fun refreshInlineAvatarCards() {
+        if (avatarStates.isEmpty()) return
+        val pending = avatarPrefs.getString("pending_id","").orEmpty()
+        val id = avatarPrefs.getLong("download_id",-1L)
+        val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val downloadStatus = if (id >= 0L) runCatching {
+            manager.query(android.app.DownloadManager.Query().setFilterById(id)).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) else -1
+            }
+        }.getOrDefault(-1) else -1
+        if (pending.isNotBlank() && downloadStatus == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+            if (avatarFile(pending).length() > 10_000L) {
+                val previous = avatarPrefs.getString("replace_id","").orEmpty()
+                if (previous.isNotBlank() && previous != pending) avatarFile(previous).delete()
+                avatarPrefs.edit().putString("downloaded_id",pending).putString("active_id",pending).putString("pending_id","").remove("replace_id").apply()
+                Toast.makeText(this,"Avatar downloaded and selected.",Toast.LENGTH_LONG).show()
+            } else avatarPrefs.edit().putString("pending_id","").apply()
+        } else if (pending.isNotBlank() && downloadStatus == android.app.DownloadManager.STATUS_FAILED) {
+            avatarPrefs.edit().putString("pending_id","").apply()
+            Toast.makeText(this,"Avatar download failed. Please retry.",Toast.LENGTH_LONG).show()
+        }
+        val active = avatarPrefs.getString("active_id","").orEmpty()
+        val currentPending = avatarPrefs.getString("pending_id","").orEmpty()
+        inlineAvatars.forEach { avatar ->
+            val fileReady = avatarFile(avatar.id).isFile && avatarFile(avatar.id).length() > 10_000L
+            val state = avatarStates[avatar.id] ?: return@forEach
+            val button = avatarActions[avatar.id] ?: return@forEach
+            val running = currentPending == avatar.id && downloadStatus == android.app.DownloadManager.STATUS_RUNNING
+            state.text = when { running -> "Downloading…"; fileReady && active == avatar.id -> "Downloaded · Active"; fileReady -> "Downloaded · Ready"; else -> "Not downloaded" }
+            button.text = when { running -> "Downloading…"; fileReady && active == avatar.id -> "Turn Avatar Off"; fileReady -> "Set Active Avatar"; else -> "Download · ${avatar.sizeMb} MB" }
+            button.isEnabled = !running
+        }
+    }
+
     private fun statusToast(message:String) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show() }
 
     private fun withNetworkChoice(action:(Boolean)->Unit) {
@@ -994,7 +1095,7 @@ class SpeechDownloadsActivity : Activity() {
             .edit().putBoolean("allow_mobile_data", true).apply()
         action(true)
     }
-    private fun refreshAll() { rows.forEach { it.refresh() }; handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
+    private fun refreshAll() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
     private fun card(parent:LinearLayout,title:String,subtitle:String):LinearLayout {
         val stroke = if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt()
         val c=LinearLayout(this).apply {
