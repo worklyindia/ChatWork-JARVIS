@@ -200,14 +200,15 @@ class VoiceToTextActivity : Activity() {
                     } else FloatArray(count) { pcm[it] / 32768f }
                     val decoded = if (isShruti) shruti!!.decode(samples) else indic!!.transcribe(samples)
                     samples.fill(0f)
+                    val previousText = previousChunkText
                     if (isShruti) {
-                        previousChunkText = decoded
                         val keep = minOf(overlapSamples.size, count)
                         for (i in 0 until keep) overlapSamples[i] = pcm[count - keep + i]
+                        previousChunkText = decoded
                     }
                     val text = if (isShruti) {
                         // A one-second audio overlap may repeat a few leading words.
-                        removeTranscriptOverlap(previousChunkText, decoded)
+                        removeTranscriptOverlap(previousText, decoded)
                     } else decoded
                     if (text.isNotBlank()) {
                         if (transcript.isNotEmpty()) transcript.append(" ")
