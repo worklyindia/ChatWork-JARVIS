@@ -318,7 +318,7 @@ class VoiceToTextActivity : Activity() {
     }
 
     private fun downloadedLanguages(): List<Choice> {
-        val model = models.getOrNull(modelSpinner.selectedItemPosition)?.value ?: return emptyList()
+        val model = (if (::modelSpinner.isInitialized) models.getOrNull(modelSpinner.selectedItemPosition)?.value else models.firstOrNull()?.value) ?: return emptyList()
         val candidates = if (model == "shruti") listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu")) else supportedLanguages
         return candidates.filter { choice -> isSpeechPackReady(packFor(model, choice.value), model == "shruti") }
     }
