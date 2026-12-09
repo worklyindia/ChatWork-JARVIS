@@ -67,10 +67,8 @@ object InCallManager {
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
   private var dtmfTargetCall: Call? = null
-  private companion object {
-    const val DTMF_TONE_DURATION_MS = 260L
-    const val DTMF_INTER_DIGIT_GAP_MS = 300L
-  }
+  private const val DTMF_TONE_DURATION_MS = 260L
+  private const val DTMF_INTER_DIGIT_GAP_MS = 300L
   // DTMF commands must be serialized: Telecom forwards play/stop in call order.
   private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
@@ -1021,15 +1019,17 @@ object InCallManager {
           try {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
-            if (telecomAcceptedToneRequest) {
+            if (telecomAcceptedToneRequest && dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
               _activeCall.update {
                 it?.copy(dtmfStatus = "Key " + nextDigit + " tone sent. If the IVR menu did not advance, tap the key again.")
               }
             }
           } catch (error: Exception) {
             Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, error)
-            _activeCall.update {
-              it?.copy(dtmfStatus = "Key " + nextDigit + " tone could not be stopped cleanly. Check the IVR before retrying.")
+            if (dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
+              _activeCall.update {
+                it?.copy(dtmfStatus = "Key " + nextDigit + " tone could not be stopped cleanly. Check the IVR before retrying.")
+              }
             }
           }
         }
