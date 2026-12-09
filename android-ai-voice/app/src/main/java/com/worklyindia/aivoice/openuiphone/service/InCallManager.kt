@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.OutcomeReceiver
 import android.os.PowerManager
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.CallEndpoint
@@ -1003,11 +1004,23 @@ object InCallManager {
         try {
           targetCall.playDtmfTone(nextDigit)
           telecomAcceptedToneRequest = true
+          val audioManager = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+          val dtmfVolume = runCatching { audioManager?.getStreamVolume(AudioManager.STREAM_DTMF) }.getOrNull()
+          val dtmfMaxVolume = runCatching { audioManager?.getStreamMaxVolume(AudioManager.STREAM_DTMF) }.getOrNull()
+          val localDtmfSetting = appContext?.let { ctx ->
+            runCatching { Settings.System.getInt(ctx.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, 1) }.getOrNull()
+          }
           Log.i("InCallManager", "DTMF play request issued: digit=" + nextDigit +
             ", callState=" + targetCall.state +
             ", callCapabilities=" + targetCall.details?.callCapabilities +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id +
-            ", telecomCallCount=" + runCatching { callService?.calls?.size }.getOrNull())
+            ", telecomCallCount=" + runCatching { callService?.calls?.size }.getOrNull() +
+            ", audioMode=" + runCatching { audioManager?.mode }.getOrNull() +
+            ", audioRoute=" + _activeCall.value?.audioRouteName +
+            ", speakerOn=" + _activeCall.value?.isSpeakerOn +
+            ", bluetoothOn=" + _activeCall.value?.isBluetoothConnected +
+            ", dtmfStreamVolume=" + dtmfVolume + "/" + dtmfMaxVolume +
+            ", systemDtmfToneSetting=" + localDtmfSetting)
           _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
           delay(DTMF_TONE_DURATION_MS)
         } catch (cancelled: CancellationException) {
