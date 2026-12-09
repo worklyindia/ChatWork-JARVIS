@@ -870,19 +870,23 @@ private fun InCallDtmfDialpad(
         }
       }
 
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(44.dp)
-          .padding(vertical = 4.dp),
-        contentAlignment = Alignment.Center
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
       ) {
         Text(
-          text = dtmfDigits,
-          color = if (dtmfDigits.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-          fontSize = 24.sp,
-          fontWeight = FontWeight.Bold,
+          text = if (dtmfDigits.isNotEmpty()) "Last key pressed: ${dtmfDigits.last()}" else "No IVR key pressed yet",
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          fontSize = 12.sp,
           textAlign = TextAlign.Center
+        )
+        Text(
+          text = dtmfDigits.ifEmpty { "—" },
+          color = if (dtmfDigits.isNotEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+          fontSize = 26.sp,
+          fontWeight = FontWeight.Bold,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(top = 4.dp)
         )
       }
 
