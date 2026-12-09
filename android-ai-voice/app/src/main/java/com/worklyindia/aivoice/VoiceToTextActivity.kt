@@ -50,7 +50,7 @@ class VoiceToTextActivity : Activity() {
         "en" to "English"
     ).map { Choice(it.second, it.first) }
     private var languages: List<Choice> = supportedLanguages
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
+    private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val ink get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val muted get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
