@@ -365,12 +365,21 @@ class VoiceToTextActivity : Activity() {
                 stage = "offline speech model loading"
                 stage = "speech recognition"
                 val transcript = if (isShruti) {
-                    val engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
+                    check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+                        "Shruti is waiting for device resources. Close other local AI models and retry when at least 768 MB RAM is available and the phone is cool."
+                    }
+                    var engine: ShrutiEngine? = null
                     val combined = StringBuilder()
-                    try { engine.transcribeLong(decodedSamples) { chunk, index, total ->
-                        if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                        runOnUiThread { if (!isFinishing && !isDestroyed) { resultText.setText(combined.toString()); status.text = "Shruti transcription · $index/$total audio sections" } }
-                    } } finally { engine.close() }
+                    try {
+                        engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
+                        engine.transcribeLong(decodedSamples) { chunk, index, total ->
+                            if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { resultText.setText(combined.toString()); status.text = "Shruti transcription · $index/$total audio sections" } }
+                        }
+                    } finally {
+                        runCatching { engine?.close() }
+                        JarvisRuntimeArbiter.releaseSpeech()
+                    }
                     combined.toString()
                 } else { val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language); try { engine.transcribe(decodedSamples) } finally { engine.close() } }
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
