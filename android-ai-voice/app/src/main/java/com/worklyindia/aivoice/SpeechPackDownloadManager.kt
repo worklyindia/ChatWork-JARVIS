@@ -39,9 +39,9 @@ class SpeechPackDownloadManager(context: Context) {
     private val prefs = appContext.getSharedPreferences("speech_pack_downloads", Context.MODE_PRIVATE)
 
     init {
-        // Cancel only active legacy transfers created before the cellular-only policy.
+        // Cancel only active legacy transfers created before the multi-network download policy.
         // Completed files are preserved; their download records remain intact.
-        if (!prefs.getBoolean("cellular_only_download_migration_v1", false)) {
+        if (!prefs.getBoolean("multi_network_download_migration_v2", false)) {
             val legacyKeys = prefs.all.keys.filter { it.startsWith("download_id_") }
             val edit = prefs.edit()
             legacyKeys.forEach { key ->
@@ -94,8 +94,8 @@ class SpeechPackDownloadManager(context: Context) {
                 .setTitle("${pack.title} (${index + 1}/${pack.files.size})")
                 .setDescription("Downloading offline speech model")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                // Every offline speech/model asset is cellular-only, regardless of legacy caller preferences.
-                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+                // Use Wi-Fi or mobile data so large offline speech packs can use the fastest available connection.
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(
