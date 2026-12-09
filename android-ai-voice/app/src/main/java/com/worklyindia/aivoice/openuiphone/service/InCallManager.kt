@@ -53,6 +53,13 @@ data class ActiveCallState(
   val mergeAvailable: Boolean = false
 )
 
+data class ConnectedCallInfo(
+  val number: String,
+  val name: String,
+  val stateLabel: String,
+  val phoneAccountLabel: String
+)
+
 object InCallManager {
   private val _activeCall = MutableStateFlow<ActiveCallState?>(null)
   val activeCall: StateFlow<ActiveCallState?> = _activeCall.asStateFlow()
@@ -60,6 +67,33 @@ object InCallManager {
   val callScreenRequests: SharedFlow<Unit> = _callScreenRequests
 
   fun requestCallScreen() { _callScreenRequests.tryEmit(Unit) }
+
+  /** Snapshot every live SIM call for the in-call More > View contact sheet. */
+  fun connectedCallDetails(context: Context): List<ConnectedCallInfo> {
+    val liveCalls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+      .filter { call ->
+        call.state == Call.STATE_ACTIVE || call.state == Call.STATE_HOLDING ||
+          call.state == Call.STATE_RINGING || call.state == Call.STATE_DIALING ||
+          call.state == Call.STATE_CONNECTING
+      }
+    return liveCalls.map { call ->
+      val number = call.details?.handle?.schemeSpecificPart.orEmpty()
+      val (savedName, _) = resolveContact(context, number)
+      val state = when (call.state) {
+        Call.STATE_ACTIVE -> "Connected"
+        Call.STATE_HOLDING -> "On hold"
+        Call.STATE_RINGING -> "Ringing"
+        Call.STATE_DIALING, Call.STATE_CONNECTING -> "Connecting"
+        else -> "Call"
+      }
+      ConnectedCallInfo(
+        number = number,
+        name = savedName?.takeIf { it.isNotBlank() } ?: number.ifBlank { "Unknown number" },
+        stateLabel = state,
+        phoneAccountLabel = call.details?.accountHandle?.id.orEmpty()
+      )
+    }.sortedBy { if (it.stateLabel == "Connected") 0 else if (it.stateLabel == "On hold") 1 else 2 }
+  }
 
   private var currentCall: Call? = null
   private var callService: InCallService? = null
