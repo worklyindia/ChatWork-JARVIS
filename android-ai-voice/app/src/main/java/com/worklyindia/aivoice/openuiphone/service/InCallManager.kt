@@ -19,6 +19,7 @@ import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.worklyindia.aivoice.openuiphone.OpenUiPhoneActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +67,8 @@ object InCallManager {
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
   private var dtmfTargetCall: Call? = null
+  private const val DTMF_TONE_DURATION_MS = 260L
+  private const val DTMF_INTER_DIGIT_GAP_MS = 300L
   // DTMF commands must be serialized: Telecom forwards play/stop in call order.
   private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
@@ -434,6 +437,18 @@ object InCallManager {
   }
 
   private fun handleCallStateChange(call: Call, state: Int) {
+    if (dtmfTargetCall === call && state != Call.STATE_ACTIVE && dtmfToneJob?.isActive == true) {
+      pendingDtmfDigits.clear()
+      try { call.stopDtmfTone() } catch (error: Exception) {
+        Log.w("InCallManager", "Unable to stop DTMF after call state changed", error)
+      }
+      dtmfToneJob?.cancel()
+      dtmfToneJob = null
+      dtmfTargetCall = null
+      _activeCall.update {
+        it?.copy(dtmfStatus = "Call is on hold or ended. Queued IVR keys were cancelled.")
+      }
+    }
     val activeState = _activeCall.value
     val context = callService ?: appContext
 
@@ -950,23 +965,38 @@ object InCallManager {
       }
       return
     }
-    currentCall = call
 
+    // Do not silently queue a key for the previous call if Telecom switches the
+    // active call while a tone sequence is still being drained.
+    if (dtmfToneJob?.isActive == true && dtmfTargetCall !== call) {
+      _activeCall.update {
+        it?.copy(dtmfStatus = "Call changed. Key " + digit + " was not sent; tap it again on the active call.")
+      }
+      Log.w("InCallManager", "DTMF rejected because active Telecom call changed before the previous sequence finished")
+      return
+    }
+
+    currentCall = call
     _activeCall.update { current ->
-      current?.copy(dtmfDigits = current.dtmfDigits + digit, dtmfStatus = "Sending IVR key " + digit + " to Android Telecom…")
+      current?.copy(dtmfDigits = current.dtmfDigits + digit, dtmfStatus = "Sending IVR key " + digit + "…")
     }
     pendingDtmfDigits.add(digit)
     if (dtmfToneJob?.isActive == true) return
 
-    // Keep the complete digit sequence bound to the call on which it started.
-    // Never let queued digits leak to a newly active/second call.
     dtmfTargetCall = call
-    // Telecom requires every play request to be paired with stopDtmfTone().
-    // Use a longer tone and pause to improve recognition by carrier IVR systems.
     dtmfToneJob = scope.launch {
       while (pendingDtmfDigits.isNotEmpty()) {
         val targetCall = dtmfTargetCall ?: break
-        if (targetCall.state != Call.STATE_ACTIVE) break
+        if (targetCall.state != Call.STATE_ACTIVE) {
+          val discardedCount = pendingDtmfDigits.size
+          pendingDtmfDigits.clear()
+          _activeCall.update {
+            it?.copy(dtmfStatus = "Call is no longer active. " + discardedCount + " queued IVR key(s) were not sent.")
+          }
+          Log.w("InCallManager", "DTMF queue discarded because its target call is no longer active")
+          break
+        }
+
         currentCall = targetCall
         val nextDigit = pendingDtmfDigits.removeAt(0)
         var telecomAcceptedToneRequest = false
@@ -977,23 +1007,33 @@ object InCallManager {
             ", callState=" + targetCall.state +
             ", phoneAccount=" + targetCall.details?.accountHandle?.id)
           _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
-          delay(700)
-        } catch (e: Exception) {
-          Log.e("InCallManager", "DTMF play request failed for digit " + nextDigit, e)
-          _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " failed: Android Telecom rejected the tone request") }
+          delay(DTMF_TONE_DURATION_MS)
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (error: Exception) {
+          Log.e("InCallManager", "DTMF play request failed for digit " + nextDigit, error)
+          _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " could not be sent: Android Telecom rejected the tone request.") }
         } finally {
+          // Android requires a matching stop for every play request, and the
+          // stop must be issued before the next digit begins.
           try {
             targetCall.stopDtmfTone()
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
-            if (telecomAcceptedToneRequest) {
-              _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone command issued to Android Telecom · carrier/IVR receipt cannot be confirmed") }
+            if (telecomAcceptedToneRequest && dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
+              _activeCall.update {
+                it?.copy(dtmfStatus = "Key " + nextDigit + " tone sent. If the IVR menu did not advance, tap the key again.")
+              }
             }
-          } catch (e: Exception) {
-            Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, e)
-            _activeCall.update { it?.copy(dtmfStatus = "Key " + nextDigit + " tone stop failed · carrier response not confirmed") }
+          } catch (error: Exception) {
+            Log.e("InCallManager", "DTMF stop failed for digit " + nextDigit, error)
+            if (dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
+              _activeCall.update {
+                it?.copy(dtmfStatus = "Key " + nextDigit + " tone could not be stopped cleanly. Check the IVR before retrying.")
+              }
+            }
           }
         }
-        delay(250)
+        delay(DTMF_INTER_DIGIT_GAP_MS)
       }
       if (pendingDtmfDigits.isNotEmpty()) {
         Log.w("InCallManager", "Discarding queued DTMF: no active Telecom call remains")

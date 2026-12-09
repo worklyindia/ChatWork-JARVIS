@@ -2,7 +2,6 @@ package com.worklyindia.aivoice.openuiphone.ui.screen
 
 import androidx.activity.compose.BackHandler
 import com.worklyindia.aivoice.openuiphone.service.InCallManager
-import com.worklyindia.aivoice.openuiphone.ui.components.FloatingIncomingCallBanner
 
 import android.content.Intent
 import android.net.Uri
@@ -136,7 +135,6 @@ fun DialerScreen(
   var showSettingsDialog by remember { mutableStateOf(false) }
 
   val activeCallState by InCallManager.activeCall.collectAsStateWithLifecycle()
-  var expandIncomingCallToFullScreen by remember { mutableStateOf(false) }
   var callUiMinimized by remember { mutableStateOf(false) }
 
   LaunchedEffect(Unit) {
@@ -145,15 +143,11 @@ fun DialerScreen(
   var pendingAddNumber by remember { mutableStateOf<String?>(null) }
   var pickerNumber by remember { mutableStateOf<String?>(null) }
 
-  val keyguardManager = remember { context.getSystemService(android.content.Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager }
-  val isLocked = keyguardManager?.isKeyguardLocked == true
-  val isIncomingRinging = activeCallState?.state == android.telecom.Call.STATE_RINGING
-
   LaunchedEffect(activeCallState?.state) {
-    if (activeCallState?.state != android.telecom.Call.STATE_RINGING) {
-      expandIncomingCallToFullScreen = false
-    }
-    if (activeCallState == null || activeCallState?.state == android.telecom.Call.STATE_DISCONNECTED) {
+    if (activeCallState?.state == android.telecom.Call.STATE_RINGING ||
+      activeCallState == null ||
+      activeCallState?.state == android.telecom.Call.STATE_DISCONNECTED
+    ) {
       callUiMinimized = false
     }
   }
@@ -544,21 +538,11 @@ fun DialerScreen(
       }
     }
 
-    if (activeCallState != null && isIncomingRinging && !isLocked && !expandIncomingCallToFullScreen) {
-      FloatingIncomingCallBanner(
-        call = activeCallState!!,
-        onAnswer = { InCallManager.answerCall() },
-        onDecline = { InCallManager.rejectCall() },
-        onExpand = { expandIncomingCallToFullScreen = true },
-        modifier = Modifier.align(Alignment.TopCenter)
-      )
-    }
-
     val callDisconnected = activeCallState?.state == android.telecom.Call.STATE_DISCONNECTED
+    // Keep incoming and answered calls on the same animated full-screen surface.
     val showFullScreenCall = activeCallState != null &&
       !callDisconnected &&
-      !callUiMinimized &&
-      (!isIncomingRinging || isLocked || expandIncomingCallToFullScreen)
+      !callUiMinimized
 
     AnimatedVisibility(
       visible = showFullScreenCall,

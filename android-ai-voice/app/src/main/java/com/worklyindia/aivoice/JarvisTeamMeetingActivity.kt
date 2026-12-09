@@ -26,6 +26,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -319,12 +320,23 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         label = "speaker-pulse-scale"
     )
 
-    val ambient = rememberInfiniteTransition(label = "meeting-ambient-glow")
-    val ambientAlpha by ambient.animateFloat(0.025f, 0.085f, infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ambient-alpha")
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize()) {
-            Box(Modifier.align(Alignment.TopStart).offset(x = (-150).dp, y = (-120).dp).size(390.dp).background(Brush.radialGradient(listOf(RoomBlue.copy(alpha = ambientAlpha), Color.Transparent)), CircleShape))
-            Box(Modifier.align(Alignment.BottomEnd).offset(x = 150.dp, y = 130.dp).size(360.dp).background(Brush.radialGradient(listOf(Color(0xFFE4572E).copy(alpha = ambientAlpha * 0.65f), Color.Transparent)), CircleShape))
+    val meetingDark = isSystemInDarkTheme()
+    val meetingBackground = if (meetingDark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
+    val meetingView = LocalView.current
+    SideEffect {
+        val window = (meetingView.context as? android.app.Activity)?.window
+        if (window != null) {
+            @Suppress("DEPRECATION")
+            run {
+                window.statusBarColor = if (meetingDark) android.graphics.Color.rgb(14, 16, 19)
+                    else android.graphics.Color.rgb(242, 242, 239)
+            }
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !meetingDark
+        }
+    }
+    Surface(Modifier.fillMaxSize(), color = meetingBackground) {
+        Box(Modifier.fillMaxSize().background(meetingBackground)) {
+            ChatWorkAmbientBackground(dark = meetingDark, modifier = Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
