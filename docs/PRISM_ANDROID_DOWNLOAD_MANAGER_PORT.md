@@ -63,7 +63,8 @@ Implemented in the current draft PR:
 - Live progress, speed and ETA in the queue and updated foreground notification.
 - Optional per-download bandwidth cap shared across parallel segments (0 means unlimited).
 - Persistent user-selected download folder through Android Storage Access Framework; Android Downloads/ChatWork remains the default.
-- Download queue metadata persisted in SQLite; WorkManager persists work state.
+- Download queue metadata persisted in SQLite; WorkManager persists work state; batch URL import supports up to 50 links, with duplicate filtering and Pause All/Resume All controls.
+- Completed content downloads expose Open and Share actions through Android content URIs.
 - Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, and optional subtitle embedding in video output.
 - Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives.
 
