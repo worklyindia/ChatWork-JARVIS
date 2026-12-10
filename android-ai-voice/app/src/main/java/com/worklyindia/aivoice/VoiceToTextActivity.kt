@@ -126,6 +126,15 @@ class VoiceToTextActivity : Activity() {
         content.addView(audioControls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         status = TextView(this).apply { text = if (models.isEmpty()) "No downloaded speech model. Tap here to open Download Models." else "Choose an audio file to convert it to text."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true); isClickable = true; setOnClickListener { if (models.isEmpty()) startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }
         content.addView(status)
+        conversionProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            isIndeterminate = false
+            progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF29384D.toInt() else 0xFFDCE3EB.toInt())
+        }
+        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(14) })
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
             minLines = 7; maxLines = 18; gravity = Gravity.TOP; textSize = 16f
