@@ -15,7 +15,7 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 
 1. HTTP/HTTPS download queue with persistent SQLite metadata.
 2. Segmented HTTP downloads when the server advertises byte ranges; automatically fall back to a single stream when it does not.
-3. Pause, resume, cancel, retry, bounded concurrency, and per-download speed limits.
+3. Pause, resume, cancel, retry, bounded concurrency, per-download speed limits, and an explicit Wi-Fi-only/mobile-data policy.
 4. Crash-safe checkpoints and resume validation using URL, expected length, ETag and Last-Modified.
 5. Progress, current speed, ETA, downloaded/total bytes, state, and destination.
 6. SHA-256 verification when a trusted digest is supplied; never invent a digest.
@@ -43,7 +43,7 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 ## Acceptance gates
 
 - Unit tests for range negotiation, segment boundaries, retries, resume validators, checksum mismatch, and path safety.
-- Add tests for shared bandwidth throttling and SAF destination permission recovery.
+- Add tests for shared bandwidth throttling, Wi-Fi policy persistence, and SAF destination permission recovery.
 - Instrumentation tests for pause/resume, process death/relaunch, notification actions, and SAF destinations.
 - CI builds the ARM64 APK and runs all relevant tests.
 - Manual test on a real Android 16 device: multi-connection server, single-connection server, interrupted network, app swipe/relaunch, large model file, and checksum failure.
