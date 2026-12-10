@@ -156,8 +156,9 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(proxyTypeSpinner, fieldParams())
         body.addView(label("HTTP and SOCKS5 proxy routing applies to HTTP/HTTPS file downloads only. Proxy authentication and FTP/video/torrent routing are not supported.", 11, secondary, false))
-        autoCleanupInput = CheckBox(this).apply { text = "Auto-remove completed downloads from list after 30 days (files stay)"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
+        autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed files and queue entries after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
         body.addView(autoCleanupInput)
+        body.addView(label("Off by default. When enabled, only the exact saved MediaStore/SAF file is deleted after 30 days. Keep in list protects an item; unsupported destinations or failed deletions are retained.", 11, secondary, false))
         batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
