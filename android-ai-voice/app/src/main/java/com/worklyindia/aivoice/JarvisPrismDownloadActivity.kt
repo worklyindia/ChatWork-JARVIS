@@ -52,6 +52,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private lateinit var list: LinearLayout
+    private lateinit var categoryFilter: Spinner
+    private var selectedCategory: String = ""
     private lateinit var urlInput: EditText
     private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
@@ -171,6 +173,8 @@ class JarvisPrismDownloadActivity : Activity() {
         queueControls.addView(button("Resume All") { resumeAllDownloads() },
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
         body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        categoryFilter = Spinner(this)
+        body.addView(categoryFilter, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
         body.addView(label("Choose a save folder or keep the default Android Downloads/ChatWork location. Range-capable servers use up to 32 connections; downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
@@ -178,6 +182,7 @@ class JarvisPrismDownloadActivity : Activity() {
         consumeSharedLink(intent)
         scheduleCleanupWorker()
         loadItems()
+        refreshCategoryFilter()
         renderQueue()
         handler.post(poll)
     }
@@ -632,13 +637,33 @@ class JarvisPrismDownloadActivity : Activity() {
         }
     }
 
+    private fun refreshCategoryFilter() {
+        if (!::categoryFilter.isInitialized) return
+        val names = listOf("All categories") + items.map { it.category }.distinct().sorted()
+        val adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_item, names).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        categoryFilter.adapter = adapter
+        val selectedLabel = selectedCategory.ifBlank { "All categories" }
+        categoryFilter.setSelection(names.indexOf(selectedLabel).coerceAtLeast(0), false)
+        categoryFilter.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                selectedCategory = if (position == 0) "" else names[position]
+                renderQueue()
+            }
+        }
+    }
+
     private fun renderQueue(states: Map<String, WorkInfo?> = emptyMap()) {
         if (!::list.isInitialized) return
         list.removeAllViews()
-        if (items.isEmpty()) {
-            list.addView(label("No downloads yet.", 14, secondary, false)); return
+        val visibleItems = items.filter { selectedCategory.isBlank() || it.category == selectedCategory }
+        if (visibleItems.isEmpty()) {
+            list.addView(label(if (items.isEmpty()) "No downloads yet." else "No downloads in this category.", 14, secondary, false))
+            return
         }
-        items.forEach { item ->
+        visibleItems.forEach { item ->
             val info = states[item.id]
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -839,6 +864,7 @@ class JarvisPrismDownloadActivity : Activity() {
             PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly,
                 item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt, item.createdAt)
         })
+            refreshCategoryFilter()
     }
 
 
