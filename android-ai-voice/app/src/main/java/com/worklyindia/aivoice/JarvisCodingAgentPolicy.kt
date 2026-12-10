@@ -18,7 +18,7 @@ data class JarvisCodingVerification(
 )
 
 object JarvisCodingAgentPolicy {
-    const val MAX_STEPS = 24
+    const val MAX_STEPS = 200
     const val MAX_COMMAND_ARGUMENTS = 64
     const val MAX_ARGUMENT_LENGTH = 2_048
     const val MAX_CAPTURED_OUTPUT_CHARS = 12_000
