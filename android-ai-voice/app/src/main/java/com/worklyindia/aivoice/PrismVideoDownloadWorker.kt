@@ -1,0 +1,249 @@
+package com.worklyindia.aivoice
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
+import androidx.work.Data
+import androidx.work.ForegroundInfo
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.io.File
+import java.io.FileAlreadyExistsException
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/** yt-dlp + FFmpeg adapter that runs inside ChatWork's app-private Debian/PRoot runtime. */
+class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    private val channelId = "chatwork_prism_downloads"
+    private var notificationId = 0
+    private var displayName = "ChatWork video download"
+    private var lastUiUpdate = 0L
+
+    override fun doWork(): Result {
+        val id = inputData.getString(KEY_ID) ?: return Result.failure()
+        val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure(
+            Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
+        )
+        val audioOnly = inputData.getBoolean(KEY_AUDIO_ONLY, false)
+        val expectedSha = inputData.getString(KEY_SHA256).orEmpty().lowercase()
+        if (expectedSha.isNotBlank() && !expectedSha.matches(Regex("[a-f0-9]{64}"))) return Result.failure(
+            Data.Builder().putString("error", "SHA-256 must be 64 hexadecimal characters.").build()
+        )
+        val requestedName = PrismDownloadPolicy.safeFileName(
+            inputData.getString(KEY_NAME).orEmpty().ifBlank { if (audioOnly) "audio" else "video" }
+        )
+        displayName = requestedName
+        notificationId = id.hashCode()
+        return try {
+            ensureChannel()
+            setForegroundAsync(ForegroundInfo(notificationId, notification(0L, 0L))).get(10, TimeUnit.SECONDS)
+            val runner = JarvisLinuxCommandRunner(applicationContext)
+            check(runner.isDebianInstalled()) {
+                "Install the embedded Debian environment from Download Models > CODING before using video downloads."
+            }
+            check(runner.arePrismVideoToolsInstalled()) {
+                "Install yt-dlp and FFmpeg using the Install Video Tools button in Prism Download Manager."
+            }
+            val directory = runner.prismVideoDirectory()
+            val outputStem = requestedName.substringBeforeLast('.', requestedName)
+                .replace(Regex("[^A-Za-z0-9_-]"), "_").take(80).ifBlank { if (audioOnly) "audio" else "video" }
+            val outputPrefix = "$id-$outputStem"
+            val outputTemplate = "/root/chatwork-workspace/prism-downloads/$outputPrefix.%(ext)s"
+            val args = mutableListOf(
+                "yt-dlp", "--no-playlist", "--newline", "--no-warnings", "--no-overwrites",
+                "--progress-template",
+                "download:__CW_PRISM__%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
+                "--output", outputTemplate
+            )
+            if (audioOnly) {
+                args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0")
+            } else {
+                args += listOf("--format", "bestvideo*+bestaudio/best", "--merge-output-format", "mp4")
+            }
+            args += rawUrl
+            val progressBuffer = StringBuilder()
+            val startedAt = SystemClock.elapsedRealtime()
+            val report = runner.executePrismVideoCommand(
+                args,
+                cancellation = JarvisAgentCancellation { isStopped }
+            ) { chunk ->
+                synchronized(progressBuffer) {
+                    progressBuffer.append(chunk)
+                    while (true) {
+                        val newline = progressBuffer.indexOf("\n")
+                        if (newline < 0) break
+                        val line = progressBuffer.substring(0, newline).trim()
+                        progressBuffer.delete(0, newline + 1)
+                        if (line.startsWith("__CW_PRISM__")) parseProgress(line.removePrefix("__CW_PRISM__"), startedAt)
+                    }
+                    if (progressBuffer.length > 8192) progressBuffer.delete(0, progressBuffer.length - 4096)
+                }
+            }
+            check(!isStopped) { "Video download paused." }
+            check(report.exitCode == 0) {
+                "yt-dlp/FFmpeg failed (exit ${report.exitCode}). " + report.output.takeLast(700)
+            }
+            val candidates = directory.listFiles().orEmpty().filter { file ->
+                file.isFile && !Files.isSymbolicLink(file.toPath()) &&
+                    file.name.startsWith("$outputPrefix.") &&
+                    !file.name.endsWith(".part", true) && !file.name.endsWith(".ytdl", true) &&
+                    !file.name.endsWith(".json", true) && !file.name.endsWith(".srt", true) &&
+                    !file.name.endsWith(".vtt", true) && file.length() > 0L
+            }
+            check(candidates.size == 1) {
+                if (candidates.isEmpty()) "yt-dlp finished but no completed media file was found."
+                else "More than one media output was found; refusing to publish an ambiguous result."
+            }
+            val source = candidates.single()
+            if (expectedSha.isNotBlank() && !sha256(source).equals(expectedSha, true)) {
+                source.delete()
+                return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
+            }
+            val finalName = source.name.substringAfter("$outputPrefix.").let { "$outputStem.$it" }
+            val destination = File(
+                applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(applicationContext.filesDir, "downloads"),
+                "ChatWork/$finalName"
+            )
+            val location = publish(source, finalName, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
+            reportProgress(source.length(), source.length(), startedAt)
+            Result.success(Data.Builder().putString("location", location).putLong("bytes", source.length()).build())
+        } catch (failure: Throwable) {
+            if (isStopped || failure is InterruptedException) Result.retry()
+            else Result.failure(Data.Builder().putString("error", failure.message ?: "Video download failed.").build())
+        }
+    }
+
+    private fun parseProgress(value: String, startedAt: Long) {
+        val parts = value.split('|')
+        if (parts.size < 3) return
+        val downloaded = parts[1].toLongOrNull() ?: 0L
+        val total = parts[2].toLongOrNull() ?: 0L
+        setProgressAsync(Data.Builder().putLong("downloaded", downloaded).putLong("total", total).build())
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastUiUpdate < 500L) return
+        lastUiUpdate = now
+        val speed = downloaded * 1000L / (now - startedAt).coerceAtLeast(1L)
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(notificationId, notification(downloaded, total, speed))
+    }
+
+    private fun reportProgress(current: Long, total: Long, startedAt: Long) {
+        setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+        val speed = current * 1000L / (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(notificationId, notification(current, total, speed))
+    }
+
+    private fun publish(source: File, name: String, fallback: File, tree: String?): String {
+        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+        if (!tree.isNullOrBlank()) {
+            val treeUri = Uri.parse(tree)
+            val root = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+            val uri = DocumentsContract.createDocument(applicationContext.contentResolver, root, mime, name)
+                ?: error("Selected folder could not create the media file.")
+            try {
+                applicationContext.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    source.inputStream().buffered().use { it.copyTo(output, 128 * 1024) }
+                } ?: error("Selected folder could not open the media file.")
+                source.delete()
+                return uri.toString()
+            } catch (failure: Throwable) {
+                applicationContext.contentResolver.delete(uri, null, null)
+                throw failure
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChatWork")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = applicationContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Android could not create a Downloads destination.")
+            try {
+                applicationContext.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    source.inputStream().buffered().use { it.copyTo(output, 128 * 1024) }
+                } ?: error("Android could not open the Downloads destination.")
+                applicationContext.contentResolver.update(uri, ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }, null, null)
+                source.delete()
+                return uri.toString()
+            } catch (failure: Throwable) {
+                applicationContext.contentResolver.delete(uri, null, null)
+                throw failure
+            }
+        }
+        val saved = moveWithoutOverwrite(source, fallback.parentFile, name)
+        return saved.absolutePath
+    }
+
+    private fun moveWithoutOverwrite(source: File, directory: File?, requestedName: String): File {
+        val parent = directory ?: error("Download destination folder is unavailable.")
+        val dot = requestedName.lastIndexOf('.').takeIf { it > 0 }
+        val stem = if (dot == null) requestedName else requestedName.substring(0, dot)
+        val extension = if (dot == null) "" else requestedName.substring(dot)
+        for (index in 0..9999) {
+            val candidate = File(parent, if (index == 0) requestedName else "$stem ($index)$extension")
+            try {
+                Files.move(source.toPath(), candidate.toPath())
+                return candidate
+            } catch (_: FileAlreadyExistsException) { }
+        }
+        error("Could not find a free filename for this download.")
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(channelId, "ChatWork downloads", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    private fun notification(current: Long, total: Long, speed: Long = 0L): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(applicationContext, channelId)
+            else @Suppress("DEPRECATION") Notification.Builder(applicationContext)
+        val progress = if (total > 0L) " · " + (current * 100L / total).coerceIn(0L, 100L) + "%" else ""
+        builder.setContentTitle("ChatWork media download")
+            .setContentText(displayName + progress)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(true)
+        if (total > 0L) builder.setProgress(100, (current * 100L / total).toInt().coerceIn(0, 100), false)
+        return builder.build()
+    }
+
+    companion object {
+        const val KEY_ID = "video_download_id"
+        const val KEY_URL = "video_download_url"
+        const val KEY_NAME = "video_download_name"
+        const val KEY_SHA256 = "video_download_sha256"
+        const val KEY_AUDIO_ONLY = "video_download_audio_only"
+        const val KEY_DESTINATION_TREE_URI = "video_download_destination_tree_uri"
+    }
+}
