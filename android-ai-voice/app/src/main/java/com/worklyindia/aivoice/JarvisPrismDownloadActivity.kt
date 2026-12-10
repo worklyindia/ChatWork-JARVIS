@@ -119,6 +119,7 @@ class JarvisPrismDownloadActivity : Activity() {
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         body.addView(categoryInput, fieldParams())
         body.addView(scheduleDelayInput, fieldParams())
+        body.addView(button("Choose schedule date & time") { chooseScheduleDateTime() }, buttonParams())
         proxyHostInput = field("HTTP proxy host · optional", InputType.TYPE_CLASS_TEXT).apply {
             setText(prefs.getString("http_proxy_host", "").orEmpty())
             addTextChangedListener(object : android.text.TextWatcher {
@@ -224,6 +225,36 @@ class JarvisPrismDownloadActivity : Activity() {
         refreshCategoryFilter()
         renderQueue()
         handler.post(poll)
+    }
+
+    private fun chooseScheduleDateTime() {
+        val now = java.util.Calendar.getInstance()
+        android.app.DatePickerDialog(this, { _, year, month, day ->
+            val current = java.util.Calendar.getInstance()
+            android.app.TimePickerDialog(this, { _, hour, minute ->
+                val selected = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.YEAR, year)
+                    set(java.util.Calendar.MONTH, month)
+                    set(java.util.Calendar.DAY_OF_MONTH, day)
+                    set(java.util.Calendar.HOUR_OF_DAY, hour)
+                    set(java.util.Calendar.MINUTE, minute)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val remaining = selected - System.currentTimeMillis()
+                if (remaining <= 0L) {
+                    Toast.makeText(this, "Choose a future date and time.", Toast.LENGTH_LONG).show()
+                    return@TimePickerDialog
+                }
+                val delayMinutes = (remaining + 59_999L) / 60_000L
+                if (delayMinutes > 525600L) {
+                    Toast.makeText(this, "Schedule must be within the next 365 days.", Toast.LENGTH_LONG).show()
+                    return@TimePickerDialog
+                }
+                scheduleDelayInput.setText(delayMinutes.toString())
+                Toast.makeText(this, "Scheduled for " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(selected)), Toast.LENGTH_LONG).show()
+            }, current.get(java.util.Calendar.HOUR_OF_DAY), current.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(this)).show()
+        }, now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH), now.get(java.util.Calendar.DAY_OF_MONTH)).show()
     }
 
     private fun pasteClipboardLink() {
@@ -522,6 +553,12 @@ class JarvisPrismDownloadActivity : Activity() {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show()
             return
         }
+        val delayMinutes = scheduleDelayInput.text.toString().toLongOrNull() ?: 0L
+        if (delayMinutes !in 0L..525600L) {
+            Toast.makeText(this, "Schedule delay must be 0 to 525600 minutes.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val scheduledAt = PrismDownloadPolicy.scheduledAtFromDelayMinutes(delayMinutes)
         val existing = items.map { it.url.lowercase() }.toMutableSet()
         val pending = mutableListOf<Item>()
         var added = 0
@@ -536,7 +573,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 else parsed?.lastPathSegment?.takeIf { it.isNotBlank() } ?: "download.bin"
             val name = PrismDownloadPolicy.safeFileName(rawName)
             val item = Item(UUID.randomUUID().toString(), url, name, "", connections, speedLimit,
-                wifiOnlyInput.isChecked, category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString()))
+                wifiOnlyInput.isChecked, category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString()), scheduledAt = scheduledAt)
             items.add(0, item)
             pending.add(item)
             added++
