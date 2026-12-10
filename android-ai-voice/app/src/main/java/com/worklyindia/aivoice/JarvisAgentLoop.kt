@@ -105,7 +105,7 @@ class JarvisAgentLoop(
             val action = try {
                 planner.nextAction(userRequest, evidence.toList())
             } catch (error: Exception) {
-                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${error.javaClass.simpleName}")
+                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${error.message?.take(240) ?: error.javaClass.simpleName}")
             }
             trace("planner_completed", durationMs = ((System.nanoTime() - planningStartedAt) / 1_000_000L).coerceAtLeast(0L))
             stoppedReport()?.let { return it }
@@ -202,7 +202,7 @@ class JarvisAgentLoop(
         val remainingAction = try {
             planner.nextAction(userRequest, evidence.toList())
         } catch (error: Exception) {
-            return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed during final budget check: ${error.javaClass.simpleName}")
+            return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed during final budget check: ${error.message?.take(240) ?: error.javaClass.simpleName}")
         }
         return if (remainingAction == null) {
             JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
