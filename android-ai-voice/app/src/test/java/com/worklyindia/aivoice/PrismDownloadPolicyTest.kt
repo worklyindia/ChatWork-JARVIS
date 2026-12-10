@@ -38,8 +38,16 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.canResume("\"etag-1\"", ""))
     }
 
+    @Test fun resumeAlsoRequiresTheSameKnownFileLength() {
+        assertTrue(PrismDownloadPolicy.canResume("\"etag\"", "\"etag\"", 4096L, 4096L))
+        assertFalse(PrismDownloadPolicy.canResume("\"etag\"", "\"etag\"", 4096L, 8192L))
+        assertFalse(PrismDownloadPolicy.canResume("\"etag\"", "\"etag\"", null, 4096L))
+        assertFalse(PrismDownloadPolicy.canResume("\"etag\"", "\"etag\"", 4096L, -1L))
+    }
+
     @Test fun fileNamesCannotEscapeDestinationDirectory() {
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
+        assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("C:\\private\\secret.zip"))
         assertEquals("chatwork-download.bin", PrismDownloadPolicy.safeFileName("   "))
     }
 }
