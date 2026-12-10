@@ -65,7 +65,8 @@ class JarvisDownloadModelActivity : ComponentActivity() {
         linuxCard.addView(linuxSizeLabelView)
         val linuxActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val linuxDownload = Button(this).apply {
-            text = "Download Model"
+            text = "Download Model · size varies"
+            contentDescription = "Download Debian ARM64. The exact installed size is measured after setup."
             isAllCaps = false
             setOnClickListener {
                 startActivity(Intent(this@JarvisDownloadModelActivity, JarvisLinuxEnvironmentActivity::class.java)
