@@ -127,7 +127,7 @@ class JarvisPrismDownloadActivity : Activity() {
             Intent.ACTION_VIEW -> source.dataString
             else -> null
         }.orEmpty()
-        val candidate = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
+        val candidate = Regex("""(?:https?|ftps?)://[^\s<>"']+""", RegexOption.IGNORE_CASE)
             .find(sharedText)?.value?.trimEnd('.', ',', ';', ')', ']', '}')
         if (candidate != null && PrismDownloadPolicy.isSupportedDownloadUrl(candidate)) {
             urlInput.setText(candidate)
