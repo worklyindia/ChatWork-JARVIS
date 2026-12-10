@@ -18,6 +18,8 @@ internal object PrismSiteCrawler {
         val start = normalizePageUrl(startUrl)
         val origin = URI(start)
         val allowedHost = origin.host.lowercase()
+        val allowedScheme = origin.scheme.lowercase()
+        val allowedPort = effectivePort(origin)
         val queue = ArrayDeque<Pair<String, Int>>()
         val visited = linkedSetOf<String>()
         val found = linkedMapOf<String, PrismSiteGrabber.Link>()
@@ -26,7 +28,7 @@ internal object PrismSiteCrawler {
         while (queue.isNotEmpty() && visited.size < maxPages && found.size < MAX_LINKS) {
             val (url, depth) = queue.removeFirst()
             if (!visited.add(url)) continue
-            val html = fetchHtml(url, allowedHost)
+            val html = fetchHtml(url, allowedHost, allowedScheme, allowedPort)
             val pageUri = URI(url)
             PrismSiteGrabber.extractLinks(html, url, MAX_LINKS).forEach { link ->
                 found.putIfAbsent(link.url, link)
@@ -46,11 +48,12 @@ internal object PrismSiteCrawler {
         return Result(visited.size, found.values.take(MAX_LINKS))
     }
 
-    private fun fetchHtml(initialUrl: String, allowedHost: String): String {
+    private fun fetchHtml(initialUrl: String, allowedHost: String, allowedScheme: String, allowedPort: Int): String {
         var current = initialUrl
         repeat(MAX_REDIRECTS + 1) { redirect ->
             val uri = URI(current)
-            require(uri.host.equals(allowedHost, true)) { "Site Grabber stopped at a cross-site redirect." }
+            require(uri.host.equals(allowedHost, true) && uri.scheme.equals(allowedScheme, true) &&
+                effectivePort(uri) == allowedPort) { "Site Grabber stopped at a cross-origin redirect." }
             require(uri.scheme == "http" || uri.scheme == "https") { "Only HTTP and HTTPS pages are allowed." }
             requirePublicHost(uri.host)
             val connection = (URL(current).openConnection() as HttpURLConnection).apply {
@@ -67,8 +70,9 @@ internal object PrismSiteCrawler {
                     val location = connection.getHeaderField("Location")
                         ?: throw IllegalArgumentException("Site Grabber received a redirect without a destination.")
                     val next = URI(current).resolve(location).normalize()
-                    require(next.host.equals(allowedHost, true) && next.userInfo == null) {
-                        "Site Grabber blocked a cross-site or credential-bearing redirect."
+                    require(next.host.equals(allowedHost, true) && next.scheme.equals(allowedScheme, true) &&
+                        effectivePort(next) == allowedPort && next.userInfo == null) {
+                        "Site Grabber blocked a cross-origin or credential-bearing redirect."
                     }
                     current = next.toASCIIString()
                     return@repeat
@@ -113,6 +117,7 @@ internal object PrismSiteCrawler {
                 raw.startsWith("mailto:", true) || raw.startsWith("data:", true)) return@forEach
             val uri = runCatching { base.resolve(raw).normalize() }.getOrNull() ?: return@forEach
             if (uri.scheme !in listOf("http", "https") || uri.host?.equals(base.host, true) != true ||
+                !uri.scheme.equals(base.scheme, true) || effectivePort(uri) != effectivePort(base) ||
                 uri.userInfo != null) return@forEach
             val ext = uri.path.orEmpty().substringAfterLast('.', "").lowercase()
             if (ext in NON_PAGE_EXTENSIONS) return@forEach
@@ -122,7 +127,10 @@ internal object PrismSiteCrawler {
         return result.toList()
     }
 
+    private fun effectivePort(uri: URI): Int = if (uri.port >= 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
+
     private fun normalizePageUrl(value: String): String {
+
         val uri = URI(value.trim()).normalize()
         require(uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank() &&
             uri.userInfo == null) { "Enter a valid public HTTP or HTTPS page URL." }
