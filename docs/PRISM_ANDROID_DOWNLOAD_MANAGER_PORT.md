@@ -67,7 +67,7 @@ Not yet implemented:
 - HLS/DASH playlist and subtitle handling.
 - BitTorrent/magnet engine.
 - Hugging Face repository/model-name resolver and secure token UI (direct public file URLs can be downloaded).
-- Desktop browser extension/native messaging parity.
+- Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
 - Full acceptance tests and real-device validation.
 
 This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
