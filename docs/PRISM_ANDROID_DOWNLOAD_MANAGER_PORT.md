@@ -54,7 +54,8 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 Implemented in the current draft PR:
 - ChatWork Download Models > CODING entry and in-app download queue.
 - WorkManager-backed HTTP/HTTPS downloads with foreground notification.
-- Finite clear HLS VOD playlists: master variant auto-selects the highest advertised bandwidth, MPEG-TS or fMP4 segment concatenation, bounded playlist/segment sizes, and per-segment crash-safe resume checkpoints.
+- Finite clear HLS VOD playlists: highest-bandwidth variant selection, MPEG-TS/fMP4 segment concatenation, bounded playlist/segment sizes, and per-segment crash-safe resume checkpoints.
+- Static DASH MPD downloads for a single muxed audio/video adaptation set using SegmentList or duration-based SegmentTemplate, with per-segment resume checkpoints.
 - Server byte-range probe, up to 32 parallel segments, and single-connection fallback.
 - Pause/cancel and resume with segment checkpoints; ETag/Last-Modified and known file-length validation before reusing partial data.
 - Optional SHA-256 verification.
@@ -65,7 +66,7 @@ Implemented in the current draft PR:
 
 Not yet implemented:
 - yt-dlp/ffmpeg video extraction and quality selection.
-- DASH MPD and subtitle handling.
+- DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
 - BitTorrent/magnet engine.
 - Hugging Face private/gated repository access is implemented through an optional read token; gated-repository acceptance still requires a live authenticated model test.
