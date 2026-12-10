@@ -149,15 +149,16 @@ class SpeechDownloadsActivity : Activity() {
         val avatarSection = section("AVATAR")
         val codingSection = section("CODING")
         addInlineAvatarCatalog(avatarSection)
-        val linuxCard = card(codingSection, "Linux Coding Environment · Debian ARM64", "Embedded developer runtime for JARVIS. No separate Termux app and no Android root access required.")
-        val linuxStatus = label("Checking Linux environment…", 12, secondary, false)
+        val linuxCard = card(codingSection, "Debian ARM64", "")
+        val linuxStatus = label("", 12, secondary, false).apply { visibility = View.GONE }
         val linuxProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
         val linuxAction = JarvisUiStyle.styleButton(this, Button(this).apply {
             isAllCaps = false
-            text = "Download Linux Environment"
+            minHeight = dp(42)
+            text = "Download Model · size varies"
             setOnClickListener { confirmLinuxDownload() }
         })
         linuxCard.addView(linuxStatus)
@@ -1254,6 +1255,7 @@ class SpeechDownloadsActivity : Activity() {
         val installed = runCatching { linuxRunner.isDebianInstalled() }.getOrDefault(false)
         when {
             linuxRuntimeInstalling -> {
+                status.visibility = View.VISIBLE
                 status.text = "Installing Debian ARM64 inside ChatWork…"
                 progress.visibility = View.VISIBLE
                 progress.isIndeterminate = true
@@ -1261,26 +1263,50 @@ class SpeechDownloadsActivity : Activity() {
                 action.isEnabled = false
             }
             installed -> {
-                status.text = "Installed · Debian ARM64 ready. Open AI Chat and describe what JARVIS should build."
-                progress.visibility = View.VISIBLE
-                progress.isIndeterminate = false
-                progress.progress = 100
-                action.text = "Linux Environment Installed"
-                action.isEnabled = false
+                status.visibility = View.GONE
+                progress.visibility = View.GONE
+                action.text = "Delete · ${linuxRunner.installedSizeMb()} MB"
+                action.isEnabled = true
+                action.setOnClickListener { confirmDeleteLinuxRuntime() }
             }
             android.os.Build.VERSION.SDK_INT < 28 -> {
+                status.visibility = View.VISIBLE
                 status.text = "Requires Android 9 or later."
                 progress.visibility = View.GONE
                 action.text = "Not supported on this Android version"
                 action.isEnabled = false
             }
             else -> {
-                status.text = "Download once. JARVIS will use this private Linux workspace from the AI Chat page."
+                status.visibility = View.GONE
                 progress.visibility = View.GONE
-                action.text = "Download Linux Environment"
+                action.text = "Download Model · size varies"
                 action.isEnabled = true
+                action.setOnClickListener { confirmLinuxDownload() }
             }
         }
+    }
+
+    private fun confirmDeleteLinuxRuntime() {
+        if (linuxRuntimeInstalling) return
+        AlertDialog.Builder(this)
+            .setTitle("Delete Debian ARM64?")
+            .setMessage("This removes the Debian environment and its Linux coding workspace. Other downloaded models and ChatWork settings stay untouched.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                ttsExecutor.execute {
+                    val result = runCatching { linuxRunner.deleteDebian() }
+                    runOnUiThread {
+                        result.onSuccess {
+                            linuxRuntimeProgress?.progress = 0
+                            refreshLinuxRuntimeCard()
+                            Toast.makeText(this, "Debian ARM64 deleted.", Toast.LENGTH_LONG).show()
+                        }.onFailure {
+                            Toast.makeText(this, it.message ?: "Could not delete Debian ARM64.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun confirmLinuxDownload() {
