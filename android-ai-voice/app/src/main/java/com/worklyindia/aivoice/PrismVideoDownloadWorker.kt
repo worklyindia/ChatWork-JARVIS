@@ -36,6 +36,15 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
         )
         val audioOnly = inputData.getBoolean(KEY_AUDIO_ONLY, false)
+        val quality = inputData.getString(KEY_QUALITY).orEmpty().ifBlank { "best" }
+        val downloadSubtitles = inputData.getBoolean(KEY_DOWNLOAD_SUBTITLES, false) && !audioOnly
+        val subtitleLanguages = inputData.getString(KEY_SUBTITLE_LANGUAGES).orEmpty().ifBlank { "en,hi" }
+        val formatSelector = runCatching { PrismVideoDownloadPolicy.formatSelector(quality) }.getOrElse {
+            return Result.failure(Data.Builder().putString("error", it.message ?: "Invalid video quality.").build())
+        }
+        if (downloadSubtitles && !PrismVideoDownloadPolicy.isValidSubtitleLanguages(subtitleLanguages)) {
+            return Result.failure(Data.Builder().putString("error", "Invalid subtitle language selection.").build())
+        }
         val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
         val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
         val expectedSha = inputData.getString(KEY_SHA256).orEmpty().lowercase()
@@ -76,7 +85,13 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             if (audioOnly) {
                 args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0")
             } else {
-                args += listOf("--format", "bestvideo*+bestaudio/best", "--merge-output-format", "mp4")
+                args += listOf("--format", formatSelector, "--merge-output-format", "mp4")
+                if (downloadSubtitles) {
+                    args += listOf(
+                        "--write-subs", "--write-auto-subs", "--sub-langs", subtitleLanguages,
+                        "--embed-subs", "--convert-subs", "srt"
+                    )
+                }
             }
             args += rawUrl
             val progressBuffer = StringBuilder()
@@ -270,6 +285,9 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         const val KEY_NAME = "video_download_name"
         const val KEY_SHA256 = "video_download_sha256"
         const val KEY_AUDIO_ONLY = "video_download_audio_only"
+        const val KEY_QUALITY = "video_download_quality"
+        const val KEY_DOWNLOAD_SUBTITLES = "video_download_subtitles"
+        const val KEY_SUBTITLE_LANGUAGES = "video_download_subtitle_languages"
         const val KEY_CONNECTIONS = "video_download_connections"
         const val KEY_SPEED_LIMIT_KBPS = "video_download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "video_download_destination_tree_uri"
