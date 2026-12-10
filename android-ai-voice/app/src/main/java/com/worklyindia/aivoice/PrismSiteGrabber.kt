@@ -37,7 +37,7 @@ internal object PrismSiteGrabber {
             val url = resolved.toASCIIString()
             if (!PrismDownloadPolicy.isSupportedDownloadUrl(url) || !seen.add(url)) return@forEach
             val label = decodeEntities(match.groupValues[2].replace(Regex("<[^>]+>"), " "))
-                .replace(Regex("\s+"), " ").trim().take(120).ifBlank { path.substringAfterLast('/') }
+                .replace(Regex("\\s+"), " ").trim().take(120).ifBlank { path.substringAfterLast('/') }
             result += Link(url, label)
         }
         return result
