@@ -27,11 +27,12 @@ class PrismCompletedDownloadCleanupWorker(
         try {
             database.loadAll().forEach { item ->
                 if (isStopped) return Result.retry()
-                if (item.createdAt <= 0L || item.createdAt > cutoff) return@forEach
                 val states = runCatching {
                     manager.getWorkInfosForUniqueWork("chatwork_prism_" + item.id).get(20, TimeUnit.SECONDS)
                 }.getOrNull() ?: return@forEach
                 val completed = states.firstOrNull { it.state == WorkInfo.State.SUCCEEDED } ?: return@forEach
+                val completedAt = completed.outputData.getLong("completed_at", 0L)
+                if (!PrismDownloadPolicy.isCompletedDownloadExpired(completedAt, cutoff)) return@forEach
                 val location = completed.outputData.getString("location").orEmpty()
                 val uri = runCatching { Uri.parse(location) }.getOrNull()
                     ?.takeIf { it.scheme.equals("content", true) } ?: return@forEach
