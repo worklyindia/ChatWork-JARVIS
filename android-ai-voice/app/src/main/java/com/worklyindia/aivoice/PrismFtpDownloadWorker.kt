@@ -76,6 +76,9 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
             (proxyHost.isBlank() && proxyPort != 0)) {
             return Result.failure(Data.Builder().putString("error", "FTP proxy host, port or type is invalid.").build())
         }
+        if (proxyHost.isNotBlank() && secure && proxyType == "http") {
+            return Result.failure(Data.Builder().putString("error", "FTPS through an HTTP CONNECT proxy is not supported by the current TLS socket adapter. Use SOCKS5 for FTPS.").build())
+        }
         val proxyCredentials = runCatching { PrismProxyCredentialVault.read(applicationContext) }.getOrElse {
             return Result.failure(Data.Builder().putString("error", it.message ?: "Proxy credentials are unavailable.").build())
         }
