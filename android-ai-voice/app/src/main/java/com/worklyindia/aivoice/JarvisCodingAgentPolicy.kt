@@ -59,8 +59,9 @@ object JarvisCodingAgentPolicy {
         if (arguments.isEmpty()) return true
         val executable = arguments.first().substringAfterLast('/').lowercase()
         val joined = arguments.joinToString(" ").lowercase()
-        if (executable in setOf("sh", "bash", "zsh", "su", "sudo", "curl", "wget", "ssh", "scp", "adb")) return true
-        if (joined.contains("git push") || joined.contains("git remote") || joined.contains("rm -") ||
+        if (executable in setOf("sh", "bash", "zsh", "su", "sudo", "curl", "wget", "ssh", "scp", "adb", "apt", "apt-get", "pip", "pip3", "npm", "npx", "cargo")) return true
+        if ((executable == "git" && arguments.drop(1).firstOrNull() in setOf("clone", "fetch", "pull", "push", "remote", "submodule")) ||
+            joined.contains("git push") || joined.contains("git remote") || joined.contains("rm -") ||
             joined.contains("mkfs") || joined.contains("dd if=") || joined.contains("| sh") ||
             joined.contains("| bash") || joined.contains(">/dev/")) return true
         return false
