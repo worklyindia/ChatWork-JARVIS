@@ -924,8 +924,8 @@ class OfflineAiChatActivity : ComponentActivity() {
     /** Keep terminal output in one monospace card, bounded to the latest 3,500 characters. */
     private fun appendDeveloperTerminalOutput(chunk: String) {
         if (chunk.isBlank()) return
-        var output = codingOutputCard
-        if (output == null || output.parent == null) {
+        val existingOutput = codingOutputCard
+        if (existingOutput == null || existingOutput.parent == null) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -942,7 +942,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
                 setTextColor(secondaryText)
             })
-            output = TextView(this).apply {
+            val newOutput = TextView(this).apply {
                 textSize = 11f
                 typeface = android.graphics.Typeface.MONOSPACE
                 setTextColor(primaryText)
@@ -950,16 +950,17 @@ class OfflineAiChatActivity : ComponentActivity() {
                 maxLines = 16
                 setTextIsSelectable(true)
             }
-            card.addView(output)
+            card.addView(newOutput)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(0, dp(3), 0, dp(3))
                 addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = dp(12) })
             }
             chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
-            codingOutputCard = output
+            codingOutputCard = newOutput
         }
-        output.text = (output.text.toString() + chunk).takeLast(3_500)
+        val terminal = codingOutputCard ?: return
+        terminal.text = (terminal.text.toString() + chunk).takeLast(3_500)
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
