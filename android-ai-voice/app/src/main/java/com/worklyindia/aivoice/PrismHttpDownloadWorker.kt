@@ -50,18 +50,18 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             ensureChannel()
             setForegroundAsync(ForegroundInfo(id.hashCode(), notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
             val probe = probe(url, active)
-            if (probe.first && probe.second > 0L && connections > 1) {
+            if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
                 try {
-                    segmented(url, part, checkpoints, probe.second, connections, active)
+                    segmented(url, part, checkpoints, probe, connections, active)
                 } catch (t: Throwable) {
                     val message = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ")
                     if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range")) {
                         part.delete(); checkpoints.delete()
-                        sequential(url, part, probe.second, active)
+                        sequential(url, part, probe, active)
                     } else throw t
                 }
             } else {
-                sequential(url, part, probe.second, active)
+                sequential(url, part, probe, active)
             }
             check(!isStopped) { "Download stopped." }
             if (checksum.isNotBlank()) {
@@ -83,26 +83,41 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
     }
 
-    private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Pair<Boolean, Long> {
+    private data class Probe(val supportsRanges: Boolean, val totalBytes: Long, val etag: String, val lastModified: String) {
+        val validator: String get() = etag.ifBlank { lastModified }
+    }
+
+    private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Probe {
         val c = url.openConnection() as HttpURLConnection
         active.add(c)
         return try {
-            c.requestMethod = "GET"; c.setRequestProperty("Range", "bytes=0-0")
+            c.requestMethod = "GET"
+            c.setRequestProperty("Range", "bytes=0-0")
+            c.setRequestProperty("Accept-Encoding", "identity")
             c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
+            val etag = c.getHeaderField("ETag").orEmpty()
+            val modified = c.getHeaderField("Last-Modified").orEmpty()
             if (code == 206) {
                 val total = c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: -1L
                 runCatching { c.inputStream.use { it.read() } }
-                Pair(total > 0L, total)
-            } else Pair(false, c.getHeaderFieldLong("Content-Length", -1L))
+                Probe(total > 0L, total, etag, modified)
+            } else Probe(false, c.getHeaderFieldLong("Content-Length", -1L), etag, modified)
         } finally { active.remove(c); c.disconnect() }
     }
 
-    private fun segmented(url: URL, part: File, checkpoint: File, total: Long, requested: Int, active: MutableSet<HttpURLConnection>) {
+    private fun segmented(url: URL, part: File, checkpoint: File, probe: Probe, requested: Int, active: MutableSet<HttpURLConnection>) {
+        val total = probe.totalBytes
         val count = min(requested.toLong(), ceil(total / 1048576.0).toLong().coerceAtLeast(1L)).toInt()
         val chunk = ceil(total.toDouble() / count).toLong()
         val done = Properties()
         if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
+        val hasCompletedSegments = (0 until count).any { done.getProperty(it.toString()) == "done" }
+        if (hasCompletedSegments && (probe.validator.isBlank() || done.getProperty("validator") != probe.validator)) {
+            part.delete(); checkpoint.delete(); done.clear()
+        }
+        if (probe.validator.isNotBlank()) done.setProperty("validator", probe.validator)
+        checkpoint.outputStream().use { done.store(it, "ChatWork download checkpoints") }
         RandomAccessFile(part, "rw").use { it.setLength(total) }
         val finishedBytes = (0 until count).filter { done.getProperty(it.toString()) == "done" }
             .sumOf { i -> min(total - 1L, (i + 1L) * chunk - 1L) - i * chunk + 1L }
@@ -116,6 +131,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 active.add(c)
                 try {
                     c.setRequestProperty("Range", "bytes=" + start + "-" + end)
+                    c.setRequestProperty("Accept-Encoding", "identity")
+                    if (probe.validator.isNotBlank()) c.setRequestProperty("If-Range", probe.validator)
                     c.connectTimeout = 20000; c.readTimeout = 30000
                     check(!isStopped && c.responseCode == 206) { "Server did not honor byte ranges; retry with one connection." }
                     check(c.getHeaderField("Content-Range").orEmpty().startsWith("bytes " + start + "-" + end + "/")) { "Invalid Content-Range response." }
@@ -146,19 +163,24 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         setProgressAsync(Data.Builder().putLong("downloaded", total).putLong("total", total).build())
     }
 
-    private fun sequential(url: URL, part: File, knownTotal: Long, active: MutableSet<HttpURLConnection>) {
+    private fun sequential(url: URL, part: File, probe: Probe, active: MutableSet<HttpURLConnection>) {
         var offset = if (part.isFile) part.length() else 0L
+        if (offset > 0L && probe.validator.isBlank()) { part.delete(); offset = 0L }
         val c = url.openConnection() as HttpURLConnection
         active.add(c)
         try {
-            if (offset > 0L) c.setRequestProperty("Range", "bytes=" + offset + "-")
+            if (offset > 0L) {
+                c.setRequestProperty("Range", "bytes=" + offset + "-")
+                c.setRequestProperty("If-Range", probe.validator)
+            }
+            c.setRequestProperty("Accept-Encoding", "identity")
             c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
             val append = offset > 0L && code == 206
             if (offset > 0L && !append) offset = 0L
             check(code == 200 || code == 206) { "HTTP " + code }
-            val total = if (append) c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: knownTotal
-                else c.getHeaderFieldLong("Content-Length", knownTotal)
+            val total = if (append) c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: probe.totalBytes
+                else c.getHeaderFieldLong("Content-Length", probe.totalBytes)
             var current = offset
             if (append) {
                 RandomAccessFile(part, "rw").use { out ->
