@@ -76,7 +76,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val proxyCredentials = runCatching { PrismProxyCredentialVault.read(applicationContext) }.getOrElse {
             return Result.failure(Data.Builder().putString("error", it.message ?: "Proxy credentials are unavailable.").build())
         }
-        if (proxyType == "socks5" && proxyCredentials != null &&
+        if (proxyHost.isNotBlank() && proxyType == "socks5" && proxyCredentials != null &&
             (proxyCredentials.username.isNotBlank() || proxyCredentials.password.isNotBlank())) {
             return Result.failure(Data.Builder().putString("error", "Authenticated SOCKS5 is not supported by Android's per-connection URL proxy API. Use an unauthenticated SOCKS5 endpoint or an HTTP proxy with credentials.").build())
         }
