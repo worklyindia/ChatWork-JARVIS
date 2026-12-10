@@ -211,3 +211,58 @@ internal object PrismDownloadPolicy {
         savedTotalBytes != null && currentTotalBytes > 0L &&
         savedTotalBytes == currentTotalBytes
 }
+
+
+/** Host-based platform identification for yt-dlp page URLs. This is a hint, not proof the extractor can access a post. */
+internal object PrismPlatformDetector {
+    data class Detection(val platform: String, val kind: String)
+
+    private val platforms = listOf(
+        "YouTube" to setOf("youtube.com", "youtu.be", "youtube-nocookie.com"),
+        "Instagram" to setOf("instagram.com"),
+        "Facebook" to setOf("facebook.com", "fb.watch"),
+        "TikTok" to setOf("tiktok.com"),
+        "X / Twitter" to setOf("x.com", "twitter.com"),
+        "Reddit" to setOf("reddit.com", "redd.it"),
+        "Vimeo" to setOf("vimeo.com"),
+        "Dailymotion" to setOf("dailymotion.com", "dai.ly"),
+        "Twitch" to setOf("twitch.tv"),
+        "SoundCloud" to setOf("soundcloud.com"),
+        "Bandcamp" to setOf("bandcamp.com"),
+        "Mixcloud" to setOf("mixcloud.com"),
+        "Rumble" to setOf("rumble.com"),
+        "Bilibili" to setOf("bilibili.com", "b23.tv"),
+        "Pinterest" to setOf("pinterest.com", "pin.it"),
+        "LinkedIn" to setOf("linkedin.com"),
+        "JioSaavn" to setOf("jiosaavn.com"),
+        "Spotify" to setOf("spotify.com", "open.spotify.com"),
+        "Apple Podcasts" to setOf("podcasts.apple.com")
+    )
+
+    fun detect(value: String): Detection? {
+        val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return null
+        if (uri.scheme?.lowercase() !in setOf("http", "https")) return null
+        val host = uri.host?.lowercase()?.removePrefix("www.")?.trimEnd('.') ?: return null
+        val match = platforms.firstOrNull { (_, domains) ->
+            domains.any { host == it || host.endsWith(".$it") }
+        }
+        return match?.let { Detection(it.first, "media") }
+    }
+
+    fun describe(value: String): String {
+        val detected = detect(value)
+        return when {
+            detected != null -> "${detected.platform} detected · yt-dlp media link"
+            PrismDownloadPolicy.isSupportedHttpUrl(value) -> {
+                val path = runCatching { java.net.URI(value.trim()).path.orEmpty().lowercase() }.getOrDefault("")
+                when {
+                    listOf(".mp4", ".m4v", ".mov", ".webm", ".mkv", ".mp3", ".m4a", ".aac", ".flac", ".wav")
+                        .any { path.endsWith(it) } -> "Direct media file detected"
+                    PrismDownloadPolicy.isHlsOrDashManifest(value) -> "HLS / DASH stream detected"
+                    else -> "Website link · direct file check will run"
+                }
+            }
+            else -> ""
+        }
+    }
+}
