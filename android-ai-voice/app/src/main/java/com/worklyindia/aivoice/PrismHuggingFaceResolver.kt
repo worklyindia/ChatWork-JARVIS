@@ -7,9 +7,48 @@ import java.net.URLEncoder
 
 internal object PrismHuggingFaceResolver {
     data class ModelFile(val path: String, val sizeBytes: Long, val sha256: String)
+    data class Model(val id: String, val downloads: Long, val likes: Long)
+
+    fun normalizeRepository(value: String): String {
+        val raw = value.trim().removeSuffix("/")
+        val repo = if (raw.startsWith("https://huggingface.co/", true)) {
+            raw.removePrefix("https://").removePrefix("HuggingFace.co/").substringBefore('?').substringBefore('#')
+                .split('/').take(2).joinToString("/")
+        } else raw
+        require(repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
+            "Enter a Hugging Face model name or https://huggingface.co/owner/model."
+        }
+        return repo
+    }
+
+    fun searchModels(query: String, token: String? = null): List<Model> {
+        val clean = query.trim()
+        require(clean.length in 2..120) { "Enter at least 2 characters to search Hugging Face models." }
+        val encoded = URLEncoder.encode(clean, "UTF-8").replace("+", "%20")
+        val connection = URL("https://huggingface.co/api/models?search=$encoded&limit=50&sort=downloads&direction=-1")
+            .openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "ChatWork-Android")
+        token?.takeIf { it.isNotBlank() }?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+        connection.connectTimeout = 15000
+        connection.readTimeout = 30000
+        return try {
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) throw IllegalStateException("Hugging Face model search failed (HTTP $status).")
+            val json = JSONArray(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            buildList {
+                for (index in 0 until json.length()) {
+                    val item = json.optJSONObject(index) ?: continue
+                    val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    add(Model(id, item.optLong("downloads", 0L), item.optLong("likes", 0L)))
+                }
+            }
+        } finally { connection.disconnect() }
+    }
 
     fun listPublicFiles(repository: String, token: String? = null): List<ModelFile> {
-        val repo = repository.trim()
+        val repo = normalizeRepository(repository)
         require(repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
             "Enter a model repository as owner/name."
         }
@@ -55,8 +94,7 @@ internal object PrismHuggingFaceResolver {
     }
 
     fun resolveUrl(repository: String, path: String): String {
-        val repo = repository.trim()
-        require(repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")))
+        val repo = normalizeRepository(repository)
         require(path.isNotBlank() && !path.startsWith('/') &&
             path.split('/').none { it == "." || it == ".." })
         val encodedRepo = repo.split('/').joinToString("/") {
