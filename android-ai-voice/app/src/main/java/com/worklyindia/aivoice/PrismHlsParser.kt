@@ -53,9 +53,10 @@ internal object PrismHlsParser {
                 line.equals("#EXT-X-ENDLIST", true) -> endList = true
                 line.startsWith("#") -> Unit
                 pendingBandwidth != null -> {
-                    variants += Variant(base.resolve(line), pendingBandwidth!!, pendingResolution, null)
+                    variants += Variant(base.resolve(line), pendingBandwidth!!, pendingResolution, pendingAudioGroup)
                     pendingBandwidth = null
                     pendingResolution = null
+                    pendingAudioGroup = null
                 }
                 else -> segments += base.resolve(line)
             }
