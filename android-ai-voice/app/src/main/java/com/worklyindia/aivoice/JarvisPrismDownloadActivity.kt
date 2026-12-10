@@ -1031,6 +1031,24 @@ class JarvisPrismDownloadActivity : Activity() {
                     if (up > 0L) add("UL ${formatBytes(up)}/s")
                 }
                 if (telemetry.isNotEmpty()) card.addView(label("Torrent · " + telemetry.joinToString(" · "), 11, secondary, false))
+                val pieceMap = info.progress.getString("torrent_piece_bitfield").orEmpty()
+                if (pieceMap.isNotBlank()) {
+                    card.addView(label("Piece map · " + pieceMap.take(72) + if (pieceMap.length > 72) "…" else "", 10, secondary, false))
+                }
+                val peerJson = info.progress.getString("torrent_peer_details").orEmpty()
+                val peerSummary = runCatching {
+                    val array = org.json.JSONArray(peerJson)
+                    (0 until minOf(array.length(), 4)).mapNotNull { index ->
+                        val peer = array.optJSONObject(index) ?: return@mapNotNull null
+                        val address = peer.optString("ip") + ":" + peer.optString("port")
+                        val downRate = peer.optString("download").toLongOrNull() ?: 0L
+                        val upRate = peer.optString("upload").toLongOrNull() ?: 0L
+                        address + " ↓" + formatBytes(downRate) + "/s ↑" + formatBytes(upRate) + "/s"
+                    }
+                }.getOrDefault(emptyList())
+                if (peerSummary.isNotEmpty()) {
+                    card.addView(label("Peers · " + peerSummary.joinToString("  |  "), 10, secondary, false))
+                }
             }
             if (info?.state == WorkInfo.State.SUCCEEDED) {
                 val keep = CheckBox(this).apply {
