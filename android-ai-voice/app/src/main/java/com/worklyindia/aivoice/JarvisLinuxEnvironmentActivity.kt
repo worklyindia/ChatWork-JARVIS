@@ -101,7 +101,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(terminalButton, match())
 
         content.addView(sectionTitle("JARVIS Coding Workspace"))
-        content.addView(body("Describe a coding task. JARVIS will plan steps, write files in its private workspace, run commands, inspect errors and verify required checks. Sensitive commands and package/network operations ask for approval."))
+        content.addView(body("Describe a coding task. JARVIS will plan steps, write files in its private workspace, run commands, inspect errors and verify required checks. Routine file edits, local builds/tests and reviewed allowlisted apt packages run automatically. External network access, publishing, arbitrary shells and destructive actions still ask for approval."))
         content.addView(body("Workspace: /root/chatwork-workspace inside Debian."))
         content.addView(body("Task instructions, reviewed code chunks and command output are sent to your configured JARVIS AI provider. Do not include passwords or private keys. Android APK builds may need remote CI because Android SDK build tools are not bundled for ARM64."))
         codingTaskInput = EditText(this).apply {
