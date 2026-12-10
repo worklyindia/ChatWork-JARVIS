@@ -48,7 +48,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
     }
 
     private fun buildPage() {
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(background) }
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@JarvisTeamMeetingSettingsActivity.background) }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
