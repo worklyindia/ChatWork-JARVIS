@@ -72,7 +72,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
-        urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · magnet link", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · .torrent / magnet", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -98,7 +98,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(button("Search Hugging Face Models") { searchHuggingFaceModels() }, buttonParams())
         body.addView(button("Browse Hugging Face Model Files") { browseHuggingFaceModels() }, buttonParams())
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
-        shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
+        shaInput = field("Final file SHA-256 · optional", InputType.TYPE_CLASS_TEXT)
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
         speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         listOf(nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
