@@ -6,7 +6,7 @@ import java.io.RandomAccessFile
 
 /** Supertonic 3 ONNX adapter. Runs only after the complete model + selected style are installed. */
 class SupertonicTtsEngine(
-    modelDirectory: File,
+    private val modelDirectory: File,
     private val voiceStyleFile: File
 ) : AutoCloseable {
     private val sessionOptions = OrtSession.SessionOptions().apply {
