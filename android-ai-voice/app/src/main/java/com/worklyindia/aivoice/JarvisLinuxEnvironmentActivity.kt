@@ -178,7 +178,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
             action = JarvisTermuxResultReceiver.ACTION_RESULT
             data = Uri.parse("chatwork-termux://result/${System.currentTimeMillis()}")
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         val resultPendingIntent = PendingIntent.getBroadcast(this, (System.currentTimeMillis() and 0x7fffffff).toInt(), resultIntent, flags)
         val run = Intent("com.termux.RUN_COMMAND").apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
