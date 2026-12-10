@@ -4,7 +4,7 @@ import java.net.URI
 
 /** Bounded parser for finite, clear HLS VOD playlists. */
 internal object PrismHlsParser {
-    data class Variant(val uri: URI, val bandwidth: Long, val resolution: String?)
+    data class Variant(val uri: URI, val bandwidth: Long, val resolution: String?, val audioGroup: String?)
     data class Playlist(
         val variants: List<Variant>,
         val segments: List<URI>,
@@ -23,6 +23,7 @@ internal object PrismHlsParser {
         val segments = mutableListOf<URI>()
         var pendingBandwidth: Long? = null
         var pendingResolution: String? = null
+        var pendingAudioGroup: String? = null
         var initSegment: URI? = null
         var endList = false
         var sawByteRange = false
@@ -34,10 +35,12 @@ internal object PrismHlsParser {
                     pendingBandwidth = attrs["BANDWIDTH"]?.toLongOrNull()
                         ?: throw IllegalArgumentException("HLS variant has no valid BANDWIDTH.")
                     pendingResolution = attrs["RESOLUTION"]
+                    pendingAudioGroup = attrs["AUDIO"]
                 }
                 line.startsWith("#EXT-X-MAP:", true) -> {
                     val attrs = parseAttributes(line.substringAfter(':'))
                     val uri = attrs["URI"] ?: throw IllegalArgumentException("HLS init segment has no URI.")
+                    require(!attrs.containsKey("BYTERANGE")) { "HLS byte-range init segments are not supported yet." }
                     initSegment = base.resolve(uri)
                 }
                 line.startsWith("#EXT-X-KEY:", true) || line.startsWith("#EXT-X-SESSION-KEY:", true) -> {
@@ -50,7 +53,7 @@ internal object PrismHlsParser {
                 line.equals("#EXT-X-ENDLIST", true) -> endList = true
                 line.startsWith("#") -> Unit
                 pendingBandwidth != null -> {
-                    variants += Variant(base.resolve(line), pendingBandwidth!!, pendingResolution)
+                    variants += Variant(base.resolve(line), pendingBandwidth!!, pendingResolution, null)
                     pendingBandwidth = null
                     pendingResolution = null
                 }
