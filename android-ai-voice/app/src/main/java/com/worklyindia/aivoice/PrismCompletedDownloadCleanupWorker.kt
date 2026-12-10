@@ -1,7 +1,6 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
-import android.net.Uri
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.WorkManager
@@ -9,8 +8,8 @@ import androidx.work.WorkInfo
 import java.util.concurrent.TimeUnit
 
 /**
- * Opt-in retention cleanup. Only removes files whose WorkManager record is
- * SUCCEEDED and whose persisted content URI can be deleted by Android.
+ * Opt-in Prism-style retention cleanup. Removes old completed queue entries
+ * after 30 days while preserving the downloaded files on device.
  */
 class PrismCompletedDownloadCleanupWorker(
     context: Context,
