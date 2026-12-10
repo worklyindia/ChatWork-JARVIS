@@ -60,7 +60,7 @@ class JarvisAgentLoop(
     private val onEvent: (String) -> Unit = {}
 ) {
     init {
-        require(maxActions in 1..20) { "Agent loop must be bounded to 1..20 actions." }
+        require(maxActions in 1..200) { "Agent loop must be bounded to 1..200 actions." }
     }
 
     /**
