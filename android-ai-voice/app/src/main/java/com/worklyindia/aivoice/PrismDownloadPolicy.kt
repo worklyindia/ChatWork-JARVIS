@@ -54,9 +54,11 @@ internal object PrismDownloadPolicy {
     fun isSupportedFtpUrl(value: String): Boolean {
         if (value.length > 4096 || value.any { Character.isISOControl(it) }) return false
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
+        val remotePath = uri.rawPath
         return uri.scheme?.lowercase() in setOf("ftp", "ftps") &&
             !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
-            !uri.rawPath.isNullOrBlank() && uri.rawQuery == null && uri.rawFragment == null
+            !remotePath.isNullOrBlank() && remotePath != "/" &&
+            uri.rawQuery == null && uri.rawFragment == null
     }
 
     fun isSupportedHttpUrl(value: String): Boolean {
