@@ -97,7 +97,7 @@ class JarvisLinuxCommandRunner(context: Context) {
             ?: error("Could not start the Debian shell.")
     }
 
-    fun execute(arguments: List<String>, approved: Boolean = false, onOutput: (String) -> Unit = {}): CommandResult {
+    fun execute(arguments: List<String>, approved: Boolean = false, cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER, onOutput: (String) -> Unit = {}): CommandResult {
         JarvisCodingAgentPolicy.validateCommandArguments(arguments)?.let { return CommandResult.Rejected(it) }
         val executable = arguments.firstOrNull()?.substringAfterLast('/')?.lowercase().orEmpty()
         if (executable in setOf("apt", "apt-get") && arguments.getOrNull(1)?.let { it in setOf("install", "reinstall") } == true) {
@@ -113,7 +113,7 @@ class JarvisLinuxCommandRunner(context: Context) {
         val command = listOf(cli, "login", "debian", "--user", "root", "--") + arguments
         val session = ProotLauncher(host).startCustomSession(command)
             ?: return CommandResult.Rejected("Linux process could not be started.")
-        return CommandResult.Completed(consume(session, onOutput))
+        return CommandResult.Completed(consume(session, onOutput, cancellation))
     }
 
     fun installPackages(packages: List<String>, approved: Boolean, onOutput: (String) -> Unit = {}): CommandReport {
@@ -187,9 +187,17 @@ class JarvisLinuxCommandRunner(context: Context) {
         return bytes.copyOfRange(bytes.size - suffix.size, bytes.size).contentEquals(suffix)
     }
 
-    private fun consume(session: ProotLauncher.Session, onOutput: (String) -> Unit): CommandReport {
+    private fun consume(session: ProotLauncher.Session, onOutput: (String) -> Unit, cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER): CommandReport {
         val captured = StringBuilder()
         val bytes = ByteArray(4096)
+        val cancellationMonitor = Thread({
+            try {
+                while (!session.closed && !cancellation.isCancellationRequested()) Thread.sleep(100)
+                if (cancellation.isCancellationRequested()) session.close()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }, "jarvis-linux-command-cancel").apply { isDaemon = true; start() }
         try {
             while (true) {
                 val count = session.read(bytes)
@@ -209,6 +217,7 @@ class JarvisLinuxCommandRunner(context: Context) {
             return CommandReport(session.exitCode ?: -1, captured.toString())
         } finally {
             session.close()
+            cancellationMonitor.interrupt()
         }
     }
 }
