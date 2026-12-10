@@ -325,6 +325,9 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         const val KEY_CONNECTIONS = "video_download_connections"
         const val KEY_SPEED_LIMIT_KBPS = "video_download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "video_download_destination_tree_uri"
+        const val KEY_PROXY_HOST = "video_download_proxy_host"
+        const val KEY_PROXY_PORT = "video_download_proxy_port"
+        const val KEY_PROXY_TYPE = "video_download_proxy_type"
         const val KEY_PLAYLIST_ZIP = "video_download_playlist_zip"
     }
 }
