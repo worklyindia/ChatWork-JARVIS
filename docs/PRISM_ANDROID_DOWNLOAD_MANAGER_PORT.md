@@ -43,6 +43,7 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 ## Acceptance gates
 
 - Unit tests for range negotiation, segment boundaries, retries, resume validators, checksum mismatch, and path safety.
+- Add tests for shared bandwidth throttling and SAF destination persistence/permission recovery.
 - Instrumentation tests for pause/resume, process death/relaunch, notification actions, and SAF destinations.
 - CI builds the ARM64 APK and runs all relevant tests.
 - Manual test on a real Android 16 device: multi-connection server, single-connection server, interrupted network, app swipe/relaunch, large model file, and checksum failure.
@@ -65,7 +66,6 @@ Not yet implemented:
 - HLS/DASH playlist and subtitle handling.
 - BitTorrent/magnet engine.
 - Hugging Face repository/model-name resolver and secure token UI (direct file URLs can be downloaded).
-- Storage Access Framework destination picker.
 - Desktop browser extension/native messaging parity.
 - Full acceptance tests and real-device validation.
 
