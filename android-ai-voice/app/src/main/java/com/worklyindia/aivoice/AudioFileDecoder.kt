@@ -40,7 +40,7 @@ object AudioFileDecoder {
                 val estimatedBytes = estimatedSeconds * TARGET_RATE * 4L
                 val runtime = Runtime.getRuntime()
                 val freeHeap = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
-                require(estimatedBytes <= (freeHeap * 0.55).toLong()) {
+                require(estimatedBytes <= (freeHeap * 0.30).toLong()) {
                     "This recording is too large for the phone's available memory. Choose a shorter audio file and try again."
                 }
             }
@@ -184,7 +184,8 @@ object AudioFileDecoder {
         fun toArray(): FloatArray {
             val last = previousSample
             if (last != null && nextSourcePosition < inputFrames.toDouble()) append(last)
-            return data.copyOf(size)
+            if (size != data.size) data = data.copyOf(size)
+            return data
         }
     }
 }
