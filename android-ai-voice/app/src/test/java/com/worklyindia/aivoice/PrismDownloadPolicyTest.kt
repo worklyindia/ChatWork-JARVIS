@@ -187,6 +187,30 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.isHlsOrDashManifest("https://cdn.example/movie.mp4"))
     }
 
+    @Test fun huggingFaceAutoSelectionPrefersModelWeightsOverConfigFiles() {
+        val files = listOf(
+            PrismHuggingFaceResolver.ModelFile("config.json", 1024L, ""),
+            PrismHuggingFaceResolver.ModelFile("tokenizer.json", 2048L, ""),
+            PrismHuggingFaceResolver.ModelFile("model-Q4_K_M.gguf", 4_000_000L, "a".repeat(64)),
+            PrismHuggingFaceResolver.ModelFile("model-Q8_0.gguf", 8_000_000L, "")
+        )
+        assertEquals("model-Q4_K_M.gguf", PrismHuggingFaceResolver.chooseBestModelFile(files)?.path)
+        assertNull(PrismHuggingFaceResolver.chooseBestModelFile(files.take(2)))
+    }
+
+    @Test fun huggingFaceMirrorMustUseAnApprovedHttpsHost() {
+        assertEquals(
+            "https://hf-mirror.com/org/model/resolve/main/model.gguf",
+            PrismHuggingFaceResolver.resolveUrl("org/model", "model.gguf", "https://hf-mirror.com")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHuggingFaceResolver.resolveUrl("org/model", "model.gguf", "http://hf-mirror.com")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHuggingFaceResolver.resolveUrl("org/model", "model.gguf", "https://attacker.example")
+        }
+    }
+
     @Test fun fileNamesCannotEscapeDestinationDirectory() {
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("C:\\private\\secret.zip"))
