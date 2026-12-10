@@ -138,6 +138,60 @@ class JarvisLinuxCommandRunner(context: Context) {
         return CommandResult.Completed(consume(session, onOutput, cancellation))
     }
 
+    /** Install a short-lived local CLI shim inside Debian while the authenticated MCP bridge is active. */
+    fun installPrismCliBridge(token: String) {
+        require(token.matches(Regex("[A-Za-z0-9_-]{40,64}"))) { "Invalid local MCP bearer token." }
+        check(isDebianInstalled()) { "Install Debian before installing the Prism CLI shim." }
+        val root = rootfsDirectory()
+        val config = File(root, "root/.config/chatwork")
+        val bin = File(root, "usr/local/bin")
+        check(!Files.isSymbolicLink(config.toPath()) && !Files.isSymbolicLink(bin.toPath())) {
+            "The Prism CLI directories cannot be symbolic links."
+        }
+        check(config.mkdirs() || config.isDirectory)
+        check(bin.mkdirs() || bin.isDirectory)
+        val tokenFile = File(config, "prism.token")
+        val script = File(bin, "prism")
+        tokenFile.writeText(token, Charsets.UTF_8)
+        tokenFile.setReadable(false, false)
+        tokenFile.setWritable(false, false)
+        tokenFile.setReadable(true, true)
+        tokenFile.setWritable(true, true)
+        script.writeText("""#!/bin/sh
+set -eu
+TOKEN_FILE="/root/.config/chatwork/prism.token"
+[ -r "$TOKEN_FILE" ] || { echo "Prism bridge is disabled. Enable it in ChatWork." >&2; exit 1; }
+TOKEN="$(cat "$TOKEN_FILE")"
+COMMAND="$*"
+URL="http://127.0.0.1:38761/cli"
+if command -v curl >/dev/null 2>&1; then
+  exec curl -fsS -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" --data-binary "$COMMAND" "$URL"
+elif command -v wget >/dev/null 2>&1; then
+  exec wget -qO- --header="Authorization: Bearer $TOKEN" --header="Content-Type: text/plain" --post-data="$COMMAND" "$URL"
+elif command -v python3 >/dev/null 2>&1; then
+  exec python3 - "$TOKEN" "$COMMAND" <<'PY'
+import sys, urllib.request
+request = urllib.request.Request("http://127.0.0.1:38761/cli", data=sys.argv[2].encode(), headers={"Authorization": "Bearer " + sys.argv[1], "Content-Type": "text/plain"}, method="POST")
+with urllib.request.urlopen(request, timeout=10) as response:
+    sys.stdout.write(response.read().decode())
+PY
+else
+  echo "Install curl or python3 in Debian to use the Prism CLI." >&2
+  exit 127
+fi
+""", Charsets.UTF_8)
+        check(script.setExecutable(true, false)) { "Could not mark the Prism CLI shim executable." }
+    }
+
+    fun removePrismCliBridge() {
+        if (!isDebianInstalled()) return
+        val root = rootfsDirectory()
+        val config = File(root, "root/.config/chatwork")
+        val bin = File(root, "usr/local/bin")
+        if (!Files.isSymbolicLink(config.toPath())) File(config, "prism.token").delete()
+        if (!Files.isSymbolicLink(bin.toPath())) File(bin, "prism").delete()
+    }
+
     /** Private output directory shared by the Prism video worker and yt-dlp inside Debian. */
     fun prismVideoDirectory(): File {
         check(isDebianInstalled()) { "Install the embedded Debian environment first." }
