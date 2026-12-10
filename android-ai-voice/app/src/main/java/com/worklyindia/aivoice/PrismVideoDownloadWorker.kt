@@ -87,6 +87,22 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 "--retries", "10",
                 "--fragment-retries", "10"
             )
+            val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
+            val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
+            val proxyType = inputData.getString(KEY_PROXY_TYPE).orEmpty().lowercase().ifBlank { "http" }
+            if (proxyType !in setOf("http", "socks5")) throw IllegalArgumentException("Proxy type must be HTTP or SOCKS5.")
+            if (proxyHost.isNotBlank()) {
+                require(proxyPort in 1..65535 && proxyHost.matches(Regex("[A-Za-z0-9.:-]{1,253}"))) {
+                    "Proxy host or port is invalid."
+                }
+                val credentials = PrismProxyCredentialVault.read(applicationContext)
+                val userInfo = if (credentials != null &&
+                    (credentials.username.isNotBlank() || credentials.password.isNotBlank())) {
+                    android.net.Uri.encode(credentials.username) + ":" + android.net.Uri.encode(credentials.password) + "@"
+                } else ""
+                val scheme = if (proxyType == "socks5") "socks5" else "http"
+                args += listOf("--proxy", "$scheme://$userInfo$proxyHost:$proxyPort")
+            } else require(proxyPort == 0) { "Enter both proxy host and port, or clear both." }
             if (speedLimitKbps > 0L) args += listOf("--limit-rate", "${speedLimitKbps}K")
             if (audioOnly) {
                 args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0")
