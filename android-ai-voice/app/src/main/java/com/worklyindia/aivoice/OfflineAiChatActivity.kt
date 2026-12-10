@@ -78,6 +78,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var chatHasMessages by mutableStateOf(false)
     private var aiReplyRunning by mutableStateOf(false)
     @Volatile private var activeCodingStopSignal: AtomicBoolean? = null
+    @Volatile private var activeReplyStopSignal: AtomicBoolean? = null
     @Volatile private var activeReplyThread: Thread? = null
     private var composeVoiceRecording by mutableStateOf(false)
     private var voiceTranscriptHandler: ((String) -> Unit)? = null
@@ -995,6 +996,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun stopCurrentAiWork() {
+        activeReplyStopSignal?.set(true)
         activeCodingStopSignal?.set(true)
         activeReplyThread?.interrupt()
         status.text = "Stop requested · JARVIS is stopping safely and will not mark this task complete."
@@ -1016,7 +1018,9 @@ class OfflineAiChatActivity : ComponentActivity() {
         chatHasMessages = true
         addMessage(prompt, true)
         val codingTask = isCodingTaskPrompt(prompt)
-        val codingStopSignal = if (codingTask) AtomicBoolean(false) else null
+        val replyStopSignal = AtomicBoolean(false)
+        val codingStopSignal = if (codingTask) replyStopSignal else null
+        activeReplyStopSignal = replyStopSignal
         activeCodingStopSignal = codingStopSignal
         if (codingTask) {
             getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
@@ -1161,9 +1165,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 }
             }
-            if (Thread.currentThread().isInterrupted || codingStopSignal?.get() == true) {
+            if (Thread.currentThread().isInterrupted || replyStopSignal.get()) {
                 runOnUiThread {
                     activeReplyThread = null
+                    activeReplyStopSignal = null
                     activeCodingStopSignal = null
                     aiReplyRunning = false
                     if (!isFinishing) {
@@ -1214,6 +1219,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
                 replaceThinking(answer)
                 activeReplyThread = null
+                activeReplyStopSignal = null
                 activeCodingStopSignal = null
                 aiReplyRunning = false
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
