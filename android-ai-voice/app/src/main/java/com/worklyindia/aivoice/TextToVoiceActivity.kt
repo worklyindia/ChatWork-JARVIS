@@ -547,7 +547,7 @@ class TextToVoiceActivity : Activity() {
                 "This phone does not have a downloaded voice for ${locale.displayName}. Install its voice in Android Text-to-Speech settings."
             }
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) { if (id == utteranceId) onProgress(1) }
+                override fun onStart(id: String?) = Unit
                 override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
                     if (id == utteranceId && text.isNotEmpty()) onProgress((end * 100 / text.length).coerceIn(1, 99))
                 }
