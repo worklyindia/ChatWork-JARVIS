@@ -365,7 +365,11 @@ class TextToVoiceActivity : Activity() {
             executor.execute {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
-                    synthesizeWithSystemVoice(text, language.code, output)
+                    synthesizeWithSystemVoice(text, language.code, output) { percent ->
+                                runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · phone voice fallback" } }
+                            } { percent ->
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent%" } }
+                    }
                     runOnUiThread {
                         if (!isFinishing) {
                             currentOutput = output
@@ -447,12 +451,18 @@ class TextToVoiceActivity : Activity() {
                                 cachedVitsPackId = packId
                             }
                         }
-                        engine.synthesizeToWav(text, output)
+                        engine.synthesizeToWav(text, output) { done, total ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
+                        }
                     }
                     "supertonic" -> {
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
-                            try { engine.synthesizeToWav(text, output) } finally { engine.close() }
+                            try {
+                                engine.synthesizeToWav(text, output) { done, total ->
+                                    runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
+                                }
+                            } finally { engine.close() }
                         } else {
                             val voiceId = voice.substringBefore(" ·")
                             val modelDirectory = manager.modelDirectory(pack)
@@ -513,7 +523,7 @@ class TextToVoiceActivity : Activity() {
      * Safe fallback when the shared RAM/thermal arbiter blocks an ONNX TTS load.
      * This uses Android's installed speech engine and never bypasses the model budget.
      */
-    private fun synthesizeWithSystemVoice(text: String, language: String, output: File) {
+    private fun synthesizeWithSystemVoice(text: String, language: String, output: File, onProgress: (Int) -> Unit = {}) {
         val initialized = CountDownLatch(1)
         val finished = CountDownLatch(1)
         val initStatus = AtomicInteger(Int.MIN_VALUE)
@@ -537,8 +547,11 @@ class TextToVoiceActivity : Activity() {
                 "This phone does not have a downloaded voice for ${locale.displayName}. Install its voice in Android Text-to-Speech settings."
             }
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) = Unit
-                override fun onDone(id: String?) { if (id == utteranceId) finished.countDown() }
+                override fun onStart(id: String?) { if (id == utteranceId) onProgress(1) }
+                override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+                    if (id == utteranceId && text.isNotEmpty()) onProgress((end * 100 / text.length).coerceIn(1, 99))
+                }
+                override fun onDone(id: String?) { if (id == utteranceId) { onProgress(100); finished.countDown() } }
                 @Deprecated("Deprecated in Android")
                 override fun onError(id: String?) {
                     if (id == utteranceId) {
