@@ -40,4 +40,8 @@ internal object PrismDownloadPolicy {
     fun strongValidator(etag: String?, lastModified: String?): String =
         etag.orEmpty().takeUnless { it.isBlank() || it.trimStart().startsWith("W/", true) }
             ?: lastModified.orEmpty()
+
+    fun canResume(savedValidator: String?, currentValidator: String?): Boolean =
+        !savedValidator.isNullOrBlank() && !currentValidator.isNullOrBlank() &&
+            savedValidator == currentValidator
 }
