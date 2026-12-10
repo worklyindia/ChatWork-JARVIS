@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false, val category: String = "General", val scheduledAt: Long = 0L, val createdAt: Long = System.currentTimeMillis())
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false, val category: String = "General", val scheduledAt: Long = 0L, val createdAt: Long = System.currentTimeMillis(), val keepInList: Boolean = false)
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
@@ -125,7 +125,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(proxyHostInput, fieldParams())
         body.addView(proxyPortInput, fieldParams())
         body.addView(label("Proxy applies to HTTP/HTTPS file downloads only. Leave both fields blank for direct connection.", 11, secondary, false))
-        autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed downloads after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
+        autoCleanupInput = CheckBox(this).apply { text = "Auto-remove completed downloads from list after 30 days (files stay)"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
         body.addView(autoCleanupInput)
         batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
@@ -740,6 +740,23 @@ class JarvisPrismDownloadActivity : Activity() {
                 null -> "Ready to resume"
             }
             card.addView(label(state, 12, secondary, false))
+            if (info?.state == WorkInfo.State.SUCCEEDED) {
+                val keep = CheckBox(this).apply {
+                    text = "Keep in list"
+                    textSize = 12f
+                    setTextColor(primary)
+                    isChecked = item.keepInList
+                    setOnCheckedChangeListener { _, checked ->
+                        val index = items.indexOfFirst { it.id == item.id }
+                        if (index >= 0) {
+                            items[index] = items[index].copy(keepInList = checked)
+                            saveItems()
+                            renderQueue(states)
+                        }
+                    }
+                }
+                card.addView(keep)
+            }
             if (info?.state == WorkInfo.State.RUNNING) {
                 val p = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                 val total = info.progress.getLong("total", 0L)
@@ -875,14 +892,14 @@ class JarvisPrismDownloadActivity : Activity() {
         items.clear()
         items.addAll(database.loadAll().map { row ->
             Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly, row.downloadType,
-                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles, row.category, row.scheduledAt, row.createdAt)
+                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles, row.category, row.scheduledAt, row.createdAt, row.keepInList)
         })
     }
 
     private fun saveItems() {
         database.replaceAll(items.map { item ->
             PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly,
-                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt, item.createdAt)
+                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt, item.createdAt, item.keepInList)
         })
         refreshCategoryFilter()
     }
