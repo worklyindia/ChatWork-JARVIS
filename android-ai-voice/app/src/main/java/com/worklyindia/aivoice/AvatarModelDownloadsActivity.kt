@@ -23,7 +23,7 @@ import android.widget.Toast
 import java.io.File
 import java.net.URL
 
-/** One-at-a-time offline Duix avatar model picker based on PocketCompanion's public catalog. */
+/** Multi-download Duix avatar catalog with exactly one active selection. */
 class AvatarModelDownloadsActivity : Activity() {
     private data class Avatar(val id:String,val name:String,val sizeMb:Int,val modelUrl:String)
     private val avatars = listOf(
@@ -47,16 +47,26 @@ class AvatarModelDownloadsActivity : Activity() {
     private val surface get()=if(dark) 0xFF1B2028.toInt() else 0xFFFFFFFF.toInt()
     private val ink get()=if(dark) 0xFFE9EDF3.toInt() else 0xFF18202B.toInt()
     private val muted get()=if(dark) 0xFF9AA6B5.toInt() else 0xFF667085.toInt()
-    private var downloadId= -1L
     private var downloadReceiverRegistered=false
     private val downloadReceiver=object:BroadcastReceiver(){
         override fun onReceive(context:Context?,intent:android.content.Intent?){
-            if(intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-2L)==downloadId) finishDownload()
+            val id=intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-2L) ?: -2L
+            if(id>0L) finishDownload(id)
         }
     }
     private val poll=object:Runnable{
-        override fun run(){ refreshCards(); if(downloadId!=-1L && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING) handler.postDelayed(this,900L) }
+        override fun run(){
+            val pending=pendingDownloads()
+            pending.forEach{entry-> val id=entry.substringBefore("|").toLongOrNull() ?: -1L
+                if(id>0L && queryStatus(id)!=DownloadManager.STATUS_RUNNING) finishDownload(id)
+            }
+            refreshCards()
+            if(pendingDownloads().isNotEmpty()) handler.postDelayed(this,900L)
+        }
     }
+    private fun pendingDownloads():Set<String> = prefs.getStringSet("pending_downloads", emptySet())?.toSet() ?: emptySet()
+    private fun pendingAvatarIds():Set<String> = pendingDownloads().mapNotNull{it.substringAfter("|","").takeIf{v->v.isNotBlank()}}.toSet()
+    private fun savePending(entries:Set<String>){prefs.edit().putStringSet("pending_downloads",entries).apply()}
     private val buttons=mutableMapOf<String,Button>()
     private val states=mutableMapOf<String,TextView>()
     private val bars=mutableMapOf<String,ProgressBar>()
@@ -65,8 +75,12 @@ class AvatarModelDownloadsActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor=bg;window.navigationBarColor=bg
         if(android.os.Build.VERSION.SDK_INT>=23){ @Suppress("DEPRECATION") window.decorView.systemUiVisibility=if(dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
-        downloadId=prefs.getLong("download_id",-1L)
-        buildUi();registerDownloadReceiver();if(prefs.getString("pending_id","").orEmpty().isNotBlank() && queryStatus(downloadId)==DownloadManager.STATUS_SUCCESSFUL)finishDownload();refreshCards();handler.post(poll)
+        // Migrate any in-flight download created by the older single-avatar picker.
+        val legacyId=prefs.getLong("download_id",-1L)
+        val legacyAvatar=prefs.getString("pending_id","").orEmpty()
+        if(legacyId>0L && legacyAvatar.isNotBlank()) savePending(pendingDownloads()+("$legacyId|$legacyAvatar"))
+        prefs.edit().remove("download_id").remove("pending_id").remove("downloaded_id").remove("replace_id").apply()
+        buildUi();registerDownloadReceiver();refreshCards();if(pendingDownloads().isNotEmpty())handler.post(poll)
     }
     private fun buildUi(){
         val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
@@ -78,7 +92,7 @@ class AvatarModelDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(10),dp(14),dp(28))}
         scroll.addView(list);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("POCKETCOMPANION · 11 HUMAN AVATARS",17,ink,true))
-        list.addView(label("Preview the faces and download only ONE avatar. Each model is downloaded separately; the other 10 are not downloaded.",13,muted,false))
+        list.addView(label("Download any number of avatars. Only ONE avatar can be active at a time; choose which downloaded avatar to use for calls.",13,muted,false))
         avatars.forEach{addAvatarCard(list,it)}
         list.addView(label("Duix Community License applies. Check its terms before commercial distribution.",11,muted,false))
         setContentView(root)
@@ -120,54 +134,62 @@ class AvatarModelDownloadsActivity : Activity() {
         return file.isFile && file.length() > 10_000L
     }
     private fun onAvatarAction(a:Avatar){
-        val installed=prefs.getString("downloaded_id","")
-        val active=prefs.getString("active_id","")
-        if(isAvatarDownloaded(a.id)) prefs.edit().putString("downloaded_id",a.id).apply()
-        if(isAvatarDownloaded(a.id) || installed==a.id){
-            if(active==a.id){prefs.edit().putString("active_id","").apply();refreshCards();Toast.makeText(this,"Avatar turned off. Video Call will use the no-avatar layout.",Toast.LENGTH_SHORT).show();return}
-            prefs.edit().putString("active_id",a.id).apply();refreshCards()
-            Toast.makeText(this,a.name+" activated for Video Call.",Toast.LENGTH_LONG).show();return
-        }
-        val previous=avatars.firstOrNull{it.id==installed}
-        val prompt=if(previous!=null)"Only one avatar is kept. Downloading "+a.name+" will replace "+previous.name+"." else "Download only "+a.name+" ("+a.sizeMb+" MB)? The other 10 avatars will not be downloaded."
-        android.app.AlertDialog.Builder(this).setTitle("Download "+a.name+"?").setMessage(prompt)
-            .setNegativeButton("Cancel",null).setPositiveButton("Download"){_,_->startDownload(a,installed)}.show()
-    }
-    private fun startDownload(a:Avatar,oldId:String?){
+        val active=prefs.getString("active_id","").orEmpty()
         if(isAvatarDownloaded(a.id)){
-            prefs.edit().putString("downloaded_id",a.id).putString("pending_id","").apply()
-            refreshCards()
-            Toast.makeText(this,a.name+" is already downloaded. No need to download again.",Toast.LENGTH_LONG).show()
+            if(active==a.id){
+                prefs.edit().putString("active_id","").apply()
+                refreshCards()
+                Toast.makeText(this,"Avatar deactivated.",Toast.LENGTH_SHORT).show()
+            } else {
+                prefs.edit().putString("active_id",a.id).apply()
+                refreshCards()
+                Toast.makeText(this,a.name+" is now the only active avatar.",Toast.LENGTH_LONG).show()
+            }
             return
         }
-        if(downloadId!=-1L && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING)manager.remove(downloadId)
-        if(!oldId.isNullOrBlank() && oldId!=a.id)prefs.edit().putString("replace_id",oldId).apply()
+        if(a.id in pendingAvatarIds()){
+            Toast.makeText(this,a.name+" is already downloading.",Toast.LENGTH_SHORT).show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Download "+a.name+"?")
+            .setMessage("Download "+a.name+" ("+a.sizeMb+" MB)? You can keep other downloaded avatars too, but only one can be active at a time.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Download"){_,_->startDownload(a)}
+            .show()
+    }
+    private fun startDownload(a:Avatar){
+        if(isAvatarDownloaded(a.id)){refreshCards();return}
+        if(a.id in pendingAvatarIds())return
         val request=DownloadManager.Request(Uri.parse(a.modelUrl)).apply{
-            setTitle("ChatWork Avatar · "+a.name);setDescription("Downloading one selected avatar model")
+            setTitle("ChatWork Avatar · "+a.name)
+            setDescription("Downloading avatar model")
             setAllowedOverMetered(true);setAllowedOverRoaming(false)
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             setDestinationInExternalFilesDir(this@AvatarModelDownloadsActivity,"avatar_models",a.id+".zip")
         }
-        downloadId=manager.enqueue(request)
-        prefs.edit().putLong("download_id",downloadId).putString("pending_id",a.id).apply()
-        refreshCards();handler.removeCallbacks(poll);handler.post(poll)
+        val id=manager.enqueue(request)
+        savePending(pendingDownloads()+("$id|"+a.id))
+        refreshCards()
+        handler.removeCallbacks(poll);handler.post(poll)
     }
-    private fun finishDownload(){
-        val id=prefs.getString("pending_id","").orEmpty();if(id.isBlank())return
-        when(queryStatus(downloadId)){
+    private fun finishDownload(id:Long){
+        val entry=pendingDownloads().firstOrNull{it.substringBefore("|").toLongOrNull()==id} ?: return
+        val avatarId=entry.substringAfter("|","")
+        val a=avatars.firstOrNull{it.id==avatarId}
+        when(queryStatus(id)){
             DownloadManager.STATUS_SUCCESSFUL->{
-                val a=avatars.firstOrNull{it.id==id}?:return
-                if(!isAvatarDownloaded(id)){
-                    prefs.edit().putString("pending_id","").apply()
+                if(a!=null && isAvatarDownloaded(avatarId)){
+                    Toast.makeText(this,a.name+" downloaded. Choose Set Active Avatar when ready.",Toast.LENGTH_LONG).show()
+                } else {
                     Toast.makeText(this,"Download finished but avatar file is missing or incomplete. Please retry.",Toast.LENGTH_LONG).show()
-                    refreshCards();return
                 }
-                val previous=prefs.getString("replace_id","").orEmpty()
-                if(previous.isNotBlank() && previous!=id)deleteAvatarFiles(previous)
-                prefs.edit().putString("downloaded_id",id).putString("pending_id","").remove("replace_id").apply()
-                Toast.makeText(this,a.name+" downloaded successfully. Tap Set Active Avatar.",Toast.LENGTH_LONG).show()
+                savePending(pendingDownloads()-entry)
             }
-            DownloadManager.STATUS_FAILED->{prefs.edit().putString("pending_id","").apply();Toast.makeText(this,"Avatar download failed. Check connection and retry.",Toast.LENGTH_LONG).show()}
+            DownloadManager.STATUS_FAILED->{
+                savePending(pendingDownloads()-entry)
+                Toast.makeText(this,(a?.name ?: "Avatar")+" download failed. Check connection and retry.",Toast.LENGTH_LONG).show()
+            }
         }
         refreshCards()
     }
@@ -176,19 +198,44 @@ class AvatarModelDownloadsActivity : Activity() {
         return runCatching{manager.query(DownloadManager.Query().setFilterById(id)).use{c->if(c.moveToFirst())c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) else -1}}.getOrDefault(-1)
     }
     private fun refreshCards(){
-        val savedInstalled=prefs.getString("downloaded_id","")
-        val installed=if(!savedInstalled.isNullOrBlank() && isAvatarDownloaded(savedInstalled)) savedInstalled else ""
-        if(savedInstalled!=installed) prefs.edit().remove("downloaded_id").remove("active_id").apply()
-        val active=prefs.getString("active_id","").orEmpty();val pending=prefs.getString("pending_id","").orEmpty()
+        val active=prefs.getString("active_id","").orEmpty()
+        if(active.isNotBlank() && !isAvatarDownloaded(active)) prefs.edit().putString("active_id","").apply()
+        val selected=prefs.getString("active_id","").orEmpty()
+        val pending=pendingAvatarIds()
         avatars.forEach{a->
-            val downloaded=isAvatarDownloaded(a.id) || installed==a.id
-            val state=states[a.id]?:return@forEach;val button=buttons[a.id]?:return@forEach;val progress=bars[a.id]?:return@forEach
-            val running=pending==a.id && queryStatus(downloadId)==DownloadManager.STATUS_RUNNING
-            val percent=if(running)runCatching{manager.query(DownloadManager.Query().setFilterById(downloadId)).use{c->if(c.moveToFirst()){val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));val got=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));if(total>0)(got*100/total).toInt() else 0}else 0}}.getOrDefault(0) else 0
-            progress.visibility=if(running)View.VISIBLE else View.GONE;progress.progress=percent
-            state.text=when{running->"Downloading · "+percent+"%";downloaded && active==a.id->"Downloaded · Active avatar";downloaded && active.isBlank()->"Downloaded · Ready to activate";downloaded->"Downloaded · Inactive";else->"Not downloaded"}
-            button.text=when{running->"Downloading…";downloaded && active==a.id->"Turn Avatar Off";downloaded->"Set Active Avatar";else->"Download · "+a.sizeMb+" MB"}
-            button.isEnabled=!running
+            val downloaded=isAvatarDownloaded(a.id)
+            val state=states[a.id]?:return@forEach
+            val button=buttons[a.id]?:return@forEach
+            val progress=bars[a.id]?:return@forEach
+            val entry=pendingDownloads().firstOrNull{it.substringAfter("|","")==a.id}
+            val id=entry?.substringBefore("|")?.toLongOrNull() ?: -1L
+            val running=id>0L && queryStatus(id)==DownloadManager.STATUS_RUNNING
+            val percent=if(running)runCatching{
+                manager.query(DownloadManager.Query().setFilterById(id)).use{c->
+                    if(c.moveToFirst()){
+                        val total=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val got=c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        if(total>0)(got*100/total).toInt() else 0
+                    }else 0
+                }
+            }.getOrDefault(0) else 0
+            progress.visibility=if(running)View.VISIBLE else View.GONE
+            progress.progress=percent
+            state.text=when{
+                running->"Downloading · "+percent+"%"
+                a.id in pending->"Download queued"
+                downloaded && selected==a.id->"Downloaded · Active avatar"
+                downloaded->"Downloaded · Ready to activate"
+                else->"Not downloaded"
+            }
+            button.text=when{
+                running->"Downloading…"
+                a.id in pending->"Queued…"
+                downloaded && selected==a.id->"Active Avatar ✓"
+                downloaded->"Set Active Avatar"
+                else->"Download · "+a.sizeMb+" MB"
+            }
+            button.isEnabled=!running && a.id !in pending
             val delete=button.tag as? Button
             delete?.visibility=if(downloaded && !running)View.VISIBLE else View.GONE
             delete?.isEnabled=downloaded && !running
@@ -203,14 +250,13 @@ class AvatarModelDownloadsActivity : Activity() {
             .show()
     }
     private fun deleteAvatarFiles(id:String){
-        val pending=prefs.getString("pending_id","").orEmpty()
-        if(pending==id && downloadId!=-1L){runCatching{manager.remove(downloadId)}}
+        val entries=pendingDownloads().filter{it.substringAfter("|","")==id}
+        entries.forEach{entry->entry.substringBefore("|").toLongOrNull()?.let{runCatching{manager.remove(it)}}}
+        savePending(pendingDownloads()-entries.toSet())
         runCatching{avatarFile(id).delete()}
         runCatching{File(filesDir,"avatar_models/"+id).deleteRecursively()}
         val edit=prefs.edit()
-        if(prefs.getString("downloaded_id","")==id)edit.remove("downloaded_id")
         if(prefs.getString("active_id","")==id)edit.putString("active_id","")
-        if(pending==id)edit.putString("pending_id","")
         edit.apply()
     }
     private fun registerDownloadReceiver(){
