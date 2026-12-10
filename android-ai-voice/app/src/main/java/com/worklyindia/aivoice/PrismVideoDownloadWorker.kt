@@ -255,8 +255,9 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(applicationContext, channelId)
             else @Suppress("DEPRECATION") Notification.Builder(applicationContext)
         val progress = if (total > 0L) " · " + (current * 100L / total).coerceIn(0L, 100L) + "%" else ""
+        val speedText = if (speed > 0L) " · " + (speed / 1024L).coerceAtLeast(1L) + " KB/s" else ""
         builder.setContentTitle("ChatWork media download")
-            .setContentText(displayName + progress)
+            .setContentText(displayName + progress + speedText)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
         if (total > 0L) builder.setProgress(100, (current * 100L / total).toInt().coerceIn(0, 100), false)
