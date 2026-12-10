@@ -26,3 +26,9 @@ FetchContent_MakeAvailable(llama_cpp)
 add_library(worklyllama SHARED offline_llama_jni.cpp)
 target_compile_features(worklyllama PRIVATE cxx_std_17)
 target_link_libraries(worklyllama PRIVATE llama log android)
+
+# PRoot PTY bridge from the pinned upstream oonid/pr Android engine.
+add_library(ptyjni SHARED ptyjni.c)
+target_compile_features(ptyjni PRIVATE c_std_11)
+target_link_options(ptyjni PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_libraries(ptyjni PRIVATE log)
