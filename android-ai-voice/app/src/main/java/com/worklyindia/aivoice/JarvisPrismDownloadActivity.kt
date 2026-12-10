@@ -1145,7 +1145,7 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun showDownloadHistory() {
-        val history = runCatching { database.loadHistory(200) }.getOrElse {
+        val history = runCatching { database.loadHistory(500) }.getOrElse {
             Toast.makeText(this, it.message ?: "Could not load download history.", Toast.LENGTH_LONG).show()
             return
         }
@@ -1161,7 +1161,12 @@ class JarvisPrismDownloadActivity : Activity() {
             val size = if (row.bytes > 0L) formatBytes(row.bytes) else "Size unavailable"
             "$kind · ${row.name}\n$size · ${formatter.format(java.util.Date(row.completedAt))}"
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Download History · ${history.size}")
+        val totalBytes = history.sumOf { it.bytes.coerceAtLeast(0L) }
+        val byType = history.groupingBy { it.downloadType.uppercase(java.util.Locale.ROOT) }.eachCount()
+            .entries.sortedBy { it.key }.joinToString(" · ") { it.key + " " + it.value }
+        val latest = formatter.format(java.util.Date(history.first().completedAt))
+        AlertDialog.Builder(this).setTitle("Download History Dashboard · ${history.size}")
+            .setMessage("Stored on this device · Total downloaded: ${formatBytes(totalBytes)}\\n${byType.ifBlank { "No type data" }}\\nLatest completion: $latest")
             .setItems(labels) { _, index ->
                 val row = history[index]
                 AlertDialog.Builder(this).setTitle(row.name)
