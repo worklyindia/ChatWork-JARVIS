@@ -56,6 +56,10 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure()
         val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
         val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
+        val proxyType = inputData.getString(KEY_PROXY_TYPE).orEmpty().lowercase().ifBlank { "http" }
+        if (proxyType !in setOf("http", "socks5")) return Result.failure(
+            Data.Builder().putString("error", "Proxy type must be HTTP or SOCKS5.").build()
+        )
         if (proxyHost.isNotBlank() && proxyPort !in 1..65535) return Result.failure(
             Data.Builder().putString("error", "HTTP proxy port must be between 1 and 65535.").build()
         )
@@ -63,7 +67,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             Data.Builder().putString("error", "Enter both HTTP proxy host and port, or leave both blank.").build()
         )
         httpProxy = if (proxyHost.isBlank()) null else runCatching {
-            Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(proxyHost, proxyPort))
+            Proxy(if (proxyType == "socks5") Proxy.Type.SOCKS else Proxy.Type.HTTP, InetSocketAddress.createUnresolved(proxyHost, proxyPort))
         }.getOrElse { return Result.failure(Data.Builder().putString("error", "Invalid HTTP proxy host.").build()) }
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
 
