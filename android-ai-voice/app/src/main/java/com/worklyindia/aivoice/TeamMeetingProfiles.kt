@@ -74,8 +74,9 @@ object TeamMeetingProfiles {
 
     fun decodeScaled(context: Context, uri: android.net.Uri, maxSide: Int = 1400): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val boundsStream = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("Could not open the selected image.")
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected file is not a valid image." }
         var sample = 1
         while (bounds.outWidth / sample > maxSide * 2 || bounds.outHeight / sample > maxSide * 2) sample *= 2
