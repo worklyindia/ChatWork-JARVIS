@@ -172,7 +172,7 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
             val finalBytes = part.length()
             val location = publish(part, name, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
             checkpoint.delete()
-            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
+            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).putLong("completed_at", System.currentTimeMillis()).build())
         } catch (failure: Throwable) {
             if (isStopped || failure is IOException || failure is InterruptedException) Result.retry()
             else Result.failure(Data.Builder().putString("error", failure.message ?: "FTP download failed.").build())
