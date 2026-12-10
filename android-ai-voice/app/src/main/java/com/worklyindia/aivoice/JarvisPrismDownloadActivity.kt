@@ -30,7 +30,7 @@ import java.util.concurrent.Executors
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int)
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L)
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
@@ -46,6 +46,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var nameInput: EditText
     private lateinit var shaInput: EditText
     private lateinit var connectionsInput: EditText
+    private lateinit var speedLimitInput: EditText
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,7 +65,8 @@ class JarvisPrismDownloadActivity : Activity() {
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
-        listOf(urlInput, nameInput, shaInput, connectionsInput).forEach { body.addView(it, fieldParams()) }
+        speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
+        listOf(urlInput, nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
         body.addView(button("Start Download") { addDownload() }, buttonParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -87,7 +89,11 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val name = nameInput.text.toString().trim().ifBlank { url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" } }
         val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: 8
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections)
+        val speedLimit = speedLimitInput.text.toString().toLongOrNull() ?: 0L
+        if (speedLimit < 0L || speedLimit > 102400L) {
+            Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
+        }
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
     }
@@ -99,6 +105,7 @@ class JarvisPrismDownloadActivity : Activity() {
             .putString(PrismHttpDownloadWorker.KEY_NAME, item.name)
             .putString(PrismHttpDownloadWorker.KEY_SHA256, item.sha)
             .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
+            .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
             .build()
         val request = OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
             .setInputData(data)
@@ -136,6 +143,7 @@ class JarvisPrismDownloadActivity : Activity() {
             }
             card.addView(label(item.name, 15, primary, true))
             card.addView(label(item.url, 11, secondary, false))
+            if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
             val state = when (info?.state) {
                 WorkInfo.State.SUCCEEDED -> "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · Downloads/ChatWork"
                 WorkInfo.State.RUNNING -> {
@@ -187,13 +195,13 @@ class JarvisPrismDownloadActivity : Activity() {
         val array = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrDefault(JSONArray())
         for (i in 0 until array.length()) runCatching {
             val o = array.getJSONObject(i)
-            items.add(Item(o.getString("id"), o.getString("url"), o.getString("name"), o.optString("sha"), o.optInt("connections", 8)))
+            items.add(Item(o.getString("id"), o.getString("url"), o.getString("name"), o.optString("sha"), o.optInt("connections", 8), o.optLong("speedLimitKbps", 0L)))
         }
     }
 
     private fun saveItems() {
         val array = JSONArray()
-        items.forEach { item -> array.put(JSONObject().put("id", item.id).put("url", item.url).put("name", item.name).put("sha", item.sha).put("connections", item.connections)) }
+        items.forEach { item -> array.put(JSONObject().put("id", item.id).put("url", item.url).put("name", item.name).put("sha", item.sha).put("connections", item.connections).put("speedLimitKbps", item.speedLimitKbps)) }
         prefs.edit().putString("items", array.toString()).apply()
     }
 
