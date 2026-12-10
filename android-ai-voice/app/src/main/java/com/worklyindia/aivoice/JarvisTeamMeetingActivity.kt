@@ -160,6 +160,25 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
+    val supertonicSpeaker = remember(context, config.primaryLanguage) {
+        TeamMeetingSupertonicSpeaker(
+            context = context,
+            language = config.primaryLanguage,
+            onSpeaking = { name -> main.post { speaking = name } },
+            onProgress = { name, percent -> main.post { status = "Supertonic · " + name + " · " + percent + "%" } },
+            onQueueDrained = {
+                main.post {
+                    speaking = ""
+                    if (meetingRoundFinished && utteranceAgents.isEmpty()) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
+                }
+            },
+            onError = { message -> main.post { status = "Supertonic voice unavailable · " + message } }
+        )
+    }
+
     val engine = remember(providers) {
         JarvisTeamMeetingEngine(providers, object : JarvisTeamMeetingEngine.Listener {
             override fun onStatus(message: String) {
@@ -328,25 +347,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         RoomPerson(hostDisplayName, "HOST", true, "host"),
         RoomPerson(managerDisplayName, "Team Manager", providers.isNotEmpty(), "manager")
     ) + participants
-    val supertonicSpeaker = remember(context, config.primaryLanguage) {
-        TeamMeetingSupertonicSpeaker(
-            context = context,
-            language = config.primaryLanguage,
-            onSpeaking = { name -> main.post { speaking = name } },
-            onProgress = { name, percent -> main.post { status = "Supertonic · " + name + " · " + percent + "%" } },
-            onQueueDrained = {
-                main.post {
-                    speaking = ""
-                    if (meetingRoundFinished && utteranceAgents.isEmpty()) {
-                        assistantAudioActive = false
-                        resumeMeetingMic?.invoke()
-                    }
-                }
-            },
-            onError = { message -> main.post { status = "Supertonic voice unavailable · " + message } }
-        )
-    }
-
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
