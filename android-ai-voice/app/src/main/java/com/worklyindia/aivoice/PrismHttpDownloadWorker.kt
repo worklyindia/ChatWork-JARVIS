@@ -94,13 +94,12 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             c.setRequestProperty("Accept-Encoding", "identity")
             c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
-            val etag = c.getHeaderField("ETag").orEmpty()
-            val modified = c.getHeaderField("Last-Modified").orEmpty()
+            val validator = PrismDownloadPolicy.strongValidator(c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"))
             if (code == 206) {
-                val total = c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: -1L
+                val range = PrismDownloadPolicy.parseContentRange(c.getHeaderField("Content-Range"))
                 runCatching { c.inputStream.use { it.read() } }
-                Probe(total > 0L, total, etag, modified)
-            } else Probe(false, c.getHeaderFieldLong("Content-Length", -1L), etag, modified)
+                Probe(range != null && range.start == 0L && range.endInclusive == 0L, range?.total ?: -1L, validator)
+            } else Probe(false, c.getHeaderFieldLong("Content-Length", -1L), validator)
         } finally { active.remove(c); c.disconnect() }
     }
 
