@@ -49,6 +49,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private lateinit var list: LinearLayout
     private lateinit var urlInput: EditText
+    private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
     private lateinit var hfTokenInput: EditText
     private lateinit var ftpUserInput: EditText
@@ -85,6 +86,12 @@ class JarvisPrismDownloadActivity : Activity() {
         ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
+        batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
+            setSingleLine(false); minLines = 3; maxLines = 5
+            gravity = android.view.Gravity.TOP
+        }
+        body.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(6) })
+        body.addView(button("Add Batch URLs") { addBatchDownloads() }, buttonParams())
         body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
         body.addView(label("FTP is unencrypted; use FTPS whenever the server supports it.", 11, secondary, false))
         body.addView(ftpUserInput, fieldParams())
@@ -372,6 +379,52 @@ class JarvisPrismDownloadActivity : Activity() {
             downloadType, videoQuality, subtitleLanguages, includeSubtitles)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
+    }
+
+    private fun addBatchDownloads() {
+        val urls = batchUrlsInput.text.toString().lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .toList()
+        if (urls.isEmpty()) {
+            Toast.makeText(this, "Paste one download URL per line.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (urls.size > 50) {
+            Toast.makeText(this, "A batch can contain up to 50 links.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: 8
+        val speedLimit = speedLimitInput.text.toString().toLongOrNull() ?: 0L
+        if (speedLimit < 0L || speedLimit > 102400L) {
+            Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val existing = items.map { it.url }.toSet()
+        var added = 0
+        var skipped = 0
+        urls.forEach { url ->
+            if (!PrismDownloadPolicy.isSupportedDownloadUrl(url) || url in existing) {
+                skipped++
+                return@forEach
+            }
+            val parsed = runCatching { Uri.parse(url) }.getOrNull()
+            val rawName = if (url.startsWith("magnet:", true)) "torrent-download.zip"
+                else parsed?.lastPathSegment?.takeIf { it.isNotBlank() } ?: "download.bin"
+            val name = PrismDownloadPolicy.safeFileName(rawName)
+            val item = Item(UUID.randomUUID().toString(), url, name, "", connections, speedLimit,
+                wifiOnlyInput.isChecked)
+            items.add(0, item)
+            enqueue(item)
+            added++
+        }
+        if (added > 0) {
+            saveItems()
+            renderQueue()
+            batchUrlsInput.setText("")
+        }
+        Toast.makeText(this, "Added $added download(s). Skipped $skipped invalid or duplicate link(s).", Toast.LENGTH_LONG).show()
     }
 
     private fun installVideoTools() {
