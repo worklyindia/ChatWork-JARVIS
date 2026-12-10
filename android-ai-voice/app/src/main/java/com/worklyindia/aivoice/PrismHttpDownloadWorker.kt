@@ -154,11 +154,11 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     RandomAccessFile(part, "rw").use { out ->
                         c.inputStream.use { input ->
                             out.seek(start)
-                            val buffer = ByteArray(65536)
+                            val buffer = ByteArray(throttle.bufferSize)
                             while (true) {
                                 check(!isStopped) { "Download paused." }
+                                throttle.await(buffer.size.toLong())
                                 val n = input.read(buffer); if (n < 0) break
-                                throttle.await(n.toLong())
                                 out.write(buffer, 0, n); bytes += n
                                 val current = progress.addAndGet(n.toLong())
                                 reportProgress(current, total)
@@ -219,11 +219,11 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 RandomAccessFile(part, "rw").use { out ->
                     out.seek(offset)
                     c.inputStream.use { input ->
-                        val buffer = ByteArray(65536)
+                        val buffer = ByteArray(throttle.bufferSize)
                         while (true) {
                             check(!isStopped) { "Download paused." }
+                            throttle.await(buffer.size.toLong())
                             val n = input.read(buffer); if (n < 0) break
-                            throttle.await(n.toLong())
                             out.write(buffer, 0, n); current += n
                             reportProgress(current, total)
                         }
@@ -232,11 +232,11 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             } else {
                 part.outputStream().buffered().use { out ->
                     c.inputStream.use { input ->
-                        val buffer = ByteArray(65536)
+                        val buffer = ByteArray(throttle.bufferSize)
                         while (true) {
                             check(!isStopped) { "Download paused." }
+                            throttle.await(buffer.size.toLong())
                             val n = input.read(buffer); if (n < 0) break
-                            throttle.await(n.toLong())
                             out.write(buffer, 0, n); current += n
                             reportProgress(current, total)
                         }
@@ -253,6 +253,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     private inner class TransferThrottle(private val bytesPerSecond: Long) {
         private val startedAt = System.nanoTime()
         private var transferred = 0L
+        val bufferSize: Int = if (bytesPerSecond <= 0L) 65536
+            else (bytesPerSecond / 10L).coerceIn(1024L, 65536L).toInt()
 
         fun await(bytes: Long) {
             if (bytesPerSecond <= 0L || bytes <= 0L) return
@@ -339,7 +341,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(65536)
+            val buffer = ByteArray(throttle.bufferSize)
             while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
