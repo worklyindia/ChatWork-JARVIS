@@ -539,7 +539,7 @@ class JarvisPrismDownloadActivity : Activity() {
         if (candidate != null) {
             urlInput.setText(candidate)
             if (::autoStartSharedLinksInput.isInitialized && autoStartSharedLinksInput.isChecked) {
-                addDownload("file", allowMeteredOverride = true)
+                addDownload("file")
                 Toast.makeText(this, "Shared link received · added to queue and download started.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Link received from another app. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
@@ -724,7 +724,7 @@ class JarvisPrismDownloadActivity : Activity() {
 
     private fun addDownload() = addDownload("file")
 
-    private fun addDownload(downloadType: String, allowMeteredOverride: Boolean? = null) {
+    private fun addDownload(downloadType: String) {
         val url = urlInput.text.toString().trim()
         val valid = when {
             url.startsWith("magnet:", true) -> downloadType == "file" && PrismDownloadPolicy.isSupportedTorrentUrl(url)
@@ -784,8 +784,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString())
         val scheduledAt = PrismDownloadPolicy.scheduledAtFromDelayMinutes(delayMinutes)
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit,
-            allowMeteredOverride?.let { !it } ?: wifiOnlyInput.isChecked,
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked,
             downloadType, videoQuality, subtitleLanguages, includeSubtitles, category, scheduledAt)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
