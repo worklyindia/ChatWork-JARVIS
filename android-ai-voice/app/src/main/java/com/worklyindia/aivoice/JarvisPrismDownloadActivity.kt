@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.Configuration
 import android.content.Intent
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -35,7 +37,7 @@ import java.util.concurrent.TimeUnit
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false)
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false, val category: String = "General", val scheduledAt: Long = 0L)
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
@@ -64,6 +66,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var videoQualitySpinner: Spinner
     private lateinit var subtitleCheckBox: CheckBox
     private lateinit var subtitleLanguagesInput: EditText
+    private lateinit var categoryInput: EditText
+    private lateinit var scheduleDelayInput: EditText
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +90,11 @@ class JarvisPrismDownloadActivity : Activity() {
         ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
+        body.addView(button("Paste link from clipboard") { pasteClipboardLink() }, buttonParams())
+        categoryInput = field("Category · General / Models / Videos / Music", InputType.TYPE_CLASS_TEXT).apply { setText("General") }
+        scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
+        body.addView(categoryInput, fieldParams())
+        body.addView(scheduleDelayInput, fieldParams())
         batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
@@ -158,6 +167,18 @@ class JarvisPrismDownloadActivity : Activity() {
         loadItems()
         renderQueue()
         handler.post(poll)
+    }
+
+    private fun pasteClipboardLink() {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val value = runCatching { clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty() }.getOrDefault("")
+        val candidate = value.lineSequence().map { it.trim() }.firstOrNull {
+            PrismDownloadPolicy.isSupportedDownloadUrl(it)
+        }
+        if (candidate != null) {
+            urlInput.setText(candidate)
+            Toast.makeText(this, "Link pasted. Review it before starting.", Toast.LENGTH_SHORT).show()
+        } else Toast.makeText(this, "No supported download link found in clipboard.", Toast.LENGTH_SHORT).show()
     }
 
     private fun consumeSharedLink(source: Intent?) {
@@ -381,8 +402,15 @@ class JarvisPrismDownloadActivity : Activity() {
                     return
                 }
         } else "en,hi"
+        val delayMinutes = scheduleDelayInput.text.toString().toLongOrNull() ?: 0L
+        if (delayMinutes !in 0L..525600L) {
+            Toast.makeText(this, "Schedule delay must be 0 to 525600 minutes.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val category = categoryInput.text.toString().trim().ifBlank { "General" }.take(40)
+        val scheduledAt = if (delayMinutes == 0L) 0L else System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(delayMinutes)
         val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked,
-            downloadType, videoQuality, subtitleLanguages, includeSubtitles)
+            downloadType, videoQuality, subtitleLanguages, includeSubtitles, category, scheduledAt)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
     }
@@ -421,7 +449,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 else parsed?.lastPathSegment?.takeIf { it.isNotBlank() } ?: "download.bin"
             val name = PrismDownloadPolicy.safeFileName(rawName)
             val item = Item(UUID.randomUUID().toString(), url, name, "", connections, speedLimit,
-                wifiOnlyInput.isChecked)
+                wifiOnlyInput.isChecked, category = categoryInput.text.toString().trim().ifBlank { "General" }.take(40))
             items.add(0, item)
             pending.add(item)
             added++
@@ -526,7 +554,7 @@ class JarvisPrismDownloadActivity : Activity() {
         ).build()
         val request = when {
             isVideo -> OneTimeWorkRequestBuilder<PrismVideoDownloadWorker>()
-                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+                .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
             isTorrent -> OneTimeWorkRequestBuilder<PrismTorrentDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
             isFtp -> OneTimeWorkRequestBuilder<PrismFtpDownloadWorker>()
@@ -605,6 +633,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 }
             }
             card.addView(label(item.name, 15, primary, true))
+            card.addView(label("Category · " + item.category, 11, secondary, false))
+            if (item.scheduledAt > System.currentTimeMillis()) card.addView(label("Scheduled · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.scheduledAt)), 11, secondary, false))
             card.addView(label(when (item.downloadType) {
                 "video" -> "Video · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
                 "audio" -> "MP3 audio · " + item.url
@@ -768,14 +798,14 @@ class JarvisPrismDownloadActivity : Activity() {
         items.clear()
         items.addAll(database.loadAll().map { row ->
             Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly, row.downloadType,
-                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles)
+                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles, row.category, row.scheduledAt)
         })
     }
 
     private fun saveItems() {
         database.replaceAll(items.map { item ->
             PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly,
-                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles)
+                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt)
         })
     }
 
