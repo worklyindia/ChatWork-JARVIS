@@ -48,12 +48,17 @@ class SpeechDownloadsActivity : Activity() {
     private var activeMossPlayer: MediaPlayer? = null
     private var pendingWakeWordTest = false
     private var pendingWakeWordPack: SpeechModelCatalog.Pack? = null
+    private val linuxRunner by lazy { JarvisLinuxCommandRunner(this) }
+    private var linuxRuntimeStatus: TextView? = null
+    private var linuxRuntimeProgress: ProgressBar? = null
+    private var linuxRuntimeAction: Button? = null
+    @Volatile private var linuxRuntimeInstalling = false
     private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val updateStatus: TextView? = null, val refresh: () -> Unit)
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
-    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); val pendingAvatar = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE).getStringSet("pending_downloads", emptySet())?.isNotEmpty() == true; if (pendingAvatar || rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
+    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); val pendingAvatar = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE).getStringSet("pending_downloads", emptySet())?.isNotEmpty() == true; if (pendingAvatar || linuxRuntimeInstalling || rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,12 +149,24 @@ class SpeechDownloadsActivity : Activity() {
         val avatarSection = section("AVATAR")
         val codingSection = section("CODING")
         addInlineAvatarCatalog(avatarSection)
-        val linuxCard = card(codingSection, "Linux Coding Environment · Debian ARM64", "Run Linux tools inside ChatWork. No separate Termux app and no root access required.")
-        linuxCard.addView(label("Download the Linux environment after opening setup. The root filesystem is stored in ChatWork's private app storage.", 12, secondary, false))
-        linuxCard.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
-            text = "Open Linux Environment"
-            setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, JarvisLinuxEnvironmentActivity::class.java)) }
-        }))
+        val linuxCard = card(codingSection, "Linux Coding Environment · Debian ARM64", "Embedded developer runtime for JARVIS. No separate Termux app and no Android root access required.")
+        val linuxStatus = label("Checking Linux environment…", 12, secondary, false)
+        val linuxProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        val linuxAction = JarvisUiStyle.styleButton(this, Button(this).apply {
+            isAllCaps = false
+            text = "Download Linux Environment"
+            setOnClickListener { confirmLinuxDownload() }
+        })
+        linuxCard.addView(linuxStatus)
+        linuxCard.addView(linuxProgress, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        linuxCard.addView(linuxAction)
+        linuxRuntimeStatus = linuxStatus
+        linuxRuntimeProgress = linuxProgress
+        linuxRuntimeAction = linuxAction
+        refreshLinuxRuntimeCard()
         val wakePhraseLabel = JarvisSettingsStore.read(this).wakeWordPhrase.trim().ifBlank { "JARVIS" }
         addSpeechPack(wakeSection,"$wakePhraseLabel · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
         addSpeechPack(sttSection,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
@@ -1228,7 +1245,100 @@ class SpeechDownloadsActivity : Activity() {
             .edit().putBoolean("allow_mobile_data", true).apply()
         action(true)
     }
-    private fun refreshAll() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
+    private fun refreshAll() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); refreshLinuxRuntimeCard(); handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
+
+    private fun refreshLinuxRuntimeCard() {
+        val status = linuxRuntimeStatus ?: return
+        val progress = linuxRuntimeProgress ?: return
+        val action = linuxRuntimeAction ?: return
+        val installed = runCatching { linuxRunner.isDebianInstalled() }.getOrDefault(false)
+        when {
+            linuxRuntimeInstalling -> {
+                status.text = "Installing Debian ARM64 inside ChatWork…"
+                progress.visibility = View.VISIBLE
+                progress.isIndeterminate = true
+                action.text = "Installing…"
+                action.isEnabled = false
+            }
+            installed -> {
+                status.text = "Installed · Debian ARM64 ready. Open AI Chat and describe what JARVIS should build."
+                progress.visibility = View.VISIBLE
+                progress.isIndeterminate = false
+                progress.progress = 100
+                action.text = "Linux Environment Installed"
+                action.isEnabled = false
+            }
+            android.os.Build.VERSION.SDK_INT < 28 -> {
+                status.text = "Requires Android 9 or later."
+                progress.visibility = View.GONE
+                action.text = "Not supported on this Android version"
+                action.isEnabled = false
+            }
+            else -> {
+                status.text = "Download once. JARVIS will use this private Linux workspace from the AI Chat page."
+                progress.visibility = View.GONE
+                action.text = "Download Linux Environment"
+                action.isEnabled = true
+            }
+        }
+    }
+
+    private fun confirmLinuxDownload() {
+        if (linuxRuntimeInstalling) return
+        if (runCatching { linuxRunner.isDebianInstalled() }.getOrDefault(false)) {
+            refreshLinuxRuntimeCard()
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT < 28) {
+            Toast.makeText(this, "Embedded Linux requires Android 9 or later.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Download Debian ARM64?")
+            .setMessage("ChatWork will install the Linux runtime into its private app storage. Internet and additional free storage are required. Mobile data charges may apply.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ -> installLinuxRuntime() }
+            .show()
+    }
+
+    private fun installLinuxRuntime() {
+        if (linuxRuntimeInstalling) return
+        linuxRuntimeInstalling = true
+        refreshLinuxRuntimeCard()
+        statusToast("Debian download and installation started.")
+        handler.removeCallbacks(poll)
+        handler.post(poll)
+        ttsExecutor.execute {
+            val result = runCatching {
+                linuxRunner.installDebian({ line ->
+                    runOnUiThread {
+                        val percent = Regex("\\b(\\d{1,3})%").find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        linuxRuntimeProgress?.let { bar ->
+                            if (percent != null) {
+                                bar.isIndeterminate = false
+                                bar.progress = percent.coerceIn(0, 100)
+                            }
+                        }
+                        linuxRuntimeStatus?.text = line.trim().takeLast(240).ifBlank { "Installing Debian ARM64…" }
+                    }
+                })
+            }
+            runOnUiThread {
+                linuxRuntimeInstalling = false
+                result.onSuccess {
+                    linuxRuntimeStatus?.text = "Installed · Debian ARM64 verified. Go to AI Chat and describe your app, website or software."
+                    Toast.makeText(this, "Linux environment installed.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    linuxRuntimeStatus?.text = "Installation failed: ${it.message ?: it.javaClass.simpleName}"
+                    linuxRuntimeProgress?.visibility = View.GONE
+                    Toast.makeText(this, "Linux installation failed. You can retry.", Toast.LENGTH_LONG).show()
+                }
+                refreshLinuxRuntimeCard()
+                handler.removeCallbacks(poll)
+                handler.postDelayed(poll, 1000L)
+            }
+        }
+    }
     private fun card(parent:LinearLayout,title:String,subtitle:String):LinearLayout {
         val stroke = if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt()
         val c=LinearLayout(this).apply {
