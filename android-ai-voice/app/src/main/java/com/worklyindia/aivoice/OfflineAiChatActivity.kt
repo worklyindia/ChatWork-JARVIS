@@ -1549,12 +1549,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                 playAnimation()
             }
             thinkingAvatar = miniAnimation
-            thinkingLine.addView(miniAnimation)
-            // The Lottie artwork has transparent space inside its canvas. Lift only
-            // the visible "Thinking…" label slightly so its optical center aligns
-            // with the animated atom; keep the GIF's position and size unchanged.
+            // Keep the Thinking row visually steady; only the text indicator animates.
             bubble.gravity = Gravity.CENTER_VERTICAL
-            bubble.translationY = -dp(7).toFloat()
+            bubble.translationY = 0f
             thinkingLine.addView(bubble, params)
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
@@ -1740,55 +1737,17 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun startThinkingAnimation() {
         thinkingAnimator?.cancel()
         val bubble = thinkingBubble ?: return
-        val label = "Thinking..."
-        thinkingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1850L
+        bubble.text = "Thinking..."
+        bubble.translationY = 0f
+        bubble.alpha = 1f
+        // Gentle fade only: fixed baseline, no vertical movement or bouncing.
+        thinkingAnimator = ValueAnimator.ofFloat(0.48f, 1f).apply {
+            duration = 900L
             repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
+            repeatMode = ValueAnimator.REVERSE
             addUpdateListener { animator ->
                 if (thinkingBubble === bubble && !isFinishing) {
-                    val phase = animator.animatedValue as Float
-                    val styled = SpannableStringBuilder(label)
-
-                    // A moving cool-to-warm spectrum travels across the label;
-                    // the three dots pulse in sequence for a more expressive wait state.
-                    for (index in 0 until 8) {
-                        val hue = (190f + phase * 250f + index * 17f) % 360f
-                        val tint = android.graphics.Color.HSVToColor(255, floatArrayOf(hue, 0.72f, 1f))
-                        styled.setSpan(
-                            ForegroundColorSpan(tint),
-                            index,
-                            index + 1,
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                    }
-                    for (dot in 0..2) {
-                        val center = dot / 3f
-                        val distance = kotlin.math.abs(phase - center)
-                        val wrappedDistance = minOf(distance, 1f - distance)
-                        val intensity = (1f - wrappedDistance * 3f).coerceIn(0f, 1f)
-                        val hue = (185f + dot * 48f + phase * 90f) % 360f
-                        val tint = android.graphics.Color.HSVToColor(
-                            (150 + intensity * 105).toInt(),
-                            floatArrayOf(hue, 0.88f, 1f)
-                        )
-                        styled.setSpan(
-                            ForegroundColorSpan(tint),
-                            8 + dot,
-                            9 + dot,
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                        styled.setSpan(
-                            android.text.style.RelativeSizeSpan(1f + intensity * 0.24f),
-                            8 + dot,
-                            9 + dot,
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                    }
-                    bubble.text = styled
-                    val breathe = kotlin.math.sin(phase * 2.0 * Math.PI).toFloat()
-                    bubble.alpha = 0.92f + 0.08f * ((breathe + 1f) / 2f)
-                    bubble.translationY = -dp(7).toFloat() + breathe * dp(1).toFloat()
+                    bubble.alpha = animator.animatedValue as Float
                 }
             }
             start()
