@@ -9,6 +9,8 @@ class PrismSiteCrawlerTest {
             <a href="/docs/start.html">Docs</a>
             <a href="/guide?lang=en#top">Guide</a>
             <a href="https://other.example/private.html">External</a>
+            <a href="https://example.com:8443/admin.html">Cross port</a>
+            <a href="http://example.com/docs.html">Cross scheme</a>
             <a href="javascript:alert(1)">Script</a>
             <a href="/archive.zip">Archive</a>
             <a href="//cdn.example/app.apk">APK</a>
