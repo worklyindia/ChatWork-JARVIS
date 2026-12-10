@@ -32,14 +32,9 @@ class PrismCompletedDownloadCleanupWorker(
                 }.getOrNull() ?: return@forEach
                 val completed = states.firstOrNull { it.state == WorkInfo.State.SUCCEEDED } ?: return@forEach
                 val completedAt = completed.outputData.getLong("completed_at", 0L)
-                if (!PrismDownloadPolicy.isCompletedDownloadExpired(completedAt, cutoff)) return@forEach
-                val location = completed.outputData.getString("location").orEmpty()
-                val uri = runCatching { Uri.parse(location) }.getOrNull()
-                    ?.takeIf { it.scheme.equals("content", true) } ?: return@forEach
-                val deleted = runCatching {
-                    applicationContext.contentResolver.delete(uri, null, null)
-                }.getOrDefault(0)
-                if (deleted > 0) database.delete(item.id)
+                if (!PrismDownloadPolicy.shouldAutoRemoveCompletedDownload(completedAt, cutoff, item.keepInList)) return@forEach
+                // Match Prism retention: remove the completed row, but leave the saved file untouched.
+                database.delete(item.id)
             }
             return Result.success()
         } catch (_: Throwable) {
