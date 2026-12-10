@@ -70,10 +70,12 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 rawUrl.substringBefore('?').substringBefore('#').endsWith(".m3u", true)
             val finalName = if (isHls) {
                 val extension = downloadHls(url, part, hlsCheckpoint, active, throttle)
-                if (name.substringAfterLast('.', "").equals("m3u8", true) ||
-                    name.substringAfterLast('.', "").equals("m3u", true)) {
-                    name.substringBeforeLast('.') + extension
-                } else name
+                when {
+                    name.substringAfterLast('.', "").equals("m3u8", true) ||
+                        name.substringAfterLast('.', "").equals("m3u", true) -> name.substringBeforeLast('.') + extension
+                    !name.contains('.') -> name + extension
+                    else -> name
+                }
             } else {
                 val probe = probe(url, active)
                 if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
@@ -160,6 +162,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         var written = part.length()
         if (playlist.initSegment != null && state.getProperty("init_done") != "true") {
             written += streamHlsResource(playlist.initSegment, part, true, active, throttle, written)
+            RandomAccessFile(part, "rw").use { it.fd.sync() }
             state.setProperty("init_done", "true")
             state.setProperty("bytes", written.toString())
             checkpoint.outputStream().use { state.store(it, "ChatWork HLS checkpoints") }
@@ -169,6 +172,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         while (index < playlist.segments.size) {
             check(!isStopped) { "HLS download paused." }
             written += streamHlsResource(playlist.segments[index], part, true, active, throttle, written)
+            RandomAccessFile(part, "rw").use { it.fd.sync() }
             index++
             state.setProperty("next_segment", index.toString())
             state.setProperty("bytes", written.toString())
