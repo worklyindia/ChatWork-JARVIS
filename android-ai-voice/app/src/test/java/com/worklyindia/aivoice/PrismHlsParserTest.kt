@@ -42,7 +42,7 @@ class PrismHlsParserTest {
 
     @Test fun identifiesExternalAudioRenditionsAndRejectsMapByteRanges() {
         val parsed = PrismHlsParser.parse(
-            "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO=audio\\nvideo.m3u8",
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO=audio\nvideo.m3u8",
             "https://cdn.example.com/master.m3u8"
         )
         assertEquals("audio", parsed.variants.first().audioGroup)
