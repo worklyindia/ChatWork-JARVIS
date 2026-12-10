@@ -469,16 +469,43 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun consumeSharedLink(source: Intent?) {
-        val sharedText = when (source?.action) {
-            Intent.ACTION_SEND -> source.getStringExtra(Intent.EXTRA_TEXT)
-            Intent.ACTION_VIEW -> source.dataString
-            else -> null
-        }.orEmpty()
-        val candidate = Regex("""(?:https?|ftps?)://[^\s<>"']+|magnet:\?[^\s<>"']+""", RegexOption.IGNORE_CASE)
-            .find(sharedText)?.value?.trimEnd('.', ',', ';', ')', ']', '}')
-        if (candidate != null && PrismDownloadPolicy.isSupportedDownloadUrl(candidate)) {
+        if (source == null) return
+        val sharedTexts = mutableListOf<String>()
+        when (source.action) {
+            Intent.ACTION_SEND -> {
+                sharedTexts += source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+                sharedTexts += source.dataString.orEmpty()
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                sharedTexts += source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+                @Suppress("DEPRECATION")
+                val extras = runCatching {
+                    source.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT).orEmpty()
+                }.getOrDefault(arrayListOf())
+                sharedTexts += extras.map { it.toString() }
+            }
+            Intent.ACTION_VIEW -> sharedTexts += source.dataString.orEmpty()
+        }
+        source.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) {
+                val item = clip.getItemAt(index)
+                sharedTexts += item.text?.toString().orEmpty()
+                sharedTexts += item.uri?.toString().orEmpty()
+            }
+        }
+        val candidate = sharedTexts.asSequence()
+            .flatMap { it.lineSequence() }
+            .map { it.trim() }
+            .mapNotNull { text ->
+                Regex("""(?:https?|ftps?)://[^\s<>"']+|magnet:\?[^\s<>"']+""", RegexOption.IGNORE_CASE)
+                    .find(text)?.value?.trimEnd('.', ',', ';', ')', ']', '}')
+            }
+            .firstOrNull { PrismDownloadPolicy.isSupportedDownloadUrl(it) }
+        if (candidate != null) {
             urlInput.setText(candidate)
-            Toast.makeText(this, "Link received. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Link received from another app. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
+        } else if (sharedTexts.any { it.startsWith("content://", true) }) {
+            Toast.makeText(this, "A shared local file was received, but this manager currently accepts download URLs, not importing another app's private file.", Toast.LENGTH_LONG).show()
         }
     }
 
