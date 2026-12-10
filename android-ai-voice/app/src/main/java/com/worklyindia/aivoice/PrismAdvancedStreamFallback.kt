@@ -48,8 +48,15 @@ internal object PrismAdvancedStreamFallback {
             "-protocol_whitelist", "file,http,https,tcp,tls,crypto"
         )
         if (proxyHost.isNotBlank()) {
-            require(proxyPort in 1..65535) { "Proxy port must be between 1 and 65535." }
-            args += listOf("-http_proxy", "http://$proxyHost:$proxyPort")
+            require(proxyPort in 1..65535 && proxyHost.matches(Regex("[A-Za-z0-9.:-]{1,253}"))) {
+                "Proxy host or port is invalid."
+            }
+            val credentials = PrismProxyCredentialVault.read(context)
+            val userInfo = if (credentials != null &&
+                (credentials.username.isNotBlank() || credentials.password.isNotBlank())) {
+                android.net.Uri.encode(credentials.username) + ":" + android.net.Uri.encode(credentials.password) + "@"
+            } else ""
+            args += listOf("-http_proxy", "http://$userInfo$proxyHost:$proxyPort")
         }
         if (liveCapture) args += listOf("-t", "7200") // bounded two-hour live capture; user can cancel earlier.
         args += listOf(
