@@ -146,6 +146,15 @@ class JarvisLinuxCommandRunner(context: Context) {
         return directory
     }
 
+    fun deletePrismVideoArtifacts(id: String) {
+        require(id.matches(Regex("[A-Fa-f0-9-]{16,64}"))) { "Invalid Prism video download ID." }
+        val directory = File(rootfsDirectory(), "root/chatwork-workspace/prism-downloads")
+        if (!directory.isDirectory || Files.isSymbolicLink(directory.toPath())) return
+        directory.listFiles().orEmpty().filter {
+            it.name.startsWith("$id-") && it.isFile && !Files.isSymbolicLink(it.toPath())
+        }.forEach { it.delete() }
+    }
+
     fun installPrismVideoTools(
         cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER,
         onOutput: (String) -> Unit = {}
