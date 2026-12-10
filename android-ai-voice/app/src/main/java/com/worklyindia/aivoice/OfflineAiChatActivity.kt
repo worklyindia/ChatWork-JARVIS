@@ -315,7 +315,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             contentDescription = "Send message"
             setOnClickListener {
                 ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
-                sendPrompt()
+                if (aiReplyRunning) stopCurrentAiWork() else sendPrompt()
             }
         }
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
@@ -880,8 +880,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             )
         }
         prefs.getString("events", "").orEmpty().lineSequence()
-            .filter { it.isNotBlank() }.takeLast(120)
-            .forEach { addDeveloperAgentEvent(it, persist = false) }
+            .filter { it.isNotBlank() }.toList().takeLast(120)
+            .forEach { event -> addDeveloperAgentEvent(event, persist = false) }
         val terminal = prefs.getString("terminal", "").orEmpty()
         if (terminal.isNotBlank()) appendDeveloperTerminalOutput(terminal, persist = false)
     }
@@ -999,6 +999,23 @@ class OfflineAiChatActivity : ComponentActivity() {
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    private fun refreshSendStopButton() {
+        if (!::sendButton.isInitialized) return
+        val stopping = aiReplyRunning
+        sendButton.isEnabled = true
+        sendButton.alpha = 1f
+        sendButton.text = if (stopping) "■" else "↑"
+        sendButton.contentDescription = if (stopping) "Stop AI response" else "Send message"
+        sendButton.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(when {
+                stopping -> 0xFFD94B4B.toInt()
+                dark -> 0xFF050505.toInt()
+                else -> 0xFF171717.toInt()
+            })
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+        }
+    }
+
     private fun stopCurrentAiWork() {
         activeReplyStopSignal?.set(true)
         activeCodingStopSignal?.set(true)
@@ -1040,8 +1057,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         thinkingBubble = addMessage("Thinking", false)
         startThinkingAnimation()
-        sendButton.isEnabled = false
-        sendButton.alpha = 0.55f
+        refreshSendStopButton()
         status.visibility = View.VISIBLE
         status.text = "JARVIS is thinking…"
         JarvisPersonalLearning.recordTurn(this, prompt)
@@ -1175,10 +1191,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                     activeReplyStopSignal = null
                     activeCodingStopSignal = null
                     aiReplyRunning = false
+                    refreshSendStopButton()
                     if (!isFinishing) {
                         status.text = "Task stopped · Current verified progress and saved history are preserved."
-                        sendButton.isEnabled = true
-                        sendButton.alpha = 1f
                     }
                 }
                 return@execute
@@ -1226,14 +1241,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                 activeReplyStopSignal = null
                 activeCodingStopSignal = null
                 aiReplyRunning = false
+                refreshSendStopButton()
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.MESSAGE_RECEIVED)
                 } else {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
                 }
                 status.text = "Reply completed in ${elapsedSeconds}s"
-                sendButton.isEnabled = true
-                sendButton.alpha = 1f
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
