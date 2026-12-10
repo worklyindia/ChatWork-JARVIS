@@ -101,7 +101,7 @@ internal object PrismSiteCrawler {
         error("Site Grabber could not follow the page redirect.")
     }
 
-    private fun extractPageUrls(html: String, pageUrl: String): List<String> {
+    internal fun extractPageUrls(html: String, pageUrl: String): List<String> {
         require(html.length <= MAX_PAGE_BYTES) { "Site Grabber page exceeds the 2 MB safety limit." }
         val base = URI(pageUrl)
         val pattern = Regex("""(?is)<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>""")
