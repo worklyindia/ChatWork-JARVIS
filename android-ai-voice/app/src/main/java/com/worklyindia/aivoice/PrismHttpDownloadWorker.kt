@@ -1,0 +1,220 @@
+package com.worklyindia.aivoice
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
+import androidx.work.Data
+import androidx.work.ForegroundInfo
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.io.File
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Properties
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
+import kotlin.math.min
+
+/** Resumable Android HTTP(S) downloader with server-aware byte-range segmentation. */
+class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    private val channelId = "chatwork_prism_downloads"
+
+    override fun doWork(): Result {
+        val id = inputData.getString(KEY_ID) ?: return Result.failure()
+        val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        val name = safeName(inputData.getString(KEY_NAME).orEmpty())
+        val checksum = inputData.getString(KEY_SHA256).orEmpty().lowercase()
+        val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 16)
+        val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
+        if (url.protocol != "https" && url.protocol != "http") return Result.failure()
+
+        val root = applicationContext.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+            ?: File(applicationContext.filesDir, "downloads")
+        val folder = File(root, "ChatWork")
+        if (!folder.exists() && !folder.mkdirs()) return Result.failure()
+        val part = File(folder, id + ".part")
+        val checkpoints = File(folder, id + ".segments")
+        val destination = File(folder, name)
+        val active = ConcurrentHashMap.newKeySet<HttpURLConnection>()
+        return try {
+            ensureChannel()
+            setForegroundAsync(ForegroundInfo(id.hashCode(), notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
+            val probe = probe(url, active)
+            if (probe.first && probe.second > 0L && connections > 1) {
+                segmented(url, part, checkpoints, probe.second, connections, active)
+            } else {
+                sequential(url, part, probe.second, active)
+            }
+            check(!isStopped) { "Download stopped." }
+            if (checksum.isNotBlank()) {
+                require(checksum.matches(Regex("[a-f0-9]{64}"))) { "SHA-256 must be 64 hexadecimal characters." }
+                if (!sha256(part).equals(checksum, true)) {
+                    part.delete(); checkpoints.delete()
+                    return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
+                }
+            }
+            if (destination.exists() && !destination.delete()) error("Cannot replace existing file.")
+            check(part.renameTo(destination)) { "Could not finalize downloaded file." }
+            checkpoints.delete()
+            Result.success(Data.Builder().putString("path", destination.absolutePath).putLong("bytes", destination.length()).build())
+        } catch (t: Throwable) {
+            if (isStopped || t is InterruptedException || t is java.io.IOException) Result.retry()
+            else Result.failure(Data.Builder().putString("error", t.message ?: "Download failed.").build())
+        } finally {
+            active.forEach { runCatching { it.disconnect() } }
+        }
+    }
+
+    private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Pair<Boolean, Long> {
+        val c = url.openConnection() as HttpURLConnection
+        active.add(c)
+        return try {
+            c.requestMethod = "GET"; c.setRequestProperty("Range", "bytes=0-0")
+            c.connectTimeout = 20000; c.readTimeout = 30000
+            val code = c.responseCode
+            if (code == 206) {
+                val total = c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: -1L
+                runCatching { c.inputStream.use { it.read() } }
+                Pair(total > 0L, total)
+            } else Pair(false, c.getHeaderFieldLong("Content-Length", -1L))
+        } finally { active.remove(c); c.disconnect() }
+    }
+
+    private fun segmented(url: URL, part: File, checkpoint: File, total: Long, requested: Int, active: MutableSet<HttpURLConnection>) {
+        val count = min(requested.toLong(), ceil(total / 1048576.0).toLong().coerceAtLeast(1L)).toInt()
+        val chunk = ceil(total.toDouble() / count).toLong()
+        val done = Properties()
+        if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
+        RandomAccessFile(part, "rw").use { it.setLength(total) }
+        val finishedBytes = (0 until count).filter { done.getProperty(it.toString()) == "done" }
+            .sumOf { i -> min(total - 1L, (i + 1L) * chunk - 1L) - i * chunk + 1L }
+        val progress = AtomicLong(finishedBytes)
+        val pool = Executors.newFixedThreadPool(count)
+        val jobs = (0 until count).filter { done.getProperty(it.toString()) != "done" }.map { index ->
+            pool.submit {
+                val start = index * chunk
+                val end = min(total - 1L, start + chunk - 1L)
+                val c = url.openConnection() as HttpURLConnection
+                active.add(c)
+                try {
+                    c.setRequestProperty("Range", "bytes=" + start + "-" + end)
+                    c.connectTimeout = 20000; c.readTimeout = 30000
+                    check(!isStopped && c.responseCode == 206) { "Server did not honor byte ranges; retry with one connection." }
+                    check(c.getHeaderField("Content-Range").orEmpty().startsWith("bytes " + start + "-" + end + "/")) { "Invalid Content-Range response." }
+                    var bytes = 0L
+                    RandomAccessFile(part, "rw").use { out ->
+                        c.inputStream.use { input ->
+                            out.seek(start)
+                            val buffer = ByteArray(65536)
+                            while (true) {
+                                check(!isStopped) { "Download paused." }
+                                val n = input.read(buffer); if (n < 0) break
+                                out.write(buffer, 0, n); bytes += n
+                                val current = progress.addAndGet(n.toLong())
+                                setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+                            }
+                        }
+                    }
+                    check(bytes == end - start + 1L) { "Incomplete segment; retry to resume." }
+                    synchronized(done) {
+                        done.setProperty(index.toString(), "done")
+                        checkpoint.outputStream().use { done.store(it, "ChatWork segment checkpoints") }
+                    }
+                } finally { active.remove(c); c.disconnect() }
+            }
+        }
+        try { jobs.forEach { it.get() } } finally { pool.shutdownNow() }
+        check(!isStopped && part.length() == total) { "Download incomplete." }
+        setProgressAsync(Data.Builder().putLong("downloaded", total).putLong("total", total).build())
+    }
+
+    private fun sequential(url: URL, part: File, knownTotal: Long, active: MutableSet<HttpURLConnection>) {
+        var offset = if (part.isFile) part.length() else 0L
+        val c = url.openConnection() as HttpURLConnection
+        active.add(c)
+        try {
+            if (offset > 0L) c.setRequestProperty("Range", "bytes=" + offset + "-")
+            c.connectTimeout = 20000; c.readTimeout = 30000
+            val code = c.responseCode
+            val append = offset > 0L && code == 206
+            if (offset > 0L && !append) offset = 0L
+            check(code == 200 || code == 206) { "HTTP " + code }
+            val total = if (append) c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: knownTotal
+                else c.getHeaderFieldLong("Content-Length", knownTotal)
+            var current = offset
+            if (append) {
+                RandomAccessFile(part, "rw").use { out ->
+                    out.seek(offset)
+                    c.inputStream.use { input ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            check(!isStopped) { "Download paused." }
+                            val n = input.read(buffer); if (n < 0) break
+                            out.write(buffer, 0, n); current += n
+                            setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+                        }
+                    }
+                }
+            } else {
+                part.outputStream().buffered().use { out ->
+                    c.inputStream.use { input ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            check(!isStopped) { "Download paused." }
+                            val n = input.read(buffer); if (n < 0) break
+                            out.write(buffer, 0, n); current += n
+                            setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+                        }
+                    }
+                }
+            }
+            if (total > 0L) check(part.length() == total) { "File size does not match server response." }
+        } finally { active.remove(c); c.disconnect() }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun safeName(value: String): String {
+        val cleaned = value.trim().substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
+        return cleaned.ifBlank { "chatwork-download.bin" }
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(channelId, "ChatWork downloads", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    private fun notification(name: String, current: Long, total: Long): Notification {
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(applicationContext, channelId)
+            else @Suppress("DEPRECATION") Notification.Builder(applicationContext)
+        b.setContentTitle("ChatWork download").setContentText(name)
+            .setSmallIcon(android.R.drawable.stat_sys_download).setOngoing(true)
+        if (total > 0L) b.setProgress(100, ((current * 100L) / total).toInt().coerceIn(0, 100), false)
+        return b.build()
+    }
+
+    companion object {
+        const val KEY_ID = "download_id"
+        const val KEY_URL = "download_url"
+        const val KEY_NAME = "download_name"
+        const val KEY_SHA256 = "download_sha256"
+        const val KEY_CONNECTIONS = "download_connections"
+    }
+}
