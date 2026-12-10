@@ -144,7 +144,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             val location = publish(source, finalName, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
             runCatching { runner.deletePrismVideoArtifacts(id) }
             reportProgress(finalBytes, finalBytes, startedAt)
-            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
+            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).putLong("completed_at", System.currentTimeMillis()).build())
         } catch (failure: Throwable) {
             if (isStopped || failure is InterruptedException) Result.retry()
             else Result.failure(Data.Builder().putString("error", failure.message ?: "Video download failed.").build())
