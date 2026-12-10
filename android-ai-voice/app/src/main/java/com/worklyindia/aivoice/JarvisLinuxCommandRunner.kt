@@ -165,9 +165,9 @@ TOKEN="${'$'}(cat "${'$'}TOKEN_FILE")"
 COMMAND="${'$'}*"
 URL="http://127.0.0.1:38761/cli"
 if command -v curl >/dev/null 2>&1; then
-  exec curl -fsS -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" --data-binary "${'$'}COMMAND" "${'$'}URL"
+  exec curl -fsS -H "Authorization: Bearer ${'$'}TOKEN" -H "Content-Type: text/plain" --data-binary "${'$'}COMMAND" "${'$'}URL"
 elif command -v wget >/dev/null 2>&1; then
-  exec wget -qO- --header="Authorization: Bearer $TOKEN" --header="Content-Type: text/plain" --post-data="${'$'}COMMAND" "${'$'}URL"
+  exec wget -qO- --header="Authorization: Bearer ${'$'}TOKEN" --header="Content-Type: text/plain" --post-data="${'$'}COMMAND" "${'$'}URL"
 elif command -v python3 >/dev/null 2>&1; then
   exec python3 - "${'$'}TOKEN" "${'$'}COMMAND" <<'PY'
 import sys, urllib.request
