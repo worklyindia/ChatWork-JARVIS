@@ -4,6 +4,9 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.os.Environment
 import android.os.Build
 import androidx.work.Data
 import androidx.work.ForegroundInfo
@@ -31,7 +34,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
         val name = safeName(inputData.getString(KEY_NAME).orEmpty())
         val checksum = inputData.getString(KEY_SHA256).orEmpty().lowercase()
-        val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 16)
+        val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
         if (url.protocol != "https" && url.protocol != "http") return Result.failure()
 
@@ -48,7 +51,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             setForegroundAsync(ForegroundInfo(id.hashCode(), notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
             val probe = probe(url, active)
             if (probe.first && probe.second > 0L && connections > 1) {
-                segmented(url, part, checkpoints, probe.second, connections, active)
+                try {
+                    segmented(url, part, checkpoints, probe.second, connections, active)
+                } catch (t: Throwable) {
+                    val message = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                    if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range")) {
+                        part.delete(); checkpoints.delete()
+                        sequential(url, part, probe.second, active)
+                    } else throw t
+                }
             } else {
                 sequential(url, part, probe.second, active)
             }
@@ -60,10 +71,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
                 }
             }
-            if (destination.exists() && !destination.delete()) error("Cannot replace existing file.")
-            check(part.renameTo(destination)) { "Could not finalize downloaded file." }
+            val savedLocation = publishToDownloads(part, name, destination)
             checkpoints.delete()
-            Result.success(Data.Builder().putString("path", destination.absolutePath).putLong("bytes", destination.length()).build())
+            Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", if (part.exists()) part.length() else 0L).build())
         } catch (t: Throwable) {
             if (isStopped || t is InterruptedException || t is java.io.IOException) Result.retry()
             else Result.failure(Data.Builder().putString("error", t.message ?: "Download failed.").build())
@@ -177,6 +187,35 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             }
             if (total > 0L) check(part.length() == total) { "File size does not match server response." }
         } finally { active.remove(c); c.disconnect() }
+    }
+
+
+    private fun publishToDownloads(part: File, name: String, fallback: File): String {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ChatWork")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = applicationContext.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Android could not create a Downloads destination.")
+            try {
+                applicationContext.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    part.inputStream().buffered().use { input -> input.copyTo(output, 128 * 1024) }
+                } ?: error("Android could not open the Downloads destination.")
+                val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                applicationContext.contentResolver.update(uri, ready, null, null)
+                part.delete()
+                return uri.toString()
+            } catch (t: Throwable) {
+                applicationContext.contentResolver.delete(uri, null, null)
+                throw t
+            }
+        }
+        if (fallback.exists() && !fallback.delete()) error("Cannot replace existing file.")
+        check(part.renameTo(fallback)) { "Could not finalize downloaded file." }
+        return fallback.absolutePath
     }
 
     private fun sha256(file: File): String {
