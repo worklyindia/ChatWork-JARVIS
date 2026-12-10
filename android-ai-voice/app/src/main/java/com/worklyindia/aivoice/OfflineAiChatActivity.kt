@@ -612,7 +612,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     bitmap.recycle()
                 }
                 check(extracted.isNotBlank()) { "No readable text was found in this photo. Try a clearer image with visible text." }
-                val context = "Attached photo: $name\\nText recognized locally from the photo:\\n$extracted".take(10000)
+                val context = "Attached photo: $name\nText recognized locally from the photo:\n$extracted".take(10000)
                 getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit()
                     .putString("pending_file_context", context).apply()
                 runOnUiThread {
@@ -840,7 +840,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         } else {
                             AlertDialog.Builder(this@OfflineAiChatActivity)
                                 .setTitle("JARVIS needs your approval")
-                                .setMessage("Allow this development action?\\n\\n" + details.take(900) + "\\n\\nThis may install packages, access the network or change project files.")
+                                .setMessage("Allow this development action?\n\n" + details.take(900) + "\n\nThis may install packages, access the network or change project files.")
                                 .setNegativeButton("Deny") { _, _ -> approved = false; latch.countDown() }
                                 .setPositiveButton("Allow once") { _, _ -> approved = true; latch.countDown() }
                                 .setOnCancelListener { latch.countDown() }
@@ -853,13 +853,13 @@ class OfflineAiChatActivity : ComponentActivity() {
             },
             onProgress = { line ->
                 runOnUiThread {
-                    thinkingBubble?.text = "🛠 Developer Agent\\n" + line.takeLast(900)
+                    thinkingBubble?.text = "🛠 Developer Agent\n" + line.takeLast(900)
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 }
             },
             onOutput = { line ->
                 runOnUiThread {
-                    thinkingBubble?.text = "🛠 Developer Agent\\n" + line.takeLast(900)
+                    thinkingBubble?.text = "🛠 Developer Agent\n" + line.takeLast(900)
                     chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
                 }
             }
@@ -867,12 +867,12 @@ class OfflineAiChatActivity : ComponentActivity() {
         return buildString {
             append("Developer Agent · ")
             append(report.outcome.name)
-            append("\\nVerified actions: ")
+            append("\nVerified actions: ")
             append(report.completedActions)
-            append("\\n\\n")
+            append("\n\n")
             append(report.detail)
             if (report.outcome != JarvisAgentOutcome.COMPLETED) {
-                append("\\n\\nTask is not marked complete because the required verification did not pass.")
+                append("\n\nTask is not marked complete because the required verification did not pass.")
             }
         }
     }
