@@ -43,7 +43,7 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 ## Acceptance gates
 
 - Unit tests for range negotiation, segment boundaries, retries, resume validators, checksum mismatch, and path safety.
-- Add tests for shared bandwidth throttling and SAF destination persistence/permission recovery.
+- Add tests for shared bandwidth throttling and SAF destination permission recovery.
 - Instrumentation tests for pause/resume, process death/relaunch, notification actions, and SAF destinations.
 - CI builds the ARM64 APK and runs all relevant tests.
 - Manual test on a real Android 16 device: multi-connection server, single-connection server, interrupted network, app swipe/relaunch, large model file, and checksum failure.
@@ -59,7 +59,7 @@ Implemented in the current draft PR:
 - Optional SHA-256 verification.
 - Live progress, speed and ETA in the queue.
 - Completed files published to Android Downloads/ChatWork on Android 10+ (app-specific fallback on older Android).
-- Download queue metadata persisted locally; WorkManager persists work state.
+- Download queue metadata persisted in SQLite; WorkManager persists work state.
 
 Not yet implemented:
 - yt-dlp/ffmpeg video extraction and quality selection.
