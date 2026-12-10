@@ -586,7 +586,14 @@ class JarvisPrismDownloadActivity : Activity() {
             )
             File(folder, item.id + ".part").delete()
             listOf(".segments", ".ftp", ".hls", ".dash").forEach { File(folder, item.id + it).delete() }
-            runCatching { JarvisLinuxCommandRunner(this).deletePrismVideoArtifacts(item.id) }
+            runCatching {
+                val linux = JarvisLinuxCommandRunner(this)
+                linux.deletePrismVideoArtifacts(item.id)
+                if (item.url.startsWith("magnet:", true) && linux.isDebianInstalled()) {
+                    runCatching { linux.deleteWorkspacePath("prism-torrents/" + item.id) }
+                    runCatching { linux.deleteWorkspacePath("prism-torrents/" + item.id + ".zip") }
+                }
+            }
         }
     }
 
