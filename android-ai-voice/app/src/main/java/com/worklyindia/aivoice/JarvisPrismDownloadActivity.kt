@@ -130,12 +130,10 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun searchHuggingFaceModels() {
-        val query = hfRepoInput.text.toString().trim()
-            .removePrefix("https://huggingface.co/")
-            .substringBefore('/')
-            .takeIf { hfRepoInput.text.toString().trim().contains('/') && !hfRepoInput.text.toString().trim().startsWith("https://huggingface.co/") }
-            ?: hfRepoInput.text.toString().trim().substringAfter("https://huggingface.co/").substringAfter('/', "")
-                .ifBlank { hfRepoInput.text.toString().trim() }
+        val raw = hfRepoInput.text.toString().trim()
+        val query = if (raw.startsWith("https://huggingface.co/", true)) {
+            runCatching { java.net.URI(raw).path.trim('/').replace('/', ' ') }.getOrDefault("")
+        } else raw
         if (query.length < 2) {
             Toast.makeText(this, "Enter a model search phrase (for example: whisper or qwen).", Toast.LENGTH_LONG).show()
             return
