@@ -459,6 +459,12 @@ class VoiceToTextActivity : Activity() {
                 }
                 stage = "offline speech model loading"
                 stage = "speech recognition"
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        conversionProgress.isIndeterminate = true
+                        status.text = "Transcribing · preparing offline recognizer…"
+                    }
+                }
                 val transcript = if (isShruti) {
                     check(JarvisRuntimeArbiter.acquireSpeech(this)) {
                         "Shruti is waiting for device resources. Close other local AI models and retry when at least 768 MB RAM is available and the phone is cool."
