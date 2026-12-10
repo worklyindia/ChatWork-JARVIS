@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file")
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false)
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
@@ -58,6 +58,9 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var wifiOnlyInput: CheckBox
     private lateinit var destinationLabel: TextView
     private lateinit var videoToolsStatus: TextView
+    private lateinit var videoQualitySpinner: Spinner
+    private lateinit var subtitleCheckBox: CheckBox
+    private lateinit var subtitleLanguagesInput: EditText
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,6 +121,19 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
         body.addView(button("Download Video") { addDownload("video") }, buttonParams())
         body.addView(button("Download MP3 Audio") { addDownload("audio") }, buttonParams())
+        body.addView(label("VIDEO QUALITY", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
+        videoQualitySpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Best", "2160p", "1440p", "1080p", "720p", "480p", "360p"))
+        }
+        body.addView(videoQualitySpinner, fieldParams())
+        subtitleCheckBox = CheckBox(this).apply {
+            text = "Download and embed subtitles in video"
+            textSize = 13f; setTextColor(primary)
+        }
+        body.addView(subtitleCheckBox)
+        subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
+        body.addView(subtitleLanguagesInput, fieldParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
@@ -341,7 +357,17 @@ class JarvisPrismDownloadActivity : Activity() {
         if (speedLimit < 0L || speedLimit > 102400L) {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
         }
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked, downloadType)
+        val videoQuality = if (downloadType == "video") videoQualitySpinner.selectedItem?.toString()?.lowercase() ?: "best" else "best"
+        val includeSubtitles = downloadType == "video" && subtitleCheckBox.isChecked
+        val subtitleLanguages = if (includeSubtitles) {
+            runCatching { PrismVideoDownloadPolicy.normalizeSubtitleLanguages(subtitleLanguagesInput.text.toString().trim()) }
+                .getOrElse {
+                    Toast.makeText(this, it.message ?: "Invalid subtitle languages.", Toast.LENGTH_LONG).show()
+                    return
+                }
+        } else "en,hi"
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked,
+            downloadType, videoQuality, subtitleLanguages, includeSubtitles)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
     }
@@ -399,6 +425,9 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismVideoDownloadWorker.KEY_NAME, item.name)
                 .putString(PrismVideoDownloadWorker.KEY_SHA256, item.sha)
                 .putBoolean(PrismVideoDownloadWorker.KEY_AUDIO_ONLY, item.downloadType == "audio")
+                .putString(PrismVideoDownloadWorker.KEY_QUALITY, item.videoQuality)
+                .putBoolean(PrismVideoDownloadWorker.KEY_DOWNLOAD_SUBTITLES, item.downloadSubtitles)
+                .putString(PrismVideoDownloadWorker.KEY_SUBTITLE_LANGUAGES, item.subtitleLanguages)
                 .putInt(PrismVideoDownloadWorker.KEY_CONNECTIONS, item.connections)
                 .putLong(PrismVideoDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
                 .putString(PrismVideoDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
@@ -514,7 +543,7 @@ class JarvisPrismDownloadActivity : Activity() {
             }
             card.addView(label(item.name, 15, primary, true))
             card.addView(label(when (item.downloadType) {
-                "video" -> "Video · " + item.url
+                "video" -> "Video · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
                 "audio" -> "MP3 audio · " + item.url
                 else -> item.url
             }, 11, secondary, false))
@@ -601,13 +630,15 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun loadItems() {
         items.clear()
         items.addAll(database.loadAll().map { row ->
-            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly, row.downloadType)
+            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly, row.downloadType,
+                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles)
         })
     }
 
     private fun saveItems() {
         database.replaceAll(items.map { item ->
-            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly, item.downloadType)
+            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly,
+                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles)
         })
     }
 
