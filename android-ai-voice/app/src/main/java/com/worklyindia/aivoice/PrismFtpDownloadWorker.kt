@@ -165,9 +165,10 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
                 part.delete(); checkpoint.delete()
                 return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
             }
+            val finalBytes = part.length()
             val location = publish(part, name, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
             checkpoint.delete()
-            Result.success(Data.Builder().putString("location", location).putLong("bytes", part.length().takeIf { it > 0L } ?: destination.length()).build())
+            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
         } catch (failure: Throwable) {
             if (isStopped || failure is IOException || failure is InterruptedException) Result.retry()
             else Result.failure(Data.Builder().putString("error", failure.message ?: "FTP download failed.").build())
