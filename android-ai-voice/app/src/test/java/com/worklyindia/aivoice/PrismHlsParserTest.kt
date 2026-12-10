@@ -25,13 +25,7 @@ class PrismHlsParserTest {
         val parsed = PrismHlsParser.parse(
             """
             #EXTM3U
-                """
-                #EXTM3U
-                #EXT-X-MAP:URI="init.mp4",BYTERANGE="100@0"
-                #EXTINF:5,
-                seg.m4s
-                #EXT-X-ENDLIST
-                """.trimIndent(),
+            #EXT-X-MAP:URI="init.mp4"
             #EXTINF:5.0,
             seg-1.m4s
             #EXTINF:4.5,
@@ -48,13 +42,23 @@ class PrismHlsParserTest {
 
     @Test fun identifiesExternalAudioRenditionsAndRejectsMapByteRanges() {
         val parsed = PrismHlsParser.parse(
-            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO=audio\nvideo.m3u8",
+            """
+            #EXTM3U
+            #EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO=audio
+            video.m3u8
+            """.trimIndent(),
             "https://cdn.example.com/master.m3u8"
         )
         assertEquals("audio", parsed.variants.first().audioGroup)
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse(
-                "#EXTM3U\\n#EXT-X-MAP:URI=\\"init.mp4\\",BYTERANGE=\\"100@0\\"\\n#EXTINF:5,\\nseg.m4s\\n#EXT-X-ENDLIST",
+                """
+                #EXTM3U
+                #EXT-X-MAP:URI="init.mp4",BYTERANGE="100@0"
+                #EXTINF:5,
+                seg.m4s
+                #EXT-X-ENDLIST
+                """.trimIndent(),
                 "https://cdn.example.com/live.m3u8"
             )
         }
@@ -62,7 +66,10 @@ class PrismHlsParserTest {
 
     @Test fun rejectsLiveEncryptedAndByteRangePlaylists() {
         assertThrows(IllegalArgumentException::class.java) {
-            PrismHlsParser.parse("#EXTM3U\n#EXTINF:5,\nseg.ts", "https://cdn.example.com/live.m3u8")
+            PrismHlsParser.parse(
+                "#EXTM3U\n#EXTINF:5,\nseg.ts",
+                "https://cdn.example.com/live.m3u8"
+            )
         }
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse(
@@ -83,8 +90,10 @@ class PrismHlsParserTest {
             PrismHlsParser.parse("not a playlist", "https://cdn.example.com/a.m3u8")
         }
         assertThrows(IllegalArgumentException::class.java) {
-            PrismHlsParser.parse("#EXTM3U\n" + "x".repeat(PrismHlsParser.MAX_PLAYLIST_CHARS + 1),
-                "https://cdn.example.com/a.m3u8")
+            PrismHlsParser.parse(
+                "#EXTM3U\n" + "x".repeat(PrismHlsParser.MAX_PLAYLIST_CHARS + 1),
+                "https://cdn.example.com/a.m3u8"
+            )
         }
     }
 }
