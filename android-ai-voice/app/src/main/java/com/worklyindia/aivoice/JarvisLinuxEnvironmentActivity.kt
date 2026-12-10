@@ -3,6 +3,7 @@ package com.worklyindia.aivoice
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.StatFs
 import android.view.Gravity
@@ -168,6 +169,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
 
     private fun confirmInstall() {
         if (installing) return
+        if (Build.VERSION.SDK_INT < 28) {
+            Toast.makeText(this, "Embedded Linux requires Android 9 or later.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (runner.isDebianInstalled()) { refreshState(); return }
         AlertDialog.Builder(this)
             .setTitle("Download Debian ARM64?")
@@ -395,7 +400,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     }
 
     private fun refreshState() {
-        val installed = runCatching { runner.isDebianInstalled() }.getOrDefault(false)
+        val supported = Build.VERSION.SDK_INT >= 28
+        val installed = supported && runCatching { runner.isDebianInstalled() }.getOrDefault(false)
         val available = runCatching { StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L) }.getOrNull()
         if (!installed) {
             measuredRootfsSizeMb = null
@@ -415,6 +421,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         status.text = buildString {
             append(if (installed) "Status: Debian ARM64 Ready" else "Status: Linux environment not installed")
             append("\nRuntime: embedded PRoot · ARM64")
+            if (!supported) append("\nCompatibility: requires Android 9 or later")
             append("\nStorage: ChatWork private app storage")
             append("\nAvailable storage: " + (available?.let { it.toString() + " MB" } ?: "unavailable"))
             if (installed) append("\nDebian rootfs size: " + when {
@@ -423,8 +430,12 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                 else -> measuredRootfsSizeMb.toString() + " MB"
             })
         }
-        installButton.text = if (installed) "Linux Environment Installed" else "Download Linux Environment"
-        installButton.isEnabled = !installed && !installing
+        installButton.text = when {
+            installed -> "Linux Environment Installed"
+            !supported -> "Requires Android 9 or later"
+            else -> "Download Linux Environment"
+        }
+        installButton.isEnabled = !installed && supported && !installing
         toolsButton.isEnabled = installed && !installing
         terminalButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
         if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
