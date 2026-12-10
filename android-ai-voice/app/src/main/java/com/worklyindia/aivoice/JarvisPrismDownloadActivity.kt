@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.view.View
 import android.widget.Button
@@ -31,6 +32,7 @@ import java.util.concurrent.Executors
 class JarvisPrismDownloadActivity : Activity() {
     private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int)
     private val items = mutableListOf<Item>()
+    private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private var dark = false
@@ -139,7 +141,16 @@ class JarvisPrismDownloadActivity : Activity() {
                 WorkInfo.State.RUNNING -> {
                     val total = info.progress.getLong("total", 0L)
                     val done = info.progress.getLong("downloaded", 0L)
-                    if (total > 0) "Downloading · " + (done * 100L / total) + "%" else "Downloading…"
+                    val now = SystemClock.elapsedRealtime()
+                    val previous = speedSamples[item.id]
+                    val speed = if (previous != null && now > previous.second)
+                        ((done - previous.first).coerceAtLeast(0L) * 1000L / (now - previous.second)).coerceAtLeast(0L) else 0L
+                    speedSamples[item.id] = done to now
+                    if (total > 0L) {
+                        val percent = done * 100L / total
+                        val eta = if (speed > 0L && total > done) formatDuration((total - done) / speed) else "—"
+                        "Downloading · " + percent + "% · " + formatBytes(speed) + "/s · ETA " + eta
+                    } else "Downloading…"
                 }
                 WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Retry the download.")
                 WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> "Queued · waiting for network"
@@ -157,7 +168,7 @@ class JarvisPrismDownloadActivity : Activity() {
             if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) {
                 actions.addView(button("Pause") { WorkManager.getInstance(this@JarvisPrismDownloadActivity).cancelUniqueWork(workName(item)) }, LinearLayout.LayoutParams(0, dp(42), 1f))
             } else if (info?.state != WorkInfo.State.SUCCEEDED) {
-                actions.addView(button("Resume") { enqueue(item); refreshQueue() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                actions.addView(button(if (info?.state == WorkInfo.State.FAILED) "Retry" else "Resume") { enqueue(item); refreshQueue() }, LinearLayout.LayoutParams(0, dp(42), 1f))
             }
             actions.addView(button("Remove") { removeItem(item) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
             card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -184,6 +195,25 @@ class JarvisPrismDownloadActivity : Activity() {
         val array = JSONArray()
         items.forEach { item -> array.put(JSONObject().put("id", item.id).put("url", item.url).put("name", item.name).put("sha", item.sha).put("connections", item.connections)) }
         prefs.edit().putString("items", array.toString()).apply()
+    }
+
+
+    private fun formatBytes(value: Long): String {
+        if (value < 1024L) return value.toString() + " B"
+        val units = arrayOf("KB", "MB", "GB")
+        var amount = value.toDouble()
+        var index = -1
+        do { amount /= 1024.0; index++ } while (amount >= 1024.0 && index < units.lastIndex)
+        return String.format(java.util.Locale.US, "%.1f %s", amount, units[index])
+    }
+
+    private fun formatDuration(seconds: Long): String {
+        if (seconds < 0L || seconds > 99L * 3600L) return "—"
+        val hours = seconds / 3600L
+        val minutes = (seconds % 3600L) / 60L
+        val secs = seconds % 60L
+        return if (hours > 0L) String.format(java.util.Locale.US, "%d:%02d:%02d", hours, minutes, secs)
+            else String.format(java.util.Locale.US, "%02d:%02d", minutes, secs)
     }
 
     private fun workName(item: Item) = "chatwork_prism_" + item.id
