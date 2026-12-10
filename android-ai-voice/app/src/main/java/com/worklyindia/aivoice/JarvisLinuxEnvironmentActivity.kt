@@ -38,6 +38,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private var codingTaskRunning = false
     private var measuredRootfsSizeMb: Long? = null
     private var rootfsSizeScanAttempted = false
+    private var activeJournalId: String? = null
     private var terminal: id.or.oo.pr.engine.ProotLauncher.Session? = null
     private var installing = false
     private var installingTools = false
@@ -131,6 +132,36 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         setContentView(root)
     }
 
+    private fun startForegroundJournal(title: String): String {
+        val active = JarvisAgentTaskManager.current(this)
+        check(active?.state != JarvisAgentTaskManager.State.RUNNING) {
+            "Another JARVIS task is already active. Stop or resume it before starting a new Linux operation."
+        }
+        if (active?.state == JarvisAgentTaskManager.State.PAUSED) JarvisAgentTaskManager.discardPaused(this)
+        val task = JarvisAgentTaskManager.start(this, title.take(900), listOf(title.take(180)))
+        JarvisAgentTaskManager.markStepRunning(this, 0)
+        activeJournalId = task.id
+        JarvisTaskForegroundService.start(this)
+        return task.id
+    }
+
+    private fun isJournalCancelled(taskId: String): Boolean =
+        JarvisAgentTaskManager.current(this)?.let {
+            it.id == taskId && it.state == JarvisAgentTaskManager.State.CANCELLED
+        } == true
+
+    private fun finishForegroundJournal(taskId: String, success: Boolean, detail: String, cancelled: Boolean = false) {
+        val current = JarvisAgentTaskManager.current(this) ?: return
+        if (current.id != taskId || current.state != JarvisAgentTaskManager.State.RUNNING) return
+        if (cancelled) {
+            JarvisAgentTaskManager.cancel(this)
+        } else {
+            JarvisAgentTaskManager.markStepResult(this, 0, success, detail.take(800))
+            if (success) JarvisAgentTaskManager.complete(this) else JarvisAgentTaskManager.fail(this, detail.take(800))
+        }
+        if (activeJournalId == taskId) activeJournalId = null
+    }
+
     private fun confirmInstall() {
         if (installing) return
         if (runner.isDebianInstalled()) { refreshState(); return }
@@ -144,21 +175,34 @@ class JarvisLinuxEnvironmentActivity : Activity() {
 
     private fun installDebian() {
         if (installing) return
+        val journalId = runCatching { startForegroundJournal("Install Debian Linux environment") }.getOrElse {
+            Toast.makeText(this, it.message ?: "Another JARVIS task is active.", Toast.LENGTH_LONG).show()
+            return
+        }
         codingCancellation.set(false)
         installing = true; setBusy(true); append("Preparing the verified embedded PRoot runtime…")
         worker.execute {
-            val result = runCatching { runner.installDebian(::appendOnMain, JarvisAgentCancellation { codingCancellation.get() }) }
+            val result = runCatching {
+                runner.installDebian(::appendOnMain, JarvisAgentCancellation {
+                    codingCancellation.get() || isJournalCancelled(journalId)
+                })
+            }
             main.post {
                 installing = false; setBusy(false)
                 result.onSuccess { code ->
-                    if (code == 0 && runner.isDebianInstalled()) {
+                    val success = code == 0 && runner.isDebianInstalled()
+                    if (success) {
                         append("Debian ARM64 installed and detected.")
                         measuredRootfsSizeMb = null
                         rootfsSizeScanAttempted = false
                     } else append("Debian installation did not complete successfully (exit " + code + ").")
+                    finishForegroundJournal(journalId, success, "Debian installer exit code " + code,
+                        cancelled = codingCancellation.get() || isJournalCancelled(journalId))
                     refreshState()
                 }.onFailure {
-                    append(if (codingCancellation.get()) "Linux installation cancelled." else "Linux setup failed: " + (it.message ?: it.javaClass.simpleName))
+                    val cancelled = codingCancellation.get() || isJournalCancelled(journalId)
+                    append(if (cancelled) "Linux installation cancelled." else "Linux setup failed: " + (it.message ?: it.javaClass.simpleName))
+                    finishForegroundJournal(journalId, false, it.message ?: "Linux installation failed.", cancelled)
                     refreshState()
                 }
             }
@@ -176,6 +220,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     }
 
     private fun installTools() {
+        val journalId = runCatching { startForegroundJournal("Install JARVIS Linux development tools") }.getOrElse {
+            Toast.makeText(this, it.message ?: "Another JARVIS task is active.", Toast.LENGTH_LONG).show()
+            return
+        }
         codingCancellation.set(false)
         installingTools = true
         setBusy(true)
@@ -186,7 +234,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                         "gradle", "clang", "cmake", "sqlite3", "make", "curl", "wget",
                         "unzip", "zip", "build-essential", "pkg-config"),
                     approved = true,
-                    cancellation = JarvisAgentCancellation { codingCancellation.get() },
+                    cancellation = JarvisAgentCancellation { codingCancellation.get() || isJournalCancelled(journalId) },
                     onOutput = ::appendOnMain
                 )
             }
@@ -194,9 +242,14 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                 installingTools = false
                 setBusy(false)
                 result.onSuccess { report ->
-                    append(if (report.exitCode == 0) "Development tools installation completed." else "Package installation failed (exit " + report.exitCode + ").")
+                    val success = report.exitCode == 0
+                    append(if (success) "Development tools installation completed." else "Package installation failed (exit " + report.exitCode + ").")
+                    finishForegroundJournal(journalId, success, "Development tools installer exit code " + report.exitCode,
+                        cancelled = codingCancellation.get() || isJournalCancelled(journalId))
                 }.onFailure {
-                    append(if (codingCancellation.get()) "Development tools installation cancelled." else "Package installation failed: " + (it.message ?: it.javaClass.simpleName))
+                    val cancelled = codingCancellation.get() || isJournalCancelled(journalId)
+                    append(if (cancelled) "Development tools installation cancelled." else "Package installation failed: " + (it.message ?: it.javaClass.simpleName))
+                    finishForegroundJournal(journalId, false, it.message ?: "Package installation failed.", cancelled)
                 }
                 refreshState()
             }
@@ -223,6 +276,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
             Toast.makeText(this, "Add a JARVIS AI provider first.", Toast.LENGTH_LONG).show()
             return
         }
+        val journalId = runCatching { startForegroundJournal("JARVIS coding: " + request.take(100)) }.getOrElse {
+            Toast.makeText(this, it.message ?: "Another JARVIS task is active.", Toast.LENGTH_LONG).show()
+            return
+        }
         codingCancellation.set(false)
         codingTaskRunning = true
         setBusy(true)
@@ -237,7 +294,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                     confirmation = gate,
                     onProgress = ::appendOnMain,
                     onOutput = ::appendOnMain
-                ).run(request, JarvisAgentCancellation { codingCancellation.get() })
+                ).run(request, JarvisAgentCancellation { codingCancellation.get() || isJournalCancelled(journalId) })
             }
             main.post {
                 codingTaskRunning = false
@@ -245,8 +302,16 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                 result.onSuccess { report ->
                     append("JARVIS result: " + report.outcome + " · verified actions: " + report.completedActions)
                     append(report.detail)
+                    finishForegroundJournal(
+                        journalId,
+                        success = report.outcome == JarvisAgentOutcome.COMPLETED,
+                        detail = report.detail,
+                        cancelled = report.outcome == JarvisAgentOutcome.CANCELLED || codingCancellation.get() || isJournalCancelled(journalId)
+                    )
                 }.onFailure {
-                    append("JARVIS coding task failed: " + (it.message ?: it.javaClass.simpleName))
+                    val cancelled = codingCancellation.get() || isJournalCancelled(journalId)
+                    append(if (cancelled) "JARVIS coding task cancelled." else "JARVIS coding task failed: " + (it.message ?: it.javaClass.simpleName))
+                    finishForegroundJournal(journalId, false, it.message ?: "Coding task failed.", cancelled)
                 }
                 refreshState()
             }
@@ -277,7 +342,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         }
         return try {
             val deadline = System.currentTimeMillis() + 90_000L
-            while (!codingCancellation.get()) {
+            while (!codingCancellation.get() && activeJournalId?.let { isJournalCancelled(it) } != true) {
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0L) return false
                 if (latch.await(minOf(250L, remaining), TimeUnit.MILLISECONDS)) return approved
