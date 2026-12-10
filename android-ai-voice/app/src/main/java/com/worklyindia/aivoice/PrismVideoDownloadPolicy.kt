@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 internal object PrismVideoDownloadPolicy {
     private val qualityLimits = mapOf(
+        "8k (4320p)" to 4320,
         "4320p" to 4320,
         "2160p" to 2160,
         "1440p" to 1440,
