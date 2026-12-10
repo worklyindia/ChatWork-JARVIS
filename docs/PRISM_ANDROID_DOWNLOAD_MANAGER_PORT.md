@@ -48,6 +48,25 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 - Manual test on a real Android 16 device: multi-connection server, single-connection server, interrupted network, app swipe/relaunch, large model file, and checksum failure.
 - Separate license audit for Prism crates and every video/torrent dependency before release.
 
-## Delivery status
+## Delivery status (2026-12-10)
 
-This document is the implementation contract only. It does not mean the downloader is implemented. Ship functionality in reviewable increments and keep the pull request draft until the acceptance gates pass.
+Implemented in the current draft PR:
+- ChatWork Download Models > CODING entry and in-app download queue.
+- WorkManager-backed HTTP/HTTPS downloads with foreground notification.
+- Server byte-range probe, up to 32 parallel segments, and single-connection fallback.
+- Pause/cancel and resume with segment checkpoints; ETag/Last-Modified validation before reusing completed segments.
+- Optional SHA-256 verification.
+- Live progress, speed and ETA in the queue.
+- Completed files published to Android Downloads/ChatWork on Android 10+ (app-specific fallback on older Android).
+- Download queue metadata persisted locally; WorkManager persists work state.
+
+Not yet implemented:
+- yt-dlp/ffmpeg video extraction and quality selection.
+- HLS/DASH playlist and subtitle handling.
+- BitTorrent/magnet engine.
+- Hugging Face repository/model-name resolver and secure token UI (direct file URLs can be downloaded).
+- Storage Access Framework destination picker.
+- Desktop browser extension/native messaging parity.
+- Full acceptance tests and real-device validation.
+
+This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
