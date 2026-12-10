@@ -142,7 +142,7 @@ class JarvisPrismDownloadActivity : Activity() {
                     if (total > 0) "Downloading · " + (done * 100L / total) + "%" else "Downloading…"
                 }
                 WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Retry the download.")
-                WorkInfo.State.ENQUEUED or WorkInfo.State.BLOCKED -> "Queued · waiting for network"
+                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> "Queued · waiting for network"
                 WorkInfo.State.CANCELLED -> "Paused"
                 null -> "Ready to resume"
             }
