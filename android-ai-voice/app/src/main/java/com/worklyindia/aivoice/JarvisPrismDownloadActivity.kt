@@ -81,6 +81,7 @@ class JarvisPrismDownloadActivity : Activity() {
             hfTokenInput.setText("")
             Toast.makeText(this, "Saved Hugging Face token cleared.", Toast.LENGTH_SHORT).show()
         }, buttonParams())
+        body.addView(button("Search Hugging Face Models") { searchHuggingFaceModels() }, buttonParams())
         body.addView(button("Browse Hugging Face Model Files") { browseHuggingFaceModels() }, buttonParams())
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
@@ -126,6 +127,47 @@ class JarvisPrismDownloadActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeSharedLink(intent)
+    }
+
+    private fun searchHuggingFaceModels() {
+        val query = hfRepoInput.text.toString().trim()
+            .removePrefix("https://huggingface.co/")
+            .substringBefore('/')
+            .takeIf { hfRepoInput.text.toString().trim().contains('/') && !hfRepoInput.text.toString().trim().startsWith("https://huggingface.co/") }
+            ?: hfRepoInput.text.toString().trim().substringAfter("https://huggingface.co/").substringAfter('/', "")
+                .ifBlank { hfRepoInput.text.toString().trim() }
+        if (query.length < 2) {
+            Toast.makeText(this, "Enter a model search phrase (for example: whisper or qwen).", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Searching Hugging Face models…", Toast.LENGTH_SHORT).show()
+        executor.execute {
+            val result = runCatching {
+                PrismHuggingFaceResolver.searchModels(query, PrismHuggingFaceTokenVault.read(this))
+            }
+            runOnUiThread {
+                val models = result.getOrNull()
+                if (models == null) {
+                    AlertDialog.Builder(this).setTitle("Hugging Face search")
+                        .setMessage(result.exceptionOrNull()?.message ?: "Could not search models.")
+                        .setPositiveButton("OK", null).show()
+                    return@runOnUiThread
+                }
+                if (models.isEmpty()) {
+                    Toast.makeText(this, "No matching models found.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val labels = models.map { model ->
+                    model.id + " · " + formatBytes(model.downloads) + " downloads"
+                }.toTypedArray()
+                AlertDialog.Builder(this).setTitle("Choose a model")
+                    .setItems(labels) { _, index ->
+                        hfRepoInput.setText(models[index].id)
+                        Toast.makeText(this, "Model selected. Tap Browse Hugging Face Model Files.", Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton("Cancel", null).show()
+            }
+        }
     }
 
     private fun saveHuggingFaceToken() {
