@@ -54,6 +54,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         ChatWorkTheme.applyWindow(this)
         render()
         refreshState()
+        if (intent.getBooleanExtra(EXTRA_AUTO_INSTALL, false)) {
+            intent.removeExtra(EXTRA_AUTO_INSTALL)
+            main.post { confirmInstall() }
+        }
     }
 
     private fun render() {
@@ -469,6 +473,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         text = value; isAllCaps = false; setOnClickListener { action() }
     })
     private fun match() = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    companion object {
+        const val EXTRA_AUTO_INSTALL = "com.worklyindia.aivoice.EXTRA_AUTO_INSTALL_DEBIAN"
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
