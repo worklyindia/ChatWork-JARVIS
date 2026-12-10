@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PrismDownloadPolicyTest {
+    @Test fun onlyAbsoluteHttpAndHttpsUrlsAreAccepted() {
+        assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("https://example.com/file.zip"))
+        assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("http://127.0.0.1:8080/file"))
+        assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("ftp://example.com/file.zip"))
+        assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("https:///missing-host"))
+        assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("not a url"))
+    }
+
     @Test fun segmentsCoverFileExactlyWithoutGapsOrOverlap() {
         val ranges = PrismDownloadPolicy.segmentRanges(101L, 4)
         assertEquals(listOf(0L to 25L, 26L to 50L, 51L to 75L, 76L to 100L),
