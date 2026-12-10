@@ -40,6 +40,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private var rootfsSizeScanAttempted = false
     private var terminal: id.or.oo.pr.engine.ProotLauncher.Session? = null
     private var installing = false
+    private var installingTools = false
 
     private val ink get() = ChatWorkTheme.color(this, 0xFF171816.toInt())
     private val muted get() = ChatWorkTheme.color(this, 0xFF5F605A.toInt())
@@ -110,7 +111,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(codingTaskButton, match())
         codingCancelButton = button("Cancel Coding Task") {
             codingCancellation.set(true)
-            append("Cancellation requested. JARVIS will stop the active Linux command and not dispatch another step.")
+            codingCancellation.set(true)
+            append("Cancellation requested. The active Linux operation will be stopped.")
         }.apply { visibility = View.GONE }
         content.addView(codingCancelButton, match())
         content.addView(sectionTitle("Terminal Output"))
@@ -143,9 +145,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
 
     private fun installDebian() {
         if (installing) return
+        codingCancellation.set(false)
         installing = true; setBusy(true); append("Preparing the verified embedded PRoot runtime…")
         worker.execute {
-            val result = runCatching { runner.installDebian(::appendOnMain) }
+            val result = runCatching { runner.installDebian(::appendOnMain, JarvisAgentCancellation { codingCancellation.get() }) }
             main.post {
                 installing = false; setBusy(false)
                 result.onSuccess { code ->
@@ -155,7 +158,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                         rootfsSizeScanAttempted = false
                     } else append("Debian installation did not complete successfully (exit " + code + ").")
                     refreshState()
-                }.onFailure { append("Linux setup failed: " + (it.message ?: it.javaClass.simpleName)); refreshState() }
+                }.onFailure {
+                    append(if (codingCancellation.get()) "Linux installation cancelled." else "Linux setup failed: " + (it.message ?: it.javaClass.simpleName))
+                    refreshState()
+                }
             }
         }
     }
@@ -171,6 +177,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     }
 
     private fun installTools() {
+        codingCancellation.set(false)
+        installingTools = true
         setBusy(true)
         worker.execute {
             val result = runCatching {
@@ -179,14 +187,18 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                         "gradle", "clang", "cmake", "sqlite3", "make", "curl", "wget",
                         "unzip", "zip", "build-essential", "pkg-config"),
                     approved = true,
+                    cancellation = JarvisAgentCancellation { codingCancellation.get() },
                     onOutput = ::appendOnMain
                 )
             }
             main.post {
+                installingTools = false
                 setBusy(false)
                 result.onSuccess { report ->
                     append(if (report.exitCode == 0) "Development tools installation completed." else "Package installation failed (exit " + report.exitCode + ").")
-                }.onFailure { append("Package installation failed: " + (it.message ?: it.javaClass.simpleName)) }
+                }.onFailure {
+                    append(if (codingCancellation.get()) "Development tools installation cancelled." else "Package installation failed: " + (it.message ?: it.javaClass.simpleName))
+                }
                 refreshState()
             }
         }
@@ -349,7 +361,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         terminalButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
         if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
         if (::codingTaskInput.isInitialized) codingTaskInput.isEnabled = !installing && !codingTaskRunning
-        if (::codingCancelButton.isInitialized) codingCancelButton.visibility = if (codingTaskRunning) View.VISIBLE else View.GONE
+        if (::codingCancelButton.isInitialized) codingCancelButton.visibility = if (codingTaskRunning || installing || installingTools) View.VISIBLE else View.GONE
     }
 
     private fun setBusy(busy: Boolean) {
@@ -359,7 +371,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         terminalButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
         if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
         if (::codingTaskInput.isInitialized) codingTaskInput.isEnabled = !busy
-        if (::codingCancelButton.isInitialized) codingCancelButton.visibility = if (busy && codingTaskRunning) View.VISIBLE else View.GONE
+        if (::codingCancelButton.isInitialized) codingCancelButton.visibility = if (busy && (codingTaskRunning || installing || installingTools)) View.VISIBLE else View.GONE
     }
 
     private fun appendOnMain(value: String) { main.post { append(value) } }
