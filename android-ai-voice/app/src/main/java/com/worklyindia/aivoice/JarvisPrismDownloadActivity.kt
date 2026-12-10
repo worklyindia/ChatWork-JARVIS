@@ -48,6 +48,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var urlInput: EditText
     private lateinit var hfRepoInput: EditText
     private lateinit var hfTokenInput: EditText
+    private lateinit var ftpUserInput: EditText
+    private lateinit var ftpPasswordInput: EditText
     private lateinit var nameInput: EditText
     private lateinit var shaInput: EditText
     private lateinit var connectionsInput: EditText
@@ -72,7 +74,15 @@ class JarvisPrismDownloadActivity : Activity() {
         hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        ftpUserInput = field("FTP/FTPS username · optional for anonymous servers", InputType.TYPE_CLASS_TEXT)
+        ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
+        body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
+        body.addView(ftpUserInput, fieldParams())
+        body.addView(ftpPasswordInput, fieldParams())
+        body.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
+        body.addView(button("Clear FTP/FTPS Credentials for Host") { clearFtpCredentials() }, buttonParams())
         body.addView(hfRepoInput, fieldParams())
         body.addView(hfTokenInput, fieldParams())
         body.addView(button("Save Hugging Face Token Securely") { saveHuggingFaceToken() }, buttonParams())
@@ -117,7 +127,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }.orEmpty()
         val candidate = Regex("""https?://[^\s<>"']+""", RegexOption.IGNORE_CASE)
             .find(sharedText)?.value?.trimEnd('.', ',', ';', ')', ']', '}')
-        if (candidate != null && PrismDownloadPolicy.isSupportedHttpUrl(candidate)) {
+        if (candidate != null && PrismDownloadPolicy.isSupportedDownloadUrl(candidate)) {
             urlInput.setText(candidate)
             Toast.makeText(this, "Link received. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
         }
@@ -166,6 +176,42 @@ class JarvisPrismDownloadActivity : Activity() {
                     .setNegativeButton("Cancel", null).show()
             }
         }
+    }
+
+    private fun saveFtpCredentials() {
+        val parsed = runCatching { java.net.URI(urlInput.text.toString().trim()) }.getOrNull()
+        val host = parsed?.host?.takeIf { parsed.scheme.equals("ftp", true) || parsed.scheme.equals("ftps", true) }
+        if (host.isNullOrBlank()) {
+            Toast.makeText(this, "Enter an FTP or FTPS URL first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val username = ftpUserInput.text.toString()
+        val password = ftpPasswordInput.text.toString()
+        if (username.isBlank() && password.isBlank()) {
+            Toast.makeText(this, "Enter an FTP username or password.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { PrismFtpCredentialVault.save(this, host, username, password) }
+            .onSuccess {
+                ftpPasswordInput.setText("")
+                Toast.makeText(this, "FTP credentials encrypted and saved for this host.", Toast.LENGTH_LONG).show()
+            }
+            .onFailure {
+                Toast.makeText(this, it.message ?: "Could not save FTP credentials.", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    private fun clearFtpCredentials() {
+        val parsed = runCatching { java.net.URI(urlInput.text.toString().trim()) }.getOrNull()
+        val host = parsed?.host?.takeIf { parsed.scheme.equals("ftp", true) || parsed.scheme.equals("ftps", true) }
+        if (host.isNullOrBlank()) {
+            Toast.makeText(this, "Enter the FTP/FTPS host first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        PrismFtpCredentialVault.clear(this, host)
+        ftpUserInput.setText("")
+        ftpPasswordInput.setText("")
+        Toast.makeText(this, "Saved FTP credentials cleared for this host.", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveHuggingFaceToken() {
@@ -228,7 +274,7 @@ class JarvisPrismDownloadActivity : Activity() {
 
     private fun addDownload() {
         val url = urlInput.text.toString().trim()
-        if (!PrismDownloadPolicy.isSupportedHttpUrl(url)) {
+        if (!PrismDownloadPolicy.isSupportedDownloadUrl(url)) {
             Toast.makeText(this, "Enter a valid HTTP or HTTPS URL.", Toast.LENGTH_LONG).show(); return
         }
         val sha = shaInput.text.toString().trim().lowercase()
@@ -247,23 +293,37 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun enqueue(item: Item) {
-        val data = Data.Builder()
-            .putString(PrismHttpDownloadWorker.KEY_ID, item.id)
-            .putString(PrismHttpDownloadWorker.KEY_URL, item.url)
-            .putString(PrismHttpDownloadWorker.KEY_NAME, item.name)
-            .putString(PrismHttpDownloadWorker.KEY_SHA256, item.sha)
-            .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
-            .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
-            .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
-            .putBoolean("wifi_only", item.wifiOnly)
-            .build()
-        val request = OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
-            .setInputData(data)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(
-                if (item.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
-            ).build())
-            .addTag("chatwork_prism_download")
-            .build()
+        val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
+        val data = if (isFtp) {
+            Data.Builder()
+                .putString(PrismFtpDownloadWorker.KEY_ID, item.id)
+                .putString(PrismFtpDownloadWorker.KEY_URL, item.url)
+                .putString(PrismFtpDownloadWorker.KEY_NAME, item.name)
+                .putString(PrismFtpDownloadWorker.KEY_SHA256, item.sha)
+                .putLong(PrismFtpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
+                .putString(PrismFtpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
+                .build()
+        } else {
+            Data.Builder()
+                .putString(PrismHttpDownloadWorker.KEY_ID, item.id)
+                .putString(PrismHttpDownloadWorker.KEY_URL, item.url)
+                .putString(PrismHttpDownloadWorker.KEY_NAME, item.name)
+                .putString(PrismHttpDownloadWorker.KEY_SHA256, item.sha)
+                .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
+                .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
+                .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
+                .build()
+        }
+        val constraints = Constraints.Builder().setRequiredNetworkType(
+            if (item.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+        ).build()
+        val request = if (isFtp) {
+            OneTimeWorkRequestBuilder<PrismFtpDownloadWorker>()
+                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+        } else {
+            OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
+                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+        }
         WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
     }
 
