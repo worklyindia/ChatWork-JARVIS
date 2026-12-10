@@ -456,7 +456,7 @@ dependencies {
     implementation(files(sanitizedSherpaAar))
     // Piper phonemizer remains a separate Java/native dependency.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-    implementation("org.apache.commons:commons-net:3.11.1")
+    implementation("commons-net:commons-net:3.11.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Local PDF text extraction; no document bytes are uploaded.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
