@@ -287,6 +287,81 @@ class JarvisPrismDownloadActivity : Activity() {
         override fun afterTextChanged(s: android.text.Editable?) = Unit
     }
 
+    private fun grabSiteLinks() {
+        val pageUrl = siteGrabberInput.text.toString().trim()
+        if (!PrismDownloadPolicy.isSupportedHttpUrl(pageUrl)) {
+            Toast.makeText(this, "Enter a valid HTTP or HTTPS page URL.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Scanning page for direct download links…", Toast.LENGTH_SHORT).show()
+        executor.execute {
+            val result = runCatching {
+                val connection = (java.net.URL(pageUrl).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 20000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "ChatWork-Android SiteGrabber")
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml")
+                }
+                try {
+                    val status = connection.responseCode
+                    require(status in 200..299) { "Site Grabber page returned HTTP $status." }
+                    require(connection.url.protocol in setOf("http", "https")) { "Only HTTP and HTTPS redirects are allowed." }
+                    val type = connection.contentType.orEmpty().lowercase()
+                    require(type.isBlank() || type.contains("html") || type.contains("text")) {
+                        "The supplied page is not an HTML document."
+                    }
+                    require(connection.contentLengthLong <= PrismSiteGrabber.MAX_HTML_CHARS) {
+                        "Site Grabber page exceeds the 2 MB safety limit."
+                    }
+                    val html = connection.inputStream.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= PrismSiteGrabber.MAX_HTML_CHARS) { "Site Grabber page exceeds the 2 MB safety limit." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.toString(Charsets.UTF_8.name())
+                    }
+                    PrismSiteGrabber.extractLinks(html, connection.url.toString())
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                val links = result.getOrNull()
+                if (links == null) {
+                    AlertDialog.Builder(this).setTitle("Site Grabber")
+                        .setMessage(result.exceptionOrNull()?.message ?: "Could not scan this page.")
+                        .setPositiveButton("OK", null).show()
+                    return@runOnUiThread
+                }
+                if (links.isEmpty()) {
+                    Toast.makeText(this, "No supported direct-download links were found.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val checked = BooleanArray(links.size)
+                val labels = links.map { link -> link.label + "\n" + link.url }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("Review ${links.size} download link(s)")
+                    .setMultiChoiceItems(labels, checked) { _, index, selected -> checked[index] = selected }
+                    .setPositiveButton("Add selected") { _, _ ->
+                        val chosen = links.filterIndexed { index, _ -> checked[index] }
+                        val existing = batchUrlsInput.text.toString().lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                        batchUrlsInput.setText((existing + chosen.map { it.url }).distinct().take(50).joinToString("\n"))
+                        Toast.makeText(this, "Added ${chosen.size} link(s) to batch review. Downloads have not started.", Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+    }
+
     private fun chooseScheduleDateTime() {
         val now = java.util.Calendar.getInstance()
         android.app.DatePickerDialog(this, { _, year, month, day ->
@@ -523,14 +598,21 @@ class JarvisPrismDownloadActivity : Activity() {
                 val labels = files.map { file ->
                     file.path + " · " + formatBytes(file.sizeBytes)
                 }.toTypedArray()
-                AlertDialog.Builder(this)
-                    .setTitle("Choose model file · " + files.size + " shown")
-                    .setItems(labels) { _, index ->
-                        val selected = files[index]
+                fun useModelFile(selected: PrismHuggingFaceResolver.ModelFile) {
+                    runCatching {
                         urlInput.setText(PrismHuggingFaceResolver.resolveUrl(repository, selected.path, hfMirrorInput.text.toString().trim()))
                         nameInput.setText(selected.path.substringAfterLast('/'))
                         shaInput.setText(selected.sha256)
-                        Toast.makeText(this, "Model file added. Review size and network policy, then tap Start Download.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Selected ${selected.path} · ${formatBytes(selected.sizeBytes)}. Review network policy, then tap Start Download.", Toast.LENGTH_LONG).show()
+                    }.onFailure { Toast.makeText(this, it.message ?: "Invalid Hugging Face mirror.", Toast.LENGTH_LONG).show() }
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Choose model file · " + files.size + " shown")
+                    .setItems(labels) { _, index -> useModelFile(files[index]) }
+                    .setPositiveButton("Auto-select best") { _, _ ->
+                        val best = PrismHuggingFaceResolver.chooseBestModelFile(files)
+                        if (best == null) Toast.makeText(this, "No supported model weight file was found.", Toast.LENGTH_LONG).show()
+                        else useModelFile(best)
                     }
                     .setNegativeButton("Cancel", null)
                     .show()
