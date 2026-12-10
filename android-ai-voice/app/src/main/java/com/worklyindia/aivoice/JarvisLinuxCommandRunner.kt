@@ -99,6 +99,11 @@ class JarvisLinuxCommandRunner(context: Context) {
 
     fun execute(arguments: List<String>, approved: Boolean = false, onOutput: (String) -> Unit = {}): CommandResult {
         JarvisCodingAgentPolicy.validateCommandArguments(arguments)?.let { return CommandResult.Rejected(it) }
+        val executable = arguments.firstOrNull()?.substringAfterLast('/')?.lowercase().orEmpty()
+        if (executable in setOf("apt", "apt-get") && arguments.getOrNull(1) in setOf("install", "reinstall")) {
+            val packages = arguments.drop(2).filterNot { it.startsWith("-") }.map { it.substringBefore('=') }
+            JarvisCodingAgentPolicy.validatePackageInstall(packages)?.let { return CommandResult.Rejected(it) }
+        }
         if (JarvisCodingAgentPolicy.commandNeedsConfirmation(arguments) && !approved) {
             return CommandResult.NeedsConfirmation("This command can install packages, access the network, publish code, or change protected state.")
         }
