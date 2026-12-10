@@ -250,6 +250,13 @@ class JarvisLinuxCommandRunner(context: Context) {
         return destination
     }
 
+    /** Delete only a validated file or directory beneath the private coding workspace. */
+    fun deleteWorkspacePath(relativePath: String): Boolean {
+        val target = resolveWorkspaceFile(relativePath, createParents = false)
+        check(target.exists()) { "Workspace path does not exist." }
+        return if (target.isDirectory) target.deleteRecursively() else target.delete()
+    }
+
     fun workspaceFileSize(relativePath: String): Long {
         val target = resolveWorkspaceFile(relativePath, createParents = false)
         check(target.isFile) { "Workspace file does not exist." }
