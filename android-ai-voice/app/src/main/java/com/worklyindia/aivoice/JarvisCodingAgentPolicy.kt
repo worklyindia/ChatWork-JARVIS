@@ -23,7 +23,7 @@ object JarvisCodingAgentPolicy {
     private val packageName = Regex("^[a-z0-9][a-z0-9+.-]{0,79}$")
     private val allowedPackages = setOf(
         "python3", "python3-pip", "git", "nodejs", "npm", "openjdk-17-jdk",
-        "gradle", "clang", "cmake", "sqlite3", "make", "curl", "wget",
+        "gradle", "default-jdk", "clang", "cmake", "sqlite3", "make", "curl", "wget",
         "unzip", "zip", "build-essential", "pkg-config"
     )
 
@@ -47,7 +47,7 @@ object JarvisCodingAgentPolicy {
 
     fun validatePackageInstall(packages: List<String>): String? {
         if (packages.isEmpty()) return "Select at least one package."
-        if (packages.size > 12) return "Install at most 12 packages per operation."
+        if (packages.size > 20) return "Install at most 20 packages per operation."
         if (packages.any { !packageName.matches(it) || it !in allowedPackages }) return "One or more packages are not in the reviewed package catalog."
         return null
     }
