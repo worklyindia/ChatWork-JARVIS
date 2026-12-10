@@ -133,10 +133,10 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                 val up = status.optString("uploadSpeed").toLongOrNull() ?: 0L
                 val connections = status.optString("connections").toLongOrNull() ?: 0L
                 val seeders = status.optString("numSeeders").toLongOrNull() ?: 0L
-                val bitfield = status.optString("bitfield").take(8192)
+                val bitfield = status.optString("bitfield").take(2048)
                 val peers = runCatching { rpcClient!!.getPeers(gid) }.getOrDefault(JSONArray())
                 val peerDetails = JSONArray()
-                for (index in 0 until minOf(peers.length(), 32)) {
+                for (index in 0 until minOf(peers.length(), 12)) {
                     val peer = peers.optJSONObject(index) ?: continue
                     peerDetails.put(JSONObject()
                         .put("ip", peer.optString("ip"))
@@ -144,7 +144,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                         .put("download", peer.optString("downloadSpeed"))
                         .put("upload", peer.optString("uploadSpeed"))
                         .put("seeder", peer.optString("seeder"))
-                        .put("bitfield", peer.optString("bitfield").take(256)))
+                        .put("bitfield", peer.optString("bitfield").take(64)))
                 }
                 setProgressAsync(Data.Builder()
                     .putLong("downloaded", done).putLong("total", total)
