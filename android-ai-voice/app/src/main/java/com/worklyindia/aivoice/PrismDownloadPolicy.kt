@@ -40,8 +40,8 @@ internal object PrismDownloadPolicy {
     fun safeFileName(value: String): String {
         val cleaned = value.trim().substringAfterLast('/').substringAfterLast(92.toChar())
             .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
-        return cleaned.takeUnless { it == "." || it == ".." || it.all { ch -> ch == '.' } }
-            ?.ifBlank { null } ?: "chatwork-download.bin"
+        return if (cleaned.isBlank() || cleaned == "." || cleaned == ".." || cleaned.all { it == '.' })
+            "chatwork-download.bin" else cleaned
     }
 
     fun strongValidator(etag: String?, lastModified: String?): String =
