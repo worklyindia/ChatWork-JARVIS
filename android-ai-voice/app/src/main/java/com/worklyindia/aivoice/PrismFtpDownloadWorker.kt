@@ -315,5 +315,8 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
         const val KEY_SHA256 = "ftp_download_sha256"
         const val KEY_SPEED_LIMIT_KBPS = "ftp_download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "ftp_download_destination_tree_uri"
+        const val KEY_PROXY_HOST = "ftp_download_proxy_host"
+        const val KEY_PROXY_PORT = "ftp_download_proxy_port"
+        const val KEY_PROXY_TYPE = "ftp_download_proxy_type"
     }
 }
