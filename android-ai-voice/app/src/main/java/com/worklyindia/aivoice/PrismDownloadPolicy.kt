@@ -31,6 +31,9 @@ internal object PrismDownloadPolicy {
         return ByteRange(start, end, total)
     }
 
+    fun isTransientHttpStatus(code: Int): Boolean =
+        code == 408 || code == 425 || code == 429 || code in 500..599
+
     fun isSupportedHttpUrl(value: String): Boolean {
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
         return uri.scheme?.lowercase() in setOf("http", "https") &&
