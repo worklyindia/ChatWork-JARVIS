@@ -277,9 +277,9 @@ class JarvisPrismDownloadActivity : Activity() {
         videoToolsStatus = label("Video downloads use yt-dlp and FFmpeg inside ChatWork's Debian environment.", 11, secondary, false)
         advancedBody.addView(videoToolsStatus)
         advancedBody.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
-        advancedBody.addView(button("Download Video") { addDownload("video") }, buttonParams())
+        advancedBody.addView(button("Video MP4") { addDownload("video") }, buttonParams())
         advancedBody.addView(button("Download Playlist ZIP") { addDownload("playlist") }, buttonParams())
-        advancedBody.addView(button("Download MP3 Audio") { addDownload("audio") }, buttonParams())
+        advancedBody.addView(button("Audio Only · MP3") { addDownload("audio") }, buttonParams())
         advancedBody.addView(label("Playlist mode packages downloaded media and requested subtitle files into one ZIP.", 11, secondary, false))
         advancedBody.addView(label("VIDEO QUALITY", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
         videoQualitySpinner = Spinner(this).apply {
@@ -314,7 +314,7 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
         body.addView(button("Start Download") { addDownload("file") }, buttonParams())
-        body.addView(button("Download Video / Audio") { addDownload("video") }, buttonParams())
+        body.addView(button("Video MP4 / Audio MP3") { chooseVideoAudioMode() }, buttonParams())
         body.addView(button("More Settings · Advanced") {
             advancedPanel.visibility = if (advancedPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }, buttonParams())
@@ -739,6 +739,16 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun addDownload() = addDownload("file")
+
+    private fun chooseVideoAudioMode() {
+        AlertDialog.Builder(this)
+            .setTitle("Choose download format")
+            .setItems(arrayOf("Video MP4", "Audio Only · MP3")) { _, index ->
+                addDownload(if (index == 0) "video" else "audio")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 
     private fun addDownload(downloadType: String) {
         val url = urlInput.text.toString().trim()
@@ -1574,7 +1584,7 @@ class JarvisPrismDownloadActivity : Activity() {
             setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
         }
     }
-    private fun fieldParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); minHeight = dp(58) }
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(10) }
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         maxLines = 6; ellipsize = null; includeFontPadding = true; setLineSpacing(dp(2).toFloat(), 1f)
@@ -1583,7 +1593,7 @@ class JarvisPrismDownloadActivity : Activity() {
         this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(56)
         minLines = 1; maxLines = 3; setSingleLine(false); includeFontPadding = true
         gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12))
-        isHorizontallyScrolling = false; ellipsize = null
+        setHorizontallyScrolling(false); ellipsize = null
         setOnClickListener { action() }
     }
     private fun buttonParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) }
