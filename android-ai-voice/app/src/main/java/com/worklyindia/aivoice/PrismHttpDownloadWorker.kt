@@ -35,6 +35,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val name = safeName(inputData.getString(KEY_NAME).orEmpty())
         val checksum = inputData.getString(KEY_SHA256).orEmpty().lowercase()
         val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
+        val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
+        val throttle = TransferThrottle(speedLimitKbps * 1024L)
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
         if (url.protocol != "https" && url.protocol != "http") return Result.failure()
 
@@ -52,12 +54,12 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             val probe = probe(url, active)
             if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
                 try {
-                    segmented(url, part, checkpoints, probe, connections, active)
+                    segmented(url, part, checkpoints, probe, connections, active, throttle)
                 } catch (t: Throwable) {
                     val message = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ")
                     if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range")) {
                         part.delete(); checkpoints.delete()
-                        sequential(url, part, probe, active)
+                        sequential(url, part, probe, active, throttle)
                     } else throw t
                 }
             } else {
@@ -103,7 +105,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         } finally { active.remove(c); c.disconnect() }
     }
 
-    private fun segmented(url: URL, part: File, checkpoint: File, probe: Probe, requested: Int, active: MutableSet<HttpURLConnection>) {
+    private fun segmented(url: URL, part: File, checkpoint: File, probe: Probe, requested: Int, active: MutableSet<HttpURLConnection>, throttle: TransferThrottle) {
         val total = probe.totalBytes
         val ranges = PrismDownloadPolicy.segmentRanges(total, requested)
         val count = ranges.size
@@ -144,6 +146,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                             while (true) {
                                 check(!isStopped) { "Download paused." }
                                 val n = input.read(buffer); if (n < 0) break
+                                throttle.await(n.toLong())
                                 out.write(buffer, 0, n); bytes += n
                                 val current = progress.addAndGet(n.toLong())
                                 setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
@@ -163,7 +166,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         setProgressAsync(Data.Builder().putLong("downloaded", total).putLong("total", total).build())
     }
 
-    private fun sequential(url: URL, part: File, probe: Probe, active: MutableSet<HttpURLConnection>) {
+    private fun sequential(url: URL, part: File, probe: Probe, active: MutableSet<HttpURLConnection>, throttle: TransferThrottle) {
         var offset = if (part.isFile) part.length() else 0L
         val saved = Properties()
         if (checkpointFile(part).isFile) runCatching { checkpointFile(part).inputStream().use { saved.load(it) } }
@@ -203,6 +206,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                         while (true) {
                             check(!isStopped) { "Download paused." }
                             val n = input.read(buffer); if (n < 0) break
+                            throttle.await(n.toLong())
                             out.write(buffer, 0, n); current += n
                             setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
                         }
@@ -215,6 +219,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                         while (true) {
                             check(!isStopped) { "Download paused." }
                             val n = input.read(buffer); if (n < 0) break
+                            throttle.await(n.toLong())
                             out.write(buffer, 0, n); current += n
                             setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
                         }
@@ -225,6 +230,27 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         } finally { active.remove(c); c.disconnect() }
     }
 
+
+    /** Shared across all segment threads so the configured cap applies to the whole file. */
+    private inner class TransferThrottle(private val bytesPerSecond: Long) {
+        private val startedAt = System.nanoTime()
+        private var transferred = 0L
+
+        @Synchronized
+        fun await(bytes: Long) {
+            if (bytesPerSecond <= 0L || bytes <= 0L) return
+            transferred += bytes
+            val targetNanos = startedAt + (transferred.toDouble() * 1_000_000_000.0 / bytesPerSecond).toLong()
+            while (!isStopped) {
+                val remaining = targetNanos - System.nanoTime()
+                if (remaining <= 0L) return
+                val millis = remaining / 1_000_000L
+                val nanos = (remaining % 1_000_000L).toInt()
+                Thread.sleep(millis, nanos)
+            }
+            throw InterruptedException("Download paused.")
+        }
+    }
 
     private fun checkpointFile(part: File): File = File(part.parentFile, part.nameWithoutExtension + ".segments")
 
@@ -289,5 +315,6 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         const val KEY_NAME = "download_name"
         const val KEY_SHA256 = "download_sha256"
         const val KEY_CONNECTIONS = "download_connections"
+        const val KEY_SPEED_LIMIT_KBPS = "download_speed_limit_kbps"
     }
 }
