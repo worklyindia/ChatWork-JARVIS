@@ -142,6 +142,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 "Could not create the final video download folder."
             }
             val location = publish(source, finalName, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
+            runCatching { runner.deletePrismVideoArtifacts(id) }
             reportProgress(finalBytes, finalBytes, startedAt)
             Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
         } catch (failure: Throwable) {
