@@ -137,7 +137,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             val completedAt = System.currentTimeMillis()
             runCatching {
                 val completionDb = PrismDownloadDatabase(applicationContext)
-                try { completionDb.markCompleted(id, completedAt, savedLocation) } finally { completionDb.close() }
+                try { completionDb.markCompleted(id, completedAt, savedLocation, finalBytes) } finally { completionDb.close() }
             }
             Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).putLong("completed_at", completedAt).build())
         } catch (t: Throwable) {
