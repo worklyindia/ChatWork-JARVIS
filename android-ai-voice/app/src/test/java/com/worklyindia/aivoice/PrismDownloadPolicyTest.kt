@@ -46,6 +46,19 @@ class PrismDownloadPolicyTest {
         }
     }
 
+    @Test fun platformDetectorRecognizesCommonMediaHostsAndAvoidsLookalikeDomains() {
+        assertEquals("YouTube", PrismPlatformDetector.detect("https://youtu.be/abc123")?.platform)
+        assertEquals("Instagram", PrismPlatformDetector.detect("https://www.instagram.com/reel/abc/")?.platform)
+        assertEquals("Facebook", PrismPlatformDetector.detect("https://m.facebook.com/watch/")?.platform)
+        assertEquals("TikTok", PrismPlatformDetector.detect("https://www.tiktok.com/@user/video/1")?.platform)
+        assertEquals("X / Twitter", PrismPlatformDetector.detect("https://x.com/user/status/1")?.platform)
+        assertEquals("Reddit", PrismPlatformDetector.detect("https://redd.it/abc")?.platform)
+        assertNull(PrismPlatformDetector.detect("https://notyoutube.com/watch"))
+        assertNull(PrismPlatformDetector.detect("ftp://youtube.com/video"))
+        assertEquals("Direct media file detected", PrismPlatformDetector.describe("https://cdn.example/video.mp4"))
+        assertEquals("HLS / DASH stream detected", PrismPlatformDetector.describe("https://cdn.example/live.m3u8"))
+    }
+
     @Test fun onlyAbsoluteHttpAndHttpsUrlsAreAccepted() {
         assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("https://example.com/file.zip"))
         assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("http://127.0.0.1:8080/file"))
