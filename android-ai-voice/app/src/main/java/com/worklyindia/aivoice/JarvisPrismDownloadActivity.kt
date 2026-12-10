@@ -93,8 +93,7 @@ class JarvisPrismDownloadActivity : Activity() {
 
     private fun addDownload() {
         val url = urlInput.text.toString().trim()
-        val parsedUrl = runCatching { Uri.parse(url) }.getOrNull()
-        if (parsedUrl?.scheme !in setOf("https", "http") || parsedUrl.host.isNullOrBlank()) {
+        if (!PrismDownloadPolicy.isSupportedHttpUrl(url)) {
             Toast.makeText(this, "Enter a valid HTTP or HTTPS URL.", Toast.LENGTH_LONG).show(); return
         }
         val sha = shaInput.text.toString().trim().lowercase()
