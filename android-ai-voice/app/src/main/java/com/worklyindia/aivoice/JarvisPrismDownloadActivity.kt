@@ -816,10 +816,14 @@ class JarvisPrismDownloadActivity : Activity() {
             val state = when (info?.state) {
                 WorkInfo.State.SUCCEEDED -> {
                     val location = info.outputData.getString("location").orEmpty()
-                    val where = if (location.startsWith("content://media/")) "Android Downloads/ChatWork"
-                        else if (location.startsWith("content://")) "selected folder"
-                        else "ChatWork storage"
-                    "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · " + where
+                    if (!completedLocationExists(location)) {
+                        "Completed file missing · Download again"
+                    } else {
+                        val where = if (location.startsWith("content://media/")) "Android Downloads/ChatWork"
+                            else if (location.startsWith("content://")) "selected folder"
+                            else "ChatWork storage"
+                        "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · " + where
+                    }
                 }
                 WorkInfo.State.RUNNING -> {
                     val total = info.progress.getLong("total", 0L)
@@ -867,10 +871,15 @@ class JarvisPrismDownloadActivity : Activity() {
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             if (info?.state == WorkInfo.State.SUCCEEDED) {
                 val location = info.outputData.getString("location").orEmpty()
-                actions.addView(button("Open") { openCompletedDownload(location, item.name) },
-                    LinearLayout.LayoutParams(0, dp(42), 1f))
-                actions.addView(button("Share") { shareCompletedDownload(location, item.name) },
-                    LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
+                if (completedLocationExists(location)) {
+                    actions.addView(button("Open") { openCompletedDownload(location, item.name) },
+                        LinearLayout.LayoutParams(0, dp(42), 1f))
+                    actions.addView(button("Share") { shareCompletedDownload(location, item.name) },
+                        LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
+                } else {
+                    actions.addView(button("Download Again") { downloadAgain(item) },
+                        LinearLayout.LayoutParams(0, dp(42), 2f))
+                }
             } else if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) {
                 actions.addView(button("Pause") { WorkManager.getInstance(this@JarvisPrismDownloadActivity).cancelUniqueWork(workName(item)) }, LinearLayout.LayoutParams(0, dp(42), 1f))
             } else {
@@ -880,6 +889,30 @@ class JarvisPrismDownloadActivity : Activity() {
             card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
+    }
+
+    private fun completedLocationExists(location: String): Boolean {
+        if (location.isBlank()) return false
+        val uri = Uri.parse(location)
+        return if (uri.scheme.equals("content", true)) {
+            runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+        } else {
+            runCatching { File(location).isFile }.getOrDefault(false)
+        }
+    }
+
+    private fun downloadAgain(item: Item) {
+        val next = item.copy(
+            id = UUID.randomUUID().toString(),
+            scheduledAt = 0L,
+            createdAt = System.currentTimeMillis(),
+            keepInList = false
+        )
+        items.add(0, next)
+        saveItems()
+        enqueue(next)
+        refreshQueue()
+        Toast.makeText(this, "Download queued again.", Toast.LENGTH_SHORT).show()
     }
 
     private fun completedContentUri(location: String): Uri? =
