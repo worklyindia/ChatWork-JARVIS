@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.util.Base64
 import android.content.ContentValues
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -45,6 +46,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     private var activeNotificationId = 0
     private var activeNotificationName = "ChatWork download"
     private var httpProxy: Proxy? = null
+    private var activeProxyType: String = "http"
 
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
@@ -71,6 +73,14 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         if (proxyHost.isBlank() && proxyPort != 0) return Result.failure(
             Data.Builder().putString("error", "Enter both HTTP proxy host and port, or leave both blank.").build()
         )
+        val proxyCredentials = runCatching { PrismProxyCredentialVault.read(applicationContext) }.getOrElse {
+            return Result.failure(Data.Builder().putString("error", it.message ?: "Proxy credentials are unavailable.").build())
+        }
+        if (proxyType == "socks5" && proxyCredentials != null &&
+            (proxyCredentials.username.isNotBlank() || proxyCredentials.password.isNotBlank())) {
+            return Result.failure(Data.Builder().putString("error", "Authenticated SOCKS5 is not supported by Android's per-connection URL proxy API. Use an unauthenticated SOCKS5 endpoint or an HTTP proxy with credentials.").build())
+        }
+        activeProxyType = proxyType
         httpProxy = if (proxyHost.isBlank()) null else runCatching {
             Proxy(if (proxyType == "socks5") Proxy.Type.SOCKS else Proxy.Type.HTTP, InetSocketAddress.createUnresolved(proxyHost, proxyPort))
         }.getOrElse { return Result.failure(Data.Builder().putString("error", "Invalid HTTP proxy host.").build()) }
@@ -544,8 +554,16 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
 
 
     private fun openConnection(url: URL): HttpURLConnection {
-        val connection = if (httpProxy == null) url.openConnection() else url.openConnection(httpProxy)
-        return connection as HttpURLConnection
+        val connection = (if (httpProxy == null) url.openConnection() else url.openConnection(httpProxy)) as HttpURLConnection
+        if (httpProxy != null && activeProxyType == "http") {
+            val credentials = PrismProxyCredentialVault.read(applicationContext)
+            if (credentials != null && (credentials.username.isNotBlank() || credentials.password.isNotBlank())) {
+                val raw = credentials.username + ":" + credentials.password
+                val encoded = Base64.encodeToString(raw.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                connection.setRequestProperty("Proxy-Authorization", "Basic $encoded")
+            }
+        }
+        return connection
     }
 
     private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Probe {
