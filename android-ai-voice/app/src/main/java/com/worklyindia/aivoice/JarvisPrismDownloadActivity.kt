@@ -401,11 +401,12 @@ class JarvisPrismDownloadActivity : Activity() {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show()
             return
         }
-        val existing = items.map { it.url }.toSet()
+        val existing = items.map { it.url.lowercase() }.toMutableSet()
+        val pending = mutableListOf<Item>()
         var added = 0
         var skipped = 0
         urls.forEach { url ->
-            if (!PrismDownloadPolicy.isSupportedDownloadUrl(url) || url in existing) {
+            if (!PrismDownloadPolicy.isSupportedDownloadUrl(url) || !existing.add(url.lowercase())) {
                 skipped++
                 return@forEach
             }
@@ -416,11 +417,12 @@ class JarvisPrismDownloadActivity : Activity() {
             val item = Item(UUID.randomUUID().toString(), url, name, "", connections, speedLimit,
                 wifiOnlyInput.isChecked)
             items.add(0, item)
-            enqueue(item)
+            pending.add(item)
             added++
         }
         if (added > 0) {
             saveItems()
+            pending.forEach { enqueue(it) }
             renderQueue()
             batchUrlsInput.setText("")
         }
