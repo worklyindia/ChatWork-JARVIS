@@ -13,12 +13,15 @@ internal data class PrismDownloadRecord(
     val connections: Int,
     val speedLimitKbps: Long,
     val wifiOnly: Boolean,
-    val downloadType: String = "file"
+    val downloadType: String = "file",
+    val videoQuality: String = "best",
+    val subtitleLanguages: String = "en,hi",
+    val downloadSubtitles: Boolean = false
 )
 
 /** Durable SQLite metadata store for the in-app download queue. */
 internal class PrismDownloadDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 3) {
+    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 4) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -32,6 +35,9 @@ internal class PrismDownloadDatabase(context: Context) :
                 speed_limit_kbps INTEGER NOT NULL DEFAULT 0,
                 wifi_only INTEGER NOT NULL DEFAULT 1,
                 download_type TEXT NOT NULL DEFAULT 'file',
+                video_quality TEXT NOT NULL DEFAULT 'best',
+                subtitle_languages TEXT NOT NULL DEFAULT 'en,hi',
+                download_subtitles INTEGER NOT NULL DEFAULT 0,
                 created_at INTEGER NOT NULL
             )
             """.trimIndent()
@@ -45,20 +51,25 @@ internal class PrismDownloadDatabase(context: Context) :
         if (oldVersion < 3) {
             db.execSQL("ALTER TABLE downloads ADD COLUMN download_type TEXT NOT NULL DEFAULT 'file'")
         }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE downloads ADD COLUMN video_quality TEXT NOT NULL DEFAULT 'best'")
+            db.execSQL("ALTER TABLE downloads ADD COLUMN subtitle_languages TEXT NOT NULL DEFAULT 'en,hi'")
+            db.execSQL("ALTER TABLE downloads ADD COLUMN download_subtitles INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     fun loadAll(): List<PrismDownloadRecord> {
         val rows = mutableListOf<PrismDownloadRecord>()
         readableDatabase.query(
             "downloads",
-            arrayOf("id", "url", "name", "sha256", "connections", "speed_limit_kbps", "wifi_only", "download_type"),
+            arrayOf("id", "url", "name", "sha256", "connections", "speed_limit_kbps", "wifi_only", "download_type", "video_quality", "subtitle_languages", "download_subtitles"),
             null, null, null, null, "created_at DESC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows += PrismDownloadRecord(
                     cursor.getString(0), cursor.getString(1), cursor.getString(2),
                     cursor.getString(3), cursor.getInt(4), cursor.getLong(5), cursor.getInt(6) != 0,
-                    cursor.getString(7)
+                    cursor.getString(7), cursor.getString(8), cursor.getString(9), cursor.getInt(10) != 0
                 )
             }
         }
@@ -81,6 +92,9 @@ internal class PrismDownloadDatabase(context: Context) :
                     put("speed_limit_kbps", record.speedLimitKbps.coerceIn(0L, 102400L))
                     put("wifi_only", if (record.wifiOnly) 1 else 0)
                     put("download_type", record.downloadType.takeIf { it in setOf("file", "video", "audio") } ?: "file")
+                    put("video_quality", record.videoQuality.takeIf { it in setOf("best", "2160p", "1440p", "1080p", "720p", "480p", "360p") } ?: "best")
+                    put("subtitle_languages", record.subtitleLanguages.takeIf { PrismVideoDownloadPolicy.isValidSubtitleLanguages(it) } ?: "en,hi")
+                    put("download_subtitles", if (record.downloadSubtitles) 1 else 0)
                     put("created_at", newestFirst - index)
                 }
                 db.insertOrThrow("downloads", null, values)
