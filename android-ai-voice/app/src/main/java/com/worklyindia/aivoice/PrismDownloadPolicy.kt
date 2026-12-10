@@ -112,6 +112,36 @@ internal object PrismDownloadPolicy {
     fun isTransientHttpStatus(code: Int): Boolean =
         code == 408 || code == 425 || code == 429 || code in 500..599
 
+    fun isHlsOrDashManifest(value: String): Boolean {
+        val path = runCatching { java.net.URI(value).path.orEmpty().lowercase() }.getOrDefault("")
+        return path.endsWith(".m3u8") || path.endsWith(".mpd")
+    }
+
+    fun isValidTorrentFileSelection(value: String): Boolean {
+        val clean = value.trim()
+        if (clean.isEmpty()) return true
+        if (clean.length > 256) return false
+        val parts = clean.split(',')
+        if (parts.size > 64) return false
+        return parts.all { part ->
+            val range = part.trim().split('-')
+            range.size in 1..2 && range.all { it.toIntOrNull()?.let { n -> n in 1..1_000_000 } == true } &&
+                (range.size == 1 || range[0].toInt() <= range[1].toInt())
+        }
+    }
+
+    fun normalizeTorrentTrackers(value: String): List<String> {
+        val trackers = value.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
+        require(trackers.size <= 20) { "Add no more than 20 additional trackers." }
+        trackers.forEach { tracker ->
+            val uri = runCatching { java.net.URI(tracker) }.getOrNull()
+                ?: throw IllegalArgumentException("Invalid tracker URL.")
+            require(uri.scheme?.lowercase() in setOf("http", "https", "udp") &&
+                !uri.host.isNullOrBlank() && uri.userInfo == null) { "Trackers must be absolute HTTP, HTTPS or UDP URLs without credentials." }
+        }
+        return trackers
+    }
+
     fun isSupportedDownloadUrl(value: String): Boolean =
         isSupportedHttpUrl(value) || isSupportedFtpUrl(value) || isSupportedTorrentUrl(value)
 
