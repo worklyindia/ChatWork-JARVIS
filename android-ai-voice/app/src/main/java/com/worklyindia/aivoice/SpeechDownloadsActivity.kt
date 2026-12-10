@@ -149,7 +149,7 @@ class SpeechDownloadsActivity : Activity() {
         val avatarSection = section("AVATAR")
         val codingSection = section("CODING")
         addInlineAvatarCatalog(avatarSection)
-        val prismCard = card(codingSection, "Prism Download Manager", "HTTP/HTTPS · 32 connections · HLS/DASH VOD · pause/resume · SHA-256")
+        val prismCard = card(codingSection, "Prism Download Manager", "HTTP/FTP(S) · 32 connections · HLS/DASH VOD · pause/resume · SHA-256")
         val prismOpen = JarvisUiStyle.styleButton(this, Button(this).apply {
             isAllCaps = false
             minHeight = dp(42)
