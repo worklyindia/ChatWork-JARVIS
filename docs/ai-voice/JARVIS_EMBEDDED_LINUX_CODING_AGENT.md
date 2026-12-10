@@ -12,6 +12,7 @@ The Linux runtime, terminal, package manager and coding agent run inside the exi
 - The CODING category in Download Models opens the in-app Linux Environment screen.
 - The embedded PRoot CLI installs Debian ARM64 under ChatWork's private files directory. The Linux root filesystem is downloaded after install and is not bundled in the APK.
 - The screen provides measured Debian rootfs storage, cancellation, an interactive terminal and a reviewed development package installer.
+- Debian installation, package installation and AI coding tasks use ChatWork's existing `JarvisTaskForegroundService` plus the local task journal. Its ongoing notification has a Stop action; stopping the journal cancels the active Linux process. The interactive terminal is still tied to the Linux screen and is not yet a persistent background terminal.
 - The app-private workspace is `/root/chatwork-workspace` inside Debian. The runner supports bounded writes/appends, safe readback and direct argv execution.
 - `JarvisLinuxCodingAgent` connects the configured JARVIS API provider to the existing bounded `JarvisAgentLoop`. Its registered skills are `linux.write_file`, `linux.review_file` and `linux.exec`.
 - The agent uses a maximum of 18 actions and a 15-minute deadline, deterministic idempotency keys, bounded file/output sizes, complete changed-file review, and build/test evidence gates.
@@ -55,6 +56,6 @@ Any distributed APK must preserve applicable upstream notices and provide corres
 
 - Latest GitHub Actions checks and APK build must pass.
 - Install Debian, install development packages, run terminal commands, execute a real API-planned coding task, verify cancellation/process cleanup and relaunch on an ARM64 Android 16 device.
-- Long-running operations still need a dedicated foreground-service/ongoing-notification integration before they can safely continue when the Linux screen is backgrounded or ChatWork is swiped away.
+- Verify the existing foreground-service notification and Stop action on Android 16. Interactive terminal sessions still need their own persistent background-session lifecycle if they must survive leaving the Linux screen.
 - The end-to-end device test must confirm the upstream PRoot CLI's rootfs path, DNS behavior, native loader resolution and actual disk usage on the target phone.
 - Do not call this release-ready or merge the draft PR until CI, license review and device verification pass.
