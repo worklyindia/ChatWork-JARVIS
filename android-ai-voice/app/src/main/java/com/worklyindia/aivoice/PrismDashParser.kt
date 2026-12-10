@@ -27,6 +27,8 @@ internal object PrismDashParser {
             setFeature("http://xml.org/sax/features/external-general-entities", false)
             setFeature("http://xml.org/sax/features/external-parameter-entities", false)
             setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
+            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
+            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
         }
         val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
         val mpd = document.documentElement
@@ -54,7 +56,7 @@ internal object PrismDashParser {
         val codecs = representation.getAttribute("codecs").ifBlank { adaptation.getAttribute("codecs") }
         val extension = when {
             mime.startsWith("audio/", true) -> ".m4a"
-            mime.startsWith("video/", true) && (codecs.contains("mp4a", true) || codecs.isBlank()) -> ".mp4"
+            mime.startsWith("video/", true) && codecs.contains("mp4a", true) -> ".mp4"
             mime.startsWith("video/", true) -> throw IllegalArgumentException(
                 "This DASH representation appears to be video-only. Choose a muxed audio/video representation."
             )
