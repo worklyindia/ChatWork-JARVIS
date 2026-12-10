@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.os.Environment
 import android.os.Build
+import android.os.SystemClock
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.Worker
@@ -165,6 +166,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                         }
                     }
                     check(bytes == end - start + 1L) { "Incomplete segment; retry to resume." }
+                    RandomAccessFile(part, "rw").use { it.fd.sync() }
                     synchronized(done) {
                         done.setProperty(index.toString(), "done")
                         checkpoint.outputStream().use { done.store(it, "ChatWork segment checkpoints") }
@@ -241,6 +243,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     }
                 }
             }
+            RandomAccessFile(part, "rw").use { it.fd.sync() }
             if (total > 0L) check(part.length() == total) { "File size does not match server response." }
         } finally { active.remove(c); c.disconnect() }
     }
@@ -270,7 +273,13 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
     }
 
+    private var lastProgressUpdateMs = 0L
+
+    @Synchronized
     private fun reportProgress(current: Long, total: Long) {
+        val now = SystemClock.elapsedRealtime()
+        if (current < total && now - lastProgressUpdateMs < 500L) return
+        lastProgressUpdateMs = now
         setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
         if (activeNotificationId != 0) {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
