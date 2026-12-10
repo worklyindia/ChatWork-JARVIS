@@ -36,7 +36,8 @@ internal object PrismDashParser {
         require(!mpd.getAttribute("type").equals("dynamic", true)) {
             "Live/dynamic DASH manifests are not supported yet."
         }
-        require(mpd.getElementsByTagNameNS("*", "ContentProtection").length == 0) {
+        require(mpd.getElementsByTagName("ContentProtection").length == 0 &&
+            mpd.getElementsByTagNameNS("*", "ContentProtection").length == 0) {
             "Protected/DRM DASH content is not supported."
         }
         val periods = children(mpd, "Period")
@@ -51,6 +52,7 @@ internal object PrismDashParser {
         require(representations.isNotEmpty()) { "DASH MPD contains no representations." }
         val representation = representations.maxByOrNull { it.getAttribute("bandwidth").toLongOrNull() ?: 0L }!!
         val id = representation.getAttribute("id").ifBlank { "default" }
+        require(id.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) { "DASH representation ID contains unsupported characters." }
         val bandwidth = representation.getAttribute("bandwidth").toLongOrNull() ?: 0L
         val mime = representation.getAttribute("mimeType").ifBlank { adaptation.getAttribute("mimeType") }
         val codecs = representation.getAttribute("codecs").ifBlank { adaptation.getAttribute("codecs") }
@@ -105,7 +107,8 @@ internal object PrismDashParser {
                 require(media.isNotBlank()) { "DASH SegmentTemplate has no media pattern." }
                 val duration = segmentTemplate.getAttribute("duration").toLongOrNull()
                     ?: throw IllegalArgumentException("DASH SegmentTemplate duration is missing.")
-                val timescale = segmentTemplate.getAttribute("timescale").toLongOrNull()?.coerceAtLeast(1L) ?: 1L
+                val timescale = segmentTemplate.getAttribute("timescale").toLongOrNull() ?: 1L
+                require(timescale > 0L) { "DASH timescale must be positive." }
                 val startNumber = segmentTemplate.getAttribute("startNumber").toLongOrNull() ?: 1L
                 val periodDuration = period.getAttribute("duration").ifBlank { mpd.getAttribute("mediaPresentationDuration") }
                 require(periodDuration.isNotBlank()) { "DASH MPD needs a finite Period duration." }
