@@ -43,7 +43,11 @@ internal object PrismDownloadPolicy {
     fun isSupportedTorrentUrl(value: String): Boolean {
         if (value.length !in 12..4096 || value.any { Character.isISOControl(it) }) return false
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
-        if (!uri.scheme.equals("magnet", true) || uri.rawUserInfo != null || uri.rawFragment != null) return false
+        if (uri.rawUserInfo != null || uri.rawFragment != null) return false
+        if (uri.scheme?.lowercase() in setOf("http", "https")) {
+            return !uri.host.isNullOrBlank() && uri.path.orEmpty().endsWith(".torrent", true)
+        }
+        if (!uri.scheme.equals("magnet", true)) return false
         return uri.rawQuery.orEmpty().split('&').any {
             if (!it.substringBefore('=').equals("xt", true)) return@any false
             val hashType = it.substringAfter('=', "").lowercase()
