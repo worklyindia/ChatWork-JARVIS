@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.util.Base64
 import java.io.File
 
 /**
@@ -36,6 +37,10 @@ internal object PrismAdvancedStreamFallback {
             "Install or update the optional yt-dlp/FFmpeg tools in ChatWork Download Models > CODING, then retry."
         }
         check(!isStopped()) { "Stream download was cancelled." }
+        val manifestPath = manifestUrl.substringBefore('?').substringBefore('#').lowercase()
+        if (manifestPath.endsWith(".m3u8") || manifestPath.endsWith(".m3u")) {
+            assertHlsPlaylistTreeIsNotDrm(context, manifestUrl, proxyHost, proxyPort)
+        }
 
         val safeId = id.replace(Regex("[^A-Za-z0-9-]"), "").take(48)
         require(safeId.isNotBlank()) { "Invalid stream download ID." }
@@ -104,5 +109,139 @@ internal object PrismAdvancedStreamFallback {
         }
     }
 
+
+    /**
+     * Inspect root HLS and same-origin variant/audio playlists before FFmpeg fallback.
+     * If a child is cross-origin or cannot be inspected, fail closed rather than
+     * letting FFmpeg process an unverified encrypted rendition.
+     */
+    private fun assertHlsPlaylistTreeIsNotDrm(
+        context: Context,
+        manifestUrl: String,
+        proxyHost: String,
+        proxyPort: Int
+    ) {
+        val queue = ArrayDeque<URL>()
+        queue.add(URL(manifestUrl))
+        val visited = mutableSetOf<String>()
+        var allowedHost: String? = null
+        while (queue.isNotEmpty()) {
+            require(visited.size < MAX_HLS_PREFLIGHT_PLAYLISTS) {
+                "HLS master references too many playlists; refusing an unverified FFmpeg fallback."
+            }
+            val requested = queue.removeFirst()
+            if (!visited.add(requested.toString())) continue
+            val (text, finalUrl) = fetchHlsPreflightText(context, requested, allowedHost, proxyHost, proxyPort)
+            if (allowedHost == null) allowedHost = finalUrl.host.lowercase()
+            val lines = text.lineSequence().map { it.trim() }.toList()
+            for (line in lines) {
+                if (!line.startsWith("#EXT-X-KEY:", true) &&
+                    !line.startsWith("#EXT-X-SESSION-KEY:", true)) continue
+                val attributes = line.substringAfter(':')
+                val method = Regex("""(?:^|,)METHOD=([^,]+)""", RegexOption.IGNORE_CASE)
+                    .find(attributes)?.groupValues?.get(1)?.trim('"')?.uppercase().orEmpty()
+                val keyFormat = Regex("""(?:^|,)KEYFORMAT="([^"]+)"""", RegexOption.IGNORE_CASE)
+                    .find(attributes)?.groupValues?.get(1)
+                require(!method.startsWith("SAMPLE-AES") &&
+                    (keyFormat.isNullOrBlank() || keyFormat.equals("identity", true))) {
+                    "HLS SAMPLE-AES or non-identity key formats are protected and cannot be downloaded."
+                }
+            }
+            lines.forEachIndexed { index, line ->
+                val references = mutableListOf<String>()
+                if (line.startsWith("#EXT-X-STREAM-INF:", true)) {
+                    lines.drop(index + 1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.let(references::add)
+                }
+                if (line.startsWith("#EXT-X-MEDIA:", true) ||
+                    line.startsWith("#EXT-X-I-FRAME-STREAM-INF:", true)) {
+                    Regex("""URI="([^"]+)"""", RegexOption.IGNORE_CASE)
+                        .find(line)?.groupValues?.get(1)?.let(references::add)
+                }
+                references.forEach { reference ->
+                    val child = finalUrl.toURI().resolve(reference).toURL()
+                    require(child.protocol.equals("http", true) || child.protocol.equals("https", true)) {
+                        "HLS child playlist uses an unsupported protocol."
+                    }
+                    require(child.host.equals(allowedHost, true)) {
+                        "HLS references a cross-origin child playlist; refusing fallback because its encryption cannot be verified."
+                    }
+                    if (child.toString() !in visited) queue.add(child)
+                }
+            }
+        }
+    }
+
+    private fun fetchHlsPreflightText(
+        context: Context,
+        initial: URL,
+        expectedHost: String?,
+        proxyHost: String,
+        proxyPort: Int
+    ): Pair<String, URL> {
+        var current = initial
+        repeat(6) {
+            require(current.protocol.equals("http", true) || current.protocol.equals("https", true)) {
+                "HLS playlist URL must use HTTP or HTTPS."
+            }
+            if (expectedHost != null) require(current.host.equals(expectedHost, true)) {
+                "HLS child playlist redirected to another host; refusing unverified fallback."
+            }
+            val connection = if (proxyHost.isBlank()) {
+                current.openConnection() as HttpURLConnection
+            } else {
+                require(proxyPort in 1..65535) { "Proxy port must be between 1 and 65535." }
+                current.openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(proxyHost, proxyPort))) as HttpURLConnection
+            }
+            connection.instanceFollowRedirects = false
+            try {
+                connection.connectTimeout = 12000
+                connection.readTimeout = 16000
+                connection.setRequestProperty("Accept-Encoding", "identity")
+                connection.setRequestProperty("User-Agent", "ChatWork-Android")
+                if (proxyHost.isNotBlank()) {
+                    val credentials = PrismProxyCredentialVault.read(context)
+                    if (credentials != null && (credentials.username.isNotBlank() || credentials.password.isNotBlank())) {
+                        val raw = credentials.username + ":" + credentials.password
+                        connection.setRequestProperty(
+                            "Proxy-Authorization",
+                            "Basic " + Base64.encodeToString(raw.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                        )
+                    }
+                }
+                val status = connection.responseCode
+                if (status in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IllegalArgumentException("HLS playlist redirect omitted its target.")
+                    val next = URL(current, location)
+                    if (expectedHost != null) require(next.host.equals(expectedHost, true)) {
+                        "HLS playlist redirected to another host; refusing unverified fallback."
+                    }
+                    current = next
+                    return@repeat
+                }
+                require(status == HttpURLConnection.HTTP_OK) { "HLS DRM preflight returned HTTP $status." }
+                val length = connection.getHeaderFieldLong("Content-Length", -1L)
+                require(length <= PrismHlsParser.MAX_PLAYLIST_CHARS) { "HLS playlist exceeds the 4 MB preflight limit." }
+                val output = ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        require(output.size().toLong() + count <= PrismHlsParser.MAX_PLAYLIST_CHARS) {
+                            "HLS playlist exceeds the 4 MB preflight limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+                return output.toString(Charsets.UTF_8.name()) to current
+            } finally {
+                connection.disconnect()
+            }
+        }
+        throw IllegalArgumentException("HLS playlist redirects exceeded the preflight limit.")
+    }
+
+    private const val MAX_HLS_PREFLIGHT_PLAYLISTS = 16
     private const val MAX_OUTPUT_BYTES = 16L * 1024L * 1024L * 1024L
 }
