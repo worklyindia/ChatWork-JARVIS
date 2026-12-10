@@ -70,10 +70,10 @@ Not yet implemented:
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
 - FTP server-specific REST/MDTM compatibility still needs live-server acceptance tests.
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
-- Native Android BitTorrent engine parity; current magnet support uses aria2 in the optional embedded Debian runtime and exports ZIP archives.
+- Native Android libtorrent parity; magnet links and direct HTTP(S) .torrent URLs use aria2 in the optional embedded Debian runtime and export ZIP archives.
 - Hugging Face model search, public/private repository file browsing and optional Android Keystore-backed read token are implemented; gated-repository acceptance still requires a live authenticated model test.
 - Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
-- Torrent engine installation/download, video engine installation/download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face download, and SAF folder behavior still need live acceptance tests.
+- Torrent engine installation/download, direct .torrent URL following, video engine installation/download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face download, and SAF folder behavior still need live acceptance tests.
 - Full acceptance tests and real-device validation.
 
 This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
