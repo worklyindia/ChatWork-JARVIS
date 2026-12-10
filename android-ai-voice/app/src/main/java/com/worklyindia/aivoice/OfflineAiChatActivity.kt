@@ -1081,22 +1081,24 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun stopCurrentAiWork() {
-        activeReplyStopSignal?.set(true)
+        val stopSignal = activeReplyStopSignal
+        stopSignal?.set(true)
         activeCodingStopSignal?.set(true)
         thinkingAnimator?.cancel()
         thinkingAnimator = null
-        thinkingBubble?.apply {
-            text = "Stopping…"
-            alpha = 1f
-        }
         activeReplyThread?.interrupt()
         runCatching {
             getSharedPreferences(JarvisDeveloperCodingWorker.PREFS, MODE_PRIVATE).edit()
-                .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+                .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).commit()
             androidx.work.WorkManager.getInstance(applicationContext)
                 .cancelUniqueWork(JarvisDeveloperCodingWorker.UNIQUE_WORK)
         }
-        status.text = "Stop requested · preserving verified progress."
+        // Replace the live Thinking row immediately. Do not leave a stale
+        // "Thinking" / "Stopping…" indicator visible after the user presses Stop.
+        replaceThinking("Task stopped. Saved and verified progress is preserved; unfinished work is not marked complete.")
+        aiReplyRunning = false
+        refreshSendStopButton()
+        status.text = "Stopped · saved progress preserved."
     }
 
     private fun sendPrompt() {
