@@ -139,7 +139,15 @@ class JarvisLinuxCodingAgent(
             override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
                 val prompt = buildPlannerPrompt(userRequest, completedEvidence)
                 val raw = JarvisApiStore.generateReply(appContext, prompt)
-                val json = parseJsonObject(raw)
+                val json = try {
+                    parseJsonObject(raw)
+                } catch (firstError: Exception) {
+                    // Provider responses can be cut off when a file-write JSON payload is too large.
+                    // Retry once with a much smaller file chunk before failing the whole task.
+                    onProgress("Recovery · planner response was incomplete; retrying with a smaller action")
+                    val retryPrompt = prompt + "\n\nIMPORTANT RETRY: Return valid compact JSON only. For linux.write_file keep content at or below 500 characters. Escape every quote, backslash and newline inside JSON strings. Do not add Markdown."
+                    parseJsonObject(JarvisApiStore.generateReply(appContext, retryPrompt))
+                }
                 if (json.optBoolean("done", false)) {
                     val lower = userRequest.lowercase()
                     val androidTask = lower.contains("android") || lower.contains("apk")
@@ -185,8 +193,8 @@ class JarvisLinuxCodingAgent(
                 val skillId = json.optString("skill")
                 val input = json.optJSONObject("input") ?: error("Planner response is missing the input object.")
                 val inputText = input.toString()
-                require(inputText.length <= 4_000) {
-                    "Planner action is too large. Split file writes into smaller chunks."
+                require(inputText.length <= 2_200) {
+                    "Planner action is too large. Split file writes into chunks of 900 characters or fewer."
                 }
                 val risk = when (skillId) {
                     "linux.exec" -> {
@@ -239,7 +247,7 @@ class JarvisLinuxCodingAgent(
         append("Choose exactly one next action and return one JSON object only. No Markdown fences or explanations. ")
         append("Allowed schema: {\"done\":false,\"skill\":\"linux.write_file|linux.review_file|linux.exec\",\"input\":{...}} ")
         append("or {\"done\":true}. linux.write_file input: {\"path\":\"relative/path\",\"content\":\"text chunk\",\"append\":false}. ")
-        append("Keep each file content chunk below 2,700 characters; use append=true for later chunks of the same file. ")
+        append("Keep each file content chunk at or below 900 characters; use append=true for later chunks of the same file. This strict limit prevents provider output truncation. Escape all quotes, backslashes and newline characters so the response is valid JSON. ")
         append("linux.review_file input: {\"path\":\"relative/path\",\"offset\":0}. Review every file you changed in 800-byte chunks. ")
         append("linux.exec input: {\"args\":[\"program\",\"arg1\"]}; use direct argv, never construct shell strings or bash -c. ")
         append("Use python3, git, node, Java, Gradle and build tools only if installed. Package installation, network, publishing, shell and destructive commands require user approval. ")
