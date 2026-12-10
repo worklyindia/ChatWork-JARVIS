@@ -36,13 +36,19 @@ class JarvisCodingAgentPolicyTest {
         assertTrue(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.CODE, good.copy(executionRequired = true, executionPassed = true)))
         assertTrue(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.ANDROID_APP, good))
     }
-    @Test fun packageAndNetworkCommandsRequireApproval() {
-        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("apt-get", "install", "python3")))
+    @Test fun routineCodingAndAllowlistedPackagesRunWithoutRepeatedApproval() {
+        assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("apt-get", "update")))
+        assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("apt-get", "install", "-y", "python3", "git")))
+        assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("gradle", "test")))
+        assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "status")))
+        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("apt-get", "install", "-y", "unknown-package")))
+    }
+
+    @Test fun externalAndDestructiveActionsStillRequireApproval() {
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "clone", "https://example.invalid/repo")))
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("npm", "install")))
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("rm", "generated.py")))
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("python3", "-c", "print(1)")))
-        assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "status")))
     }
 
     @Test fun outputCaptureIsBounded() {
