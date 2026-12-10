@@ -57,6 +57,13 @@ class SpeechDownloadsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Migrate an in-flight download from the previous single-avatar preference format.
+        val legacyAvatarId = avatarPrefs.getString("pending_id","").orEmpty()
+        val legacyDownloadId = avatarPrefs.getLong("download_id",-1L)
+        if (legacyAvatarId.isNotBlank() && legacyDownloadId > 0L) {
+            saveAvatarPending(avatarPendingEntries() + ("$legacyDownloadId|$legacyAvatarId"))
+            avatarPrefs.edit().remove("pending_id").remove("download_id").remove("replace_id").remove("downloaded_id").apply()
+        }
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
