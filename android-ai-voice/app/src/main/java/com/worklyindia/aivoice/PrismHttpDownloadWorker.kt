@@ -21,6 +21,11 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.FileAlreadyExistsException
+import java.nio.ByteBuffer
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.Proxy
@@ -204,10 +209,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             checkpoint.outputStream().use { state.store(it, "ChatWork HLS checkpoints") }
             reportProgress(written, 0L)
         }
+        val keyCache = mutableMapOf<String, ByteArray>()
         var index = state.getProperty("next_segment")?.toIntOrNull() ?: 0
         while (index < playlist.segments.size) {
             check(!isStopped) { "HLS download paused." }
-            written += streamManifestResource(playlist.segments[index], part, true, active, throttle, written)
+            written += appendHlsSegment(
+                playlist.segments[index], playlist.segmentRanges.getOrNull(index),
+                playlist.segmentKeys.getOrNull(index), playlist.sequenceNumbers.getOrNull(index) ?: index.toLong(),
+                keyCache, part, active, throttle, written
+            )
             RandomAccessFile(part, "rw").use { it.fd.sync() }
             index++
             state.setProperty("next_segment", index.toString())
@@ -217,6 +227,86 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
         check(!isStopped && written > 0L && part.length() == written) { "HLS download is incomplete." }
         return if (playlist.initSegment != null) ".mp4" else ".ts"
+    }
+
+    private fun appendHlsSegment(
+        uri: java.net.URI,
+        range: PrismHlsParser.ByteRange?,
+        key: PrismHlsParser.Key?,
+        sequence: Long,
+        keyCache: MutableMap<String, ByteArray>,
+        part: File,
+        active: MutableSet<HttpURLConnection>,
+        throttle: TransferThrottle,
+        alreadyWritten: Long
+    ): Long {
+        if (key == null) {
+            return streamManifestResource(uri, part, true, active, throttle, alreadyWritten,
+                range?.offset, range?.length)
+        }
+        val temporary = File(part.parentFile, part.name + ".hls-encrypted-" + sequence)
+        temporary.delete()
+        try {
+            streamManifestResource(uri, temporary, false, active, throttle, alreadyWritten,
+                range?.offset, range?.length)
+            val keyBytes = keyCache.getOrPut(key.uri.toString()) { fetchHlsKey(key.uri, active) }
+            val iv = key.iv ?: ByteBuffer.allocate(16).putLong(0L).putLong(sequence).array()
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(iv))
+            var plainBytes = 0L
+            CipherInputStream(temporary.inputStream().buffered(), cipher).use { input ->
+                FileOutputStream(part, true).buffered(128 * 1024).use { output ->
+                    val buffer = ByteArray(throttle.bufferSize)
+                    while (true) {
+                        check(!isStopped) { "HLS download paused." }
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        throttle.await(count.toLong())
+                        plainBytes += count
+                        check(plainBytes <= MAX_HLS_SEGMENT_BYTES &&
+                            alreadyWritten + plainBytes <= MAX_HLS_TOTAL_BYTES) {
+                            "Decrypted HLS media exceeds the configured safety limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            check(plainBytes > 0L) { "HLS AES-128 segment decrypted to an empty file." }
+            return plainBytes
+        } finally { temporary.delete() }
+    }
+
+    private fun fetchHlsKey(uri: java.net.URI, active: MutableSet<HttpURLConnection>): ByteArray {
+        check(PrismDownloadPolicy.isSupportedHttpUrl(uri.toString())) { "HLS AES-128 key URL is invalid." }
+        val connection = openConnection(URL(uri.toString()))
+        active.add(connection)
+        try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("User-Agent", "ChatWork-Android")
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            val status = connection.responseCode
+            check(status == HttpURLConnection.HTTP_OK) { "HLS AES-128 key returned HTTP " + status + "." }
+            val declared = connection.getHeaderFieldLong("Content-Length", -1L)
+            check(declared < 0L || declared == 16L) { "HLS AES-128 key must be exactly 16 bytes." }
+            val output = ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(32)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    check(output.size() + count <= 16) { "HLS AES-128 key is larger than 16 bytes." }
+                    output.write(buffer, 0, count)
+                }
+            }
+            val bytes = output.toByteArray()
+            check(bytes.size == 16) { "HLS AES-128 key must be exactly 16 bytes." }
+            return bytes
+        } finally {
+            active.remove(connection)
+            connection.disconnect()
+        }
     }
 
     private fun downloadDash(
@@ -324,23 +414,37 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         append: Boolean,
         active: MutableSet<HttpURLConnection>,
         throttle: TransferThrottle,
-        alreadyWritten: Long
+        alreadyWritten: Long,
+        rangeStart: Long? = null,
+        rangeLength: Long? = null
     ): Long {
+        require((rangeStart == null) == (rangeLength == null)) { "Media byte range is incomplete." }
+        if (rangeLength != null) require(rangeStart!! >= 0L && rangeLength > 0L) { "Media byte range is invalid." }
         val connection = openConnection(URL(url.toString()))
         active.add(connection)
         try {
             connection.requestMethod = "GET"
             connection.setRequestProperty("Accept-Encoding", "identity")
             connection.setRequestProperty("User-Agent", "ChatWork-Android")
+            if (rangeStart != null && rangeLength != null) {
+                connection.setRequestProperty("Range", "bytes=" + rangeStart + "-" + (rangeStart + rangeLength - 1L))
+            }
             connection.connectTimeout = 20000
             connection.readTimeout = 60000
             val status = connection.responseCode
             if (PrismDownloadPolicy.isTransientHttpStatus(status)) {
                 throw java.io.IOException("Temporary media segment HTTP $status")
             }
-            check(status == HttpURLConnection.HTTP_OK) { "Media segment returned HTTP $status." }
+            if (rangeStart != null && rangeLength != null) {
+                check(status == HttpURLConnection.HTTP_PARTIAL) { "HLS byte-range segment server did not return HTTP 206." }
+                val parsed = PrismDownloadPolicy.parseContentRange(connection.getHeaderField("Content-Range"))
+                check(parsed != null && parsed.start == rangeStart &&
+                    parsed.endInclusive == rangeStart + rangeLength - 1L) { "HLS byte-range response did not match the requested range." }
+            } else check(status == HttpURLConnection.HTTP_OK) { "Media segment returned HTTP $status." }
             val declared = connection.getHeaderFieldLong("Content-Length", -1L)
-            check(declared <= MAX_HLS_SEGMENT_BYTES) { "Media segment exceeds the 2 GB safety limit." }
+            check(declared <= MAX_HLS_SEGMENT_BYTES && (rangeLength == null || declared < 0L || declared == rangeLength)) {
+                "Media segment exceeds or does not match the declared byte range."
+            }
             var countWritten = 0L
             FileOutputStream(part, append).buffered(128 * 1024).use { output ->
                 connection.inputStream.use { input ->
