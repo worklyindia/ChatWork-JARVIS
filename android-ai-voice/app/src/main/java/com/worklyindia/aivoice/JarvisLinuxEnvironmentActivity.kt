@@ -55,8 +55,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         render()
         refreshState()
         if (intent.getBooleanExtra(EXTRA_AUTO_INSTALL, false)) {
+            // The Download Model button is already an explicit user request to install Debian.
+            // Start the download directly instead of showing a second confirmation dialog.
             intent.removeExtra(EXTRA_AUTO_INSTALL)
-            main.post { confirmInstall() }
+            main.post { installDebian() }
         }
     }
 
