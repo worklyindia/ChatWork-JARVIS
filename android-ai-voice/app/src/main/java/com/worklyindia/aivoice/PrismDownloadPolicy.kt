@@ -232,11 +232,7 @@ internal object PrismPlatformDetector {
         "Mixcloud" to setOf("mixcloud.com"),
         "Rumble" to setOf("rumble.com"),
         "Bilibili" to setOf("bilibili.com", "b23.tv"),
-        "Pinterest" to setOf("pinterest.com", "pin.it"),
-        "LinkedIn" to setOf("linkedin.com"),
-        "JioSaavn" to setOf("jiosaavn.com"),
-        "Spotify" to setOf("spotify.com", "open.spotify.com"),
-        "Apple Podcasts" to setOf("podcasts.apple.com")
+        "Pinterest" to setOf("pinterest.com", "pin.it")
     )
 
     fun detect(value: String): Detection? {
