@@ -41,6 +41,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         activeNotificationId = id.hashCode()
         activeNotificationName = name
         val checksum = inputData.getString(KEY_SHA256).orEmpty().lowercase()
+        if (checksum.isNotBlank() && !checksum.matches(Regex("[a-f0-9]{64}"))) return Result.failure(
+            Data.Builder().putString("error", "SHA-256 must be 64 hexadecimal characters.").build()
+        )
         val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
         val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
         if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure()
@@ -74,7 +77,6 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             }
             check(!isStopped) { "Download stopped." }
             if (checksum.isNotBlank()) {
-                require(checksum.matches(Regex("[a-f0-9]{64}"))) { "SHA-256 must be 64 hexadecimal characters." }
                 if (!sha256(part).equals(checksum, true)) {
                     part.delete(); checkpoints.delete()
                     return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
@@ -174,7 +176,18 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 } finally { active.remove(c); c.disconnect() }
             }
         }
-        try { jobs.forEach { it.get() } } finally { pool.shutdownNow() }
+        try {
+            jobs.forEach { it.get() }
+        } catch (failure: Throwable) {
+            // Stop every peer before a single-stream fallback can truncate the partial file.
+            active.forEach { runCatching { it.disconnect() } }
+            pool.shutdownNow()
+            pool.awaitTermination(35, TimeUnit.SECONDS)
+            throw failure
+        } finally {
+            pool.shutdownNow()
+            pool.awaitTermination(35, TimeUnit.SECONDS)
+        }
         check(!isStopped && part.length() == total) { "Download incomplete." }
         reportProgress(total, total)
     }
