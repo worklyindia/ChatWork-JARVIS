@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.ContentValues
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.os.Environment
 import android.os.Build
@@ -74,7 +76,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 }
             }
             val finalBytes = part.length()
-            val savedLocation = publishToDownloads(part, name, destination)
+            val selectedTree = inputData.getString(KEY_DESTINATION_TREE_URI)
+            val savedLocation = publishToDownloads(part, name, destination, selectedTree)
             checkpoints.delete()
             Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).build())
         } catch (t: Throwable) {
@@ -254,7 +257,26 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
 
     private fun checkpointFile(part: File): File = File(part.parentFile, part.nameWithoutExtension + ".segments")
 
-    private fun publishToDownloads(part: File, name: String, fallback: File): String {
+    private fun publishToDownloads(part: File, name: String, fallback: File, destinationTree: String?): String {
+        if (!destinationTree.isNullOrBlank()) {
+            val treeUri = Uri.parse(destinationTree)
+            val rootDocument = DocumentsContract.buildDocumentUriUsingTree(
+                treeUri, DocumentsContract.getTreeDocumentId(treeUri)
+            )
+            val fileUri = DocumentsContract.createDocument(
+                applicationContext.contentResolver, rootDocument, "application/octet-stream", name
+            ) ?: error("Selected folder could not create the download file.")
+            try {
+                applicationContext.contentResolver.openOutputStream(fileUri, "w")?.use { output ->
+                    part.inputStream().buffered().use { input -> input.copyTo(output, 128 * 1024) }
+                } ?: error("Selected folder could not open the download file.")
+                part.delete()
+                return fileUri.toString()
+            } catch (t: Throwable) {
+                applicationContext.contentResolver.delete(fileUri, null, null)
+                throw t
+            }
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -316,5 +338,6 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         const val KEY_SHA256 = "download_sha256"
         const val KEY_CONNECTIONS = "download_connections"
         const val KEY_SPEED_LIMIT_KBPS = "download_speed_limit_kbps"
+        const val KEY_DESTINATION_TREE_URI = "download_destination_tree_uri"
     }
 }
