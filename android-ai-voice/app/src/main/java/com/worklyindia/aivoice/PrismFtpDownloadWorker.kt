@@ -76,16 +76,16 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
             check(FTPReply.isPositiveCompletion(ftp.replyCode)) {
                 "FTP connection rejected: " + ftp.replyString.orEmpty().trim()
             }
-            ftp.enterLocalPassiveMode()
-            check(ftp.setFileType(FTP.BINARY_FILE_TYPE)) { "FTP server refused binary transfer mode." }
-            if (ftp is FTPSClient) {
-                ftp.execPBSZ(0L)
-                check(ftp.execPROT("P")) { "FTPS server refused private data-channel protection." }
-            }
             val credentials = PrismFtpCredentialVault.read(applicationContext, host)
             val user = credentials?.username?.ifBlank { null } ?: "anonymous"
             val password = credentials?.password ?: "anonymous@"
             check(ftp.login(user, password)) { "FTP login failed: " + ftp.replyString.orEmpty().trim() }
+            if (ftp is FTPSClient) {
+                ftp.execPBSZ(0L)
+                check(ftp.execPROT("P")) { "FTPS server refused private data-channel protection." }
+            }
+            ftp.enterLocalPassiveMode()
+            check(ftp.setFileType(FTP.BINARY_FILE_TYPE)) { "FTP server refused binary transfer mode." }
             val remoteSize = ftp.getSize(remotePath)?.toLongOrNull() ?: -1L
             val modified = ftp.getModificationTime(remotePath).orEmpty().trim()
             val state = Properties()
