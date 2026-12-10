@@ -78,7 +78,7 @@ class JarvisPrismDownloadActivity : Activity() {
         speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         listOf(nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
         wifiOnlyInput = CheckBox(this).apply {
-            text = "Wi-Fi only · turn off to allow mobile data"
+            text = "Unmetered network only · turn off to allow mobile data"
             textSize = 13f; setTextColor(primary); isChecked = true
         }
         body.addView(wifiOnlyInput)
@@ -269,7 +269,7 @@ class JarvisPrismDownloadActivity : Activity() {
             card.addView(label(item.name, 15, primary, true))
             card.addView(label(item.url, 11, secondary, false))
             if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
-            card.addView(label(if (item.wifiOnly) "Wi-Fi only" else "Wi-Fi + mobile data", 11, secondary, false))
+            card.addView(label(if (item.wifiOnly) "Unmetered network only" else "Wi-Fi + mobile data", 11, secondary, false))
             val state = when (info?.state) {
                 WorkInfo.State.SUCCEEDED -> {
                     val location = info.outputData.getString("location").orEmpty()
