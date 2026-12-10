@@ -13,6 +13,14 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("https://user:pass@example.com/file"))
     }
 
+    @Test fun segmentCheckpointIsNeverTrustedWithoutTheFullPreallocatedFile() {
+        assertTrue(PrismDownloadPolicy.canReuseSegmentCheckpoint(true, 4096L, 4096L))
+        assertFalse(PrismDownloadPolicy.canReuseSegmentCheckpoint(false, 4096L, 4096L))
+        assertFalse(PrismDownloadPolicy.canReuseSegmentCheckpoint(true, 0L, 4096L))
+        assertFalse(PrismDownloadPolicy.canReuseSegmentCheckpoint(true, 2048L, 4096L))
+        assertFalse(PrismDownloadPolicy.canReuseSegmentCheckpoint(true, 4096L, -1L))
+    }
+
     @Test fun transientServerStatusesAreRetriedButPermanentErrorsAreNot() {
         listOf(408, 425, 429, 500, 502, 503, 599).forEach {
             assertTrue(PrismDownloadPolicy.isTransientHttpStatus(it))
