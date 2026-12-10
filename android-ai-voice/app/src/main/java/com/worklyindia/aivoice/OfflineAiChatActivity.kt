@@ -848,38 +848,97 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (JarvisApiStore.entries(applicationContext).isEmpty()) {
             return "Developer Agent ko planning ke liye configured cloud AI provider chahiye. JARVIS AI API Manager mein provider configure karke dobara try karein."
         }
-        onProgress("Task plan · [ ] Understand requirements and inspect workspace · [ ] Create/update project files · [ ] Run relevant tests/build · [ ] Fix failures · [ ] Review final output")
-        val report = JarvisLinuxCodingAgent(
-            context = applicationContext,
-            confirmation = object : JarvisConfirmationGate {
-                // The user explicitly enabled unattended coding: never interrupt the task
-                // with per-action approval dialogs. Workspace and package policies still apply.
-                override fun isConfirmed(action: JarvisPlannedAction): Boolean = true
-            },
-            onProgress = { line -> runOnUiThread { if (!isFinishing) addDeveloperAgentEvent(line) } },
-            onOutput = { line -> runOnUiThread { if (!isFinishing) appendDeveloperTerminalOutput(line) } }
-        ).run(request, cancellation = cancellation)
-        return buildString {
-            append("Developer Agent · ")
-            append(report.outcome.name)
-            append("\nVerified actions: ")
-            append(report.completedActions)
-            append("\n\n")
-            append(report.detail)
-            if (report.outcome != JarvisAgentOutcome.COMPLETED) {
-                append("\n\nTask is not marked complete because the required verification did not pass.")
+
+        val prefs = getSharedPreferences(JarvisDeveloperCodingWorker.PREFS, MODE_PRIVATE)
+        prefs.edit()
+            .putString(JarvisDeveloperCodingWorker.KEY_ACTIVE_PROMPT, request)
+            .putBoolean(JarvisDeveloperCodingWorker.KEY_RUNNING, true)
+            .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, false)
+            .putString(JarvisDeveloperCodingWorker.KEY_EVENTS,
+                "Task plan · [ ] Understand requirements and inspect workspace · [ ] Create/update project files · [ ] Run relevant tests/build · [ ] Fix failures · [ ] Review final output")
+            .putString(JarvisDeveloperCodingWorker.KEY_TERMINAL, "")
+            .remove(JarvisDeveloperCodingWorker.KEY_RESULT)
+            .commit()
+
+        val workManager = androidx.work.WorkManager.getInstance(applicationContext)
+        val requestWork = androidx.work.OneTimeWorkRequestBuilder<JarvisDeveloperCodingWorker>()
+            .setInputData(androidx.work.workDataOf(JarvisDeveloperCodingWorker.KEY_PROMPT to request))
+            .addTag(JarvisDeveloperCodingWorker.TAG)
+            .build()
+        workManager.enqueueUniqueWork(
+            JarvisDeveloperCodingWorker.UNIQUE_WORK,
+            androidx.work.ExistingWorkPolicy.REPLACE,
+            requestWork
+        )
+
+        var renderedEventCount = 0
+        var renderedTerminal = ""
+        val workInfo = workManager.getWorkInfoById(requestWork.id)
+        try {
+            while (true) {
+                if (cancellation.isCancellationRequested()) {
+                    prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+                    workManager.cancelWorkById(requestWork.id)
+                }
+                val info = try {
+                    workInfo.get(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                } catch (_: java.util.concurrent.TimeoutException) {
+                    null
+                }
+                val events = prefs.getString(JarvisDeveloperCodingWorker.KEY_EVENTS, "").orEmpty()
+                    .lineSequence().filter { it.isNotBlank() }.toList()
+                if (events.size > renderedEventCount) {
+                    events.drop(renderedEventCount).forEach { event ->
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) addDeveloperAgentEvent(event, persist = false)
+                        }
+                    }
+                    renderedEventCount = events.size
+                }
+                val terminal = prefs.getString(JarvisDeveloperCodingWorker.KEY_TERMINAL, "").orEmpty()
+                if (terminal.isNotBlank() && terminal != renderedTerminal) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            if (codingOutputCard == null) appendDeveloperTerminalOutput(terminal, persist = false)
+                            else codingOutputCard?.text = terminal
+                        }
+                    }
+                    renderedTerminal = terminal
+                }
+                if (info != null && info.state.isFinished) {
+                    val report = info.outputData.getString(JarvisDeveloperCodingWorker.KEY_REPORT)
+                        ?: prefs.getString(JarvisDeveloperCodingWorker.KEY_RESULT, null)
+                    return report ?: "Developer Agent stopped without a final report. Saved progress is preserved; task is not marked complete."
+                }
+                if (Thread.currentThread().isInterrupted) {
+                    prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+                    workManager.cancelWorkById(requestWork.id)
+                    throw InterruptedException("Developer Agent wait interrupted.")
+                }
             }
+        } catch (interrupted: InterruptedException) {
+            prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+            workManager.cancelWorkById(requestWork.id)
+            Thread.currentThread().interrupt()
+            throw interrupted
+        } catch (error: Exception) {
+            workManager.cancelWorkById(requestWork.id)
+            return "Developer Agent background worker could not be observed: ${error.message ?: error.javaClass.simpleName}. The saved task remains incomplete."
         }
     }
-
 
     private fun restoreDeveloperAgentHistory() {
         val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
         val interruptedPrompt = prefs.getString("active_task_prompt", "").orEmpty()
         if (interruptedPrompt.isNotBlank()) {
             addMessage(interruptedPrompt, true)
+            val backgroundRunning = prefs.getBoolean(JarvisDeveloperCodingWorker.KEY_RUNNING, false)
             addMessage(
-                "Developer Agent progress restored from local history. The previous app process ended before this task could be confirmed complete; review the saved steps before starting it again.",
+                if (backgroundRunning) {
+                    "Developer Agent is continuing in the background. Saved plan, verified steps and terminal output are being restored."
+                } else {
+                    "Developer Agent progress restored from local history. The previous run stopped before completion; review the saved steps before starting it again."
+                },
                 fromUser = false,
                 showAssistantActions = false
             )
@@ -1031,6 +1090,12 @@ class OfflineAiChatActivity : ComponentActivity() {
             alpha = 1f
         }
         activeReplyThread?.interrupt()
+        runCatching {
+            getSharedPreferences(JarvisDeveloperCodingWorker.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+            androidx.work.WorkManager.getInstance(applicationContext)
+                .cancelUniqueWork(JarvisDeveloperCodingWorker.UNIQUE_WORK)
+        }
         status.text = "Stop requested · preserving verified progress."
     }
 
