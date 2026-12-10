@@ -171,7 +171,13 @@ class JarvisLinuxCommandRunner(context: Context) {
         return target
     }
 
-    fun readWorkspaceFile(relativePath: String, offset: Int = 0, maxBytes: Int = 350): ByteArray {
+    fun workspaceFileSize(relativePath: String): Long {
+        val target = resolveWorkspaceFile(relativePath, createParents = false)
+        check(target.isFile) { "Workspace file does not exist." }
+        return target.length()
+    }
+
+    fun readWorkspaceFile(relativePath: String, offset: Int = 0, maxBytes: Int = 800): ByteArray {
         require(offset >= 0 && maxBytes in 1..(128 * 1024)) { "Workspace read range is invalid." }
         val target = resolveWorkspaceFile(relativePath, createParents = false)
         check(target.isFile) { "Workspace file does not exist." }
