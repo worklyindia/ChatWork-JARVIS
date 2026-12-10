@@ -463,6 +463,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     }
                 }
             }
+            if (rangeLength != null) {
+                check(countWritten == rangeLength) { "HLS byte-range response was truncated or exceeded its requested length." }
+            }
             return countWritten
         } finally {
             active.remove(connection)
