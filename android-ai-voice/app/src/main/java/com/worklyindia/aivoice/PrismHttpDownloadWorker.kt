@@ -117,7 +117,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     PrismAdvancedStreamFallback.download(
                         applicationContext, id, rawUrl, part, { isStopped },
                         proxyHost, proxyPort, proxyType, liveCapture
-                    )
+                    ) { bytes -> reportProgress(bytes, 0L) }
                 }
                 when {
                     extension == ".mkv" -> name.substringBeforeLast('.', name) + extension
@@ -139,7 +139,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     PrismAdvancedStreamFallback.download(
                         applicationContext, id, rawUrl, part, { isStopped },
                         proxyHost, proxyPort, proxyType
-                    )
+                    ) { bytes -> reportProgress(bytes, 0L) }
                 }
                 when {
                     extension == ".mkv" -> name.substringBeforeLast('.', name) + extension
