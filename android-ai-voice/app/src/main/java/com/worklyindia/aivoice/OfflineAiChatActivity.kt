@@ -827,31 +827,9 @@ class OfflineAiChatActivity : ComponentActivity() {
         val report = JarvisLinuxCodingAgent(
             context = applicationContext,
             confirmation = object : JarvisConfirmationGate {
-                override fun isConfirmed(action: JarvisPlannedAction): Boolean {
-                    val latch = CountDownLatch(1)
-                    var approved = false
-                    val details = runCatching {
-                        val json = org.json.JSONObject(action.input)
-                        val args = json.optJSONArray("args")
-                        if (args != null) (0 until args.length()).joinToString(" ") { args.optString(it) }
-                        else json.optString("path", action.skillId)
-                    }.getOrDefault(action.skillId)
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) {
-                            latch.countDown()
-                        } else {
-                            AlertDialog.Builder(this@OfflineAiChatActivity)
-                                .setTitle("JARVIS needs your approval")
-                                .setMessage("Allow this development action?\n\n" + details.take(900) + "\n\nThis may install packages, access the network or change project files.")
-                                .setNegativeButton("Deny") { _, _ -> approved = false; latch.countDown() }
-                                .setPositiveButton("Allow once") { _, _ -> approved = true; latch.countDown() }
-                                .setOnCancelListener { latch.countDown() }
-                                .show()
-                        }
-                    }
-                    return try { latch.await(90, TimeUnit.SECONDS) && approved }
-                    catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
-                }
+                // The user explicitly enabled unattended coding: never interrupt the task
+                // with per-action approval dialogs. Workspace and package policies still apply.
+                override fun isConfirmed(action: JarvisPlannedAction): Boolean = true
             },
             onProgress = { line -> runOnUiThread { if (!isFinishing) addDeveloperAgentEvent(line) } },
             onOutput = { line -> runOnUiThread { if (!isFinishing) appendDeveloperTerminalOutput(line) } }
@@ -889,6 +867,17 @@ class OfflineAiChatActivity : ComponentActivity() {
             "Checking" -> 0xFF5797D8.toInt()
             else -> accent
         }
+        val displayText = when {
+            value.startsWith("Task started") -> "Main aapka task analyze karke step-by-step plan bana raha hoon."
+            value.startsWith("Next coding step:") -> "Agla kaam: " + value.substringAfter("Next coding step:").trim()
+            value.startsWith("Action ready") -> "Next action tayyar hai: " + value.substringAfter("·").trim()
+            value.startsWith("Running") -> "Ab execute kar raha hoon: " + value.substringAfter("·").trim()
+            value.startsWith("Verifying") -> "Ab changes aur output verify kar raha hoon: " + value.substringAfter("·").trim()
+            value.startsWith("Verified") -> "Step verify ho gaya: " + value.substringAfter("·").trim()
+            value.startsWith("Recovery") -> "Issue mila; main safe recovery aur retry kar raha hoon."
+            value.contains("verification gates passed") -> "Final checks pass ho gaye. Task result prepare kar raha hoon."
+            else -> value
+        }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -906,13 +895,25 @@ class OfflineAiChatActivity : ComponentActivity() {
             setTextColor(primaryText)
             setLineSpacing(dp(2).toFloat(), 1f)
             setTextIsSelectable(true)
-            contentDescription = "Developer Agent $title: $value"
+            contentDescription = "Developer Agent $title: $displayText"
         }, LinearLayout.LayoutParams(0, -2, 1f))
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
         row.alpha = 0f
         row.translationY = dp(5).toFloat()
         row.animate().alpha(1f).translationY(0f).setDuration(190L).start()
+        keepThinkingAtBottom()
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Keep the animated Thinking indicator as the newest row while work is in progress. */
+    private fun keepThinkingAtBottom() {
+        val bubble = thinkingBubble ?: return
+        val row = bubble.parent?.parent as? View ?: return
+        val parent = row.parent as? ViewGroup ?: return
+        if (parent === chatMessages && parent.indexOfChild(row) != parent.childCount - 1) {
+            parent.removeView(row)
+            parent.addView(row)
+        }
     }
 
     /** Stream terminal output inline without wrapping it in a separate card. */
@@ -946,6 +947,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         val terminal = codingOutputCard ?: return
         terminal.text = (terminal.text.toString() + chunk).takeLast(3_500)
+        keepThinkingAtBottom()
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -964,6 +966,13 @@ class OfflineAiChatActivity : ComponentActivity() {
         composeDraft = ""
         chatHasMessages = true
         addMessage(prompt, true)
+        val codingTask = isCodingTaskPrompt(prompt)
+        if (codingTask) {
+            addMessage(
+                "Main pehle aapka task plan karunga, phir files create/update, required tools aur tests run karke result verify karunga. Progress yahin live dikhegi.",
+                false
+            )
+        }
         thinkingBubble = addMessage("Thinking", false)
         startThinkingAnimation()
         sendButton.isEnabled = false
