@@ -31,6 +31,13 @@ class PrismDownloadPolicyTest {
         assertEquals("\"strong\"", PrismDownloadPolicy.strongValidator("\"strong\"", "date"))
     }
 
+    @Test fun resumeRequiresTheSameNonEmptyServerValidator() {
+        assertTrue(PrismDownloadPolicy.canResume("\"etag-1\"", "\"etag-1\""))
+        assertFalse(PrismDownloadPolicy.canResume("\"etag-1\"", "\"etag-2\""))
+        assertFalse(PrismDownloadPolicy.canResume(null, "\"etag-1\""))
+        assertFalse(PrismDownloadPolicy.canResume("\"etag-1\"", ""))
+    }
+
     @Test fun fileNamesCannotEscapeDestinationDirectory() {
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
         assertEquals("chatwork-download.bin", PrismDownloadPolicy.safeFileName("   "))
