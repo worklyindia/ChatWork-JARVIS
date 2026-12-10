@@ -910,7 +910,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         val bubble = thinkingBubble ?: return
         val row = bubble.parent?.parent as? View ?: return
         val parent = row.parent as? ViewGroup ?: return
-        if (parent === chatMessages && parent.indexOfChild(row) != parent.childCount - 1) {
+        if (parent != null && parent === chatMessages && parent.indexOfChild(row) != parent.childCount - 1) {
             parent.removeView(row)
             parent.addView(row)
         }
@@ -1816,7 +1816,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             if (row != null) {
                 addAssistantActions(row, answer)
                 val parent = row.parent as? ViewGroup
-                if (parent === chatMessages) {
+                if (parent != null && parent === chatMessages) {
                     parent.removeView(row)
                     parent.addView(row)
                 }
