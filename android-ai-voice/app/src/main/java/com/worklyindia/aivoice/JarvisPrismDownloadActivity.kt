@@ -327,12 +327,12 @@ class JarvisPrismDownloadActivity : Activity() {
         queueControls.addView(button("Start All") { startAllDownloads() }, buttonParams())
         queueControls.addView(button("Pause All") { pauseAllDownloads() }, buttonParams())
         queueControls.addView(button("Resume All") { resumeAllDownloads() }, buttonParams())
-        body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        advancedBody.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         val selectionControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         selectionControls.addView(button("Select All") { selectVisibleDownloads() }, buttonParams())
         selectionControls.addView(button("Pause Selected") { pauseSelectedDownloads() }, buttonParams())
         selectionControls.addView(button("Remove Selected") { removeSelectedDownloads() }, buttonParams())
-        body.addView(selectionControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        advancedBody.addView(selectionControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         categoryFilter = Spinner(this).apply {
             contentDescription = "Filter downloads by category"
         }
