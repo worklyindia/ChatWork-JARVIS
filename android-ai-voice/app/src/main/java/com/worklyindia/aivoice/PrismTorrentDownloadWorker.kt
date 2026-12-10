@@ -30,6 +30,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         if (!id.matches(Regex("[A-Za-z0-9-]{1,64}")) || !PrismDownloadPolicy.isSupportedTorrentUrl(magnet)) {
             return Result.failure(Data.Builder().putString("error", "A valid BitTorrent magnet link or .torrent URL is required.").build())
         }
+        val maxPeers = inputData.getInt(KEY_MAX_PEERS, 8).coerceIn(1, 32)
         val name = PrismDownloadPolicy.safeFileName(
             inputData.getString(KEY_NAME).orEmpty().ifBlank { "torrent-download.zip" }
         ).let { if (it.endsWith(".zip", true)) it else "$it.zip" }
@@ -67,6 +68,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                     "--retry-wait=5",
                     "--connect-timeout=30",
                     "--timeout=60",
+                    "--bt-max-peers=$maxPeers",
                     "--dir=$workspaceDir"
                 )
             if (speedLimitKbps > 0L) ariaArguments += "--max-overall-download-limit=" + speedLimitKbps + "K"
@@ -249,6 +251,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         const val KEY_NAME = "torrent_download_name"
         const val KEY_SHA256 = "torrent_download_sha256"
         const val KEY_SPEED_LIMIT_KBPS = "torrent_download_speed_limit_kbps"
+        const val KEY_MAX_PEERS = "torrent_download_max_peers"
         const val KEY_DESTINATION_TREE_URI = "torrent_download_destination_tree_uri"
     }
 }
