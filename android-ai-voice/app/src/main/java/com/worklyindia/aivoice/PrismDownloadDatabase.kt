@@ -60,7 +60,8 @@ internal class PrismDownloadDatabase(context: Context) :
         db.beginTransaction()
         try {
             db.delete("downloads", null, null)
-            records.forEach { record ->
+            val newestFirst = System.currentTimeMillis()
+            records.forEachIndexed { index, record ->
                 val values = ContentValues().apply {
                     put("id", record.id)
                     put("url", record.url)
@@ -68,7 +69,7 @@ internal class PrismDownloadDatabase(context: Context) :
                     put("sha256", record.sha256)
                     put("connections", record.connections.coerceIn(1, 32))
                     put("speed_limit_kbps", record.speedLimitKbps.coerceIn(0L, 102400L))
-                    put("created_at", System.currentTimeMillis())
+                    put("created_at", newestFirst - index)
                 }
                 db.insertOrThrow("downloads", null, values)
             }
