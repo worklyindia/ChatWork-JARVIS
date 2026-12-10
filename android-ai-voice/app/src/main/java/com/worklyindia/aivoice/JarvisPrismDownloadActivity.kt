@@ -454,11 +454,11 @@ class JarvisPrismDownloadActivity : Activity() {
         renderQueue()
         executor.execute {
             runCatching { cancellation.result.get(20, TimeUnit.SECONDS) }
-            repeat(20) {
+            for (attempt in 0 until 20) {
                 val states = runCatching { manager.getWorkInfosForUniqueWork(workName(item)).get() }.getOrNull()
                 if (states.isNullOrEmpty() || states.all {
                     it.state == WorkInfo.State.CANCELLED || it.state == WorkInfo.State.SUCCEEDED || it.state == WorkInfo.State.FAILED
-                }) return@repeat
+                }) break
                 Thread.sleep(250L)
             }
             val folder = File(
