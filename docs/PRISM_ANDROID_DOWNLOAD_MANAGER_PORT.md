@@ -14,7 +14,7 @@ Upstream reference: https://github.com/FortoGraphy/prism-download-manager
 - Hugging Face search/file browsing and Android Keystore-encrypted access token.
 - yt-dlp + FFmpeg in the optional embedded Debian ARM64 runtime for video, MP3, playlists, subtitles, chapter embedding, SponsorBlock and quality selection up to 8K/HDR.
 - Finite HLS VOD native segment downloader with AES-128 identity keys, media byte ranges and checkpoints.
-- Advanced HLS fallback through FFmpeg for discontinuities, alternate audio renditions and live streams. Live capture is bounded to two hours and can be cancelled from the queue.
+- Advanced HLS fallback through FFmpeg for discontinuities, same-origin alternate audio renditions and live streams. Root and child playlists are preflighted for SAMPLE-AES/non-identity keys; cross-origin child playlists fail closed. Live capture is bounded to two hours and can be cancelled from the queue.
 - Static DASH native parser for a single muxed adaptation set/period; advanced multi-Period and separate audio/video adaptation-set manifests fall back to FFmpeg stream-copy muxing.
 - HLS/DASH fallback maps all available audio streams and video streams into Matroska, preserving alternate audio tracks. It does not transcode.
 - Magnet and direct .torrent downloads via aria2 in the existing Debian runtime, with max-peer control, file selection, extra trackers, no seeding, authenticated loopback JSON-RPC, piece bitfield and per-peer rates/bitfields.
