@@ -46,7 +46,7 @@ class JarvisDownloadModelActivity : ComponentActivity() {
             }
         }
         linuxCard.addView(TextView(this).apply {
-            text = "Debian ARM64 · 350 MB"
+            text = "Debian ARM64"
             textSize = 16f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
