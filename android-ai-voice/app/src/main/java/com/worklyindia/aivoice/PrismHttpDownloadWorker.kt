@@ -110,7 +110,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val done = Properties()
         if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
         val hasSavedState = checkpoint.isFile && checkpoint.length() > 0L
-        if (hasSavedState && (probe.validator.isBlank() || done.getProperty("validator") != probe.validator)) {
+        if (hasSavedState && !PrismDownloadPolicy.canResume(done.getProperty("validator"), probe.validator)) {
             // Never combine bytes from two different server representations.
             part.delete(); checkpoint.delete(); done.clear()
         }
@@ -167,7 +167,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         var offset = if (part.isFile) part.length() else 0L
         val saved = Properties()
         if (checkpointFile(part).isFile) runCatching { checkpointFile(part).inputStream().use { saved.load(it) } }
-        if (offset > 0L && (probe.validator.isBlank() || saved.getProperty("validator") != probe.validator)) {
+        if (offset > 0L && !PrismDownloadPolicy.canResume(saved.getProperty("validator"), probe.validator)) {
             part.delete(); checkpointFile(part).delete(); offset = 0L
         }
         if (probe.validator.isNotBlank()) {
