@@ -22,6 +22,8 @@ class JarvisDownloadModelActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private lateinit var mobileButton: Button
+    private var linuxDownloadButton: Button? = null
+    private var linuxDeleteButton: Button? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +67,8 @@ class JarvisDownloadModelActivity : ComponentActivity() {
             isAllCaps = false
             setOnClickListener { confirmDeleteDebian() }
         }
+        linuxDownloadButton = linuxDownload
+        linuxDeleteButton = linuxDelete
         linuxActions.addView(JarvisUiStyle.styleButton(this, linuxDownload), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         linuxActions.addView(JarvisUiStyle.styleButton(this, linuxDelete), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 8) })
         linuxCard.addView(linuxActions)
@@ -151,6 +155,13 @@ class JarvisDownloadModelActivity : ComponentActivity() {
                     }
                 }.start()
             }.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val download = linuxDownloadButton
+        val delete = linuxDeleteButton
+        if (download != null && delete != null) refreshLinuxCard(download, delete)
     }
 
     private fun match() = LinearLayout.LayoutParams(
