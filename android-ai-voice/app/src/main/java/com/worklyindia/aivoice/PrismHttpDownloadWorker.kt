@@ -271,7 +271,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     }
 
     private fun reportProgress(current: Long, total: Long) {
-        reportProgress(current, total)
+        setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
         if (activeNotificationId != 0) {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(activeNotificationId, notification(activeNotificationName, current, total))
