@@ -21,6 +21,7 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -41,6 +42,7 @@ class VoiceToTextActivity : Activity() {
     private var audioPlayer: MediaPlayer? = null
     private lateinit var audioControls: LinearLayout
     private lateinit var status: TextView
+    private lateinit var conversionProgress: ProgressBar
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
     private lateinit var copyButton: Button
@@ -428,7 +430,10 @@ class VoiceToTextActivity : Activity() {
         if (!ready) { status.text = "Download the ${choice.label} offline model first."; convertButton.isEnabled = false; return }
         convertButton.isEnabled = false
         convertButton.text = "Converting…"
-        status.text = "Decoding audio and transcribing locally on this phone…"
+        conversionProgress.visibility = View.VISIBLE
+        conversionProgress.isIndeterminate = true
+        conversionProgress.progress = 0
+        status.text = "Processing audio · preparing offline speech model…"
         resultText.setText("")
         copyButton.isEnabled = false
         worker.execute {
@@ -456,7 +461,7 @@ class VoiceToTextActivity : Activity() {
                         engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
                         engine.transcribeLong(decodedSamples) { chunk, index, total ->
                             if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { resultText.setText(combined.toString()); status.text = "Shruti transcription · $index/$total audio sections" } }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (index * 100 / total).coerceIn(0, 100); resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · ${index * 100 / total}%" } }
                         }
                     } finally {
                         runCatching { engine?.close() }
@@ -469,6 +474,7 @@ class VoiceToTextActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
+                    conversionProgress.visibility = View.GONE
                     copyButton.isEnabled = true
                     status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
                     convertButton.isEnabled = true
@@ -481,6 +487,7 @@ class VoiceToTextActivity : Activity() {
                     ?: error.javaClass.simpleName
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    conversionProgress.visibility = View.GONE
                     status.text = "Failed during $stage: $detail"
                     convertButton.isEnabled = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE else OfflineSpeechEngineFactory.isReady(this, pack); convertButton.isEnabled = convertButton.isEnabled && selectedAudio != null
                     convertButton.text = "Try Convert Again"
