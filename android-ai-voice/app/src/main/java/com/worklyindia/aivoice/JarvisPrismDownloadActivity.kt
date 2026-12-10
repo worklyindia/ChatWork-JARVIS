@@ -1034,7 +1034,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 if (telemetry.isNotEmpty()) card.addView(label("Torrent · " + telemetry.joinToString(" · "), 11, secondary, false))
                 val pieceMap = info.progress.getString("torrent_piece_bitfield").orEmpty()
                 if (pieceMap.isNotBlank()) {
-                    card.addView(label("Piece map · up to 8,192 pieces", 10, secondary, false))
+                    card.addView(label("Piece map · first 2,048 pieces", 10, secondary, false))
                     val pieceMapView = PrismTorrentPieceMapView(this).apply {
                         setPieceBitfield(pieceMap, dark)
                     }
