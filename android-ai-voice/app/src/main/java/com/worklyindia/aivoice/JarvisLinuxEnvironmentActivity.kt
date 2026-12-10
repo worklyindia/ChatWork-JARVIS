@@ -17,6 +17,7 @@ import android.widget.Toast
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Single-app Linux runtime and terminal UI. No Termux companion is used. */
 class JarvisLinuxEnvironmentActivity : Activity() {
@@ -32,6 +33,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private lateinit var commandInput: EditText
     private lateinit var codingTaskInput: EditText
     private lateinit var codingTaskButton: Button
+    private lateinit var codingCancelButton: Button
+    private val codingCancellation = AtomicBoolean(false)
     private var codingTaskRunning = false
     private var terminal: id.or.oo.pr.engine.ProotLauncher.Session? = null
     private var installing = false
@@ -102,6 +105,11 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         }, match())
         codingTaskButton = button("Run JARVIS Coding Task") { runCodingTask() }
         content.addView(codingTaskButton, match())
+        codingCancelButton = button("Cancel Coding Task") {
+            codingCancellation.set(true)
+            append("Cancellation requested. JARVIS will stop the active Linux command and not dispatch another step.")
+        }.apply { visibility = View.GONE }
+        content.addView(codingCancelButton, match())
         content.addView(sectionTitle("Terminal Output"))
         output = TextView(this).apply {
             textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE; setTextColor(ink)
@@ -198,6 +206,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
             Toast.makeText(this, "Add a JARVIS AI provider first.", Toast.LENGTH_LONG).show()
             return
         }
+        codingCancellation.set(false)
         codingTaskRunning = true
         setBusy(true)
         append("JARVIS Coding Agent started.")
@@ -211,7 +220,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                     confirmation = gate,
                     onProgress = ::appendOnMain,
                     onOutput = ::appendOnMain
-                ).run(request)
+                ).run(request, JarvisAgentCancellation { codingCancellation.get() })
             }
             main.post {
                 codingTaskRunning = false
@@ -250,7 +259,13 @@ class JarvisLinuxEnvironmentActivity : Activity() {
                 .show()
         }
         return try {
-            latch.await(90, TimeUnit.SECONDS) && approved
+            val deadline = System.currentTimeMillis() + 90_000L
+            while (!codingCancellation.get()) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0L) return false
+                if (latch.await(minOf(250L, remaining), TimeUnit.MILLISECONDS)) return approved
+            }
+            false
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             false
@@ -309,6 +324,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         terminalButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
         if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
         if (::codingTaskInput.isInitialized) codingTaskInput.isEnabled = !installing && !codingTaskRunning
+        if (::codingCancelButton.isInitialized) codingCancelButton.visibility = if (codingTaskRunning) View.VISIBLE else View.GONE
     }
 
     private fun setBusy(busy: Boolean) {
@@ -318,6 +334,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         terminalButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
         if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
         if (::codingTaskInput.isInitialized) codingTaskInput.isEnabled = !busy
+        if (::codingCancelButton.isInitialized) codingCancelButton.visibility = if (busy && codingTaskRunning) View.VISIBLE else View.GONE
     }
 
     private fun appendOnMain(value: String) { main.post { append(value) } }
@@ -339,6 +356,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        codingCancellation.set(true)
         closeTerminal(); worker.shutdownNow(); super.onDestroy()
     }
 }
