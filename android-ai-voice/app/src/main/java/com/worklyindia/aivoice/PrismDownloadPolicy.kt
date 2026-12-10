@@ -1,0 +1,43 @@
+package com.worklyindia.aivoice
+
+/** Pure download protocol rules shared by the worker and JVM tests. */
+internal object PrismDownloadPolicy {
+    data class ByteRange(val start: Long, val endInclusive: Long, val total: Long) {
+        val length: Long get() = endInclusive - start + 1L
+    }
+
+    fun segmentRanges(totalBytes: Long, requestedConnections: Int): List<ByteRange> {
+        require(totalBytes > 0L) { "Total size must be positive." }
+        val count = minOf(requestedConnections.coerceIn(1, 32).toLong(), totalBytes)
+            .toInt()
+        val base = totalBytes / count
+        val remainder = totalBytes % count
+        var start = 0L
+        return (0 until count).map { index ->
+            val length = base + if (index.toLong() < remainder) 1L else 0L
+            val range = ByteRange(start, start + length - 1L, totalBytes)
+            start += length
+            range
+        }
+    }
+
+    fun parseContentRange(value: String?): ByteRange? {
+        val match = Regex("^bytes\\s+(\\d+)-(\\d+)/(\\d+)$", RegexOption.IGNORE_CASE)
+            .matchEntire(value?.trim().orEmpty()) ?: return null
+        val start = match.groupValues[1].toLongOrNull() ?: return null
+        val end = match.groupValues[2].toLongOrNull() ?: return null
+        val total = match.groupValues[3].toLongOrNull() ?: return null
+        if (start < 0L || end < start || total <= end) return null
+        return ByteRange(start, end, total)
+    }
+
+    fun safeFileName(value: String): String {
+        val cleaned = value.trim().substringAfterLast('/').substringAfterLast('\\\\')
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
+        return cleaned.ifBlank { "chatwork-download.bin" }
+    }
+
+    fun strongValidator(etag: String?, lastModified: String?): String =
+        etag.orEmpty().takeUnless { it.isBlank() || it.trimStart().startsWith("W/", true) }
+            ?: lastModified.orEmpty()
+}
