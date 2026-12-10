@@ -95,7 +95,34 @@ internal object PrismHuggingFaceResolver {
         }
     }
 
-    fun resolveUrl(repository: String, path: String): String {
+    fun chooseBestModelFile(files: List<ModelFile>): ModelFile? {
+        if (files.isEmpty()) return null
+        fun score(file: ModelFile): Long {
+            val path = file.path.lowercase()
+            val name = path.substringAfterLast('/')
+            val format = when {
+                name.endsWith(".gguf") -> 500L
+                name.endsWith(".safetensors") -> 450L
+                name.endsWith(".onnx") -> 400L
+                name.endsWith(".tflite") -> 350L
+                name.endsWith(".bin") -> 250L
+                else -> 0L
+            }
+            val quant = when {
+                listOf("q4_k_m", "q4_k_s", "q4_0").any(name::contains) -> 40L
+                listOf("q5_k_m", "q5_0").any(name::contains) -> 30L
+                name.contains("q8_0") -> 20L
+                else -> 0L
+            }
+            val penalty = if (listOf("tokenizer", "config", "readme", "adapter").any(name::contains)) 1000L else 0L
+            return format + quant - penalty
+        }
+        return files.filter { score(it) > 0L }.maxWithOrNull(
+            compareBy<ModelFile> { score(it) }.thenBy { it.sizeBytes }
+        )
+    }
+
+    fun resolveUrl(repository: String, path: String, mirrorBase: String = "https://huggingface.co"): String {
         val repo = normalizeRepository(repository)
         require(path.isNotBlank() && !path.startsWith('/') &&
             path.split('/').none { it == "." || it == ".." })
@@ -105,6 +132,12 @@ internal object PrismHuggingFaceResolver {
         val encodedPath = path.split('/').joinToString("/") {
             URLEncoder.encode(it, "UTF-8").replace("+", "%20")
         }
-        return "https://huggingface.co/$encodedRepo/resolve/main/$encodedPath"
+        val base = java.net.URI(mirrorBase.trim().trimEnd('/'))
+        require(base.scheme.equals("https", true) &&
+            base.host?.lowercase() in setOf("huggingface.co", "hf-mirror.com") &&
+            base.userInfo == null && base.port == -1) {
+            "Use the official Hugging Face host or the supported HTTPS hf-mirror.com mirror."
+        }
+        return base.toString().trimEnd('/') + "/$encodedRepo/resolve/main/$encodedPath"
     }
 }
