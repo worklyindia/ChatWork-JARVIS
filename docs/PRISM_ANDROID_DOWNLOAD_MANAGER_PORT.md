@@ -19,7 +19,7 @@ Upstream reference: https://github.com/FortoGraphy/prism-download-manager
 - HLS/DASH fallback maps all available audio streams and video streams into Matroska, preserving alternate audio tracks. It does not transcode.
 - Magnet and direct .torrent downloads via aria2 in the existing Debian runtime, with max-peer control, file selection, extra trackers, no seeding, authenticated loopback JSON-RPC, piece bitfield and per-peer rates/bitfields.
 - Persistent download history dashboard and opt-in local MCP/CLI bridge bound only to 127.0.0.1 with Android Keystore bearer-token storage.
-- Proxy settings for HTTP and SOCKS5, with username/password encrypted by Android Keystore. Routing is integrated with HTTP(S) file transfers, yt-dlp video downloads and aria2 torrents; FTP/FTPS uses Commons Net proxy sockets.
+- Proxy settings for HTTP and SOCKS5, with username/password encrypted by Android Keystore. Routing is integrated with HTTP(S) file transfers, yt-dlp video downloads and aria2 torrents. Plain FTP supports authenticated HTTP CONNECT tunnelling and unauthenticated SOCKS5; FTPS supports unauthenticated SOCKS5 only (HTTP proxy tunnelling is rejected).
 - Android browser hand-off: exported ACTION_VIEW for HTTP/HTTPS/FTP/FTPS/magnet links plus ACTION_SEND text/plain. Incoming links populate the URL field for review; they never auto-start.
 
 ## Security and format boundaries
