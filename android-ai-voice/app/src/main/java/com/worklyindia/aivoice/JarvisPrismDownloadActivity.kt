@@ -85,7 +85,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var proxyPortInput: EditText
     private lateinit var proxyUsernameInput: EditText
     private lateinit var proxyPasswordInput: EditText
-    private lateinit var proxyTypeSpinner
+    private lateinit var proxyTypeSpinner: Spinner
     private lateinit var autoCleanupInput: CheckBox
     private lateinit var clipboardMonitorInput: CheckBox
     private var activityResumed = false
