@@ -10,6 +10,7 @@ import java.net.Inet6Address
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 import java.util.UUID
 
 /** App-private Debian runtime adapter used by the terminal UI and JARVIS coding skills. */
@@ -177,6 +178,26 @@ class JarvisLinuxCommandRunner(context: Context) {
         val target = resolveWorkspaceFile(relativePath, createParents = false)
         check(target.isFile) { "Workspace file does not exist." }
         return target.length()
+    }
+
+    /** Stable fingerprint lets the agent rerun a command only after workspace state changes. */
+    fun workspaceFingerprint(): String {
+        val workspace = File(rootfsDirectory(), "root/chatwork-workspace")
+        if (!workspace.isDirectory || Files.isSymbolicLink(workspace.toPath())) return "empty"
+        val digest = MessageDigest.getInstance("SHA-256")
+        workspace.walkTopDown()
+            .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
+            .sortedBy { it.relativeTo(workspace).invariantSeparatorsPath }
+            .take(300)
+            .forEach { file ->
+                digest.update(file.relativeTo(workspace).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
+                digest.update(0)
+                digest.update(file.length().toString().toByteArray(Charsets.UTF_8))
+                digest.update(0)
+                digest.update(file.lastModified().toString().toByteArray(Charsets.UTF_8))
+                digest.update(0)
+            }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     fun readWorkspaceFile(relativePath: String, offset: Int = 0, maxBytes: Int = 800): ByteArray {
