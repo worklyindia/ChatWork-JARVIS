@@ -100,6 +100,9 @@ class JarvisAgentLoop(
         runCatching { onEvent("Task started · planning the request") }
         val evidence = mutableListOf<String>()
         val seenKeys = mutableSetOf<String>()
+        // Any failed/uncertain step keeps completion closed until a later action
+        // successfully verifies the recovery state.
+        var recoveryPending = false
 
         repeat(maxActions) {
             stoppedReport()?.let { return it }
@@ -111,10 +114,10 @@ class JarvisAgentLoop(
             }
             trace("planner_completed", durationMs = ((System.nanoTime() - planningStartedAt) / 1_000_000L).coerceAtLeast(0L))
             stoppedReport()?.let { return it }
-            if (action == null) return if (completed > 0) {
-                JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
-            } else {
-                JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no executable actions; task was not started.")
+            if (action == null) return when {
+                recoveryPending -> JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner stopped while a failed or uncertain action still needs verified recovery. Task is not complete.")
+                completed > 0 -> JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
+                else -> JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no executable actions; task was not started.")
             }
             trace("action_planned", action.skillId, action.risk.name)
             if (action.skillId.isBlank() || action.input.length > 4_000 ||
@@ -123,6 +126,7 @@ class JarvisAgentLoop(
                 return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Planner produced an invalid action.")
             }
             if (!seenKeys.add(action.idempotencyKey)) {
+                recoveryPending = true
                 // Never dispatch a duplicate side effect. Give the planner bounded feedback so it
                 // can choose a different verification/recovery step instead of ending the task
                 // immediately with BLOCKED. Repeated planner loops still terminate at maxActions.
@@ -187,6 +191,7 @@ class JarvisAgentLoop(
                 }
             }
             if (result == null) {
+                recoveryPending = true
                 val errorName = lastError?.javaClass?.simpleName ?: "unknown error"
                 val errorDetail = lastError?.message?.take(180).orEmpty()
                 // Do not blindly replay an action after an exception: the operation may
@@ -199,6 +204,7 @@ class JarvisAgentLoop(
                 return@repeat
             }
             if (!result.accepted) {
+                recoveryPending = true
                 val suffix = if (result.sideEffectMayHaveOccurred) {
                     " Side effect is uncertain; do not repeat it. Inspect current state before recovery."
                 } else {
@@ -213,17 +219,21 @@ class JarvisAgentLoop(
             val verified = try {
                 executor.verify(skill, action.input, result)
             } catch (error: Exception) {
+                recoveryPending = true
                 evidence += "verification-exception: ${skill.id} verification raised ${error.javaClass.simpleName}: ${error.message?.take(160).orEmpty()}. The action may already have changed state. Inspect before any recovery; never repeat it blindly."
                 runCatching { onEvent("Recovery · verification raised ${error.javaClass.simpleName}; inspecting the result before continuing") }
                 return@repeat
             }
             if (!verified.verified) {
+                recoveryPending = true
                 evidence += "verification-failed: ${skill.id}: ${verified.evidence.take(240)}. The action may already have changed state. Inspect current state and choose a safe recovery; do not repeat blindly."
                 runCatching { onEvent("Recovery · ${skill.id} did not verify; planning a safe correction") }
                 return@repeat
             }
             trace("action_verified", skill.id, "verified", ((System.nanoTime() - verificationStartedAt) / 1_000_000L).coerceAtLeast(0L))
             completed++
+            // A subsequent verified action is the recovery proof requested by the planner.
+            recoveryPending = false
             runCatching { onEvent("Verified · ${skill.id} · $completed action(s) complete") }
             evidence += verified.evidence.take(1_200)
             stoppedReport()?.let { return it }
@@ -234,8 +244,12 @@ class JarvisAgentLoop(
         } catch (error: Exception) {
             return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed during final budget check: ${error.message?.take(240) ?: error.javaClass.simpleName}")
         }
-        return if (remainingAction == null) {
+        return if (remainingAction == null && !recoveryPending && completed > 0) {
             JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
+        } else if (remainingAction == null && recoveryPending) {
+            JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Action budget ended with an unresolved failed or uncertain step. Task is not complete.")
+        } else if (remainingAction == null) {
+            JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no verified work; task is not complete.")
         } else {
             JarvisAgentReport(JarvisAgentOutcome.MAX_STEPS_REACHED, completed, "Action budget reached; task is not declared complete.")
         }
