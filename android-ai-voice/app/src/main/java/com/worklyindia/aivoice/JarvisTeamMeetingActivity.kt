@@ -415,7 +415,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val managerSpeaking = speaking == "Manager"
+                        val managerSpeaking = speaking == managerDisplayName
                         RoomAgentAvatar(
                             person = RoomPerson(managerDisplayName, "Team coordinator", providers.isNotEmpty(), "manager"),
                             active = managerSpeaking,
