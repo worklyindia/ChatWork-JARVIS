@@ -556,11 +556,11 @@ class JarvisPrismDownloadActivity : Activity() {
             isVideo -> OneTimeWorkRequestBuilder<PrismVideoDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
             isTorrent -> OneTimeWorkRequestBuilder<PrismTorrentDownloadWorker>()
-                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+                .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
             isFtp -> OneTimeWorkRequestBuilder<PrismFtpDownloadWorker>()
-                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+                .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
             else -> OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
-                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+                .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
         }
         WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
     }
@@ -634,6 +634,16 @@ class JarvisPrismDownloadActivity : Activity() {
             }
             card.addView(label(item.name, 15, primary, true))
             card.addView(label("Category · " + item.category, 11, secondary, false))
+            card.addView(button("Move to Category") {
+                val editor = EditText(this).apply { setText(item.category); hint = "Category name"; setSingleLine(true) }
+                AlertDialog.Builder(this).setTitle("Move download")
+                    .setView(editor)
+                    .setPositiveButton("Save") { _, _ ->
+                        val next = editor.text.toString().trim().take(40).ifBlank { "General" }
+                        val index = items.indexOfFirst { it.id == item.id }
+                        if (index >= 0) { items[index] = items[index].copy(category = next); saveItems(); renderQueue() }
+                    }.setNegativeButton("Cancel", null).show()
+            }, LinearLayout.LayoutParams(-1, dp(40)))
             if (item.scheduledAt > System.currentTimeMillis()) card.addView(label("Scheduled · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.scheduledAt)), 11, secondary, false))
             card.addView(label(when (item.downloadType) {
                 "video" -> "Video · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
