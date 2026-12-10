@@ -714,10 +714,10 @@ class JarvisPrismDownloadActivity : Activity() {
         executor.execute {
             var resumed = 0
             snapshot.forEach { item ->
-                val state = runCatching {
+                val states = runCatching {
                     manager.getWorkInfosForUniqueWork(workName(item)).get(15, TimeUnit.SECONDS)
-                        .firstOrNull()?.state
-                }.getOrNull()
+                }.getOrNull() ?: return@forEach
+                val state = states.firstOrNull()?.state
                 if (state == null || state == WorkInfo.State.CANCELLED || state == WorkInfo.State.FAILED) {
                     enqueue(item)
                     resumed++
