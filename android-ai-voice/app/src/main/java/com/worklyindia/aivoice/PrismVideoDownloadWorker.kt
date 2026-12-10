@@ -42,6 +42,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         if (audioOnly && playlistZip) return Result.failure(Data.Builder().putString("error", "Playlist ZIP is not available for MP3-only mode.").build())
         val quality = inputData.getString(KEY_QUALITY).orEmpty().ifBlank { "best" }
         val downloadSubtitles = inputData.getBoolean(KEY_DOWNLOAD_SUBTITLES, false) && !audioOnly
+        val embedChapters = inputData.getBoolean(KEY_EMBED_CHAPTERS, true) && !audioOnly
+        val removeSponsorBlock = inputData.getBoolean(KEY_SPONSORBLOCK_REMOVE, true) && !audioOnly
         val subtitleLanguages = inputData.getString(KEY_SUBTITLE_LANGUAGES).orEmpty().ifBlank { "en,hi" }
         val formatSelector = runCatching { PrismVideoDownloadPolicy.formatSelector(quality) }.getOrElse {
             return Result.failure(Data.Builder().putString("error", it.message ?: "Invalid video quality.").build())
@@ -90,6 +92,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0")
             } else {
                 args += listOf("--format", formatSelector, "--merge-output-format", "mp4")
+                if (embedChapters) args += "--embed-chapters"
+                if (removeSponsorBlock) args += listOf("--sponsorblock-remove", "all")
                 if (downloadSubtitles) {
                     args += listOf(
                         "--write-subs", "--write-auto-subs", "--sub-langs", subtitleLanguages,
@@ -314,6 +318,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         const val KEY_SHA256 = "video_download_sha256"
         const val KEY_AUDIO_ONLY = "video_download_audio_only"
         const val KEY_QUALITY = "video_download_quality"
+        const val KEY_EMBED_CHAPTERS = "video_download_embed_chapters"
+        const val KEY_SPONSORBLOCK_REMOVE = "video_download_sponsorblock_remove"
         const val KEY_DOWNLOAD_SUBTITLES = "video_download_subtitles"
         const val KEY_SUBTITLE_LANGUAGES = "video_download_subtitle_languages"
         const val KEY_CONNECTIONS = "video_download_connections"
