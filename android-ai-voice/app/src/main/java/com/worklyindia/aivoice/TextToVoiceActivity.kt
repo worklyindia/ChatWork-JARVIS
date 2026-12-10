@@ -25,6 +25,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -53,6 +54,7 @@ class TextToVoiceActivity : Activity() {
     private lateinit var voiceSpinner: Spinner
     private lateinit var modelStatus: TextView
     private lateinit var convertButton: Button
+    private lateinit var conversionProgress: ProgressBar
     private lateinit var playButton: Button
     private lateinit var saveButton: Button
     private lateinit var textInput: EditText
@@ -174,7 +176,14 @@ class TextToVoiceActivity : Activity() {
         }
         content.addView(JarvisUiStyle.styleButton(this, speakTextButton),LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin = dp(10) })
         convertButton=Button(this).apply { text="Convert To Voice"; isAllCaps=false; setOnClickListener { convert() } }
-        content.addView(JarvisUiStyle.styleButton(this, convertButton),LinearLayout.LayoutParams(-1,dp(52)).apply { bottomMargin = dp(10) })
+        content.addView(JarvisUiStyle.styleButton(this, convertButton),LinearLayout.LayoutParams(-1,dp(52)).apply { bottomMargin = dp(8) })
+        conversionProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            isIndeterminate = true
+        }
+        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(12) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
         playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
         saveButton=Button(this).apply { text="Download Audio"; isAllCaps=false; setOnClickListener { saveOutput() } }
@@ -350,7 +359,9 @@ class TextToVoiceActivity : Activity() {
             val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
             convertButton.isEnabled = false
             convertButton.text = "Converting…"
-            modelStatus.text = "Generating audio with Android phone voice…"
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            modelStatus.text = "Generating audio · preparing phone voice…"
             executor.execute {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
@@ -359,7 +370,8 @@ class TextToVoiceActivity : Activity() {
                         if (!isFinishing) {
                             currentOutput = output
                             resultActions.visibility = View.VISIBLE
-                            modelStatus.text = "Phone TTS audio ready · no model download required"
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Voice ready · phone voice"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -367,6 +379,7 @@ class TextToVoiceActivity : Activity() {
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing) {
+                            conversionProgress.visibility = View.GONE
                             modelStatus.text = "Phone TTS failed: " + (error.message ?: error.javaClass.simpleName)
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
@@ -382,7 +395,10 @@ class TextToVoiceActivity : Activity() {
         val voice=voiceSpinner.selectedItem?.toString().orEmpty()
         convertButton.isEnabled=false
         convertButton.text="Converting…"
-        modelStatus.text="Generating audio offline…"
+        conversionProgress.visibility = View.VISIBLE
+        conversionProgress.isIndeterminate = true
+        conversionProgress.progress = 0
+        modelStatus.text="Preparing offline voice…"
         executor.execute {
             val conversionStartedAt = SystemClock.elapsedRealtime()
             try {
@@ -415,9 +431,9 @@ class TextToVoiceActivity : Activity() {
                             // Preserve the device safety budget: do not force-load ONNX
                             // while JARVIS/E5/Qwen/ASR owns the shared inference slot.
                             // Generate this requested audio with Android's installed TTS engine.
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Using phone voice · shared AI model is busy…" }
+                            runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = true; modelStatus.text = "Using phone voice · shared AI model is busy…" } }
                             synthesizeWithSystemVoice(text, language.code, output)
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Phone voice fallback used · Indic Tiny paused for device safety" }
+                            runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = true; modelStatus.text = "Phone voice fallback used · Indic Tiny paused for device safety" } }
                         }
                     }
                     "itantra" -> {
@@ -444,7 +460,7 @@ class TextToVoiceActivity : Activity() {
                             try {
                                 SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
                                     engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
-                                        runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}%" }
+                                        runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}%" } }
                                     }
                                 }
                             } finally {
@@ -466,6 +482,7 @@ class TextToVoiceActivity : Activity() {
                 )
                 runOnUiThread {
                     currentOutput=output
+                    conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
                     modelStatus.text="Voice ready · ${language.name} · ${output.length()/1024} KB"
@@ -478,6 +495,7 @@ class TextToVoiceActivity : Activity() {
                     .take(5)
                     .joinToString("\nCaused by: ")
                 runOnUiThread {
+                    conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
                     modelStatus.text="Conversion failed · see error details"
