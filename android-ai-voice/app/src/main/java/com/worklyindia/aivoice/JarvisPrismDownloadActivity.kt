@@ -90,6 +90,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var proxyTypeSpinner: Spinner
     private lateinit var autoCleanupInput: CheckBox
     private lateinit var clipboardMonitorInput: CheckBox
+    private lateinit var autoStartSharedLinksInput: CheckBox
     private var activityResumed = false
     private var clipboardListenerRegistered = false
     private var lastClipboardCandidate = ""
@@ -132,6 +133,17 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(clipboardMonitorInput)
         body.addView(label("Foreground-only monitoring: supported links are filled into the URL field for review; downloads never start automatically.", 11, secondary, false))
+        autoStartSharedLinksInput = CheckBox(this).apply {
+            text = "Automatically start downloads received from other apps"
+            textSize = 13f
+            setTextColor(primary)
+            isChecked = prefs.getBoolean("auto_start_shared_links", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("auto_start_shared_links", checked).apply()
+            }
+        }
+        body.addView(autoStartSharedLinksInput)
+        body.addView(label("When enabled, sharing a supported download URL to ChatWork adds it to the queue and starts it immediately. Turn this off to review shared links first.", 11, secondary, false))
         body.addView(button("Receive from other apps · How it works") { showReceiveHelp() }, buttonParams())
         categoryInput = field("Category · General / Models / Videos / Music", InputType.TYPE_CLASS_TEXT).apply { setText("General") }
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
@@ -526,7 +538,12 @@ class JarvisPrismDownloadActivity : Activity() {
             .firstOrNull { PrismDownloadPolicy.isSupportedDownloadUrl(it) }
         if (candidate != null) {
             urlInput.setText(candidate)
-            Toast.makeText(this, "Link received from another app. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
+            if (::autoStartSharedLinksInput.isInitialized && autoStartSharedLinksInput.isChecked) {
+                addDownload("file", allowMeteredOverride = true)
+                Toast.makeText(this, "Shared link received · added to queue and download started.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Link received from another app. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
+            }
         } else if (sharedTexts.any { it.startsWith("content://", true) }) {
             Toast.makeText(this, "A shared local file was received, but this manager currently accepts download URLs, not importing another app's private file.", Toast.LENGTH_LONG).show()
         }
@@ -707,7 +724,7 @@ class JarvisPrismDownloadActivity : Activity() {
 
     private fun addDownload() = addDownload("file")
 
-    private fun addDownload(downloadType: String) {
+    private fun addDownload(downloadType: String, allowMeteredOverride: Boolean? = null) {
         val url = urlInput.text.toString().trim()
         val valid = when {
             url.startsWith("magnet:", true) -> downloadType == "file" && PrismDownloadPolicy.isSupportedTorrentUrl(url)
@@ -729,6 +746,10 @@ class JarvisPrismDownloadActivity : Activity() {
             }
             runCatching { PrismDownloadPolicy.normalizeTorrentTrackers(torrentTrackersInput.text.toString()) }
                 .onFailure { Toast.makeText(this, it.message ?: "Invalid tracker list.", Toast.LENGTH_LONG).show(); return }
+        }
+        if (items.any { it.url.equals(url, ignoreCase = true) }) {
+            Toast.makeText(this, "This link is already in the download queue.", Toast.LENGTH_LONG).show()
+            return
         }
         val sha = shaInput.text.toString().trim().lowercase()
         if (sha.isNotBlank() && !sha.matches(Regex("[a-f0-9]{64}"))) {
@@ -763,7 +784,8 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString())
         val scheduledAt = PrismDownloadPolicy.scheduledAtFromDelayMinutes(delayMinutes)
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked,
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit,
+            allowMeteredOverride?.let { !it } ?: wifiOnlyInput.isChecked,
             downloadType, videoQuality, subtitleLanguages, includeSubtitles, category, scheduledAt)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
