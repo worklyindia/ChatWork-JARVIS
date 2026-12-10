@@ -38,7 +38,16 @@ internal object PrismDownloadPolicy {
         code == 408 || code == 425 || code == 429 || code in 500..599
 
     fun isSupportedDownloadUrl(value: String): Boolean =
-        isSupportedHttpUrl(value) || isSupportedFtpUrl(value)
+        isSupportedHttpUrl(value) || isSupportedFtpUrl(value) || isSupportedTorrentUrl(value)
+
+    fun isSupportedTorrentUrl(value: String): Boolean {
+        val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("magnet", true) || uri.rawUserInfo != null || uri.rawFragment != null) return false
+        return uri.rawQuery.orEmpty().split('&').any {
+            it.substringBefore('=').equals("xt", true) &&
+                it.substringAfter('=', "").startsWith("urn:btih:", true)
+        }
+    }
 
     fun isSupportedFtpUrl(value: String): Boolean {
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
