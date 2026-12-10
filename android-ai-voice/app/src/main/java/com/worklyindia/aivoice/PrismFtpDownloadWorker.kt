@@ -96,7 +96,7 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
                 state.getProperty("size")?.toLongOrNull() == remoteSize &&
                 state.getProperty("modified") == modified &&
                 state.getProperty("bytes")?.toLongOrNull() == offset &&
-                offset < remoteSize
+                offset <= remoteSize
             if (offset > 0L && !canResume) {
                 part.delete()
                 checkpoint.delete()
