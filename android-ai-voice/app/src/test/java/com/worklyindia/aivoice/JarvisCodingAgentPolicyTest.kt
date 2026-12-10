@@ -15,6 +15,14 @@ class JarvisCodingAgentPolicyTest {
         assertNotNull(JarvisCodingAgentPolicy.validateCommandArguments(listOf("python3", "x".repeat(2049))))
         assertNull(JarvisCodingAgentPolicy.validateCommandArguments(listOf("python3", "--version")))
     }
+    @Test fun pythonPreviewServerIsRecognizedAndInvalidPortsAreNotDetached() {
+        assertEquals(8080, JarvisCodingAgentPolicy.pythonHttpServerPort(listOf("python3", "-m", "http.server", "8080")))
+        assertEquals(8000, JarvisCodingAgentPolicy.pythonHttpServerPort(listOf("python", "-m", "http.server")))
+        assertNull(JarvisCodingAgentPolicy.pythonHttpServerPort(listOf("python3", "-m", "http.server", "80")))
+        assertNull(JarvisCodingAgentPolicy.pythonHttpServerPort(listOf("python3", "-c", "print(1)")))
+        assertNull(JarvisCodingAgentPolicy.pythonHttpServerPort(listOf("node", "server.js")))
+    }
+
     @Test fun packageInstallUsesReviewedCatalogAndAlwaysNeedsApproval() {
         assertNull(JarvisCodingAgentPolicy.validatePackageInstall(listOf("python3", "git", "nodejs", "default-jdk")))
         assertNotNull(JarvisCodingAgentPolicy.validatePackageInstall(listOf("python3", "unknown-package")))
