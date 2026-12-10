@@ -390,6 +390,7 @@ class JarvisPrismDownloadActivity : Activity() {
         File(folder, item.id + ".part").delete()
         File(folder, item.id + ".segments").delete()
         File(folder, item.id + ".hls").delete()
+        File(folder, item.id + ".dash").delete()
         items.removeAll { it.id == item.id }; saveItems(); renderQueue()
     }
 
