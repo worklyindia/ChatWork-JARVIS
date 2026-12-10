@@ -125,24 +125,37 @@ internal object PrismDashParser {
                     var currentTime = 0L
                     var number = startNumber
                     val expanded = mutableListOf<URI>()
-                    entries.forEach { entry ->
+                    val periodTicks = durationMillis.toDouble() * timescale / 1000.0
+                    entries.forEachIndexed { entryIndex, entry ->
                         val duration = entry.getAttribute("d").toLongOrNull()
                             ?: throw IllegalArgumentException("DASH SegmentTimeline entry has no duration.")
                         require(duration > 0L) { "DASH SegmentTimeline duration must be positive." }
                         val explicitTime = entry.getAttribute("t").takeIf { it.isNotBlank() }?.toLongOrNull()
-                        if (explicitTime != null) currentTime = explicitTime
-                        val repeats = entry.getAttribute("r").takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
-                        require(repeats in 0..MAX_SEGMENTS) {
-                            "Negative or excessive DASH SegmentTimeline repeats are not supported."
+                        if (explicitTime != null) {
+                            require(explicitTime >= currentTime) { "DASH SegmentTimeline timestamps must be monotonic." }
+                            currentTime = explicitTime
                         }
-                        repeat(repeats + 1) {
-                            require(expanded.size < MAX_SEGMENTS) { "DASH SegmentTimeline exceeds the segment limit." }
+                        val repeats = entry.getAttribute("r").takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
+                        val segmentCount = when {
+                            repeats >= 0 -> repeats + 1
+                            repeats == -1 -> {
+                                val nextTime = entries.drop(entryIndex + 1)
+                                    .firstNotNullOfOrNull { it.getAttribute("t").takeIf(String::isNotBlank)?.toLongOrNull() }
+                                    ?: kotlin.math.ceil(periodTicks).toLong()
+                                require(nextTime > currentTime) { "DASH negative repeat has no finite time window." }
+                                kotlin.math.ceil((nextTime - currentTime).toDouble() / duration.toDouble()).toInt()
+                            }
+                            else -> throw IllegalArgumentException("DASH SegmentTimeline repeat value is invalid.")
+                        }
+                        require(segmentCount in 1..MAX_SEGMENTS && expanded.size + segmentCount <= MAX_SEGMENTS) {
+                            "DASH SegmentTimeline exceeds the segment limit."
+                        }
+                        repeat(segmentCount) {
                             expanded += resolvedBase.resolve(expandTemplate(media, id, bandwidth, number, currentTime))
                             number++
                             currentTime = Math.addExact(currentTime, duration)
                         }
                     }
-                    val periodTicks = durationMillis.toDouble() * timescale / 1000.0
                     require(currentTime.toDouble() <= periodTicks + timescale.toDouble()) {
                         "DASH SegmentTimeline extends beyond the declared Period duration."
                     }
