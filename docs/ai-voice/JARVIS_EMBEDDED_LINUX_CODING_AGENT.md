@@ -15,7 +15,7 @@ The Linux runtime, terminal, package manager and coding agent run inside the exi
 - Debian installation, package installation and AI coding tasks use ChatWork's existing `JarvisTaskForegroundService` plus the local task journal. Its ongoing notification has a Stop action; stopping the journal cancels the active Linux process. The interactive terminal is still tied to the Linux screen and is not yet a persistent background terminal.
 - The app-private workspace is `/root/chatwork-workspace` inside Debian. The runner supports bounded writes/appends, safe readback and direct argv execution.
 - `JarvisLinuxCodingAgent` connects the configured JARVIS API provider to the existing bounded `JarvisAgentLoop`. Its registered skills are `linux.write_file`, `linux.review_file` and `linux.exec`.
-- The agent uses a maximum of 18 actions and a 15-minute deadline, deterministic idempotency keys, bounded file/output sizes, complete changed-file review, and build/test evidence gates.
+- The agent uses a maximum of 18 actions and a 15-minute deadline, workspace-state-aware idempotency keys, bounded file/output sizes, complete changed-file review, successful command execution, and build/test evidence gates. Non-zero command exits and captured error output are returned to the planner so it can revise files and retry after workspace state changes.
 - Package installs are restricted to the reviewed apt catalog. Network, package, shell, destructive and publishing commands require explicit user approval. Active Linux processes observe the agent cancellation signal.
 
 ## Compatibility and size
