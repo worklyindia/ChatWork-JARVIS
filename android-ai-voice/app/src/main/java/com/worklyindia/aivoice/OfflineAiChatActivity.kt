@@ -71,10 +71,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class OfflineAiChatActivity : ComponentActivity() {
     private var composeDraft by mutableStateOf("")
     private var chatHasMessages by mutableStateOf(false)
+    private var aiReplyRunning by mutableStateOf(false)
+    @Volatile private var activeCodingStopSignal: AtomicBoolean? = null
+    @Volatile private var activeReplyThread: Thread? = null
     private var composeVoiceRecording by mutableStateOf(false)
     private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -142,6 +146,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             addMessage(turn.user, true)
             addMessage(turn.assistant, false)
         }
+        restoreDeveloperAgentHistory()
         if (chatMessages.childCount > 0) {
             chatHasMessages = true
             chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
@@ -436,6 +441,16 @@ class OfflineAiChatActivity : ComponentActivity() {
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
+                    if (aiReplyRunning) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+                                .size(54.dp).background(Color(0xFFD94A43), RoundedCornerShape(50))
+                                .clickable { stopCurrentAiWork() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("■", color = Color.White, fontSize = 20.sp)
+                        }
+                    }
                 }
             }
 
@@ -815,7 +830,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             text.contains("software bana") || text.contains("android app")
     }
 
-    private fun runCodingTaskInChat(request: String): String {
+    private fun runCodingTaskInChat(request: String, cancellation: JarvisAgentCancellation): String {
         codingOutputCard = null
         val runner = JarvisLinuxCommandRunner(applicationContext)
         if (!runner.isDebianInstalled()) {
@@ -833,7 +848,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             },
             onProgress = { line -> runOnUiThread { if (!isFinishing) addDeveloperAgentEvent(line) } },
             onOutput = { line -> runOnUiThread { if (!isFinishing) appendDeveloperTerminalOutput(line) } }
-        ).run(request)
+        ).run(request, cancellation = cancellation)
         return buildString {
             append("Developer Agent · ")
             append(report.outcome.name)
@@ -848,10 +863,24 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
 
-    /** Render Developer Agent activity as an animated, card-free timeline in the chat. */
-    private fun addDeveloperAgentEvent(detail: String) {
+    private fun restoreDeveloperAgentHistory() {
+        val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+        prefs.getString("events", "").orEmpty().lineSequence()
+            .filter { it.isNotBlank() }.takeLast(120)
+            .forEach { addDeveloperAgentEvent(it, persist = false) }
+        val terminal = prefs.getString("terminal", "").orEmpty()
+        if (terminal.isNotBlank()) appendDeveloperTerminalOutput(terminal, persist = false)
+    }
+
+    /** Render Developer Agent activity as a persistent, card-free timeline in the chat. */
+    private fun addDeveloperAgentEvent(detail: String, persist: Boolean = true) {
         val value = detail.trim().take(900)
         if (value.isBlank()) return
+        if (persist) {
+            val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+            val previous = prefs.getString("events", "").orEmpty()
+            prefs.edit().putString("events", (previous + "\n" + value).takeLast(18_000)).apply()
+        }
         val title = when {
             value.startsWith("Task started") -> "Planning"
             value.startsWith("Next coding step") || value.startsWith("Action ready") -> "Next step"
@@ -917,8 +946,13 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     /** Stream terminal output inline without wrapping it in a separate card. */
-    private fun appendDeveloperTerminalOutput(chunk: String) {
+    private fun appendDeveloperTerminalOutput(chunk: String, persist: Boolean = true) {
         if (chunk.isBlank()) return
+        if (persist) {
+            val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+            val previous = prefs.getString("terminal", "").orEmpty()
+            prefs.edit().putString("terminal", (previous + chunk).takeLast(3_500)).apply()
+        }
         val existingOutput = codingOutputCard
         if (existingOutput == null || existingOutput.parent == null) {
             val row = LinearLayout(this).apply {
@@ -951,6 +985,13 @@ class OfflineAiChatActivity : ComponentActivity() {
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    private fun stopCurrentAiWork() {
+        activeCodingStopSignal?.set(true)
+        activeReplyThread?.interrupt()
+        aiReplyRunning = false
+        status.text = "Stop requested · JARVIS is stopping safely and will not mark this task complete."
+    }
+
     private fun sendPrompt() {
         val prompt = promptInput.text?.toString()?.trim().orEmpty()
         if (prompt.isEmpty()) {
@@ -967,6 +1008,9 @@ class OfflineAiChatActivity : ComponentActivity() {
         chatHasMessages = true
         addMessage(prompt, true)
         val codingTask = isCodingTaskPrompt(prompt)
+        val codingStopSignal = if (codingTask) AtomicBoolean(false) else null
+        activeCodingStopSignal = codingStopSignal
+        aiReplyRunning = true
         if (codingTask) {
             addMessage(
                 "Main pehle aapka task plan karunga, phir files create/update, required tools aur tests run karke result verify karunga. Progress yahin live dikhegi.",
@@ -1027,6 +1071,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
         })
         worker.execute {
+            activeReplyThread = Thread.currentThread()
             val startedAt = SystemClock.elapsedRealtime()
             val screenContext = if (JarvisScreenInspectionIntent.isInspectionRequest(prompt)) {
                 statusOnUiThread("Inspecting your phone screen locally…")
@@ -1051,7 +1096,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             val initialAnswer = when {
                 isCodingTaskPrompt(prompt) -> try {
                     statusOnUiThread("Developer Agent is planning and executing your coding task…")
-                    runCodingTaskInChat(prompt)
+                    runCodingTaskInChat(prompt, object : JarvisAgentCancellation {
+                        override fun isCancellationRequested(): Boolean = codingStopSignal?.get() == true
+                    })
                 } catch (error: Throwable) {
                     "Developer Agent failed: " + (error.message ?: error.javaClass.simpleName)
                 }
@@ -1102,6 +1149,19 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 }
             }
+            if (Thread.currentThread().isInterrupted || codingStopSignal?.get() == true) {
+                runOnUiThread {
+                    activeReplyThread = null
+                    activeCodingStopSignal = null
+                    aiReplyRunning = false
+                    if (!isFinishing) {
+                        status.text = "Task stopped · Current verified progress and saved history are preserved."
+                        sendButton.isEnabled = true
+                        sendButton.alpha = 1f
+                    }
+                }
+                return@execute
+            }
             val answer = if (JarvisSpeechText.isSuspiciouslyShortReply(prompt, initialAnswer)) {
                 statusOnUiThread("The AI reply looks incomplete. Retrying once…")
                 val retryPrompt = requestContextPrompt +
@@ -1137,6 +1197,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 }
                 replaceThinking(answer)
+                activeReplyThread = null
+                activeCodingStopSignal = null
+                aiReplyRunning = false
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.MESSAGE_RECEIVED)
                 } else {
