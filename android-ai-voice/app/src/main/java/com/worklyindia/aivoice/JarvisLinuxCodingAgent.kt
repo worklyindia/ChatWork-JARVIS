@@ -233,12 +233,12 @@ class JarvisLinuxCodingAgent(
             planner = planner,
             executor = executor,
             confirmation = confirmation,
-            maxActions = 120,
+            maxActions = 200,
             onEvent = onProgress
         ).run(
             userRequest = request,
             cancellation = cancellation,
-            maxDurationMs = 30 * 60 * 1000L
+            maxDurationMs = 60 * 60 * 1000L
         )
     }
 
