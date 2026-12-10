@@ -96,5 +96,21 @@ class PrismDashParserTest {
         assertEquals(listOf("chunk-10-0.m4s", "chunk-11-2000.m4s", "chunk-12-4000.m4s"),
             parsed.segments.map { it.path.substringAfterLast('/') })
         assertEquals("https://cdn.example.com/media/init.mp4", parsed.initSegment.toString())
+        val negativeRepeat = """
+            <MPD mediaPresentationDuration="PT6S">
+              <Period duration="PT6S">
+                <AdaptationSet mimeType="video/mp4" codecs="avc1,mp4a">
+                  <Representation id="main" bandwidth="1000000">
+                    <SegmentTemplate timescale="1000" startNumber="1" media="part-DOLLARTimeDOLLAR.m4s">
+                      <SegmentTimeline><S t="0" d="2000" r="-1"/></SegmentTimeline>
+                    </SegmentTemplate>
+                  </Representation>
+                </AdaptationSet>
+              </Period>
+            </MPD>
+        """.trimIndent().replace("DOLLAR", 36.toChar().toString())
+        val repeated = PrismDashParser.parse(negativeRepeat, "https://cdn.example.com/a.mpd")
+        assertEquals(listOf("part-0.m4s", "part-2000.m4s", "part-4000.m4s"),
+            repeated.segments.map { it.path.substringAfterLast('/') })
     }
 }
