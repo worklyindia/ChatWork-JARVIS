@@ -34,6 +34,13 @@ class JarvisCodingAgentPolicyTest {
         assertFalse(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.ANDROID_APP, good.copy(buildRequired = false)))
         assertTrue(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.ANDROID_APP, good))
     }
+    @Test fun packageAndNetworkCommandsRequireApproval() {
+        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("apt-get", "install", "python3")))
+        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "clone", "https://example.invalid/repo")))
+        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("npm", "install")))
+        assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "status")))
+    }
+
     @Test fun outputCaptureIsBounded() {
         val clipped = JarvisCodingAgentPolicy.boundedOutput("x".repeat(20_000))
         assertTrue(clipped.length < 12_100)
