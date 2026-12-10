@@ -1060,7 +1060,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         aiReplyRunning = true
         if (codingTask) {
             addMessage(
-                "Main pehle aapka task plan karunga, phir files create/update, required tools aur tests run karke result verify karunga. Progress yahin live dikhegi.",
+                "Samajh gaya. Aapka task: " + prompt.take(220) +
+                    "\\n\\nMain pehle requirements aur workspace samjhunga, phir checklist ke hisaab se files update, tests/build aur final verification karunga. Har verified step ka progress yahin dikhega; incomplete kaam ko complete nahi bolunga.",
                 fromUser = false,
                 showAssistantActions = false
             )
@@ -1197,14 +1198,16 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
             if (Thread.currentThread().isInterrupted || replyStopSignal.get()) {
                 val stoppedReply = "Task stopped. Verified progress and saved developer-agent history are preserved. The task is not marked complete."
-                conversationHistory.append("User: ").append(prompt).append("\\nAssistant: ").append(stoppedReply).append("\\n")
+                conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(stoppedReply).append("\n")
                 JarvisConversationMemory.remember(this, prompt, stoppedReply)
                 if (codingTask) {
                     getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
                         .edit().remove("active_task_prompt").apply()
-                    addDeveloperAgentEvent("Task stopped · user requested stop; task remains incomplete")
                 }
                 runOnUiThread {
+                    if (codingTask && !isFinishing && !isDestroyed) {
+                        addDeveloperAgentEvent("Task stopped · user requested stop; task remains incomplete")
+                    }
                     if (!isFinishing && !isDestroyed) replaceThinking(stoppedReply)
                     activeReplyThread = null
                     activeReplyStopSignal = null
