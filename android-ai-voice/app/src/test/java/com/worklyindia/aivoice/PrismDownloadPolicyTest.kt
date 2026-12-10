@@ -161,6 +161,32 @@ class PrismDownloadPolicyTest {
         }
     }
 
+    @Test fun torrentFileSelectionsAcceptIndexesAndRangesOnly() {
+        assertTrue(PrismDownloadPolicy.isValidTorrentFileSelection(""))
+        assertTrue(PrismDownloadPolicy.isValidTorrentFileSelection("1,3-5,8"))
+        assertFalse(PrismDownloadPolicy.isValidTorrentFileSelection("0,2"))
+        assertFalse(PrismDownloadPolicy.isValidTorrentFileSelection("5-2"))
+        assertFalse(PrismDownloadPolicy.isValidTorrentFileSelection("1;rm -rf"))
+        assertFalse(PrismDownloadPolicy.isValidTorrentFileSelection("1,".repeat(70)))
+    }
+
+    @Test fun torrentTrackersAreHttpsHttpOrUdpWithoutCredentials() {
+        assertEquals(listOf("https://tracker.example/announce", "udp://tracker.example:80/announce"),
+            PrismDownloadPolicy.normalizeTorrentTrackers("https://tracker.example/announce\\nudp://tracker.example:80/announce"))
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismDownloadPolicy.normalizeTorrentTrackers("file:///etc/passwd")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismDownloadPolicy.normalizeTorrentTrackers("https://user:pass@tracker.example/announce")
+        }
+    }
+
+    @Test fun adaptiveStreamingManifestsRouteToVideoEngine() {
+        assertTrue(PrismDownloadPolicy.isHlsOrDashManifest("https://cdn.example/live/index.m3u8?token=abc"))
+        assertTrue(PrismDownloadPolicy.isHlsOrDashManifest("https://cdn.example/movie/manifest.mpd"))
+        assertFalse(PrismDownloadPolicy.isHlsOrDashManifest("https://cdn.example/movie.mp4"))
+    }
+
     @Test fun fileNamesCannotEscapeDestinationDirectory() {
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("C:\\private\\secret.zip"))
