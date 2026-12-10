@@ -67,11 +67,12 @@ Implemented in the current draft PR:
 - Persistent user-defined categories, per-item category display, Move to Category action and queue category filter.
 - Delayed scheduled downloads (0–525600 minutes) using WorkManager initial delays; schedule metadata is persisted in SQLite and network constraints remain enforced.
 - Explicit Paste link from clipboard action; clipboard is not monitored silently or in the background.
-- Optional unauthenticated HTTP proxy host/port applied to HTTP/HTTPS file-worker requests only.
+- Optional unauthenticated HTTP proxy host/port applied to HTTP/HTTPS file-worker requests only; proxy settings persist across app restarts and retries.
+- Hugging Face model search, public repository file browsing and optional Android Keystore AES-GCM read-token storage; token forwarding is restricted to huggingface.co and stripped on CDN redirects. Gated/private repository acceptance remains pending.
 - Completed content downloads expose Open and Share actions through Android content URIs.
 - Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, and optional subtitle embedding in video output.
 - Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives.
-- Opt-in daily 30-day retention worker; checks actual completion time, removes only the completed queue row, and leaves the downloaded file untouched. Per-item Keep in list prevents automatic removal.
+- Opt-in daily 30-day retention worker (off by default); checks actual completion time, removes only the completed queue row, and leaves the downloaded file untouched. Per-item Keep in list prevents automatic removal.
 
 Not yet implemented:
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
