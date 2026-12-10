@@ -93,7 +93,7 @@ class JarvisPrismDownloadActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(background) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@JarvisPrismDownloadActivity.background) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
         header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 19f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD) })
@@ -800,7 +800,7 @@ class JarvisPrismDownloadActivity : Activity() {
             isTorrent -> Data.Builder()
                 .putString(PrismTorrentDownloadWorker.KEY_ID, item.id)
                 .putString(PrismTorrentDownloadWorker.KEY_FILE_SELECTION, prefs.getString("torrent_file_selection", "").orEmpty())
-                .putStringArray(PrismTorrentDownloadWorker.KEY_EXTRA_TRACKERS, runCatching { PrismDownloadPolicy.normalizeTorrentTrackers(prefs.getString("torrent_trackers", "").orEmpty()).toTypedArray() }.getOrDefault(emptyArray()))
+                .putStringArray(PrismTorrentDownloadWorker.KEY_EXTRA_TRACKERS, runCatching { PrismDownloadPolicy.normalizeTorrentTrackers(prefs.getString("torrent_trackers", "").orEmpty()).map { it as String? }.toTypedArray() }.getOrDefault(emptyArray<String?>()))
                 .putString(PrismTorrentDownloadWorker.KEY_URL, item.url)
                 .putString(PrismTorrentDownloadWorker.KEY_NAME, item.name)
                 .putString(PrismTorrentDownloadWorker.KEY_SHA256, item.sha)
@@ -1312,7 +1312,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun workName(item: Item) = "chatwork_prism_" + item.id
     private fun field(hintText: String, type: Int) = EditText(this).apply {
         hint = hintText; textSize = 14f; setTextColor(primary); setHintTextColor(secondary)
-        inputType = type; singleLine = true; setPadding(dp(12), dp(10), dp(12), dp(10))
+        inputType = type; setSingleLine(true); setPadding(dp(12), dp(10), dp(12), dp(10))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(surface); cornerRadius = dp(12).toFloat()
             setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
