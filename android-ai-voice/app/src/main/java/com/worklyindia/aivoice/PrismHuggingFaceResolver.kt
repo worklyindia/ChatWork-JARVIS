@@ -8,7 +8,7 @@ import java.net.URLEncoder
 internal object PrismHuggingFaceResolver {
     data class ModelFile(val path: String, val sizeBytes: Long, val sha256: String)
 
-    fun listPublicFiles(repository: String): List<ModelFile> {
+    fun listPublicFiles(repository: String, token: String? = null): List<ModelFile> {
         val repo = repository.trim()
         require(repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
             "Enter a model repository as owner/name."
@@ -22,6 +22,7 @@ internal object PrismHuggingFaceResolver {
         connection.requestMethod = "GET"
         connection.setRequestProperty("Accept", "application/json")
         connection.setRequestProperty("User-Agent", "ChatWork-Android")
+        token?.takeIf { it.isNotBlank() }?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
         connection.connectTimeout = 15000
         connection.readTimeout = 30000
         return try {
@@ -29,7 +30,8 @@ internal object PrismHuggingFaceResolver {
             if (status != HttpURLConnection.HTTP_OK) {
                 throw IllegalStateException(
                     if (status == 401 || status == 403 || status == 404)
-                        "Model is private, gated, or does not exist. This browser supports public repositories only."
+                        if (token.isNullOrBlank()) "Model is private or gated. Save a Hugging Face read token in ChatWork Settings, or check the repository name."
+                        else "Hugging Face rejected this token or repository access (HTTP $status)."
                     else "Hugging Face returned HTTP $status."
                 )
             }
