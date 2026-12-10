@@ -28,6 +28,8 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import java.io.File
@@ -70,6 +72,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var scheduleDelayInput: EditText
     private lateinit var proxyHostInput: EditText
     private lateinit var proxyPortInput: EditText
+    private lateinit var autoCleanupInput: CheckBox
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,6 +105,8 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(proxyHostInput, fieldParams())
         body.addView(proxyPortInput, fieldParams())
         body.addView(label("Proxy applies to HTTP/HTTPS file downloads only. Leave both fields blank for direct connection.", 11, secondary, false))
+        autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed downloads after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
+        body.addView(autoCleanupInput)
         batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
@@ -171,6 +176,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(label("Choose a save folder or keep the default Android Downloads/ChatWork location. Range-capable servers use up to 32 connections; downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
         setContentView(root)
         consumeSharedLink(intent)
+        scheduleCleanupWorker()
         loadItems()
         renderQueue()
         handler.post(poll)
@@ -813,18 +819,25 @@ class JarvisPrismDownloadActivity : Activity() {
         }
     }
 
+    private fun scheduleCleanupWorker() {
+        val request = PeriodicWorkRequestBuilder<PrismCompletedDownloadCleanupWorker>(1, TimeUnit.DAYS).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "chatwork_prism_completed_cleanup", ExistingPeriodicWorkPolicy.KEEP, request
+        )
+    }
+
     private fun loadItems() {
         items.clear()
         items.addAll(database.loadAll().map { row ->
             Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly, row.downloadType,
-                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles, row.category, row.scheduledAt)
+                row.videoQuality, row.subtitleLanguages, row.downloadSubtitles, row.category, row.scheduledAt, row.createdAt)
         })
     }
 
     private fun saveItems() {
         database.replaceAll(items.map { item ->
             PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly,
-                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt)
+                item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt, item.createdAt)
         })
     }
 
