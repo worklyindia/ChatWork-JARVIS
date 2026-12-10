@@ -1,0 +1,202 @@
+package com.worklyindia.aivoice
+
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
+import java.io.FileOutputStream
+
+/** Local Meeting Settings: permanent Host + ten fixed AI members with editable profile photos. */
+class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
+    private var dark = false
+    private var selectedMemberId = "host"
+    private val images = linkedMapOf<String, ImageView>()
+    private lateinit var nameField: EditText
+    private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
+    private val muted get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
+    private val background get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = if (dark) 0xFF171C24.toInt() else 0xFFFFFFFF.toInt()
+
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val bitmap = TeamMeetingProfiles.decodeScaled(this, uri)
+            val temp = File(cacheDir, "meeting-profile-" + selectedMemberId + "-upload.jpg")
+            FileOutputStream(temp).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out) }
+            showCropDialog(selectedMemberId, bitmap)
+        }.onFailure { Toast.makeText(this, it.message ?: "Image upload failed.", Toast.LENGTH_LONG).show() }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        ChatWorkTheme.applyWindow(this)
+        window.statusBarColor = background
+        window.navigationBarColor = background
+        buildPage()
+    }
+
+    private fun buildPage() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(background) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+        }
+        header.addView(TextView(this).apply {
+            text = "‹"; textSize = 34f; gravity = Gravity.CENTER; setTextColor(primary)
+            contentDescription = "Back"; setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        header.addView(TextView(this).apply {
+            text = "Meeting Settings"; textSize = 19f; setTextColor(primary)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(header)
+        page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
+        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(32)) }
+        scroll.addView(list)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        list.addView(label("MEMBERS · 11", 12, muted, true))
+        list.addView(label("Host stays in the meeting roster. Profile photos are stored only on this device.", 13, muted, false))
+        TeamMeetingProfiles.members.forEach { member ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(surface)
+                    setStroke(dp(1), if (dark) 0xFF303B4B.toInt() else 0xFFDCE3EB.toInt())
+                }
+            }
+            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val avatar = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(if (dark) 0xFF29384D.toInt() else 0xFFE5EAF1.toInt()) }
+                clipToOutline = true
+                contentDescription = member.defaultName + " profile photo"
+            }
+            images[member.id] = avatar
+            refreshAvatar(member.id)
+            top.addView(avatar, LinearLayout.LayoutParams(dp(64), dp(64)))
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+            details.addView(label(if (member.id == "host") "HOST · PERMANENT MEMBER" else member.role.uppercase(), 10, muted, true))
+            details.addView(label(TeamMeetingProfiles.displayName(this, member.id, member.defaultName), 16, primary, true))
+            details.addView(label(member.voice, 12, if (member.id == "host") muted else 0xFF397BFF.toInt(), false))
+            top.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(top)
+            if (member.id == "host") {
+                card.addView(label("HOST NAME", 10, muted, true))
+                nameField = EditText(this).apply {
+                    setText(TeamMeetingProfiles.displayName(this@JarvisTeamMeetingSettingsActivity, "host", "Host"))
+                    setSingleLine(true)
+                    setTextColor(primary)
+                    setHintTextColor(muted)
+                    hint = "Host name"
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(10).toFloat(); setColor(this@JarvisTeamMeetingSettingsActivity.background)
+                        setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+                    }
+                }
+                card.addView(nameField, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+                val saveName = button("Save Host Name")
+                saveName.setOnClickListener {
+                    runCatching { TeamMeetingProfiles.saveDisplayName(this, "host", nameField.text.toString()) }
+                        .onSuccess { Toast.makeText(this, "Host name updated.", Toast.LENGTH_SHORT).show() }
+                        .onFailure { nameField.error = it.message }
+                }
+                card.addView(saveName, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            }
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val upload = button("Upload")
+            val crop = button("Crop")
+            val delete = button("Delete")
+            upload.setOnClickListener { selectedMemberId = member.id; imagePicker.launch("image/*") }
+            crop.setOnClickListener {
+                selectedMemberId = member.id
+                val file = TeamMeetingProfiles.avatarFile(this, member.id)
+                val bitmap = if (file.isFile) android.graphics.BitmapFactory.decodeFile(file.absolutePath) else null
+                if (bitmap == null) Toast.makeText(this, "Upload a profile image first.", Toast.LENGTH_SHORT).show()
+                else showCropDialog(member.id, bitmap)
+            }
+            delete.setOnClickListener {
+                runCatching { TeamMeetingProfiles.deleteAvatar(this, member.id); refreshAvatar(member.id) }
+                    .onSuccess { Toast.makeText(this, "Profile photo deleted. Member remains in the meeting.", Toast.LENGTH_SHORT).show() }
+                    .onFailure { Toast.makeText(this, it.message ?: "Could not delete photo.", Toast.LENGTH_LONG).show() }
+            }
+            listOf(upload, crop, delete).forEachIndexed { index, control ->
+                actions.addView(control, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                    if (index < 2) marginEnd = dp(6)
+                })
+            }
+            card.addView(actions, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        }
+        setContentView(page)
+    }
+
+    private fun showCropDialog(memberId: String, source: Bitmap) {
+        val preview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(source)
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF29384D.toInt()) }
+            clipToOutline = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(20), dp(12), dp(20), dp(8))
+            addView(preview, LinearLayout.LayoutParams(dp(220), dp(220)))
+            addView(label("Square center crop · preview", 12, muted, false))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Crop " + TeamMeetingProfiles.displayName(this, memberId, memberId) + " photo")
+            .setView(content)
+            .setNegativeButton("Cancel") { _, _ -> if (!source.isRecycled) source.recycle() }
+            .setPositiveButton("Crop & Save") { _, _ ->
+                runCatching {
+                    val cropped = TeamMeetingProfiles.centerCropSquare(source)
+                    TeamMeetingProfiles.saveAvatar(this, memberId, cropped)
+                    cropped.recycle()
+                    refreshAvatar(memberId)
+                    Toast.makeText(this, "Profile photo saved.", Toast.LENGTH_SHORT).show()
+                }.onFailure { Toast.makeText(this, it.message ?: "Crop failed.", Toast.LENGTH_LONG).show() }
+                if (!source.isRecycled) source.recycle()
+            }
+            .setOnCancelListener { if (!source.isRecycled) source.recycle() }
+            .show()
+    }
+
+    private fun refreshAvatar(id: String) {
+        val view = images[id] ?: return
+        val file = TeamMeetingProfiles.avatarFile(this, id)
+        if (file.isFile) {
+            val bitmap = android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+            if (bitmap != null) view.setImageBitmap(bitmap) else view.setImageResource(android.R.drawable.sym_def_app_icon)
+        } else view.setImageResource(android.R.drawable.sym_def_app_icon)
+    }
+
+    private fun button(value: String) = JarvisUiStyle.styleButton(this, Button(this).apply {
+        text = value; isAllCaps = false; minHeight = dp(42)
+    })
+
+    private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value; textSize = size.toFloat(); setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(3), 0, dp(3))
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+}
