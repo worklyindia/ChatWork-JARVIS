@@ -10,6 +10,7 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("ftp://example.com/file.zip"))
         assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("https:///missing-host"))
         assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("not a url"))
+        assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("https://user:pass@example.com/file"))
     }
 
     @Test fun segmentsCoverFileExactlyWithoutGapsOrOverlap() {
@@ -57,5 +58,7 @@ class PrismDownloadPolicyTest {
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("C:\\private\\secret.zip"))
         assertEquals("chatwork-download.bin", PrismDownloadPolicy.safeFileName("   "))
+        assertEquals("chatwork-download.bin", PrismDownloadPolicy.safeFileName(".."))
+        assertEquals("chatwork-download.bin", PrismDownloadPolicy.safeFileName("."))
     }
 }
