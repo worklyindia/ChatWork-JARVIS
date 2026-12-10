@@ -55,6 +55,25 @@ class JarvisLinuxCommandRunner(context: Context) {
     fun installedSizeMb(): Long =
         rootfsDirectory().walkTopDown().filter { it.isFile }.sumOf { it.length() } / (1024L * 1024L)
 
+    /** Removes only the Debian root filesystem; embedded PRoot binaries remain available. */
+    fun deleteDebian(): Boolean {
+        val prefix = host.prefixDir
+        val roots = listOf(
+            File(prefix, "var/lib/pr/containers/debian"),
+            File(prefix, "var/lib/pr/installed-rootfs/debian")
+        )
+        val marker = File(prefix, "var/lib/pr/containers/.debian.pr-cli-installing")
+        var removed = false
+        roots.forEach { root ->
+            if (root.exists()) {
+                check(root.deleteRecursively()) { "Could not delete Debian data at ${root.path}." }
+                removed = true
+            }
+        }
+        if (marker.exists()) marker.delete()
+        return removed
+    }
+
     fun prepareRuntime() {
         check(Build.VERSION.SDK_INT >= 28) {
             "Embedded Linux requires Android 9 or later. ChatWork itself still supports Android 8.0."
