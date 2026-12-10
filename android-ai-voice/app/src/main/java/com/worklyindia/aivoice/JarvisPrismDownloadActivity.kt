@@ -1033,7 +1033,14 @@ class JarvisPrismDownloadActivity : Activity() {
                 if (telemetry.isNotEmpty()) card.addView(label("Torrent · " + telemetry.joinToString(" · "), 11, secondary, false))
                 val pieceMap = info.progress.getString("torrent_piece_bitfield").orEmpty()
                 if (pieceMap.isNotBlank()) {
-                    card.addView(label("Piece map · " + pieceMap.take(72) + if (pieceMap.length > 72) "…" else "", 10, secondary, false))
+                    card.addView(label("Piece map · up to 8,192 pieces", 10, secondary, false))
+                    val pieceMapView = PrismTorrentPieceMapView(this).apply {
+                        setPieceBitfield(pieceMap, dark)
+                    }
+                    card.addView(pieceMapView, LinearLayout.LayoutParams(-1, dp(58)).apply {
+                        topMargin = dp(4)
+                        bottomMargin = dp(4)
+                    })
                 }
                 val peerJson = info.progress.getString("torrent_peer_details").orEmpty()
                 val peerSummary = runCatching {
