@@ -63,7 +63,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     } else throw t
                 }
             } else {
-                sequential(url, part, probe, active)
+                sequential(url, part, probe, active, throttle)
             }
             check(!isStopped) { "Download stopped." }
             if (checksum.isNotBlank()) {
