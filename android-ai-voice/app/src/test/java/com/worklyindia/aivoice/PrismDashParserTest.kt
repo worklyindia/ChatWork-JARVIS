@@ -26,10 +26,7 @@ class PrismDashParserTest {
         )
         assertEquals("https://cdn.example.com/movie/init.mp4", parsed.initSegment.toString())
         assertEquals(
-            listOf(
-                "https://cdn.example.com/movie/seg-1.m4s",
-                "https://cdn.example.com/movie/seg-2.m4s"
-            ),
+            listOf("https://cdn.example.com/movie/seg-1.m4s", "https://cdn.example.com/movie/seg-2.m4s"),
             parsed.segments.map { it.toString() }
         )
         assertEquals(".mp4", parsed.extension)
@@ -37,23 +34,21 @@ class PrismDashParserTest {
     }
 
     @Test fun expandsStaticSegmentTemplateNumbersAndRepresentationIds() {
-        val parsed = PrismDashParser.parse(
-            """
+        val xml = """
             <MPD mediaPresentationDuration="PT10S">
               <Period>
                 <AdaptationSet mimeType="video/mp4" codecs="avc1,mp4a">
                   <Representation id="main" bandwidth="900000">
                     <BaseURL>https://cdn.example.com/v/</BaseURL>
                     <SegmentTemplate timescale="1" duration="4" startNumber="1"
-                      initialization="init-$RepresentationID$.mp4"
-                      media="chunk-$Number%03d$.m4s"/>
+                      initialization="init-DOLLARRepresentationIDDOLLAR.mp4"
+                      media="chunk-DOLLARNumber%03dDOLLAR.m4s"/>
                   </Representation>
                 </AdaptationSet>
               </Period>
             </MPD>
-            """.trimIndent(),
-            "https://cdn.example.com/manifest.mpd"
-        )
+        """.trimIndent().replace("DOLLAR", 36.toChar().toString())
+        val parsed = PrismDashParser.parse(xml, "https://cdn.example.com/manifest.mpd")
         assertEquals("https://cdn.example.com/v/init-main.mp4", parsed.initSegment.toString())
         assertEquals(
             listOf("chunk-001.m4s", "chunk-002.m4s", "chunk-003.m4s"),
@@ -61,7 +56,7 @@ class PrismDashParserTest {
         )
     }
 
-    @Test fun rejectsDynamicDrmMultiPeriodAndSeparateAudioVideoManifests() {
+    @Test fun rejectsDynamicDrmAndSeparateAudioVideoManifests() {
         val dynamic = """<MPD type="dynamic"><Period><AdaptationSet><Representation/></AdaptationSet></Period></MPD>"""
         assertThrows(IllegalArgumentException::class.java) {
             PrismDashParser.parse(dynamic, "https://cdn.example.com/live.mpd")
@@ -77,11 +72,13 @@ class PrismDashParserTest {
     }
 
     @Test fun rejectsUnboundedOrUnsupportedSegmentTemplates() {
-        val noDuration = """<MPD><Period><AdaptationSet><Representation><SegmentTemplate media="s-$Number$.m4s"/></Representation></AdaptationSet></Period></MPD>"""
+        val noDuration = """<MPD><Period><AdaptationSet><Representation><SegmentTemplate media="s-DOLLARNumberDOLLAR.m4s"/></Representation></AdaptationSet></Period></MPD>"""
+            .replace("DOLLAR", 36.toChar().toString())
         assertThrows(IllegalArgumentException::class.java) {
             PrismDashParser.parse(noDuration, "https://cdn.example.com/a.mpd")
         }
-        val timeline = """<MPD mediaPresentationDuration="PT10S"><Period><AdaptationSet><Representation><SegmentTemplate duration="2" media="s-$Number$.m4s"><SegmentTimeline><S d="2" r="4"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>"""
+        val timeline = """<MPD mediaPresentationDuration="PT10S"><Period><AdaptationSet><Representation><SegmentTemplate duration="2" media="s-DOLLARNumberDOLLAR.m4s"><SegmentTimeline><S d="2" r="4"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>"""
+            .replace("DOLLAR", 36.toChar().toString())
         assertThrows(IllegalArgumentException::class.java) {
             PrismDashParser.parse(timeline, "https://cdn.example.com/a.mpd")
         }
