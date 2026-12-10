@@ -13,6 +13,15 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.isSupportedHttpUrl("https://user:pass@example.com/file"))
     }
 
+    @Test fun transientServerStatusesAreRetriedButPermanentErrorsAreNot() {
+        listOf(408, 425, 429, 500, 502, 503, 599).forEach {
+            assertTrue(PrismDownloadPolicy.isTransientHttpStatus(it))
+        }
+        listOf(200, 206, 301, 403, 404, 416).forEach {
+            assertFalse(PrismDownloadPolicy.isTransientHttpStatus(it))
+        }
+    }
+
     @Test fun segmentsCoverFileExactlyWithoutGapsOrOverlap() {
         val ranges = PrismDownloadPolicy.segmentRanges(101L, 4)
         assertEquals(listOf(0L to 25L, 26L to 50L, 51L to 75L, 76L to 100L),
