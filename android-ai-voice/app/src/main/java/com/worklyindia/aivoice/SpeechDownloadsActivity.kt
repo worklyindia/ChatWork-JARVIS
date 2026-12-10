@@ -103,7 +103,7 @@ class SpeechDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(24), dp(12), dp(28)) }
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR")
+        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR", "CODING")
         val categoryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         val categoryScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(categoryStrip) }
         val categoryContainers = linkedMapOf<String, LinearLayout>()
@@ -142,7 +142,14 @@ class SpeechDownloadsActivity : Activity() {
         val ttsSection = section("TTS")
         val aiSection = section("AI")
         val avatarSection = section("AVATAR")
+        val codingSection = section("CODING")
         addInlineAvatarCatalog(avatarSection)
+        val linuxCard = card(codingSection, "Linux Coding Environment · Debian ARM64", "Run Linux tools inside ChatWork. No separate Termux app and no root access required.")
+        linuxCard.addView(label("Download the Linux environment after opening setup. The root filesystem is stored in ChatWork's private app storage.", 12, secondary, false))
+        linuxCard.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+            text = "Open Linux Environment"
+            setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, JarvisLinuxEnvironmentActivity::class.java)) }
+        }))
         val wakePhraseLabel = JarvisSettingsStore.read(this).wakeWordPhrase.trim().ifBlank { "JARVIS" }
         addSpeechPack(wakeSection,"$wakePhraseLabel · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
         addSpeechPack(sttSection,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
