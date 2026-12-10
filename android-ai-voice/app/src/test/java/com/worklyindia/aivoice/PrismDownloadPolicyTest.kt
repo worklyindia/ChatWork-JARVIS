@@ -1,0 +1,38 @@
+package com.worklyindia.aivoice
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PrismDownloadPolicyTest {
+    @Test fun segmentsCoverFileExactlyWithoutGapsOrOverlap() {
+        val ranges = PrismDownloadPolicy.segmentRanges(101L, 4)
+        assertEquals(listOf(0L to 25L, 26L to 50L, 51L to 75L, 76L to 100L),
+            ranges.map { it.start to it.endInclusive })
+        assertEquals(101L, ranges.sumOf { it.length })
+    }
+
+    @Test fun connectionCountIsBoundedAndNeverExceedsByteCount() {
+        assertEquals(1, PrismDownloadPolicy.segmentRanges(1L, 32).size)
+        assertEquals(32, PrismDownloadPolicy.segmentRanges(100L, 100).size)
+        assertEquals(1, PrismDownloadPolicy.segmentRanges(100L, 0).size)
+    }
+
+    @Test fun contentRangeMustBeWellFormedAndConsistent() {
+        assertEquals(PrismDownloadPolicy.ByteRange(10, 19, 100),
+            PrismDownloadPolicy.parseContentRange("bytes 10-19/100"))
+        assertNull(PrismDownloadPolicy.parseContentRange("bytes 10-100/100"))
+        assertNull(PrismDownloadPolicy.parseContentRange("bytes */100"))
+        assertNull(PrismDownloadPolicy.parseContentRange("garbage"))
+    }
+
+    @Test fun weakEtagsAreNotUsedForIfRange() {
+        assertEquals("Wed, 21 Oct 2015 07:28:00 GMT",
+            PrismDownloadPolicy.strongValidator("W/\"weak\"", "Wed, 21 Oct 2015 07:28:00 GMT"))
+        assertEquals("\"strong\"", PrismDownloadPolicy.strongValidator("\"strong\"", "date"))
+    }
+
+    @Test fun fileNamesCannotEscapeDestinationDirectory() {
+        assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
+        assertEquals("chatwork-download.bin", PrismDownloadPolicy.safeFileName("   "))
+    }
+}
