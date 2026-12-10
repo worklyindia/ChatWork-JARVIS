@@ -156,7 +156,7 @@ class JarvisPrismDownloadActivity : Activity() {
                     return@runOnUiThread
                 }
                 val labels = models.map { model ->
-                    model.id + " · " + formatBytes(model.downloads) + " downloads"
+                    model.id + " · " + String.format(java.util.Locale.US, "%,d downloads", model.downloads)
                 }.toTypedArray()
                 AlertDialog.Builder(this).setTitle("Choose a model")
                     .setItems(labels) { _, index ->
