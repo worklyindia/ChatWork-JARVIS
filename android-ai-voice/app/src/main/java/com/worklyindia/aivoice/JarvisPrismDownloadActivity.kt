@@ -79,6 +79,7 @@ class JarvisPrismDownloadActivity : Activity() {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
         body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
+        body.addView(label("FTP is unencrypted; use FTPS whenever the server supports it.", 11, secondary, false))
         body.addView(ftpUserInput, fieldParams())
         body.addView(ftpPasswordInput, fieldParams())
         body.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
@@ -451,6 +452,7 @@ class JarvisPrismDownloadActivity : Activity() {
         File(folder, item.id + ".segments").delete()
         File(folder, item.id + ".hls").delete()
         File(folder, item.id + ".dash").delete()
+        File(folder, item.id + ".ftp").delete()
         items.removeAll { it.id == item.id }; saveItems(); renderQueue()
     }
 
