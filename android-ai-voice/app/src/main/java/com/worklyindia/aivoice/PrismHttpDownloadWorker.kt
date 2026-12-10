@@ -71,9 +71,10 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
                 }
             }
+            val finalBytes = part.length()
             val savedLocation = publishToDownloads(part, name, destination)
             checkpoints.delete()
-            Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", if (part.exists()) part.length() else 0L).build())
+            Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).build())
         } catch (t: Throwable) {
             if (isStopped || t is InterruptedException || t is java.io.IOException) Result.retry()
             else Result.failure(Data.Builder().putString("error", t.message ?: "Download failed.").build())
