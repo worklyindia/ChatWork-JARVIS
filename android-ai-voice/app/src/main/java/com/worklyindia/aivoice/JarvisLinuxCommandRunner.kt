@@ -187,15 +187,16 @@ class JarvisLinuxCommandRunner(context: Context) {
         val digest = MessageDigest.getInstance("SHA-256")
         workspace.walkTopDown()
             .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
-            .sortedBy { it.relativeTo(workspace).invariantSeparatorsPath }
+             .sortedBy { it.relativeTo(workspace).path.replace(File.separatorChar, '/') }
             .take(300)
             .forEach { file ->
-                digest.update(file.relativeTo(workspace).invariantSeparatorsPath.toByteArray(Charsets.UTF_8))
-                digest.update(0)
+                val relative = file.relativeTo(workspace).path.replace(File.separatorChar, '/')
+                digest.update(relative.toByteArray(Charsets.UTF_8))
+                digest.update(0.toByte())
                 digest.update(file.length().toString().toByteArray(Charsets.UTF_8))
-                digest.update(0)
+                digest.update(0.toByte())
                 digest.update(file.lastModified().toString().toByteArray(Charsets.UTF_8))
-                digest.update(0)
+                digest.update(0.toByte())
             }
         return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
