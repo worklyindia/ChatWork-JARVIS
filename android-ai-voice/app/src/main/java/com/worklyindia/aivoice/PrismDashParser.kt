@@ -131,11 +131,11 @@ internal object PrismDashParser {
                         require(duration > 0L) { "DASH SegmentTimeline duration must be positive." }
                         val explicitTime = entry.getAttribute("t").takeIf { it.isNotBlank() }?.toLongOrNull()
                         if (explicitTime != null) currentTime = explicitTime
-                        val repeat = entry.getAttribute("r").takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
-                        require(repeat in 0..MAX_SEGMENTS) {
+                        val repeats = entry.getAttribute("r").takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
+                        require(repeats in 0..MAX_SEGMENTS) {
                             "Negative or excessive DASH SegmentTimeline repeats are not supported."
                         }
-                        repeat(repeat + 1) {
+                        repeat(repeats + 1) {
                             require(expanded.size < MAX_SEGMENTS) { "DASH SegmentTimeline exceeds the segment limit." }
                             expanded += resolvedBase.resolve(expandTemplate(media, id, bandwidth, number, currentTime))
                             number++
