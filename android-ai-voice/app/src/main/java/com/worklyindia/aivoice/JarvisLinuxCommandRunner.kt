@@ -9,6 +9,7 @@ import id.or.oo.pr.engine.NetworkDns
 import java.net.Inet6Address
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /** App-private Debian runtime adapter used by the terminal UI and JARVIS coding skills. */
@@ -126,29 +127,59 @@ class JarvisLinuxCommandRunner(context: Context) {
         return report
     }
 
-    fun writeWorkspaceFile(relativePath: String, content: ByteArray): File {
+    private fun resolveWorkspaceFile(relativePath: String, createParents: Boolean): File {
         JarvisCodingAgentPolicy.validateWorkspacePath(relativePath)?.let { throw SecurityException(it) }
         check(isDebianInstalled()) { "Debian is not installed." }
         val workspace = File(rootfsDirectory(), "root/chatwork-workspace")
         check(!Files.isSymbolicLink(workspace.toPath())) { "Workspace root cannot be a symbolic link." }
         check(workspace.mkdirs() || workspace.isDirectory) { "Could not create coding workspace." }
         val root = workspace.canonicalFile
-        var parent = workspace
+        var current = workspace
         val parts = relativePath.split('/')
         for (segment in parts.dropLast(1)) {
-            parent = File(parent, segment)
-            check(!Files.isSymbolicLink(parent.toPath())) { "Symbolic links are not allowed in workspace paths." }
-            check(parent.mkdirs() || parent.isDirectory) { "Could not create workspace directory." }
+            current = File(current, segment)
+            check(!Files.isSymbolicLink(current.toPath())) { "Symbolic links are not allowed in workspace paths." }
+            if (createParents) check(current.mkdirs() || current.isDirectory) { "Could not create workspace directory." }
         }
-        val target = File(parent, parts.last())
+        val target = File(current, parts.last())
         check(!Files.isSymbolicLink(target.toPath())) { "Symbolic-link writes are not allowed." }
         check(target.canonicalFile.path.startsWith(root.path + File.separator)) {
             "Workspace path escaped the coding workspace."
         }
-        val partial = File(parent, "." + target.name + "." + UUID.randomUUID() + ".part")
-        partial.writeBytes(content)
-        check(partial.renameTo(target)) { partial.delete(); "Could not atomically save workspace file." }
         return target
+    }
+
+    fun writeWorkspaceFile(relativePath: String, content: ByteArray, append: Boolean = false): File {
+        require(content.size <= 128 * 1024) { "A coding workspace file chunk is limited to 128 KB." }
+        val target = resolveWorkspaceFile(relativePath, createParents = true)
+        val existing = if (append && target.isFile) target.readBytes() else ByteArray(0)
+        require(existing.size + content.size <= 128 * 1024) { "Coding workspace file exceeds the 128 KB limit." }
+        val combined = existing + content
+        val partial = File(target.parentFile, "." + target.name + "." + UUID.randomUUID() + ".part")
+        partial.writeBytes(combined)
+        try {
+            Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (error: Exception) {
+            partial.delete()
+            throw error
+        }
+        return target
+    }
+
+    fun readWorkspaceFile(relativePath: String, offset: Int = 0, maxBytes: Int = 350): ByteArray {
+        require(offset >= 0 && maxBytes in 1..(128 * 1024)) { "Workspace read range is invalid." }
+        val target = resolveWorkspaceFile(relativePath, createParents = false)
+        check(target.isFile) { "Workspace file does not exist." }
+        val bytes = target.readBytes()
+        require(bytes.size <= 128 * 1024) { "Workspace file exceeds the 128 KB read limit." }
+        if (offset >= bytes.size) return ByteArray(0)
+        return bytes.copyOfRange(offset, minOf(bytes.size, offset + maxBytes))
+    }
+
+    fun workspaceFileEndsWith(relativePath: String, suffix: ByteArray): Boolean {
+        val bytes = readWorkspaceFile(relativePath, offset = 0, maxBytes = 128 * 1024)
+        if (suffix.size > bytes.size) return false
+        return bytes.copyOfRange(bytes.size - suffix.size, bytes.size).contentEquals(suffix)
     }
 
     private fun consume(session: ProotLauncher.Session, onOutput: (String) -> Unit): CommandReport {
