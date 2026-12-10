@@ -377,7 +377,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             userSpeaking,
                             if (userSpeaking) pulse else 1f,
                             avatarSize = 76.dp,
-                            micOn = listening && !assistantAudioActive
+                            micOn = listening && !assistantAudioActive,
+                            profileVersion = profileVersion
                         )
                         Spacer(Modifier.height(6.dp))
                         Text("$hostDisplayName · HOST", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -397,10 +398,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             active = managerSpeaking,
                             pulse = if (managerSpeaking) pulse else 1f,
                             avatarSize = 76.dp,
-                            micOn = managerSpeaking
+                            micOn = managerSpeaking,
+                            profileVersion = profileVersion
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("Team Manager", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(managerDisplayName, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (managerSpeaking) "Speaking" else "Listening",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -427,7 +429,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 person = person,
                                 active = active,
                                 pulse = if (active) pulse else 1f,
-                                avatarSize = 86.dp
+                                avatarSize = 86.dp,
+                                profileVersion = profileVersion
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -503,7 +506,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 34.dp, showMicBadge = false)
+                        RoomAgentAvatar(RoomPerson(hostDisplayName, "HOST", true, "host"), false, 1f, 34.dp, showMicBadge = false, profileVersion = profileVersion)
                         Spacer(Modifier.width(10.dp))
                         Text("Meeting Chat", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -542,7 +545,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                         Spacer(Modifier.width(7.dp))
                                         RoomAgentAvatar(RoomPerson(hostDisplayName, "HOST", true, "host"), false, 1f, 25.dp, showMicBadge = false, profileVersion = profileVersion)
                                     } else {
-                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp, showMicBadge = false)
+                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp, showMicBadge = false, profileVersion = profileVersion)
                                         Spacer(Modifier.width(7.dp))
                                         Text(owner, color = RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -708,7 +711,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RoomAgentAvatar(
                                     person,
-                                    speaking == person.name || (person.name == "Host" && userSpeaking),
+                                    speaking == person.name || (person.id == "host" && userSpeaking),
                                     1f,
                                     micOn = if (person.id == "host") listening else speaking == person.name,
                                     profileVersion = profileVersion
@@ -762,17 +765,17 @@ private fun RoomAgentAvatar(
         val file = TeamMeetingProfiles.avatarFile(context, person.id)
         if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
     }
-    val avatar = when (person.name) {
-        "You", "Host" -> R.drawable.team_avatar_you
-        "Manager" -> R.drawable.team_avatar_manager
-        "Research" -> R.drawable.team_avatar_research
-        "Script" -> R.drawable.team_avatar_script
-        "Voice" -> R.drawable.team_avatar_voice
-        "Visual" -> R.drawable.team_avatar_visual
-        "Editor" -> R.drawable.team_avatar_editor
-        "SEO" -> R.drawable.team_avatar_seo
-        "Posting Time" -> R.drawable.team_avatar_posting_time
-        "Publishing" -> R.drawable.team_avatar_publishing
+    val avatar = when (person.id) {
+        "host" -> R.drawable.team_avatar_you
+        "manager" -> R.drawable.team_avatar_manager
+        "research" -> R.drawable.team_avatar_research
+        "script" -> R.drawable.team_avatar_script
+        "voice" -> R.drawable.team_avatar_voice
+        "visual" -> R.drawable.team_avatar_visual
+        "editor" -> R.drawable.team_avatar_editor
+        "seo" -> R.drawable.team_avatar_seo
+        "posting_time" -> R.drawable.team_avatar_posting_time
+        "publishing" -> R.drawable.team_avatar_publishing
         else -> R.drawable.team_avatar_growth
     }
     Box(Modifier.size(avatarSize), contentAlignment = Alignment.Center) {
