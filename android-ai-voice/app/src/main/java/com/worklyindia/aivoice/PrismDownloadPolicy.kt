@@ -44,4 +44,13 @@ internal object PrismDownloadPolicy {
     fun canResume(savedValidator: String?, currentValidator: String?): Boolean =
         !savedValidator.isNullOrBlank() && !currentValidator.isNullOrBlank() &&
             savedValidator == currentValidator
+
+    fun canResume(
+        savedValidator: String?,
+        currentValidator: String?,
+        savedTotalBytes: Long?,
+        currentTotalBytes: Long
+    ): Boolean = canResume(savedValidator, currentValidator) &&
+        savedTotalBytes != null && currentTotalBytes > 0L &&
+        savedTotalBytes == currentTotalBytes
 }
