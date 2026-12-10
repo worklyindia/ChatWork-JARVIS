@@ -154,7 +154,11 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (hasInterruptedCodingTask) restoreDeveloperAgentHistory()
         if (chatMessages.childCount > 0) {
             chatHasMessages = true
-            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+            val savedScrollY = getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE).getInt("scroll_y", 0)
+            chatScroll.post {
+                val maxScroll = (chatMessages.height - chatScroll.height).coerceAtLeast(0)
+                chatScroll.scrollTo(0, savedScrollY.coerceIn(0, maxScroll))
+            }
         }
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
             promptInput.setText(initial)
@@ -1019,8 +1023,14 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun stopCurrentAiWork() {
         activeReplyStopSignal?.set(true)
         activeCodingStopSignal?.set(true)
+        thinkingAnimator?.cancel()
+        thinkingAnimator = null
+        thinkingBubble?.apply {
+            text = "Stopping…"
+            alpha = 1f
+        }
         activeReplyThread?.interrupt()
-        status.text = "Stop requested · JARVIS is stopping safely and will not mark this task complete."
+        status.text = "Stop requested · preserving verified progress."
     }
 
     private fun sendPrompt() {
@@ -1186,15 +1196,22 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
             }
             if (Thread.currentThread().isInterrupted || replyStopSignal.get()) {
+                val stoppedReply = "Task stopped. Verified progress and saved developer-agent history are preserved. The task is not marked complete."
+                conversationHistory.append("User: ").append(prompt).append("\\nAssistant: ").append(stoppedReply).append("\\n")
+                JarvisConversationMemory.remember(this, prompt, stoppedReply)
+                if (codingTask) {
+                    getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                        .edit().remove("active_task_prompt").apply()
+                    addDeveloperAgentEvent("Task stopped · user requested stop; task remains incomplete")
+                }
                 runOnUiThread {
+                    if (!isFinishing && !isDestroyed) replaceThinking(stoppedReply)
                     activeReplyThread = null
                     activeReplyStopSignal = null
                     activeCodingStopSignal = null
                     aiReplyRunning = false
                     refreshSendStopButton()
-                    if (!isFinishing) {
-                        status.text = "Task stopped · Current verified progress and saved history are preserved."
-                    }
+                    if (!isFinishing) status.text = "Task stopped · verified progress saved."
                 }
                 return@execute
             }
@@ -1918,6 +1935,10 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (::chatScroll.isInitialized) {
+            getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE).edit()
+                .putInt("scroll_y", chatScroll.scrollY.coerceAtLeast(0)).apply()
+        }
         chatWorkAppUpdater?.onPause()
         super.onPause()
     }
