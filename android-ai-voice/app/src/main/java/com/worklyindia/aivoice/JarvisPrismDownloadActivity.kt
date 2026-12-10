@@ -247,6 +247,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         statisticsLabel = label("Loading download statistics…", 12, secondary, false)
         body.addView(statisticsLabel)
+        body.addView(button("Download History") { showDownloadHistory() }, buttonParams())
         val queueControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         queueControls.addView(button("Start All") { startAllDownloads() },
             LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -1107,6 +1108,46 @@ class JarvisPrismDownloadActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Share download"))
+    }
+
+    private fun showDownloadHistory() {
+        val history = runCatching { database.loadHistory(200) }.getOrElse {
+            Toast.makeText(this, it.message ?: "Could not load download history.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (history.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Download History")
+                .setMessage("Completed downloads stay here even after you remove them from the active queue. History is stored locally on this device.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val formatter = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        val labels = history.map { row ->
+            val kind = row.downloadType.uppercase(java.util.Locale.ROOT)
+            val size = if (row.bytes > 0L) formatBytes(row.bytes) else "Size unavailable"
+            "$kind · \${row.name}\n$size · \${formatter.format(java.util.Date(row.completedAt))}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Download History · \${history.size}")
+            .setItems(labels) { _, index ->
+                val row = history[index]
+                AlertDialog.Builder(this).setTitle(row.name)
+                    .setMessage("Type: \${row.downloadType}\nSize: \${if (row.bytes > 0L) formatBytes(row.bytes) else "Unknown"}\nCompleted: \${formatter.format(java.util.Date(row.completedAt))}\nSource: \${row.url}\nSaved to: \${row.location}")
+                    .setPositiveButton("Open") { _, _ ->
+                        if (row.location.isNotBlank()) openCompletedDownload(row.location, row.name)
+                        else Toast.makeText(this, "Saved file location is unavailable.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Close", null).show()
+            }
+            .setNeutralButton("Clear history") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Clear download history?")
+                    .setMessage("This removes history records only. It does not delete downloaded files.")
+                    .setPositiveButton("Clear") { _, _ ->
+                        database.clearHistory()
+                        Toast.makeText(this, "Download history cleared. Saved files were kept.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Cancel", null).show()
+            }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun updateStatistics(states: Map<String, WorkInfo?>) {
