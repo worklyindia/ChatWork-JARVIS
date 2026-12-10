@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false, val category: String = "General", val scheduledAt: Long = 0L)
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false, val category: String = "General", val scheduledAt: Long = 0L, val createdAt: Long = System.currentTimeMillis())
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
