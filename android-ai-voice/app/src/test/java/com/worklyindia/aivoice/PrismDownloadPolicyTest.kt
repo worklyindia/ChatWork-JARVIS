@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PrismDownloadPolicyTest {
+    @Test fun cleanupExpiryUsesCompletionTimestampNotQueueCreationTimestamp() {
+        val cutoff = 1_000_000L
+        assertTrue(PrismDownloadPolicy.isCompletedDownloadExpired(999_999L, cutoff))
+        assertTrue(PrismDownloadPolicy.isCompletedDownloadExpired(cutoff, cutoff))
+        assertFalse(PrismDownloadPolicy.isCompletedDownloadExpired(cutoff + 1L, cutoff))
+        assertFalse(PrismDownloadPolicy.isCompletedDownloadExpired(0L, cutoff))
+        assertFalse(PrismDownloadPolicy.isCompletedDownloadExpired(-1L, cutoff))
+    }
+
     @Test fun categoryNamesAreTrimmedBoundedAndDefaulted() {
         assertEquals("General", PrismDownloadPolicy.normalizeCategory("  "))
         assertEquals("Videos", PrismDownloadPolicy.normalizeCategory("  Videos  "))
