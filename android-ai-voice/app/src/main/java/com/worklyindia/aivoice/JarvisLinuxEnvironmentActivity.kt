@@ -36,6 +36,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private lateinit var codingCancelButton: Button
     private val codingCancellation = AtomicBoolean(false)
     private var codingTaskRunning = false
+    private var measuredRootfsSizeMb: Long? = null
+    private var rootfsSizeScanAttempted = false
     private var terminal: id.or.oo.pr.engine.ProotLauncher.Session? = null
     private var installing = false
 
@@ -92,6 +94,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(sectionTitle("JARVIS Coding Workspace"))
         content.addView(body("Describe a coding task. JARVIS will plan steps, write files in its private workspace, run commands, inspect errors and verify required checks. Sensitive commands and package/network operations ask for approval."))
         content.addView(body("Workspace: /root/chatwork-workspace inside Debian."))
+        content.addView(body("Task instructions, reviewed code chunks and command output are sent to your configured JARVIS AI provider. Do not include passwords or private keys. Android APK builds may need remote CI because Android SDK build tools are not bundled for ARM64."))
         codingTaskInput = EditText(this).apply {
             hint = "Example: Create a Python calculator, add tests and run them."
             minLines = 3
@@ -146,8 +149,11 @@ class JarvisLinuxEnvironmentActivity : Activity() {
             main.post {
                 installing = false; setBusy(false)
                 result.onSuccess { code ->
-                    if (code == 0 && runner.isDebianInstalled()) append("Debian ARM64 installed and detected.")
-                    else append("Debian installation did not complete successfully (exit " + code + ").")
+                    if (code == 0 && runner.isDebianInstalled()) {
+                        append("Debian ARM64 installed and detected.")
+                        measuredRootfsSizeMb = null
+                        rootfsSizeScanAttempted = false
+                    } else append("Debian installation did not complete successfully (exit " + code + ").")
                     refreshState()
                 }.onFailure { append("Linux setup failed: " + (it.message ?: it.javaClass.simpleName)); refreshState() }
             }
@@ -311,12 +317,31 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private fun refreshState() {
         val installed = runCatching { runner.isDebianInstalled() }.getOrDefault(false)
         val available = runCatching { StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L) }.getOrNull()
+        if (!installed) {
+            measuredRootfsSizeMb = null
+            rootfsSizeScanAttempted = false
+        } else if (!rootfsSizeScanAttempted) {
+            rootfsSizeScanAttempted = true
+            worker.execute {
+                val measured = runCatching { runner.installedSizeMb() }.getOrElse { -1L }
+                main.post {
+                    if (!isFinishing && !isDestroyed) {
+                        measuredRootfsSizeMb = measured
+                        refreshState()
+                    }
+                }
+            }
+        }
         status.text = buildString {
             append(if (installed) "Status: Debian ARM64 Ready" else "Status: Linux environment not installed")
             append("\nRuntime: embedded PRoot · ARM64")
             append("\nStorage: ChatWork private app storage")
             append("\nAvailable storage: " + (available?.let { it.toString() + " MB" } ?: "unavailable"))
-            if (installed) append("\nInstalled environment size: " + runner.installedSizeMb() + " MB")
+            if (installed) append("\nDebian rootfs size: " + when {
+                measuredRootfsSizeMb == null -> "measuring…"
+                measuredRootfsSizeMb!! < 0L -> "unavailable"
+                else -> measuredRootfsSizeMb.toString() + " MB"
+            })
         }
         installButton.text = if (installed) "Linux Environment Installed" else "Download Linux Environment"
         installButton.isEnabled = !installed && !installing
