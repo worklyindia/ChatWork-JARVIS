@@ -52,7 +52,7 @@ internal object PrismSiteCrawler {
         var current = initialUrl
         repeat(MAX_REDIRECTS + 1) { redirect ->
             val uri = URI(current)
-            require(uri.host.equals(allowedHost, true) && uri.scheme.equals(allowedScheme, true) &&
+            require(uri.host?.equals(allowedHost, true) == true && uri.scheme?.equals(allowedScheme, true) == true &&
                 effectivePort(uri) == allowedPort) { "Site Grabber stopped at a cross-origin redirect." }
             require(uri.scheme == "http" || uri.scheme == "https") { "Only HTTP and HTTPS pages are allowed." }
             requirePublicHost(uri.host)
@@ -70,7 +70,7 @@ internal object PrismSiteCrawler {
                     val location = connection.getHeaderField("Location")
                         ?: throw IllegalArgumentException("Site Grabber received a redirect without a destination.")
                     val next = URI(current).resolve(location).normalize()
-                    require(next.host.equals(allowedHost, true) && next.scheme.equals(allowedScheme, true) &&
+                    require(next.host?.equals(allowedHost, true) == true && next.scheme?.equals(allowedScheme, true) == true &&
                         effectivePort(next) == allowedPort && next.userInfo == null) {
                         "Site Grabber blocked a cross-origin or credential-bearing redirect."
                     }
