@@ -1052,8 +1052,10 @@ class JarvisPrismDownloadActivity : Activity() {
                         val downRate = peer.optString("download").toLongOrNull() ?: 0L
                         val upRate = peer.optString("upload").toLongOrNull() ?: 0L
                         val seederLabel = if (peer.optString("seeder").equals("true", true)) " · seeder" else ""
+                        val peerId = peer.optString("peerId").take(10)
+                        val choke = " · choke " + peer.optString("amChoking") + "/" + peer.optString("peerChoking")
                         val peerMap = peer.optString("bitfield").take(12)
-                        address + seederLabel + " ↓" + formatBytes(downRate) + "/s ↑" +
+                        address + " · " + peerId + seederLabel + choke + " ↓" + formatBytes(downRate) + "/s ↑" +
                             formatBytes(upRate) + "/s" + if (peerMap.isNotBlank()) " · pieces $peerMap" else ""
                     }
                 }.getOrDefault(emptyList())
