@@ -61,13 +61,13 @@ class JarvisPrismDownloadActivity : Activity() {
         urlInput = field("https://example.com/file.zip", InputType.TYPE_TEXT_VARIATION_URI)
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
-        connectionsInput = field("Connections: 8 (1–16)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
+        connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
         listOf(urlInput, nameInput, shaInput, connectionsInput).forEach { body.addView(it, fieldParams()) }
         body.addView(button("Start Download") { addDownload() }, buttonParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
-        body.addView(label("Files are saved in ChatWork's app Downloads/ChatWork folder. Byte-range servers use parallel connections; other servers automatically use one connection. Downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
+        body.addView(label("Completed files are saved in Android Downloads/ChatWork. Byte-range servers use up to 32 parallel connections; other servers automatically use one connection. Downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
         setContentView(root)
         loadItems()
         renderQueue()
@@ -84,7 +84,7 @@ class JarvisPrismDownloadActivity : Activity() {
             Toast.makeText(this, "SHA-256 must be 64 hexadecimal characters.", Toast.LENGTH_LONG).show(); return
         }
         val name = nameInput.text.toString().trim().ifBlank { url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" } }
-        val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 16) ?: 8
+        val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: 8
         val item = Item(UUID.randomUUID().toString(), url, name, sha, connections)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
@@ -135,7 +135,7 @@ class JarvisPrismDownloadActivity : Activity() {
             card.addView(label(item.name, 15, primary, true))
             card.addView(label(item.url, 11, secondary, false))
             val state = when (info?.state) {
-                WorkInfo.State.SUCCEEDED -> "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB"
+                WorkInfo.State.SUCCEEDED -> "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · Downloads/ChatWork"
                 WorkInfo.State.RUNNING -> {
                     val total = info.progress.getLong("total", 0L)
                     val done = info.progress.getLong("downloaded", 0L)
