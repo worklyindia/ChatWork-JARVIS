@@ -100,7 +100,7 @@ class JarvisLinuxCommandRunner(context: Context) {
     fun execute(arguments: List<String>, approved: Boolean = false, onOutput: (String) -> Unit = {}): CommandResult {
         JarvisCodingAgentPolicy.validateCommandArguments(arguments)?.let { return CommandResult.Rejected(it) }
         val executable = arguments.firstOrNull()?.substringAfterLast('/')?.lowercase().orEmpty()
-        if (executable in setOf("apt", "apt-get") && arguments.getOrNull(1) in setOf("install", "reinstall")) {
+        if (executable in setOf("apt", "apt-get") && arguments.getOrNull(1)?.let { it in setOf("install", "reinstall") } == true) {
             val packages = arguments.drop(2).filterNot { it.startsWith("-") }.map { it.substringBefore('=') }
             JarvisCodingAgentPolicy.validatePackageInstall(packages)?.let { return CommandResult.Rejected(it) }
         }
