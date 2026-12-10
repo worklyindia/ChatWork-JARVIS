@@ -103,7 +103,7 @@ class SpeechDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(24), dp(12), dp(28)) }
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR")
+        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR", "CODING")
         val categoryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         val categoryScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(categoryStrip) }
         val categoryContainers = linkedMapOf<String, LinearLayout>()
@@ -142,7 +142,11 @@ class SpeechDownloadsActivity : Activity() {
         val ttsSection = section("TTS")
         val aiSection = section("AI")
         val avatarSection = section("AVATAR")
+        val codingSection = section("CODING")
         addInlineAvatarCatalog(avatarSection)
+        codingSection.addView(TextView(this).apply { text = "JARVIS Linux Environment"; textSize = 18f; typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(primary) })
+        codingSection.addView(TextView(this).apply { text = "Download and connect the official Termux companion, then install coding packages such as Python, Git, Node.js, Java, Gradle, Clang and CMake. Termux stays outside the ChatWork APK."; textSize = 13f; setTextColor(secondary); setPadding(0, dp(6), 0, dp(12)) })
+        codingSection.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Open Linux Environment Setup"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, JarvisLinuxEnvironmentActivity::class.java)) } }), JarvisUiStyle.buttonParams(this))
         val wakePhraseLabel = JarvisSettingsStore.read(this).wakeWordPhrase.trim().ifBlank { "JARVIS" }
         addSpeechPack(wakeSection,"$wakePhraseLabel · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
         addSpeechPack(sttSection,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
