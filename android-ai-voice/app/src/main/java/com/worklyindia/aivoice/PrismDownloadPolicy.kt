@@ -6,6 +6,14 @@ internal object PrismDownloadPolicy {
         val length: Long get() = endInclusive - start + 1L
     }
 
+    fun normalizeCategory(value: String): String =
+        value.trim().take(40).ifBlank { "General" }
+
+    fun scheduledAtFromDelayMinutes(delayMinutes: Long, nowMillis: Long = System.currentTimeMillis()): Long {
+        require(delayMinutes in 0L..525600L) { "Schedule delay must be between 0 and 525600 minutes." }
+        return if (delayMinutes == 0L) 0L else Math.addExact(nowMillis, java.util.concurrent.TimeUnit.MINUTES.toMillis(delayMinutes))
+    }
+
     fun segmentRanges(totalBytes: Long, requestedConnections: Int): List<ByteRange> {
         require(totalBytes > 0L) { "Total size must be positive." }
         val count = minOf(requestedConnections.coerceIn(1, 32).toLong(), totalBytes)
