@@ -155,7 +155,7 @@ class JarvisLinuxCodingAgent(
                             Regex("\\b(gradle|gradlew|cmake|make|gcc|clang|javac)\\b").containsMatchIn(it.lowercase())
                     }
                     val testsPassed = completedEvidence.any {
-                        it.startsWith("command-verified:") &&
+                        it.startsWith("command-result:") &&
                             (Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it.lowercase()) || it.lowercase().contains("test"))
                     }
                     val commandPassed = completedEvidence.any {
@@ -207,11 +207,14 @@ class JarvisLinuxCodingAgent(
                     else -> "Review " + input.optString("path")
                 }
                 onProgress("Next coding step: " + summary.take(180))
+                val workspaceState = if (skillId == "linux.exec" || skillId == "linux.review_file") {
+                    runner.workspaceFingerprint()
+                } else ""
                 return JarvisPlannedAction(
                     skillId = skillId,
                     input = inputText,
                     risk = risk,
-                    idempotencyKey = "linux-" + sha256((skillId + "\n" + inputText).toByteArray(Charsets.UTF_8)).take(48),
+                    idempotencyKey = "linux-" + sha256((skillId + "\n" + inputText + "\n" + workspaceState).toByteArray(Charsets.UTF_8)).take(48),
                     retryable = false
                 )
             }
