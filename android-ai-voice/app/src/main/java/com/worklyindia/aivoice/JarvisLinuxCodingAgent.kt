@@ -1,0 +1,248 @@
+package com.worklyindia.aivoice
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
+
+/**
+ * Bounded LLM planner + verified Linux capabilities. Every command is argv-only;
+ * package/network/destructive operations are confirmation-gated by the shared agent loop.
+ */
+class JarvisLinuxCodingAgent(
+    context: Context,
+    private val confirmation: JarvisConfirmationGate,
+    private val onProgress: (String) -> Unit = {},
+    private val onOutput: (String) -> Unit = {}
+) {
+    private val appContext = context.applicationContext
+    private val runner = JarvisLinuxCommandRunner(appContext)
+
+    fun run(request: String): JarvisAgentReport {
+        require(request.isNotBlank()) { "Describe the coding task first." }
+        require(request.length <= 2_000) { "Coding task is too long; keep it under 2,000 characters." }
+        check(runner.isDebianInstalled()) { "Install Debian in ChatWork before starting a coding task." }
+        check(JarvisApiStore.entries(appContext).isNotEmpty()) {
+            "Add a cloud AI provider in JARVIS AI API Manager before starting the Coding Agent."
+        }
+
+        val capabilities = setOf("linux.runtime", "linux.workspace")
+        val catalog = JarvisSkillRegistry().apply {
+            register(JarvisSkillDescriptor(
+                id = "linux.exec",
+                version = 1,
+                description = "Execute one bounded Linux program with a direct argv list inside the Debian container.",
+                requiredCapabilities = setOf("linux.runtime"),
+                risk = JarvisSkillRisk.REVERSIBLE,
+                requiresConfirmation = false
+            ))
+            register(JarvisSkillDescriptor(
+                id = "linux.write_file",
+                version = 1,
+                description = "Create or append a file only inside /root/chatwork-workspace.",
+                requiredCapabilities = setOf("linux.workspace"),
+                risk = JarvisSkillRisk.REVERSIBLE,
+                requiresConfirmation = false
+            ))
+            register(JarvisSkillDescriptor(
+                id = "linux.review_file",
+                version = 1,
+                description = "Read a bounded chunk of a file from the private coding workspace.",
+                requiredCapabilities = setOf("linux.workspace"),
+                risk = JarvisSkillRisk.READ_ONLY,
+                requiresConfirmation = false
+            ))
+        }
+
+        val executor = JarvisSkillHandlerRegistry(catalog, { capabilities }, confirmation)
+        executor.bind("linux.write_file", object : JarvisSkillHandlerRegistry.Handler {
+            override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
+                val json = JSONObject(input)
+                val path = json.getString("path")
+                val content = json.getString("content")
+                val append = json.optBoolean("append", false)
+                val bytes = content.toByteArray(Charsets.UTF_8)
+                val file = runner.writeWorkspaceFile(path, bytes, append)
+                val digest = sha256(bytes)
+                return JarvisSkillHandlerRegistry.Execution(
+                    accepted = true,
+                    detail = "file-written:" + path + " bytes=" + bytes.size + " sha256=" + digest
+                )
+            }
+
+            override fun verify(input: String, execution: JarvisSkillHandlerRegistry.Execution): JarvisSkillHandlerRegistry.Evidence {
+                if (!execution.accepted) return JarvisSkillHandlerRegistry.Evidence(false, execution.detail)
+                val json = JSONObject(input)
+                val ok = runner.workspaceFileEndsWith(
+                    json.getString("path"),
+                    json.getString("content").toByteArray(Charsets.UTF_8)
+                )
+                return JarvisSkillHandlerRegistry.Evidence(
+                    ok,
+                    if (ok) execution.detail else "Workspace write could not be read back."
+                )
+            }
+        })
+
+        executor.bind("linux.review_file", object : JarvisSkillHandlerRegistry.Handler {
+            override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
+                val json = JSONObject(input)
+                val path = json.getString("path")
+                val offset = json.optInt("offset", 0)
+                val chunk = runner.readWorkspaceFile(path, offset, 350)
+                val preview = String(chunk, Charsets.UTF_8)
+                return JarvisSkillHandlerRegistry.Execution(
+                    accepted = true,
+                    detail = "file-reviewed:" + path + "@" + offset + "\n" + preview
+                )
+            }
+
+            override fun verify(input: String, execution: JarvisSkillHandlerRegistry.Execution) =
+                JarvisSkillHandlerRegistry.Evidence(execution.accepted, execution.detail)
+        })
+
+        executor.bind("linux.exec", object : JarvisSkillHandlerRegistry.Handler {
+            override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
+                val json = JSONObject(input)
+                val array = json.optJSONArray("args") ?: error("linux.exec requires an args array.")
+                val args = (0 until array.length()).map { array.getString(it) }
+                // JarvisAgentLoop has already required explicit approval for any command
+                // classified as sensitive by the same local policy used by the runner.
+                return when (val result = runner.execute(args, approved = true, onOutput = onOutput)) {
+                    is JarvisLinuxCommandRunner.CommandResult.Completed -> {
+                        val report = result.report
+                        JarvisSkillHandlerRegistry.Execution(
+                            accepted = report.exitCode == 0,
+                            detail = "command-verified: " + args.joinToString(" ") +
+                                " exit=" + report.exitCode + " output=" + report.output.take(220),
+                            sideEffectMayHaveOccurred = true
+                        )
+                    }
+                    is JarvisLinuxCommandRunner.CommandResult.NeedsConfirmation ->
+                        JarvisSkillHandlerRegistry.Execution(false, result.reason)
+                    is JarvisLinuxCommandRunner.CommandResult.Rejected ->
+                        JarvisSkillHandlerRegistry.Execution(false, result.reason)
+                }
+            }
+
+            override fun verify(input: String, execution: JarvisSkillHandlerRegistry.Execution) =
+                JarvisSkillHandlerRegistry.Evidence(
+                    execution.accepted && execution.detail.contains("exit=0"),
+                    execution.detail
+                )
+        })
+
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                val prompt = buildPlannerPrompt(userRequest, completedEvidence)
+                val raw = JarvisApiStore.generateReply(appContext, prompt)
+                val json = parseJsonObject(raw)
+                if (json.optBoolean("done", false)) {
+                    val lower = userRequest.lowercase()
+                    val androidTask = lower.contains("android") || lower.contains("apk")
+                    val buildRequired = androidTask || Regex("\\b(build|compile|gradle)\\b").containsMatchIn(lower)
+                    val testsRequired = androidTask || Regex("\\b(test|tests|testing)\\b").containsMatchIn(lower)
+                    val wroteFiles = completedEvidence.any { it.startsWith("file-written:") }
+                    val reviewedFiles = completedEvidence.any { it.startsWith("file-reviewed:") }
+                    val buildPassed = completedEvidence.any {
+                        it.startsWith("command-verified:") &&
+                            Regex("\\b(gradle|gradlew|cmake|make|gcc|clang|javac)\\b").containsMatchIn(it)
+                    }
+                    val testsPassed = completedEvidence.any {
+                        it.startsWith("command-verified:") &&
+                            Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it)
+                    }
+                    val kind = when {
+                        androidTask -> JarvisCodingTaskKind.ANDROID_APP
+                        lower.contains("website") || lower.contains("web app") -> JarvisCodingTaskKind.WEBSITE
+                        else -> JarvisCodingTaskKind.CODE
+                    }
+                    val verification = JarvisCodingVerification(
+                        changedFilesReviewed = wroteFiles && reviewedFiles,
+                        buildRequired = buildRequired,
+                        buildPassed = buildPassed,
+                        testsRequired = testsRequired,
+                        testsPassed = testsPassed
+                    )
+                    check(JarvisCodingAgentPolicy.canDeclareComplete(kind, verification)) {
+                        "Completion blocked: write and review changed files, and pass every required build/test command first."
+                    }
+                    onProgress("JARVIS verification gates passed.")
+                    return null
+                }
+
+                val skillId = json.optString("skill")
+                val input = json.optJSONObject("input") ?: error("Planner response is missing the input object.")
+                val inputText = input.toString()
+                require(inputText.length <= 4_000) {
+                    "Planner action is too large. Split file writes into smaller chunks."
+                }
+                val risk = when (skillId) {
+                    "linux.exec" -> {
+                        val argsArray = input.optJSONArray("args") ?: error("linux.exec requires an args array.")
+                        val args = (0 until argsArray.length()).map { argsArray.getString(it) }
+                        if (JarvisCodingAgentPolicy.commandNeedsConfirmation(args)) JarvisActionRisk.SENSITIVE
+                        else JarvisActionRisk.REVERSIBLE
+                    }
+                    "linux.write_file" -> JarvisActionRisk.REVERSIBLE
+                    "linux.review_file" -> JarvisActionRisk.READ_ONLY
+                    else -> error("Planner requested an unregistered Linux skill.")
+                }
+                val summary = when (skillId) {
+                    "linux.exec" -> input.optJSONArray("args")?.let { args ->
+                        (0 until args.length()).joinToString(" ") { args.optString(it) }
+                    } ?: "Linux command"
+                    "linux.write_file" -> "Write " + input.optString("path")
+                    else -> "Review " + input.optString("path")
+                }
+                onProgress("Next coding step: " + summary.take(180))
+                return JarvisPlannedAction(
+                    skillId = skillId,
+                    input = inputText,
+                    risk = risk,
+                    idempotencyKey = "linux-" + UUID.randomUUID(),
+                    retryable = false
+                )
+            }
+        }
+
+        return JarvisAgentLoop(
+            registry = catalog,
+            planner = planner,
+            executor = executor,
+            confirmation = confirmation,
+            maxActions = 18
+        ).run(
+            userRequest = request,
+            maxDurationMs = 15 * 60 * 1000L
+        )
+    }
+
+    private fun buildPlannerPrompt(request: String, evidence: List<String>): String = buildString {
+        append("You are the coding agent inside ChatWork JARVIS. Work only inside /root/chatwork-workspace in the Debian container. ")
+        append("Choose exactly one next action and return one JSON object only. No Markdown fences or explanations. ")
+        append("Allowed schema: {\"done\":false,\"skill\":\"linux.write_file|linux.review_file|linux.exec\",\"input\":{...}} ")
+        append("or {\"done\":true}. linux.write_file input: {\"path\":\"relative/path\",\"content\":\"text chunk\",\"append\":false}. ")
+        append("Keep each file content chunk below 2,700 characters; use append=true for later chunks of the same file. ")
+        append("linux.review_file input: {\"path\":\"relative/path\",\"offset\":0}. Review every file you changed in 350-byte chunks. ")
+        append("linux.exec input: {\"args\":[\"program\",\"arg1\"]}; use direct argv, never construct shell strings or bash -c. ")
+        append("Use python3, git, node, Java, Gradle and build tools only if installed. Package installation, network, publishing, shell and destructive commands require user approval. ")
+        append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
+        append("\nUSER TASK:\n").append(request.take(2_000))
+        append("\nVERIFIED ACTION EVIDENCE:\n")
+        completedEvidence.takeLast(10).forEach { append("- ").append(it.take(450)).append('\n') }
+        append("\nReturn exactly one next action JSON object.")
+    }
+
+    private fun parseJsonObject(raw: String): JSONObject {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        require(start >= 0 && end > start) { "AI planner did not return a JSON action." }
+        return JSONObject(raw.substring(start, end + 1))
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
