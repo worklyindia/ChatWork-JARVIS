@@ -71,7 +71,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
-        urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · magnet link", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -85,6 +85,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(ftpPasswordInput, fieldParams())
         body.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
         body.addView(button("Clear FTP/FTPS Credentials for Host") { clearFtpCredentials() }, buttonParams())
+        body.addView(button("Install Torrent Engine · aria2") { installTorrentEngine() }, buttonParams())
         body.addView(hfRepoInput, fieldParams())
         body.addView(hfTokenInput, fieldParams())
         body.addView(button("Save Hugging Face Token Securely") { saveHuggingFaceToken() }, buttonParams())
@@ -176,6 +177,33 @@ class JarvisPrismDownloadActivity : Activity() {
                         Toast.makeText(this, "Model selected. Tap Browse Hugging Face Model Files.", Toast.LENGTH_LONG).show()
                     }
                     .setNegativeButton("Cancel", null).show()
+            }
+        }
+    }
+
+    private fun installTorrentEngine() {
+        val runner = JarvisLinuxCommandRunner(this)
+        if (!runner.isDebianInstalled()) {
+            Toast.makeText(this, "Install Debian ARM64 first from Download Models > CODING.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Installing aria2 torrent engine inside ChatWork…", Toast.LENGTH_LONG).show()
+        executor.execute {
+            val result = runCatching {
+                runner.installPackages(
+                    listOf("aria2", "zip"),
+                    approved = true,
+                    cancellation = JarvisAgentCancellation { Thread.currentThread().isInterrupted },
+                    onOutput = { chunk -> runOnUiThread { destinationLabel.text = chunk.trim().takeLast(180) } }
+                )
+            }
+            runOnUiThread {
+                result.onSuccess {
+                    destinationLabel.text = destinationDescription()
+                    Toast.makeText(this, "Torrent engine installed in ChatWork.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    Toast.makeText(this, it.message ?: "Could not install torrent engine.", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -283,7 +311,10 @@ class JarvisPrismDownloadActivity : Activity() {
         if (sha.isNotBlank() && !sha.matches(Regex("[a-f0-9]{64}"))) {
             Toast.makeText(this, "SHA-256 must be 64 hexadecimal characters.", Toast.LENGTH_LONG).show(); return
         }
-        val name = nameInput.text.toString().trim().ifBlank { url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" } }
+        val name = nameInput.text.toString().trim().ifBlank {
+            if (url.startsWith("magnet:", true)) "torrent-download.zip"
+            else url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" }
+        }
         val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: 8
         val speedLimit = speedLimitInput.text.toString().toLongOrNull() ?: 0L
         if (speedLimit < 0L || speedLimit > 102400L) {
@@ -295,9 +326,16 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun enqueue(item: Item) {
+        val isTorrent = item.url.startsWith("magnet:", true)
         val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
-        val data = if (isFtp) {
-            Data.Builder()
+        val data = when {
+            isTorrent -> Data.Builder()
+                .putString(PrismTorrentDownloadWorker.KEY_ID, item.id)
+                .putString(PrismTorrentDownloadWorker.KEY_URL, item.url)
+                .putString(PrismTorrentDownloadWorker.KEY_NAME, item.name)
+                .putString(PrismTorrentDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
+                .build()
+            isFtp -> Data.Builder()
                 .putString(PrismFtpDownloadWorker.KEY_ID, item.id)
                 .putString(PrismFtpDownloadWorker.KEY_URL, item.url)
                 .putString(PrismFtpDownloadWorker.KEY_NAME, item.name)
@@ -305,8 +343,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putLong(PrismFtpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
                 .putString(PrismFtpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
                 .build()
-        } else {
-            Data.Builder()
+            else -> Data.Builder()
                 .putString(PrismHttpDownloadWorker.KEY_ID, item.id)
                 .putString(PrismHttpDownloadWorker.KEY_URL, item.url)
                 .putString(PrismHttpDownloadWorker.KEY_NAME, item.name)
@@ -319,11 +356,12 @@ class JarvisPrismDownloadActivity : Activity() {
         val constraints = Constraints.Builder().setRequiredNetworkType(
             if (item.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         ).build()
-        val request = if (isFtp) {
-            OneTimeWorkRequestBuilder<PrismFtpDownloadWorker>()
+        val request = when {
+            isTorrent -> OneTimeWorkRequestBuilder<PrismTorrentDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
-        } else {
-            OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
+            isFtp -> OneTimeWorkRequestBuilder<PrismFtpDownloadWorker>()
+                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
+            else -> OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
         }
         WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
