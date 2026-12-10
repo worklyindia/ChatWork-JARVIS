@@ -42,6 +42,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file", val videoQuality: String = "best", val subtitleLanguages: String = "en,hi", val downloadSubtitles: Boolean = false, val category: String = "General", val scheduledAt: Long = 0L, val createdAt: Long = System.currentTimeMillis(), val keepInList: Boolean = false)
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
+    private val completedLocationChecks = mutableMapOf<String, Pair<Long, Boolean>>()
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private var dark = false
@@ -893,12 +894,18 @@ class JarvisPrismDownloadActivity : Activity() {
 
     private fun completedLocationExists(location: String): Boolean {
         if (location.isBlank()) return false
+        val now = SystemClock.elapsedRealtime()
+        completedLocationChecks[location]?.let { cached ->
+            if (now - cached.first < 30_000L) return cached.second
+        }
         val uri = Uri.parse(location)
-        return if (uri.scheme.equals("content", true)) {
+        val exists = if (uri.scheme.equals("content", true)) {
             runCatching { contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
         } else {
             runCatching { File(location).isFile }.getOrDefault(false)
         }
+        completedLocationChecks[location] = now to exists
+        return exists
     }
 
     private fun downloadAgain(item: Item) {
