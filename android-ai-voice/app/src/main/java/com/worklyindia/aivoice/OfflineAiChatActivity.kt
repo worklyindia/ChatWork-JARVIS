@@ -865,6 +865,15 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     private fun restoreDeveloperAgentHistory() {
         val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+        val interruptedPrompt = prefs.getString("active_task_prompt", "").orEmpty()
+        if (interruptedPrompt.isNotBlank()) {
+            addMessage(interruptedPrompt, true)
+            addMessage(
+                "Developer Agent progress restored from local history. The previous app process ended before this task could be confirmed complete; review the saved steps before starting it again.",
+                fromUser = false,
+                showAssistantActions = false
+            )
+        }
         prefs.getString("events", "").orEmpty().lineSequence()
             .filter { it.isNotBlank() }.takeLast(120)
             .forEach { addDeveloperAgentEvent(it, persist = false) }
@@ -1009,6 +1018,10 @@ class OfflineAiChatActivity : ComponentActivity() {
         val codingTask = isCodingTaskPrompt(prompt)
         val codingStopSignal = if (codingTask) AtomicBoolean(false) else null
         activeCodingStopSignal = codingStopSignal
+        if (codingTask) {
+            getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                .edit().putString("active_task_prompt", prompt).apply()
+        }
         aiReplyRunning = true
         if (codingTask) {
             addMessage(
@@ -1194,6 +1207,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                         attachedDocumentName = null
                         composerHint.text = if (thinkMode) "✦ Think harder enabled  ·  On-device AI" else "●  On-device AI  ·  Fast & private"
                     }
+                }
+                if (codingTask) {
+                    getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                        .edit().remove("active_task_prompt").apply()
                 }
                 replaceThinking(answer)
                 activeReplyThread = null
