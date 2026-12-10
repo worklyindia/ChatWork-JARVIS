@@ -223,7 +223,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                             val n = input.read(buffer); if (n < 0) break
                             throttle.await(n.toLong())
                             out.write(buffer, 0, n); current += n
-                            setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+                            reportProgress(current, total)
                         }
                     }
                 }
@@ -236,7 +236,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                             val n = input.read(buffer); if (n < 0) break
                             throttle.await(n.toLong())
                             out.write(buffer, 0, n); current += n
-                            setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+                            reportProgress(current, total)
                         }
                     }
                 }
@@ -271,7 +271,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     }
 
     private fun reportProgress(current: Long, total: Long) {
-        setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+        reportProgress(current, total)
         if (activeNotificationId != 0) {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(activeNotificationId, notification(activeNotificationName, current, total))
