@@ -12,12 +12,13 @@ internal data class PrismDownloadRecord(
     val sha256: String,
     val connections: Int,
     val speedLimitKbps: Long,
-    val wifiOnly: Boolean
+    val wifiOnly: Boolean,
+    val downloadType: String = "file"
 )
 
 /** Durable SQLite metadata store for the in-app download queue. */
 internal class PrismDownloadDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 2) {
+    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -30,6 +31,7 @@ internal class PrismDownloadDatabase(context: Context) :
                 connections INTEGER NOT NULL DEFAULT 8,
                 speed_limit_kbps INTEGER NOT NULL DEFAULT 0,
                 wifi_only INTEGER NOT NULL DEFAULT 1,
+                download_type TEXT NOT NULL DEFAULT 'file',
                 created_at INTEGER NOT NULL
             )
             """.trimIndent()
@@ -40,19 +42,23 @@ internal class PrismDownloadDatabase(context: Context) :
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE downloads ADD COLUMN wifi_only INTEGER NOT NULL DEFAULT 1")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE downloads ADD COLUMN download_type TEXT NOT NULL DEFAULT 'file'")
+        }
     }
 
     fun loadAll(): List<PrismDownloadRecord> {
         val rows = mutableListOf<PrismDownloadRecord>()
         readableDatabase.query(
             "downloads",
-            arrayOf("id", "url", "name", "sha256", "connections", "speed_limit_kbps", "wifi_only"),
+            arrayOf("id", "url", "name", "sha256", "connections", "speed_limit_kbps", "wifi_only", "download_type"),
             null, null, null, null, "created_at DESC"
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 rows += PrismDownloadRecord(
                     cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                    cursor.getString(3), cursor.getInt(4), cursor.getLong(5), cursor.getInt(6) != 0
+                    cursor.getString(3), cursor.getInt(4), cursor.getLong(5), cursor.getInt(6) != 0,
+                    cursor.getString(7)
                 )
             }
         }
@@ -74,6 +80,7 @@ internal class PrismDownloadDatabase(context: Context) :
                     put("connections", record.connections.coerceIn(1, 32))
                     put("speed_limit_kbps", record.speedLimitKbps.coerceIn(0L, 102400L))
                     put("wifi_only", if (record.wifiOnly) 1 else 0)
+                    put("download_type", record.downloadType.takeIf { it in setOf("file", "video", "audio") } ?: "file")
                     put("created_at", newestFirst - index)
                 }
                 db.insertOrThrow("downloads", null, values)
