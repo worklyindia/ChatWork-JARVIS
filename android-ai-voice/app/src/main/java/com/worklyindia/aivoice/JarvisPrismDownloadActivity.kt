@@ -60,7 +60,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
-        urlInput = field("https://example.com/file.zip", InputType.TYPE_TEXT_VARIATION_URI)
+        urlInput = field("https://example.com/file.zip", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
