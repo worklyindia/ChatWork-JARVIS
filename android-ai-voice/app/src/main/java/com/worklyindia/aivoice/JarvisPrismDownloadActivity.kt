@@ -327,19 +327,19 @@ class JarvisPrismDownloadActivity : Activity() {
                     return@runOnUiThread
                 }
                 if (crawl.links.isEmpty()) {
-                    Toast.makeText(this, "Scanned \${crawl.pagesScanned} page(s); no supported download links were found.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Scanned ${crawl.pagesScanned} page(s); no supported download links were found.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
                 val checked = BooleanArray(crawl.links.size)
                 val labels = crawl.links.map { link -> link.label + "\n" + link.url }.toTypedArray()
                 AlertDialog.Builder(this)
-                    .setTitle("Review \${crawl.links.size} links · \${crawl.pagesScanned} pages scanned")
+                    .setTitle("Review ${crawl.links.size} links · ${crawl.pagesScanned} pages scanned")
                     .setMultiChoiceItems(labels, checked) { _, index, selected -> checked[index] = selected }
                     .setPositiveButton("Add selected") { _, _ ->
                         val chosen = crawl.links.filterIndexed { index, _ -> checked[index] }
                         val existing = batchUrlsInput.text.toString().lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
                         batchUrlsInput.setText((existing + chosen.map { it.url }).distinct().take(50).joinToString("\n"))
-                        Toast.makeText(this, "Added \${chosen.size} link(s) to batch review. Downloads have not started.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Added ${chosen.size} link(s) to batch review. Downloads have not started.", Toast.LENGTH_LONG).show()
                     }
                     .setNegativeButton("Cancel", null)
                     .show()
@@ -1159,13 +1159,13 @@ class JarvisPrismDownloadActivity : Activity() {
         val labels = history.map { row ->
             val kind = row.downloadType.uppercase(java.util.Locale.ROOT)
             val size = if (row.bytes > 0L) formatBytes(row.bytes) else "Size unavailable"
-            "$kind · \${row.name}\n$size · \${formatter.format(java.util.Date(row.completedAt))}"
+            "$kind · ${row.name}\n$size · ${formatter.format(java.util.Date(row.completedAt))}"
         }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Download History · \${history.size}")
+        AlertDialog.Builder(this).setTitle("Download History · ${history.size}")
             .setItems(labels) { _, index ->
                 val row = history[index]
                 AlertDialog.Builder(this).setTitle(row.name)
-                    .setMessage("Type: \${row.downloadType}\nSize: \${if (row.bytes > 0L) formatBytes(row.bytes) else "Unknown"}\nCompleted: \${formatter.format(java.util.Date(row.completedAt))}\nSource: \${row.url}\nSaved to: \${row.location}")
+                    .setMessage("Type: ${row.downloadType}\nSize: ${if (row.bytes > 0L) formatBytes(row.bytes) else "Unknown"}\nCompleted: ${formatter.format(java.util.Date(row.completedAt))}\nSource: ${row.url}\nSaved to: ${row.location}")
                     .setPositiveButton("Open") { _, _ ->
                         if (row.location.isNotBlank()) openCompletedDownload(row.location, row.name)
                         else Toast.makeText(this, "Saved file location is unavailable.", Toast.LENGTH_SHORT).show()
