@@ -848,6 +848,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (JarvisApiStore.entries(applicationContext).isEmpty()) {
             return "Developer Agent ko planning ke liye configured cloud AI provider chahiye. JARVIS AI API Manager mein provider configure karke dobara try karein."
         }
+        onProgress("Task plan · [ ] Understand requirements and inspect workspace · [ ] Create/update project files · [ ] Run relevant tests/build · [ ] Fix failures · [ ] Review final output")
         val report = JarvisLinuxCodingAgent(
             context = applicationContext,
             confirmation = object : JarvisConfirmationGate {
