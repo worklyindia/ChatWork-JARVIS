@@ -159,7 +159,7 @@ class JarvisLinuxCodingAgent(
                             (Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it.lowercase()) || it.lowercase().contains("test"))
                     }
                     val commandPassed = completedEvidence.any {
-                        it.startsWith("command-verified:") && it.contains("exit=0")
+                        it.startsWith("command-result:") && it.contains("exit=0")
                     }
                     val kind = when {
                         androidTask -> JarvisCodingTaskKind.ANDROID_APP
