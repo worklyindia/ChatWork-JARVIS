@@ -15,7 +15,9 @@ import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.FileAlreadyExistsException
@@ -58,13 +60,23 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val part = File(folder, id + ".part")
         val checkpoints = File(folder, id + ".segments")
         val destination = File(folder, name)
+        val hlsCheckpoint = File(folder, id + ".hls")
         val active = ConcurrentHashMap.newKeySet<HttpURLConnection>()
         return try {
             ensureChannel()
             setForegroundAsync(ForegroundInfo(activeNotificationId, notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
-            val probe = probe(url, active)
             val throttle = TransferThrottle(speedLimitKbps * 1024L)
-            if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
+            val isHls = rawUrl.substringBefore('?').substringBefore('#').endsWith(".m3u8", true) ||
+                rawUrl.substringBefore('?').substringBefore('#').endsWith(".m3u", true)
+            val finalName = if (isHls) {
+                val extension = downloadHls(url, part, hlsCheckpoint, active, throttle)
+                if (name.substringAfterLast('.', "").equals("m3u8", true) ||
+                    name.substringAfterLast('.', "").equals("m3u", true)) {
+                    name.substringBeforeLast('.') + extension
+                } else name
+            } else {
+                val probe = probe(url, active)
+                if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
                 try {
                     segmented(url, part, checkpoints, probe, connections, active, throttle)
                 } catch (t: Throwable) {
@@ -74,8 +86,10 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                         sequential(url, part, probe, active, throttle)
                     } else throw t
                 }
-            } else {
-                sequential(url, part, probe, active, throttle)
+                } else {
+                    sequential(url, part, probe, active, throttle)
+                }
+                name
             }
             check(!isStopped) { "Download stopped." }
             if (checksum.isNotBlank()) {
@@ -86,14 +100,168 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             }
             val finalBytes = part.length()
             val selectedTree = inputData.getString(KEY_DESTINATION_TREE_URI)
-            val savedLocation = publishToDownloads(part, name, destination, selectedTree)
+            val savedLocation = publishToDownloads(part, finalName, File(folder, finalName), selectedTree)
             checkpoints.delete()
+            hlsCheckpoint.delete()
             Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).build())
         } catch (t: Throwable) {
             if (isStopped || generateSequence(t) { it.cause }.any { it is InterruptedException || it is java.io.IOException }) Result.retry()
             else Result.failure(Data.Builder().putString("error", t.message ?: "Download failed.").build())
         } finally {
             active.forEach { runCatching { it.disconnect() } }
+        }
+    }
+
+    private fun downloadHls(
+        url: URL,
+        part: File,
+        checkpoint: File,
+        active: MutableSet<HttpURLConnection>,
+        throttle: TransferThrottle
+    ): String {
+        var manifestUrl = url
+        var fetched = fetchHlsPlaylist(manifestUrl, active)
+        var playlist = PrismHlsParser.parse(fetched.first, fetched.second.toString())
+        var redirects = 0
+        while (playlist.isMaster && redirects++ < 3) {
+            manifestUrl = URL(playlist.variants.first().uri.toString())
+            fetched = fetchHlsPlaylist(manifestUrl, active)
+            playlist = PrismHlsParser.parse(fetched.first, fetched.second.toString())
+        }
+        check(!playlist.isMaster && playlist.isVod) { "HLS master playlist nesting is too deep." }
+        val resources = listOfNotNull(playlist.initSegment) + playlist.segments
+        check(resources.size <= PrismHlsParser.MAX_SEGMENTS + 1) { "HLS playlist contains too many segments." }
+        resources.forEach { resource ->
+            check(PrismDownloadPolicy.isSupportedHttpUrl(resource.toString())) {
+                "HLS playlist contains an unsupported segment URL."
+            }
+        }
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((manifestUrl.toString() + "\n" + fetched.first).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val state = Properties()
+        if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { state.load(it) } }
+        val hasCheckpoint = checkpoint.isFile && checkpoint.length() > 0L
+        val savedBytes = state.getProperty("bytes")?.toLongOrNull() ?: -1L
+        val nextSegment = state.getProperty("next_segment")?.toIntOrNull() ?: 0
+        if (!hasCheckpoint || state.getProperty("fingerprint") != fingerprint ||
+            savedBytes < 0L || part.length() != savedBytes ||
+            nextSegment !in 0..playlist.segments.size
+        ) {
+            part.delete()
+            checkpoint.delete()
+            state.clear()
+            state.setProperty("fingerprint", fingerprint)
+            state.setProperty("next_segment", "0")
+            state.setProperty("bytes", "0")
+            state.setProperty("init_done", "false")
+            checkpoint.outputStream().use { state.store(it, "ChatWork HLS checkpoints") }
+        }
+        var written = part.length()
+        if (playlist.initSegment != null && state.getProperty("init_done") != "true") {
+            written += streamHlsResource(playlist.initSegment, part, true, active, throttle, written)
+            state.setProperty("init_done", "true")
+            state.setProperty("bytes", written.toString())
+            checkpoint.outputStream().use { state.store(it, "ChatWork HLS checkpoints") }
+            reportProgress(written, 0L)
+        }
+        var index = state.getProperty("next_segment")?.toIntOrNull() ?: 0
+        while (index < playlist.segments.size) {
+            check(!isStopped) { "HLS download paused." }
+            written += streamHlsResource(playlist.segments[index], part, true, active, throttle, written)
+            index++
+            state.setProperty("next_segment", index.toString())
+            state.setProperty("bytes", written.toString())
+            checkpoint.outputStream().use { state.store(it, "ChatWork HLS checkpoints") }
+            reportProgress(written, 0L)
+        }
+        check(!isStopped && written > 0L && part.length() == written) { "HLS download is incomplete." }
+        return if (playlist.initSegment != null) ".mp4" else ".ts"
+    }
+
+    private fun fetchHlsPlaylist(
+        url: URL,
+        active: MutableSet<HttpURLConnection>
+    ): Pair<String, URL> {
+        val connection = url.openConnection() as HttpURLConnection
+        active.add(connection)
+        try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/vnd.apple.mpegurl, application/x-mpegURL, */*")
+            connection.setRequestProperty("User-Agent", "ChatWork-Android")
+            connection.connectTimeout = 20000
+            connection.readTimeout = 30000
+            val status = connection.responseCode
+            if (PrismDownloadPolicy.isTransientHttpStatus(status)) {
+                throw java.io.IOException("Temporary HLS HTTP $status")
+            }
+            check(status == HttpURLConnection.HTTP_OK) { "HLS playlist returned HTTP $status." }
+            val length = connection.getHeaderFieldLong("Content-Length", -1L)
+            check(length <= PrismHlsParser.MAX_PLAYLIST_CHARS) { "HLS playlist exceeds the 4 MB safety limit." }
+            val output = ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    check(output.size().toLong() + count <= PrismHlsParser.MAX_PLAYLIST_CHARS) {
+                        "HLS playlist exceeds the 4 MB safety limit."
+                    }
+                    output.write(buffer, 0, count)
+                }
+            }
+            return output.toString(Charsets.UTF_8.name()) to URL(connection.url.toString())
+        } finally {
+            active.remove(connection)
+            connection.disconnect()
+        }
+    }
+
+    private fun streamHlsResource(
+        url: java.net.URI,
+        part: File,
+        append: Boolean,
+        active: MutableSet<HttpURLConnection>,
+        throttle: TransferThrottle,
+        alreadyWritten: Long
+    ): Long {
+        val connection = URL(url.toString()).openConnection() as HttpURLConnection
+        active.add(connection)
+        try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("User-Agent", "ChatWork-Android")
+            connection.connectTimeout = 20000
+            connection.readTimeout = 60000
+            val status = connection.responseCode
+            if (PrismDownloadPolicy.isTransientHttpStatus(status)) {
+                throw java.io.IOException("Temporary HLS segment HTTP $status")
+            }
+            check(status == HttpURLConnection.HTTP_OK) { "HLS segment returned HTTP $status." }
+            val declared = connection.getHeaderFieldLong("Content-Length", -1L)
+            check(declared <= MAX_HLS_SEGMENT_BYTES) { "HLS segment exceeds the 2 GB safety limit." }
+            var countWritten = 0L
+            FileOutputStream(part, append).buffered(128 * 1024).use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(throttle.bufferSize)
+                    while (true) {
+                        check(!isStopped) { "HLS download paused." }
+                        throttle.await(buffer.size.toLong())
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        countWritten += count
+                        check(countWritten <= MAX_HLS_SEGMENT_BYTES &&
+                            alreadyWritten + countWritten <= MAX_HLS_TOTAL_BYTES) {
+                            "HLS download exceeds the configured safety limit."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            return countWritten
+        } finally {
+            active.remove(connection)
+            connection.disconnect()
         }
     }
 
@@ -457,5 +625,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         const val KEY_CONNECTIONS = "download_connections"
         const val KEY_SPEED_LIMIT_KBPS = "download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "download_destination_tree_uri"
+        private const val MAX_HLS_SEGMENT_BYTES = 2L * 1024L * 1024L * 1024L
+        private const val MAX_HLS_TOTAL_BYTES = 16L * 1024L * 1024L * 1024L
     }
 }
