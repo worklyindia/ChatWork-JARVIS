@@ -44,7 +44,7 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
         val secure = parsed.scheme.equals("ftps", true)
         if (!secure && !parsed.scheme.equals("ftp", true)) return Result.failure()
         val host = parsed.host?.takeIf { it.isNotBlank() } ?: return Result.failure()
-        if (parsed.rawQuery != null || parsed.rawFragment != null) return Result.failure()
+        if (parsed.rawUserInfo != null || parsed.rawQuery != null || parsed.rawFragment != null) return Result.failure()
         val remotePath = URLDecoder.decode(parsed.rawPath.orEmpty().replace("+", "%2B"), "UTF-8")
         if (remotePath.isBlank() || remotePath == "/" ||
             remotePath.any { it.code < 32 || it.code == 127 }) return Result.failure()
