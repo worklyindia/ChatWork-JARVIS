@@ -79,11 +79,11 @@ class JarvisLinuxCommandRunner(context: Context) {
         check(link.exists()) { "Could not link embedded Linux executable: " + command }
     }
 
-    fun installDebian(onOutput: (String) -> Unit): Int {
+    fun installDebian(onOutput: (String) -> Unit, cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER): Int {
         prepareRuntime()
         val session = ProotLauncher(host).runCommand(listOf("install", "debian", "--override-alias", "debian"))
             ?: error("Could not start the embedded PRoot installer.")
-        val report = consume(session, onOutput)
+        val report = consume(session, onOutput, cancellation)
         check(report.exitCode == 0 && isDebianInstalled()) {
             "Debian install did not pass post-install verification (exit " + report.exitCode + "). " + report.output.take(500)
         }
@@ -116,16 +116,16 @@ class JarvisLinuxCommandRunner(context: Context) {
         return CommandResult.Completed(consume(session, onOutput, cancellation))
     }
 
-    fun installPackages(packages: List<String>, approved: Boolean, onOutput: (String) -> Unit = {}): CommandReport {
+    fun installPackages(packages: List<String>, approved: Boolean, cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER, onOutput: (String) -> Unit = {}): CommandReport {
         JarvisCodingAgentPolicy.validatePackageInstall(packages)?.let { throw IllegalArgumentException(it) }
         check(approved && JarvisCodingAgentPolicy.packageInstallNeedsConfirmation()) {
             "User confirmation is required before installing Linux packages."
         }
-        val update = execute(listOf("apt-get", "update"), approved = true, onOutput = onOutput)
+        val update = execute(listOf("apt-get", "update"), approved = true, cancellation = cancellation, onOutput = onOutput)
         val updateReport = (update as? CommandResult.Completed)?.report
             ?: error((update as? CommandResult.Rejected)?.reason ?: (update as? CommandResult.NeedsConfirmation)?.reason ?: "apt-get update failed.")
         check(updateReport.exitCode == 0) { "apt-get update failed with exit code " + updateReport.exitCode + "." }
-        val install = execute(listOf("apt-get", "install", "-y") + packages, approved = true, onOutput = onOutput)
+        val install = execute(listOf("apt-get", "install", "-y") + packages, approved = true, cancellation = cancellation, onOutput = onOutput)
         val report = (install as? CommandResult.Completed)?.report
             ?: error((install as? CommandResult.Rejected)?.reason ?: (install as? CommandResult.NeedsConfirmation)?.reason ?: "Package installation failed.")
         check(report.exitCode == 0) { "Package installation failed with exit code " + report.exitCode + "." }
