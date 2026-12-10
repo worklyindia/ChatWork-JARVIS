@@ -988,7 +988,6 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun stopCurrentAiWork() {
         activeCodingStopSignal?.set(true)
         activeReplyThread?.interrupt()
-        aiReplyRunning = false
         status.text = "Stop requested · JARVIS is stopping safely and will not mark this task complete."
     }
 
