@@ -24,6 +24,8 @@ class PrismDownloadPolicyTest {
     @Test fun magnetValidationSupportsV1AndV2HashesAndRejectsOversizedLinks() {
         assertTrue(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"))
         assertTrue(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btmh:1220abcdef"))
+        assertTrue(PrismDownloadPolicy.isSupportedTorrentUrl("https://tracker.example/files/sample.torrent"))
+        assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("https://tracker.example/files/sample.zip"))
         assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?dn=missing-info-hash"))
         assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btih:x#fragment"))
         assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btih:" + "a".repeat(5000)))
