@@ -106,7 +106,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
         header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 18f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(button("Menu") { showSectionMenu() }, LinearLayout.LayoutParams(dp(84), -2))
+        header.addView(button("More") { showSectionMenu() }, LinearLayout.LayoutParams(dp(84), -2))
         root.addView(header)
         scrollContainer = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, 0, 0, dp(16)) }
         bodyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(40)); clipChildren = false }
@@ -124,6 +124,8 @@ class JarvisPrismDownloadActivity : Activity() {
         ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
+        body.addView(label("Paste a link here, then tap Start Download. Or use Share in another app and choose ChatWork.", 12, secondary, false).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) })
+        body.addView(button("Receive from other apps · How it works") { showReceiveHelp() }, buttonParams())
         platformDetectionLabel = label("", 12, secondary, true).apply { setPadding(dp(4), dp(6), dp(4), dp(2)) }
         body.addView(platformDetectionLabel)
         urlInput.addTextChangedListener(object : android.text.TextWatcher {
@@ -326,10 +328,7 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
         body.addView(button("Start Download") { startSmartDownload() }, buttonParams())
-        body.addView(button("Video MP4 / Audio MP3") { chooseVideoAudioMode() }, buttonParams())
-        body.addView(button("More Settings · Advanced") {
-            advancedPanel.visibility = if (advancedPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }, buttonParams())
+        body.addView(button("Advanced options") { showSectionMenu() }, buttonParams())
         body.addView(advancedPanel, LinearLayout.LayoutParams(-1, -2))
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
         statisticsLabel = label("Loading download statistics…", 12, secondary, false)
