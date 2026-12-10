@@ -554,6 +554,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
                 .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
                 .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
+                .putString(PrismHttpDownloadWorker.KEY_PROXY_HOST, proxyHostInput.text.toString().trim())
+                .putInt(PrismHttpDownloadWorker.KEY_PROXY_PORT, proxyPortInput.text.toString().toIntOrNull() ?: 0)
                 .build()
         }
         val constraints = Constraints.Builder().setRequiredNetworkType(
