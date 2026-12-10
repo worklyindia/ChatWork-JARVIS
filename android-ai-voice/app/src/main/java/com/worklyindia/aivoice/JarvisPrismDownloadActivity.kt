@@ -24,8 +24,6 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -39,6 +37,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var dark = false
     private val prefs by lazy { getSharedPreferences("chatwork_prism_downloads", MODE_PRIVATE) }
+    private val database by lazy { PrismDownloadDatabase(this) }
     private val primary get() = if (dark) 0xFFEAF0F8.toInt() else 0xFF172337.toInt()
     private val secondary get() = if (dark) 0xFFB4C1D2.toInt() else 0xFF63748A.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
@@ -237,17 +236,16 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun loadItems() {
-        val array = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrDefault(JSONArray())
-        for (i in 0 until array.length()) runCatching {
-            val o = array.getJSONObject(i)
-            items.add(Item(o.getString("id"), o.getString("url"), o.getString("name"), o.optString("sha"), o.optInt("connections", 8), o.optLong("speedLimitKbps", 0L)))
-        }
+        items.clear()
+        items.addAll(database.loadAll().map { row ->
+            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps)
+        })
     }
 
     private fun saveItems() {
-        val array = JSONArray()
-        items.forEach { item -> array.put(JSONObject().put("id", item.id).put("url", item.url).put("name", item.name).put("sha", item.sha).put("connections", item.connections).put("speedLimitKbps", item.speedLimitKbps)) }
-        prefs.edit().putString("items", array.toString()).apply()
+        database.replaceAll(items.map { item ->
+            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps)
+        })
     }
 
 
@@ -292,6 +290,6 @@ class JarvisPrismDownloadActivity : Activity() {
     companion object { private const val REQUEST_DESTINATION = 7301 }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null); executor.shutdownNow(); super.onDestroy()
+        handler.removeCallbacksAndMessages(null); executor.shutdownNow(); database.close(); super.onDestroy()
     }
 }
