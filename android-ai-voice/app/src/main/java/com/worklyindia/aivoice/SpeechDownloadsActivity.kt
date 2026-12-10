@@ -1051,11 +1051,34 @@ class SpeechDownloadsActivity : Activity() {
             paint.shader = android.graphics.LinearGradient(0f, 0f, w, h, color, (color and 0x00FFFFFF) or 0xFF263B58.toInt(), android.graphics.Shader.TileMode.CLAMP)
             canvas.drawCircle(w / 2f, h / 2f, radius, paint)
             paint.shader = null
-            paint.color = 0xFFF7F8FC.toInt()
             val cx = w / 2f
-            canvas.drawCircle(cx, h * 0.36f, radius * 0.25f, paint)
-            val shoulders = android.graphics.RectF(w * 0.20f, h * 0.56f, w * 0.80f, h * 1.02f)
-            canvas.drawRoundRect(shoulders, radius * 0.34f, radius * 0.34f, paint)
+            val skin = intArrayOf(0xFFF0C7A7.toInt(),0xFFE5B995.toInt(),0xFFD6A47F.toInt(),0xFFF2D0B4.toInt(),0xFFC98F70.toInt(),0xFFE8BFA0.toInt())[variant % 6]
+            val hair = intArrayOf(0xFF29232A.toInt(),0xFF3B2924.toInt(),0xFF171A22.toInt(),0xFF4B3027.toInt(),0xFF30252D.toInt(),0xFF5A4034.toInt())[variant % 6]
+            val face = android.graphics.RectF(cx - radius * 0.34f, h * 0.19f, cx + radius * 0.34f, h * 0.69f)
+            paint.color = hair
+            canvas.drawOval(android.graphics.RectF(face.left - radius * 0.10f, face.top - radius * 0.12f, face.right + radius * 0.10f, face.bottom + radius * 0.10f), paint)
+            paint.color = skin
+            canvas.drawOval(face, paint)
+            paint.color = hair
+            val fringe = android.graphics.Path().apply {
+                moveTo(face.left, face.top + radius * 0.28f)
+                quadTo(cx, face.top - radius * 0.22f, face.right, face.top + radius * 0.25f)
+                lineTo(face.right, face.top + radius * 0.04f)
+                quadTo(cx, face.top - radius * 0.02f, face.left, face.top + radius * 0.16f)
+                close()
+            }
+            canvas.drawPath(fringe, paint)
+            paint.color = 0xFF453B3A.toInt()
+            canvas.drawCircle(cx - radius * 0.12f, h * 0.43f, dp(1.2).toFloat(), paint)
+            canvas.drawCircle(cx + radius * 0.12f, h * 0.43f, dp(1.2).toFloat(), paint)
+            paint.color = 0xFF9B5D59.toInt()
+            paint.strokeWidth = dp(1.4).toFloat()
+            paint.style = android.graphics.Paint.Style.STROKE
+            canvas.drawArc(android.graphics.RectF(cx - radius * 0.10f, h * 0.47f, cx + radius * 0.10f, h * 0.57f), 15f, 150f, false, paint)
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = intArrayOf(0xFF31547D.toInt(),0xFF75466F.toInt(),0xFF315E59.toInt(),0xFF6E493F.toInt())[variant % 4]
+            val shoulders = android.graphics.RectF(w * 0.12f, h * 0.70f, w * 0.88f, h * 1.08f)
+            canvas.drawRoundRect(shoulders, radius * 0.42f, radius * 0.42f, paint)
         }
     }
 
