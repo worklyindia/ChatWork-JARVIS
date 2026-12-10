@@ -69,7 +69,7 @@ Not yet implemented:
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
 - BitTorrent/magnet engine.
-- Hugging Face private/gated repository access is implemented through an optional read token; gated-repository acceptance still requires a live authenticated model test.
+- Hugging Face model search, public/private repository file browsing and optional Android Keystore-backed read token are implemented; gated-repository acceptance still requires a live authenticated model test.
 - Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
 - Full acceptance tests and real-device validation.
 
