@@ -102,8 +102,26 @@ class JarvisPrismDownloadActivity : Activity() {
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         body.addView(categoryInput, fieldParams())
         body.addView(scheduleDelayInput, fieldParams())
-        proxyHostInput = field("HTTP proxy host · optional", InputType.TYPE_CLASS_TEXT)
-        proxyPortInput = field("HTTP proxy port · optional", InputType.TYPE_CLASS_NUMBER)
+        proxyHostInput = field("HTTP proxy host · optional", InputType.TYPE_CLASS_TEXT).apply {
+            setText(prefs.getString("http_proxy_host", "").orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putString("http_proxy_host", s?.toString()?.trim().orEmpty()).apply()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
+        }
+        proxyPortInput = field("HTTP proxy port · optional", InputType.TYPE_CLASS_NUMBER).apply {
+            setText(prefs.getInt("http_proxy_port", 0).takeIf { it > 0 }?.toString().orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putInt("http_proxy_port", s?.toString()?.toIntOrNull() ?: 0).apply()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
+        }
         body.addView(proxyHostInput, fieldParams())
         body.addView(proxyPortInput, fieldParams())
         body.addView(label("Proxy applies to HTTP/HTTPS file downloads only. Leave both fields blank for direct connection.", 11, secondary, false))
@@ -567,8 +585,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
                 .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
                 .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
-                .putString(PrismHttpDownloadWorker.KEY_PROXY_HOST, proxyHostInput.text.toString().trim())
-                .putInt(PrismHttpDownloadWorker.KEY_PROXY_PORT, proxyPortInput.text.toString().toIntOrNull() ?: 0)
+                .putString(PrismHttpDownloadWorker.KEY_PROXY_HOST, prefs.getString("http_proxy_host", "").orEmpty())
+                .putInt(PrismHttpDownloadWorker.KEY_PROXY_PORT, prefs.getInt("http_proxy_port", 0))
                 .build()
         }
         val constraints = Constraints.Builder().setRequiredNetworkType(
