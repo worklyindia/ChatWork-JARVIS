@@ -106,6 +106,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             c.setRequestProperty("Accept-Encoding", "identity")
             c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
+            if (PrismDownloadPolicy.isTransientHttpStatus(code)) throw java.io.IOException("Temporary HTTP $code")
             val validator = PrismDownloadPolicy.strongValidator(c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"))
             if (code == 206) {
                 val range = PrismDownloadPolicy.parseContentRange(c.getHeaderField("Content-Range"))
@@ -149,7 +150,12 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     c.setRequestProperty("Accept-Encoding", "identity")
                     if (probe.validator.isNotBlank()) c.setRequestProperty("If-Range", probe.validator)
                     c.connectTimeout = 20000; c.readTimeout = 30000
-                    check(!isStopped && c.responseCode == 206) { "Server did not honor byte ranges; retry with one connection." }
+                    check(!isStopped) { "Download paused." }
+                    val responseCode = c.responseCode
+                    if (PrismDownloadPolicy.isTransientHttpStatus(responseCode)) {
+                        throw java.io.IOException("Temporary HTTP $responseCode")
+                    }
+                    check(responseCode == 206) { "Server did not honor byte ranges; retry with one connection." }
                     val receivedRange = PrismDownloadPolicy.parseContentRange(c.getHeaderField("Content-Range"))
                     check(receivedRange == range) { "Invalid Content-Range response." }
                     var bytes = 0L
@@ -217,6 +223,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             c.setRequestProperty("Accept-Encoding", "identity")
             c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
+            if (PrismDownloadPolicy.isTransientHttpStatus(code)) throw java.io.IOException("Temporary HTTP $code")
             val append = offset > 0L && code == 206
             if (offset > 0L && !append) offset = 0L
             check(code == 200 || code == 206) { "HTTP " + code }
