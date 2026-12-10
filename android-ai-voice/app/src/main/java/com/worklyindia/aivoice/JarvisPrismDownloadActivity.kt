@@ -70,7 +70,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
-        urlInput = field("HTTP(S) file · HLS .m3u8 · DASH .mpd URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -275,7 +275,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun addDownload() {
         val url = urlInput.text.toString().trim()
         if (!PrismDownloadPolicy.isSupportedDownloadUrl(url)) {
-            Toast.makeText(this, "Enter a valid HTTP or HTTPS URL.", Toast.LENGTH_LONG).show(); return
+            Toast.makeText(this, "Enter a valid HTTP(S), FTP or FTPS URL.", Toast.LENGTH_LONG).show(); return
         }
         val sha = shaInput.text.toString().trim().lowercase()
         if (sha.isNotBlank() && !sha.matches(Regex("[a-f0-9]{64}"))) {
