@@ -170,7 +170,9 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(videoToolsStatus)
         body.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
         body.addView(button("Download Video") { addDownload("video") }, buttonParams())
+        body.addView(button("Download Playlist ZIP") { addDownload("playlist") }, buttonParams())
         body.addView(button("Download MP3 Audio") { addDownload("audio") }, buttonParams())
+        body.addView(label("Playlist mode packages downloaded media and requested subtitle files into one ZIP.", 11, secondary, false))
         body.addView(label("VIDEO QUALITY", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
         videoQualitySpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
@@ -421,6 +423,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val defaultName = when (downloadType) {
             "video" -> "video"
+            "playlist" -> "playlist.zip"
             "audio" -> "audio"
             else -> if (url.startsWith("magnet:", true)) "torrent-download.zip"
                 else url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" }
@@ -431,8 +434,8 @@ class JarvisPrismDownloadActivity : Activity() {
         if (speedLimit < 0L || speedLimit > 102400L) {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
         }
-        val videoQuality = if (downloadType == "video") videoQualitySpinner.selectedItem?.toString()?.lowercase() ?: "best" else "best"
-        val includeSubtitles = downloadType == "video" && subtitleCheckBox.isChecked
+        val videoQuality = if (downloadType == "video" || downloadType == "playlist") videoQualitySpinner.selectedItem?.toString()?.lowercase() ?: "best" else "best"
+        val includeSubtitles = (downloadType == "video" || downloadType == "playlist") && subtitleCheckBox.isChecked
         val subtitleLanguages = if (includeSubtitles) {
             runCatching { PrismVideoDownloadPolicy.normalizeSubtitleLanguages(subtitleLanguagesInput.text.toString().trim()) }
                 .getOrElse {
@@ -546,7 +549,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val isTorrent = item.url.startsWith("magnet:", true) ||
             runCatching { Uri.parse(item.url).path.orEmpty().endsWith(".torrent", true) }.getOrDefault(false)
         val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
-        val isVideo = item.downloadType == "video" || item.downloadType == "audio"
+        val isVideo = item.downloadType in setOf("video", "audio", "playlist")
         val data = when {
             isVideo -> Data.Builder()
                 .putString(PrismVideoDownloadWorker.KEY_ID, item.id)
@@ -554,6 +557,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismVideoDownloadWorker.KEY_NAME, item.name)
                 .putString(PrismVideoDownloadWorker.KEY_SHA256, item.sha)
                 .putBoolean(PrismVideoDownloadWorker.KEY_AUDIO_ONLY, item.downloadType == "audio")
+                .putBoolean(PrismVideoDownloadWorker.KEY_PLAYLIST_ZIP, item.downloadType == "playlist")
                 .putString(PrismVideoDownloadWorker.KEY_QUALITY, item.videoQuality)
                 .putBoolean(PrismVideoDownloadWorker.KEY_DOWNLOAD_SUBTITLES, item.downloadSubtitles)
                 .putString(PrismVideoDownloadWorker.KEY_SUBTITLE_LANGUAGES, item.subtitleLanguages)
@@ -707,6 +711,7 @@ class JarvisPrismDownloadActivity : Activity() {
             if (item.scheduledAt > System.currentTimeMillis()) card.addView(label("Scheduled · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.scheduledAt)), 11, secondary, false))
             card.addView(label(when (item.downloadType) {
                 "video" -> "Video · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
+                "playlist" -> "Playlist ZIP · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
                 "audio" -> "MP3 audio · " + item.url
                 else -> item.url
             }, 11, secondary, false))
