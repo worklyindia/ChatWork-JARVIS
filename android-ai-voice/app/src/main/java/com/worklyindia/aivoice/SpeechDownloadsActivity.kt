@@ -1096,10 +1096,10 @@ class SpeechDownloadsActivity : Activity() {
             }
             canvas.drawPath(fringe, paint)
             paint.color = 0xFF453B3A.toInt()
-            canvas.drawCircle(cx - radius * 0.12f, h * 0.43f, dp(1.2).toFloat(), paint)
-            canvas.drawCircle(cx + radius * 0.12f, h * 0.43f, dp(1.2).toFloat(), paint)
+            canvas.drawCircle(cx - radius * 0.12f, h * 0.43f, (1.2f * resources.displayMetrics.density), paint)
+            canvas.drawCircle(cx + radius * 0.12f, h * 0.43f, (1.2f * resources.displayMetrics.density), paint)
             paint.color = 0xFF9B5D59.toInt()
-            paint.strokeWidth = dp(1.4).toFloat()
+            paint.strokeWidth = (1.4f * resources.displayMetrics.density)
             paint.style = android.graphics.Paint.Style.STROKE
             canvas.drawArc(android.graphics.RectF(cx - radius * 0.10f, h * 0.47f, cx + radius * 0.10f, h * 0.57f), 15f, 150f, false, paint)
             paint.style = android.graphics.Paint.Style.FILL
