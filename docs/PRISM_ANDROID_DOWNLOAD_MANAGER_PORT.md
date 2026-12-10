@@ -26,10 +26,10 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 
 ### Additional Prism-inspired modules
 
-- Video extraction: yt-dlp plus FFmpeg inside ChatWork's embedded Debian ARM64 runtime; provide a best-quality MP4 action and MP3 audio extraction. Manual format selection, subtitles, cookies and site-specific compatibility remain follow-up work.
+- Video extraction: yt-dlp plus FFmpeg inside ChatWork's embedded Debian ARM64 runtime; provide quality selection, MP3 extraction, subtitle embedding, and playlist-to-ZIP export. Exact codec/format selection, cookies and site-specific compatibility remain follow-up work.
 - HLS/DASH: playlist parsing and segment download with strict size/count limits and host-scoped credentials.
 - BitTorrent/magnet: aria2 runs inside ChatWork's existing embedded Debian runtime; results are packaged as ZIP archives for Android storage. This is not a native Rust/libtorrent port.
-- Browser capture: Android share-intent and clipboard handoff. Do not claim desktop Chrome/Firefox native-messaging parity; Android browsers do not expose the same desktop host integration.
+- Browser capture: Android share-intent and explicit clipboard import, plus opt-in foreground-only clipboard change monitoring while the manager screen is open. Do not claim desktop Chrome/Firefox native-messaging parity; Android browsers do not expose the same desktop host integration.
 
 ## Architecture constraints
 
@@ -65,26 +65,26 @@ Implemented in the current draft PR:
 - Persistent user-selected download folder through Android Storage Access Framework; Android Downloads/ChatWork remains the default.
 - Download queue metadata persisted in SQLite; WorkManager persists work state; batch URL import supports up to 50 links, with duplicate filtering and Pause All/Resume All controls.
 - Persistent user-defined categories, per-item category display, Move to Category action and queue category filter.
-- Delayed scheduled downloads (0–525600 minutes) using WorkManager initial delays; schedule metadata is persisted in SQLite and network constraints remain enforced.
-- Explicit Paste link from clipboard action; clipboard is not monitored silently or in the background.
-- Optional unauthenticated HTTP proxy host/port applied to HTTP/HTTPS file-worker requests only; proxy settings persist across app restarts and retries.
+- Delayed scheduled downloads (0–525600 minutes), including calendar date/time selection and scheduled batch imports, using WorkManager initial delays; schedule metadata is persisted in SQLite and network constraints remain enforced.
+- Explicit Paste link from clipboard action plus opt-in clipboard monitoring while the Download Manager Activity is foregrounded; supported links populate the URL field for review and never auto-start a download. Android 10+ background clipboard restrictions are respected.
+- Optional HTTP or SOCKS5 proxy host/port applied to HTTP/HTTPS file-worker requests only; proxy type and endpoint persist across app restarts and retries. Authentication and FTP/video/torrent routing are not implemented.
 - Hugging Face model search, public repository file browsing and optional Android Keystore AES-GCM read-token storage; token forwarding is restricted to huggingface.co and stripped on CDN redirects. Gated/private repository acceptance remains pending.
 - Completed content downloads expose Open and Share actions through Android content URIs.
-- Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, and optional subtitle embedding in video output.
-- Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives.
+- Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, optional subtitle embedding, and playlist ZIP export that includes downloaded media plus requested subtitle sidecars.
+- Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives, with a configurable 1–32 peer cap.
 - Opt-in daily 30-day retention worker (off by default); records completion time in a dedicated SQLite table independent of WorkManager history, removes only the completed queue row after 30 days, and leaves the downloaded file untouched. Per-item Keep in list prevents automatic removal.
 
 Not yet implemented:
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
 - FTP server-specific REST/MDTM compatibility still needs live-server acceptance tests.
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
-- Native Android libtorrent parity; magnet and direct .torrent downloads currently use an aria2 adapter in the optional embedded Debian runtime and export ZIP archives.
+- Native Android libtorrent parity, per-file selection/export, and detailed peer/piece/tracker UI; magnet and direct .torrent downloads use an aria2 adapter with a configurable max-peer cap and ZIP export.
 - Gated/private Hugging Face repository acceptance still requires a live authenticated model test.
-- Desktop browser extension/native messaging parity (Android share handoff and user-triggered clipboard import are implemented instead; background clipboard monitoring is intentionally not enabled).
-- Authenticated proxy credentials, SOCKS proxies, and proxy routing for FTP/video/torrent workers.
-- Video playlist/batch extraction, exact-format/codec selection, external subtitle sidecar export, authenticated-site cookies, and real-site yt-dlp acceptance tests.
+- Desktop browser extension/native messaging parity (Android share handoff and opt-in foreground clipboard monitoring are implemented; background clipboard monitoring remains intentionally disabled).
+- Authenticated proxy credentials and proxy routing for FTP/video/torrent workers.
+- Exact-format/codec selection, authenticated-site cookies, and real-site yt-dlp acceptance tests. Playlist ZIP export is implemented; sidecars are included in the archive when subtitle download is enabled.
 - Torrent/video engine installation and download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face downloads, and SAF folder behavior still need live acceptance tests.
 - Full acceptance tests and real-device validation.
-- Scheduled-download reboot/Doze acceptance, proxy routing and category migration tests. JVM coverage verifies completion-time expiry and Keep in list behavior.
+- Scheduled-download reboot/Doze acceptance, HTTP/SOCKS5 proxy routing and category migration tests. JVM coverage verifies completion-time expiry and Keep in list behavior.
 
 This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
