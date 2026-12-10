@@ -33,13 +33,15 @@ internal object PrismDownloadPolicy {
 
     fun isSupportedHttpUrl(value: String): Boolean {
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
-        return uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank()
+        return uri.scheme?.lowercase() in setOf("http", "https") &&
+            !uri.host.isNullOrBlank() && uri.rawUserInfo == null
     }
 
     fun safeFileName(value: String): String {
         val cleaned = value.trim().substringAfterLast('/').substringAfterLast(92.toChar())
             .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
-        return cleaned.ifBlank { "chatwork-download.bin" }
+        return cleaned.takeUnless { it == "." || it == ".." || it.all { ch -> ch == '.' } }
+            ?.ifBlank { null } ?: "chatwork-download.bin"
     }
 
     fun strongValidator(etag: String?, lastModified: String?): String =
