@@ -46,7 +46,9 @@ class JarvisLinuxCommandRunner(context: Context) {
 
     fun isDebianInstalled(): Boolean {
         val root = rootfsDirectory()
-        return root.isDirectory && File(root, "etc/debian_version").isFile && File(root, "usr/bin/apt-get").exists()
+        val installMarker = File(host.prefixDir, "var/lib/pr/containers/.debian.pr-cli-installing")
+        return !installMarker.exists() && root.isDirectory &&
+            File(root, "etc/debian_version").isFile && File(root, "usr/bin/apt-get").exists()
     }
 
     fun installedSizeMb(): Long =
