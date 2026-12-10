@@ -172,7 +172,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(6) })
         body.addView(button("Add Batch URLs") { addBatchDownloads() }, buttonParams())
-        siteGrabberInput = field("Site Grabber · paste a page URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        siteGrabberInput = field("Site Grabber · same-site crawl · max 10 pages / depth 2", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         body.addView(siteGrabberInput, fieldParams())
         body.addView(button("Grab Download Links") { grabSiteLinks() }, buttonParams())
         body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
@@ -294,68 +294,32 @@ class JarvisPrismDownloadActivity : Activity() {
             Toast.makeText(this, "Enter a valid HTTP or HTTPS page URL.", Toast.LENGTH_LONG).show()
             return
         }
-        Toast.makeText(this, "Scanning page for direct download links…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Crawling up to 10 same-site pages (depth 2)…", Toast.LENGTH_SHORT).show()
         executor.execute {
-            val result = runCatching {
-                val connection = (java.net.URL(pageUrl).openConnection() as java.net.HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 20000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "ChatWork-Android SiteGrabber")
-                    setRequestProperty("Accept", "text/html,application/xhtml+xml")
-                }
-                try {
-                    val status = connection.responseCode
-                    require(status in 200..299) { "Site Grabber page returned HTTP $status." }
-                    require(connection.url.protocol in setOf("http", "https")) { "Only HTTP and HTTPS redirects are allowed." }
-                    val type = connection.contentType.orEmpty().lowercase()
-                    require(type.isBlank() || type.contains("html") || type.contains("text")) {
-                        "The supplied page is not an HTML document."
-                    }
-                    require(connection.contentLengthLong <= PrismSiteGrabber.MAX_HTML_CHARS) {
-                        "Site Grabber page exceeds the 2 MB safety limit."
-                    }
-                    val html = connection.inputStream.use { input ->
-                        val output = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        var total = 0
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= PrismSiteGrabber.MAX_HTML_CHARS) { "Site Grabber page exceeds the 2 MB safety limit." }
-                            output.write(buffer, 0, count)
-                        }
-                        output.toString(Charsets.UTF_8.name())
-                    }
-                    PrismSiteGrabber.extractLinks(html, connection.url.toString())
-                } finally {
-                    connection.disconnect()
-                }
-            }
+            val result = runCatching { PrismSiteCrawler.crawl(pageUrl, maxPages = 10, maxDepth = 2) }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                val links = result.getOrNull()
-                if (links == null) {
+                val crawl = result.getOrNull()
+                if (crawl == null) {
                     AlertDialog.Builder(this).setTitle("Site Grabber")
-                        .setMessage(result.exceptionOrNull()?.message ?: "Could not scan this page.")
+                        .setMessage(result.exceptionOrNull()?.message ?: "Could not crawl this site.")
                         .setPositiveButton("OK", null).show()
                     return@runOnUiThread
                 }
-                if (links.isEmpty()) {
-                    Toast.makeText(this, "No supported direct-download links were found.", Toast.LENGTH_LONG).show()
+                if (crawl.links.isEmpty()) {
+                    Toast.makeText(this, "Scanned \${crawl.pagesScanned} page(s); no supported download links were found.", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                val checked = BooleanArray(links.size)
-                val labels = links.map { link -> link.label + "\n" + link.url }.toTypedArray()
+                val checked = BooleanArray(crawl.links.size)
+                val labels = crawl.links.map { link -> link.label + "\n" + link.url }.toTypedArray()
                 AlertDialog.Builder(this)
-                    .setTitle("Review ${links.size} download link(s)")
+                    .setTitle("Review \${crawl.links.size} links · \${crawl.pagesScanned} pages scanned")
                     .setMultiChoiceItems(labels, checked) { _, index, selected -> checked[index] = selected }
                     .setPositiveButton("Add selected") { _, _ ->
-                        val chosen = links.filterIndexed { index, _ -> checked[index] }
+                        val chosen = crawl.links.filterIndexed { index, _ -> checked[index] }
                         val existing = batchUrlsInput.text.toString().lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
                         batchUrlsInput.setText((existing + chosen.map { it.url }).distinct().take(50).joinToString("\n"))
-                        Toast.makeText(this, "Added ${chosen.size} link(s) to batch review. Downloads have not started.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Added \${chosen.size} link(s) to batch review. Downloads have not started.", Toast.LENGTH_LONG).show()
                     }
                     .setNegativeButton("Cancel", null)
                     .show()
