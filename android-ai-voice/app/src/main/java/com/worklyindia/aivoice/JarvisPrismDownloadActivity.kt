@@ -60,6 +60,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var statisticsLabel: TextView
     private var selectedCategory: String = ""
     private lateinit var urlInput: EditText
+    private lateinit var platformDetectionLabel: TextView
     private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
     private lateinit var hfTokenInput: EditText
@@ -123,6 +124,17 @@ class JarvisPrismDownloadActivity : Activity() {
         ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
+        platformDetectionLabel = label("", 12, secondary, true).apply { setPadding(dp(4), dp(6), dp(4), dp(2)) }
+        body.addView(platformDetectionLabel)
+        urlInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                platformDetectionLabel.text = PrismPlatformDetector.describe(s?.toString().orEmpty())
+                platformDetectionLabel.visibility = if (platformDetectionLabel.text.isBlank()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        platformDetectionLabel.visibility = View.GONE
         body.addView(button("Paste link from clipboard") { pasteClipboardLink() }, buttonParams())
         clipboardMonitorInput = CheckBox(this).apply {
             text = "Monitor clipboard while Download Manager is open"
@@ -313,7 +325,7 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(label("Optional local-only control bridge for JARVIS and CLI tools.", 11, secondary, false))
         advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
-        body.addView(button("Start Download") { addDownload("file") }, buttonParams())
+        body.addView(button("Start Download") { startSmartDownload() }, buttonParams())
         body.addView(button("Video MP4 / Audio MP3") { chooseVideoAudioMode() }, buttonParams())
         body.addView(button("More Settings · Advanced") {
             advancedPanel.visibility = if (advancedPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -555,8 +567,9 @@ class JarvisPrismDownloadActivity : Activity() {
         if (candidate != null) {
             urlInput.setText(candidate)
             if (::autoStartSharedLinksInput.isInitialized && autoStartSharedLinksInput.isChecked) {
-                addDownload("file")
-                Toast.makeText(this, "Shared link received · added to queue and download started.", Toast.LENGTH_LONG).show()
+                val detectedType = if (PrismPlatformDetector.detect(candidate) != null) "video" else "file"
+                addDownload(detectedType)
+                Toast.makeText(this, if (detectedType == "video") "Platform link detected · video download started." else "Shared link received · download started.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Link received from another app. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
             }
@@ -739,6 +752,23 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun addDownload() = addDownload("file")
+
+    private fun startSmartDownload() {
+        val url = urlInput.text.toString().trim()
+        val platform = PrismPlatformDetector.detect(url)
+        if (platform != null) {
+            AlertDialog.Builder(this)
+                .setTitle("${platform.platform} detected")
+                .setMessage("Choose what to download. yt-dlp will try the platform's supported extractor; availability depends on the post and access permissions.")
+                .setItems(arrayOf("Video MP4", "Audio Only · MP3")) { _, index ->
+                    addDownload(if (index == 0) "video" else "audio")
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        } else {
+            addDownload("file")
+        }
+    }
 
     private fun chooseVideoAudioMode() {
         AlertDialog.Builder(this)
