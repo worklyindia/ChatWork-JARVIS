@@ -41,15 +41,18 @@ internal object PrismDownloadPolicy {
         isSupportedHttpUrl(value) || isSupportedFtpUrl(value) || isSupportedTorrentUrl(value)
 
     fun isSupportedTorrentUrl(value: String): Boolean {
+        if (value.length !in 12..4096 || value.any { Character.isISOControl(it) }) return false
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
         if (!uri.scheme.equals("magnet", true) || uri.rawUserInfo != null || uri.rawFragment != null) return false
         return uri.rawQuery.orEmpty().split('&').any {
-            it.substringBefore('=').equals("xt", true) &&
-                it.substringAfter('=', "").startsWith("urn:btih:", true)
+            if (!it.substringBefore('=').equals("xt", true)) return@any false
+            val hashType = it.substringAfter('=', "").lowercase()
+            hashType.startsWith("urn:btih:") || hashType.startsWith("urn:btmh:")
         }
     }
 
     fun isSupportedFtpUrl(value: String): Boolean {
+        if (value.length > 4096 || value.any { Character.isISOControl(it) }) return false
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
         return uri.scheme?.lowercase() in setOf("ftp", "ftps") &&
             !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
@@ -57,6 +60,7 @@ internal object PrismDownloadPolicy {
     }
 
     fun isSupportedHttpUrl(value: String): Boolean {
+        if (value.length > 4096 || value.any { Character.isISOControl(it) }) return false
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
         return uri.scheme?.lowercase() in setOf("http", "https") &&
             !uri.host.isNullOrBlank() && uri.rawUserInfo == null
