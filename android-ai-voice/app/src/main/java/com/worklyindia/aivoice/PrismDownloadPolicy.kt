@@ -6,8 +6,11 @@ internal object PrismDownloadPolicy {
         val length: Long get() = endInclusive - start + 1L
     }
 
-    fun isCompletedDownloadExpired(completedAtMillis: Long, cutoffMillis: Long): Boolean =
-        completedAtMillis > 0L && completedAtMillis <= cutoffMillis
+    fun shouldAutoRemoveCompletedDownload(
+        completedAtMillis: Long,
+        cutoffMillis: Long,
+        keepInList: Boolean
+    ): Boolean = !keepInList && completedAtMillis > 0L && completedAtMillis <= cutoffMillis
 
     fun normalizeCategory(value: String): String =
         value.trim().take(40).ifBlank { "General" }
