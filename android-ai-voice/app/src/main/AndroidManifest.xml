@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
@@ -42,6 +43,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <queries>
+        <package android:name="com.termux" />
         <package android:name="com.anindra.messages" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
@@ -133,6 +135,8 @@
             android:theme="@style/WorklyVoiceTheme" />
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
+        <activity android:name=".JarvisLinuxEnvironmentActivity" android:exported="false" />
+        <receiver android:name=".JarvisTermuxResultReceiver" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
         <activity android:name=".JarvisCallActivity" android:exported="false" />
         <activity android:name=".JarvisAiVisionActivity" android:exported="false" />
