@@ -150,7 +150,23 @@
         <service android:name=".JarvisTaskForegroundService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".AssistantToolsActivity" android:exported="false" />
         <activity android:name=".JarvisDownloadModelActivity" android:exported="false" />
-        <activity android:name=".JarvisPrismDownloadActivity" android:exported="false" />
+        <activity
+            android:name=".JarvisPrismDownloadActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+            </intent-filter>
+        </activity>
         <activity android:name=".JarvisLinuxEnvironmentActivity" android:exported="false" />
         <activity android:name=".JarvisPermissionSetupActivity" android:exported="false" />
         <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
