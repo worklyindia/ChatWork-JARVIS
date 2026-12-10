@@ -178,7 +178,12 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             val append = offset > 0L && code == 206
             if (offset > 0L && !append) offset = 0L
             check(code == 200 || code == 206) { "HTTP " + code }
-            val total = if (append) c.getHeaderField("Content-Range").orEmpty().substringAfterLast('/').toLongOrNull() ?: probe.totalBytes
+            val resumeRange = if (append) PrismDownloadPolicy.parseContentRange(c.getHeaderField("Content-Range")) else null
+            if (append) {
+                check(resumeRange != null && resumeRange.start == offset) { "Invalid resume Content-Range response." }
+                check(probe.totalBytes <= 0L || resumeRange.total == probe.totalBytes) { "Remote file size changed; restart download." }
+            }
+            val total = if (append) resumeRange!!.total
                 else c.getHeaderFieldLong("Content-Length", probe.totalBytes)
             var current = offset
             if (append) {
