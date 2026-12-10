@@ -18,6 +18,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
+import org.apache.commons.net.ftp.FTPHTTPClient
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.FTPSClient
 import java.io.File
@@ -67,7 +68,6 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
         val part = File(folder, id + ".part")
         val checkpoint = File(folder, id + ".ftp")
         val destination = File(folder, name)
-        val ftp: FTPClient = if (secure) FTPSClient("TLS", port == 990) else FTPClient()
         val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
         val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
         val proxyType = inputData.getString(KEY_PROXY_TYPE).orEmpty().lowercase().ifBlank { "http" }
@@ -76,12 +76,26 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
             (proxyHost.isBlank() && proxyPort != 0)) {
             return Result.failure(Data.Builder().putString("error", "FTP proxy host, port or type is invalid.").build())
         }
-        if (proxyHost.isNotBlank()) {
-            val credentials = runCatching { PrismProxyCredentialVault.read(applicationContext) }.getOrElse {
-                return Result.failure(Data.Builder().putString("error", it.message ?: "Proxy credentials are unavailable.").build())
-            }
-            if (credentials != null && (credentials.username.isNotBlank() || credentials.password.isNotBlank())) {
-                return Result.failure(Data.Builder().putString("error", "Authenticated proxy routing for FTP/FTPS is not supported by the current FTP socket adapter. Use a proxy without authentication for FTP/FTPS.").build())
+        val proxyCredentials = runCatching { PrismProxyCredentialVault.read(applicationContext) }.getOrElse {
+            return Result.failure(Data.Builder().putString("error", it.message ?: "Proxy credentials are unavailable.").build())
+        }
+        val hasProxyCredentials = proxyCredentials != null &&
+            (proxyCredentials.username.isNotBlank() || proxyCredentials.password.isNotBlank())
+        val ftp: FTPClient = if (proxyHost.isNotBlank() && proxyType == "http" && !secure) {
+            FTPHTTPClient(
+                proxyHost, proxyPort,
+                proxyCredentials?.username?.takeIf { it.isNotBlank() },
+                proxyCredentials?.password?.takeIf { it.isNotBlank() }
+            )
+        } else if (secure) {
+            FTPSClient("TLS", port == 990)
+        } else FTPClient()
+        if (proxyHost.isNotBlank() && !(proxyType == "http" && !secure)) {
+            if (hasProxyCredentials) {
+                return Result.failure(Data.Builder().putString(
+                    "error",
+                    "Authenticated proxy tunnelling is supported for FTP over HTTP proxy, but not FTPS or SOCKS5 in the current socket adapter."
+                ).build())
             }
             ftp.setProxy(Proxy(
                 if (proxyType == "socks5") Proxy.Type.SOCKS else Proxy.Type.HTTP,
