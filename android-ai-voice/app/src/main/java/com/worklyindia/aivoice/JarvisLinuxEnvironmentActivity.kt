@@ -87,7 +87,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(actionButton("Open Termux", bottom = true) { openTermux() })
 
         content.addView(title("2. Enable ChatWork command access"))
-        content.addView(hint("After installing Termux, open it once. In Termux run this command, then reopen ChatWork. This enables the official RUN_COMMAND bridge; it does not grant ChatWork unrestricted Android or root access."))
+        content.addView(hint("Two user-controlled permissions are required: enable allow-external-apps in Termux, and grant ChatWork the additional Android permission Run commands in Termux environment from ChatWork App info → Permissions → Additional permissions."))
+        content.addView(actionButton("Grant ChatWork Termux command permission") { openChatWorkAppInfo() })
         content.addView(codeCard("mkdir -p ~/.termux && printf 'allow-external-apps = true\\n' >> ~/.termux/termux.properties"))
         content.addView(actionButton("Copy setup command") {
             copy("mkdir -p ~/.termux && printf 'allow-external-apps = true\\n' >> ~/.termux/termux.properties")
@@ -130,12 +131,19 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         status.text = buildString {
             append(if (installed) "Termux app: Installed" else "Termux app: Not installed")
             append("\\nCommand bridge: ")
-            append(if (installed) "Needs external-command setup and test" else "Unavailable until Termux is installed")
+            append(if (!installed) "Unavailable until Termux is installed" else if (hasRunCommandPermission()) "Permission granted · external-command setting still needs test" else "Grant ChatWork the Termux command permission in App info")
             if (last.isNotBlank()) {
                 append("\\nLast command result: "); append(last.take(700))
                 if (time > 0L) append("\\nUpdated: ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(time)))
             }
         }
+    }
+
+    private fun hasRunCommandPermission(): Boolean = Build.VERSION.SDK_INT < 23 || checkSelfPermission("com.termux.permission.RUN_COMMAND") == PackageManager.PERMISSION_GRANTED
+
+    private fun openChatWorkAppInfo() {
+        runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+            .onFailure { Toast.makeText(this, "Open ChatWork App info and grant Run commands in Termux environment.", Toast.LENGTH_LONG).show() }
     }
 
     private fun isTermuxInstalled(): Boolean = try {
@@ -178,15 +186,15 @@ class JarvisLinuxEnvironmentActivity : Activity() {
             action = JarvisTermuxResultReceiver.ACTION_RESULT
             data = Uri.parse("chatwork-termux://result/${System.currentTimeMillis()}")
         }
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_ONE_SHOT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         val resultPendingIntent = PendingIntent.getBroadcast(this, (System.currentTimeMillis() and 0x7fffffff).toInt(), resultIntent, flags)
         val run = Intent("com.termux.RUN_COMMAND").apply {
             setClassName("com.termux", "com.termux.app.RunCommandService")
             putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command))
+            putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-lc", command + "; echo __CHATWORK_EXIT_CODE=$?"))
             putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            putExtra("com.termux.RUN_COMMAND_RESULT_PENDING_INTENT", resultPendingIntent)
+            putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPendingIntent)
         }
         try {
             startService(run)
@@ -256,14 +264,17 @@ class JarvisLinuxEnvironmentActivity : Activity() {
 /** Stores the response delivered by Termux's RUN_COMMAND result PendingIntent. */
 class JarvisTermuxResultReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(context: android.content.Context, intent: Intent) {
-        val extras = intent.extras
-        val exitCode = extras?.getInt("exitCode", Int.MIN_VALUE) ?: Int.MIN_VALUE
-        val stdout = extras?.getString("stdout").orEmpty()
-        val stderr = extras?.getString("stderr").orEmpty()
+        val resultBundle = intent.extras?.getBundle("result") ?: intent.extras
+        val stdout = resultBundle?.getString("stdout").orEmpty()
+        val stderr = resultBundle?.getString("stderr").orEmpty()
+        val marker = Regex("__CHATWORK_EXIT_CODE=(\\d+)").find(stdout)
+        val exitCode = marker?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val cleanOutput = stdout.replace(Regex("\\n?__CHATWORK_EXIT_CODE=\\d+\\s*$"), "").trim()
         val result = when {
-            exitCode == Int.MIN_VALUE -> "Termux returned no exit code. Check its notification/session."
-            exitCode == 0 -> "Success (exit 0). " + stdout.takeLast(500)
-            else -> "Failed (exit ${exitCode}). " + (stderr.ifBlank { stdout }).takeLast(500)
+            exitCode == 0 -> "Success (exit 0). " + cleanOutput.takeLast(500)
+            exitCode != null -> "Failed (exit ${exitCode}). " + (stderr.ifBlank { cleanOutput }).takeLast(500)
+            stderr.isNotBlank() -> "Termux command error: " + stderr.takeLast(500)
+            else -> "Termux returned output, but no exit marker. " + cleanOutput.takeLast(500)
         }
         context.getSharedPreferences("jarvis_termux_bridge", android.content.Context.MODE_PRIVATE)
             .edit().putString("last_result", result).putLong("last_result_at", System.currentTimeMillis()).apply()
