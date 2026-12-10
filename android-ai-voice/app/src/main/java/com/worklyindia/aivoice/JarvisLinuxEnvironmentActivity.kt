@@ -218,7 +218,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         terminalButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
     }
 
-    private fun appendOnMain(value: String) = main.post { append(value) }
+    private fun appendOnMain(value: String) { main.post { append(value) } }
     private fun append(value: String) {
         if (!::output.isInitialized) return
         output.text = (output.text.toString() + "\n" + value).takeLast(24_000)
