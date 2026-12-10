@@ -309,11 +309,14 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(label("8K/HDR depends on the source formats and device storage. SponsorBlock requires supported yt-dlp metadata and an internet connection.", 11, secondary, false))
         subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
         advancedBody.addView(subtitleLanguagesInput, fieldParams())
+        advancedBody.addView(label("JARVIS INTEGRATION", 11, secondary, true))
+        advancedBody.addView(label("Optional local-only control bridge for JARVIS and CLI tools.", 11, secondary, false))
+        advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
+        advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
         body.addView(button("Start Download") { addDownload("file") }, buttonParams())
         body.addView(button("Download Video / Audio") { addDownload("video") }, buttonParams())
         body.addView(button("More Settings · Advanced") {
             advancedPanel.visibility = if (advancedPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            (it as? Button)?.text = if (advancedPanel.visibility == View.VISIBLE) "Hide Advanced Settings" else "More Settings · Advanced"
         }, buttonParams())
         body.addView(advancedPanel, LinearLayout.LayoutParams(-1, -2))
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
