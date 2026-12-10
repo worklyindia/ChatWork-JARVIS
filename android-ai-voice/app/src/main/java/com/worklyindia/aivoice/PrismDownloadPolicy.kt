@@ -37,6 +37,16 @@ internal object PrismDownloadPolicy {
     fun isTransientHttpStatus(code: Int): Boolean =
         code == 408 || code == 425 || code == 429 || code in 500..599
 
+    fun isSupportedDownloadUrl(value: String): Boolean =
+        isSupportedHttpUrl(value) || isSupportedFtpUrl(value)
+
+    fun isSupportedFtpUrl(value: String): Boolean {
+        val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
+        return uri.scheme?.lowercase() in setOf("ftp", "ftps") &&
+            !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+            !uri.rawPath.isNullOrBlank() && uri.rawQuery == null && uri.rawFragment == null
+    }
+
     fun isSupportedHttpUrl(value: String): Boolean {
         val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
         return uri.scheme?.lowercase() in setOf("http", "https") &&
