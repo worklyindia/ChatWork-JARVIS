@@ -173,7 +173,9 @@ class JarvisPrismDownloadActivity : Activity() {
         queueControls.addView(button("Resume All") { resumeAllDownloads() },
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
         body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        categoryFilter = Spinner(this)
+        categoryFilter = Spinner(this).apply {
+            contentDescription = "Filter downloads by category"
+        }
         body.addView(categoryFilter, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
