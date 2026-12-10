@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.OutcomeReceiver
 import android.os.PowerManager
 import android.provider.ContactsContract
+import android.provider.Settings
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.CallEndpoint
@@ -53,12 +54,46 @@ data class ActiveCallState(
 )
 
 object InCallManager {
+  data class ConnectedCallInfo(
+    val number: String,
+    val name: String,
+    val stateLabel: String,
+    val phoneAccountLabel: String
+  )
+
   private val _activeCall = MutableStateFlow<ActiveCallState?>(null)
   val activeCall: StateFlow<ActiveCallState?> = _activeCall.asStateFlow()
   private val _callScreenRequests = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
   val callScreenRequests: SharedFlow<Unit> = _callScreenRequests
 
   fun requestCallScreen() { _callScreenRequests.tryEmit(Unit) }
+
+  /** Snapshot every live SIM call for the in-call More > View contact sheet. */
+  fun connectedCallDetails(context: Context): List<ConnectedCallInfo> {
+    val liveCalls = runCatching { callService?.calls.orEmpty() }.getOrDefault(emptyList())
+      .filter { call ->
+        call.state == Call.STATE_ACTIVE || call.state == Call.STATE_HOLDING ||
+          call.state == Call.STATE_RINGING || call.state == Call.STATE_DIALING ||
+          call.state == Call.STATE_CONNECTING
+      }
+    return liveCalls.map { call ->
+      val number = call.details?.handle?.schemeSpecificPart.orEmpty()
+      val (savedName, _) = resolveContact(context, number)
+      val state = when (call.state) {
+        Call.STATE_ACTIVE -> "Connected"
+        Call.STATE_HOLDING -> "On hold"
+        Call.STATE_RINGING -> "Ringing"
+        Call.STATE_DIALING, Call.STATE_CONNECTING -> "Connecting"
+        else -> "Call"
+      }
+      ConnectedCallInfo(
+        number = number,
+        name = savedName?.takeIf { it.isNotBlank() } ?: number.ifBlank { "Unknown number" },
+        stateLabel = state,
+        phoneAccountLabel = call.details?.accountHandle?.id.orEmpty()
+      )
+    }.sortedBy { if (it.stateLabel == "Connected") 0 else if (it.stateLabel == "On hold") 1 else 2 }
+  }
 
   private var currentCall: Call? = null
   private var callService: InCallService? = null
@@ -67,8 +102,8 @@ object InCallManager {
   private var timerJob: Job? = null
   private var dtmfToneJob: Job? = null
   private var dtmfTargetCall: Call? = null
-  private const val DTMF_TONE_DURATION_MS = 260L
-  private const val DTMF_INTER_DIGIT_GAP_MS = 300L
+  private const val DTMF_TONE_DURATION_MS = 500L
+  private const val DTMF_INTER_DIGIT_GAP_MS = 500L
   // DTMF commands must be serialized: Telecom forwards play/stop in call order.
   private val pendingDtmfDigits = mutableListOf<Char>()
   private var pendingName: String? = null
@@ -555,7 +590,9 @@ object InCallManager {
         }
       }
     } else if (state == Call.STATE_DISCONNECTED) {
-      playEndCallTone()
+      // Play the end prompt only when the last live Telecom call has ended.
+      // This avoids duplicate prompts when a conference has multiple Call objects.
+      if (liveTelecomCalls().none { it !== call }) playEndCallTone()
       IncomingCallOverlay.hide()
       releaseProximityWakeLock()
       if (wasRingingBeforeDisconnect && context != null && activeState != null) {
@@ -1003,9 +1040,23 @@ object InCallManager {
         try {
           targetCall.playDtmfTone(nextDigit)
           telecomAcceptedToneRequest = true
-          Log.i("InCallManager", "DTMF play request accepted by Telecom API: digit=" + nextDigit +
+          val audioManager = appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+          val dtmfVolume = runCatching { audioManager?.getStreamVolume(AudioManager.STREAM_DTMF) }.getOrNull()
+          val dtmfMaxVolume = runCatching { audioManager?.getStreamMaxVolume(AudioManager.STREAM_DTMF) }.getOrNull()
+          val localDtmfSetting = appContext?.let { ctx ->
+            runCatching { Settings.System.getInt(ctx.contentResolver, Settings.System.DTMF_TONE_WHEN_DIALING, 1) }.getOrNull()
+          }
+          Log.i("InCallManager", "DTMF play request issued: digit=" + nextDigit +
             ", callState=" + targetCall.state +
-            ", phoneAccount=" + targetCall.details?.accountHandle?.id)
+            ", callCapabilities=" + targetCall.details?.callCapabilities +
+            ", phoneAccount=" + targetCall.details?.accountHandle?.id +
+            ", telecomCallCount=" + runCatching { callService?.calls?.size }.getOrNull() +
+            ", audioMode=" + runCatching { audioManager?.mode }.getOrNull() +
+            ", audioRoute=" + _activeCall.value?.audioRouteName +
+            ", speakerOn=" + _activeCall.value?.isSpeakerOn +
+            ", bluetoothOn=" + _activeCall.value?.isBluetoothConnected +
+            ", dtmfStreamVolume=" + dtmfVolume + "/" + dtmfMaxVolume +
+            ", systemDtmfToneSetting=" + localDtmfSetting)
           _activeCall.update { it?.copy(dtmfStatus = "Sending IVR key " + nextDigit + "…") }
           delay(DTMF_TONE_DURATION_MS)
         } catch (cancelled: CancellationException) {
@@ -1021,7 +1072,7 @@ object InCallManager {
             Log.i("InCallManager", "DTMF stop requested: " + nextDigit)
             if (telecomAcceptedToneRequest && dtmfTargetCall === targetCall && targetCall.state == Call.STATE_ACTIVE) {
               _activeCall.update {
-                it?.copy(dtmfStatus = "Key " + nextDigit + " tone sent. If the IVR menu did not advance, tap the key again.")
+                it?.copy(dtmfStatus = "Key " + nextDigit + " pressed · Android Telecom tone request returned. IVR response is not available to ChatWork.")
               }
             }
           } catch (error: Exception) {
@@ -1085,7 +1136,7 @@ object InCallManager {
   }
 
   fun rejectCall() {
-    playEndCallTone()
+    // The Telecom STATE_DISCONNECTED callback owns the single end-call prompt.
     val ringingCall = try { callService?.calls?.firstOrNull { it.state == Call.STATE_RINGING } } catch (_: Exception) { null }
       ?: currentCall
     releaseProximityWakeLock()
@@ -1107,7 +1158,7 @@ object InCallManager {
   }
 
   fun endCall() {
-    playEndCallTone()
+    // Avoid playing here as well as in STATE_DISCONNECTED; Telecom callback plays it once.
     releaseProximityWakeLock()
     val callToEnd = findActiveTelecomCall() ?: currentCall
     try {

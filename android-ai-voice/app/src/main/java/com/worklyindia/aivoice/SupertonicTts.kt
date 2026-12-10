@@ -42,15 +42,21 @@ class SupertonicTts private constructor(
         totalStep: Int = 8,
         speed: Float = 1.05f,
         silenceDuration: Float = 0.3f,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): Result {
         require(style.batchSize == 1) { "Single-text synthesis requires a single-speaker style" }
 
         val chunks = TextChunker.chunk(text, TextChunker.maxLenForLang(lang))
         val out = ArrayList<Float>()
         var durCat = 0f
+        val totalSteps = (chunks.size * totalStep).coerceAtLeast(1)
+        var completedSteps = 0
 
         chunks.forEachIndexed { i, chunk ->
-            val r = infer(listOf(chunk), listOf(lang), style, totalStep, speed)
+            val r = infer(listOf(chunk), listOf(lang), style, totalStep, speed) {
+                completedSteps++
+                onProgress(completedSteps, totalSteps)
+            }
             val dur = r.duration[0]
             val wavLen = (sampleRate * dur).toInt().coerceAtMost(r.wav.size)
 
@@ -82,6 +88,7 @@ class SupertonicTts private constructor(
         style: VoiceStyle,
         totalStep: Int,
         speed: Float,
+        onStep: (() -> Unit)? = null,
     ): Result {
         val bsz = textList.size
         val tok = processor.process(textList, langList)
@@ -132,6 +139,7 @@ class SupertonicTts private constructor(
                             "total_step" to totalStepTensor,
                         )
                     ).use { r -> xt = readFloats(r[0] as OnnxTensor) }
+                    onStep?.invoke()
                     noisyTensor.close()
                     stepTensor.close()
                 }

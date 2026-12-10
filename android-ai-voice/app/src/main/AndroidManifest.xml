@@ -156,9 +156,10 @@
         <activity android:name=".JarvisControlCenterActivity" android:exported="false" />
         <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
         <activity android:name=".JarvisTeamMeetingActivity" android:exported="false" />
+        <activity android:name=".JarvisTeamMeetingSettingsActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
-        <activity android:name=".TextToVoiceActivity" android:exported="false" />
-        <activity android:name=".VoiceToTextActivity" android:exported="false" />
+        <activity android:name=".TextToVoiceActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
+        <activity android:name=".VoiceToTextActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".DataCollectionActivity" android:exported="false" />
         <activity android:name=".WebsiteAiRelayActivity" android:exported="true" android:launchMode="singleTop" android:excludeFromRecents="true">
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="worklychat" android:host="ai" /></intent-filter>

@@ -39,9 +39,9 @@ class SpeechPackDownloadManager(context: Context) {
     private val prefs = appContext.getSharedPreferences("speech_pack_downloads", Context.MODE_PRIVATE)
 
     init {
-        // Cancel only active legacy transfers created before the cellular-only policy.
+        // Cancel only active legacy transfers created before the multi-network download policy.
         // Completed files are preserved; their download records remain intact.
-        if (!prefs.getBoolean("cellular_only_download_migration_v1", false)) {
+        if (!prefs.getBoolean("multi_network_download_migration_v2", false)) {
             val legacyKeys = prefs.all.keys.filter { it.startsWith("download_id_") }
             val edit = prefs.edit()
             legacyKeys.forEach { key ->
@@ -59,7 +59,7 @@ class SpeechPackDownloadManager(context: Context) {
                     }
                 }
             }
-            edit.putBoolean("cellular_only_download_migration_v1", true).apply()
+            edit.putBoolean("multi_network_download_migration_v2", true).apply()
         }
         // Remove the retired PocketSphinx/Hark pack and cancel any queued downloads
         // left by older ChatWork versions. Vosk English is now the only wake engine.
@@ -87,12 +87,15 @@ class SpeechPackDownloadManager(context: Context) {
             val savedId = prefs.getLong(fileKey(pack.id, modelFile.relativePath), -1L)
             if (isActiveDownload(savedId)) return@forEachIndexed
 
+            // Remove a stale/corrupt completed artifact before retrying the same destination.
+            if (target.exists()) target.delete()
+
             val request = DownloadManager.Request(Uri.parse(modelFile.url))
                 .setTitle("${pack.title} (${index + 1}/${pack.files.size})")
                 .setDescription("Downloading offline speech model")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                // Every offline speech/model asset is cellular-only, regardless of legacy caller preferences.
-                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+                // Use Wi-Fi or mobile data so large offline speech packs can use the fastest available connection.
+                .setAllowedNetworkTypes(if (allowMobileData) DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE else DownloadManager.Request.NETWORK_WIFI)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(

@@ -2,10 +2,12 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -19,6 +21,7 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -36,22 +39,25 @@ class VoiceToTextActivity : Activity() {
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
     private lateinit var fileName: TextView
+    private var audioPlayer: MediaPlayer? = null
+    private lateinit var audioControls: LinearLayout
     private lateinit var status: TextView
+    private lateinit var conversionProgress: ProgressBar
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
     private lateinit var copyButton: Button
-    private lateinit var micButton: Button
     @Volatile private var recording = false
     @Volatile private var activeRecorder: AudioRecord? = null
-    private val models = listOf(Choice("AI4Bharat IndicConformer INT8 · Offline", "indicconformer"), Choice("Shruti · Hindi / Gujarati + English · Offline", "shruti"))
+    private val allModels = listOf(Choice("AI4Bharat IndicConformer INT8", "indicconformer"), Choice("Shruti · Offline", "shruti"))
+    private var models: List<Choice> = emptyList()
     private val supportedLanguages = listOf(
         "gu" to "Gujarati",
         "hi" to "Hindi",
         "en" to "English"
     ).map { Choice(it.second, it.first) }
     private var languages: List<Choice> = supportedLanguages
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
-    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
+    private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = bg
     private val ink get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val muted get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
 
@@ -59,8 +65,10 @@ class VoiceToTextActivity : Activity() {
         super.onCreate(savedInstanceState)
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        models = downloadedModels()
         languages = downloadedLanguages()
         buildUi()
         refreshModelStatus()
@@ -70,53 +78,79 @@ class VoiceToTextActivity : Activity() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)) }
         header.addView(TextView(this).apply {
-            text = "‹"; textSize = 36f; gravity = Gravity.CENTER; translationY = -dp(4).toFloat()
-            setTextColor(ink); contentDescription = "Back"; setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(42), dp(48)))
+            text = "‹"; textSize = 34f; gravity = Gravity.CENTER
+            setTextColor(ink); contentDescription = "Back"
+            background = null
+            isClickable = true; isFocusable = true
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
         header.addView(TextView(this).apply {
             text = "Voice To Text"; textSize = 18f; gravity = Gravity.CENTER_VERTICAL
             setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply {
+            text = "⚙"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(ink)
+            contentDescription = "Speech settings"; isClickable = true
+            setOnClickListener { openSpeechSettings() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(28)) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(36)) }
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(label("OFFLINE MODEL"))
         modelSpinner = Spinner(this); modelSpinner.adapter = adapter(models)
+        languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
         modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshDownloadedLanguages(); refreshModelStatus() }
         }
-        content.addView(modelSpinner, fieldParams())
-        content.addView(label("LANGUAGE"))
-        languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
-        languageSpinner.setSelection(languages.indexOfFirst { it.value == "hi" }.coerceAtLeast(0))
         languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshModelStatus() }
         }
-        content.addView(languageSpinner, fieldParams())
         content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
-        content.addView(Button(this).apply { text = "Download / Manage Speech Models"; isAllCaps = false; setOnClickListener { startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }, LinearLayout.LayoutParams(-1, dp(48)))
-        content.addView(Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }, LinearLayout.LayoutParams(-1, dp(50)))
-        fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); setPadding(0, dp(7), 0, dp(12)) }
-        content.addView(fileName)
-        micButton = Button(this).apply { text = "Start Live Microphone"; isAllCaps = false; setOnClickListener { if (recording) stopLiveMic() else startLiveMic() } }
-        content.addView(micButton, LinearLayout.LayoutParams(-1, dp(50)))
-        convertButton = Button(this).apply { text = "Convert Offline"; isAllCaps = false; setOnClickListener { convertAudio() } }
-        content.addView(convertButton, LinearLayout.LayoutParams(-1, dp(52)))
-        status = TextView(this).apply { text = "Select a downloaded speech model and an audio file."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true) }
+        val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
+        convertButton = Button(this).apply { text = "Converter Text"; isAllCaps = false; setOnClickListener { convertAudio() } }
+        audioActionRow.addView(JarvisUiStyle.styleButton(this, chooseButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(5) })
+        audioActionRow.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
+        content.addView(audioActionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
+        fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); maxLines = 2 }
+        audioControls.addView(fileName, LinearLayout.LayoutParams(0, -2, 1f))
+        val playAudio = Button(this).apply { tag = "audio-play"; text = "▶"; isAllCaps = false; contentDescription = "Play selected audio"; setOnClickListener { toggleSelectedAudio(this) } }
+        val removeAudio = Button(this).apply { text = "✕"; isAllCaps = false; contentDescription = "Remove selected audio"; setOnClickListener { clearSelectedAudio() } }
+        audioControls.addView(JarvisUiStyle.styleButton(this, playAudio), LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
+        audioControls.addView(JarvisUiStyle.styleButton(this, removeAudio), LinearLayout.LayoutParams(dp(44), dp(44)))
+        content.addView(audioControls, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
+        status = TextView(this).apply { text = if (models.isEmpty()) "No downloaded speech model. Tap here to open Download Models." else "Choose an audio file to convert it to text."; textSize = 13f; setTextColor(muted); setPadding(0, dp(12), 0, dp(14)); setTextIsSelectable(true); isClickable = true; setOnClickListener { if (models.isEmpty()) startActivity(Intent(this@VoiceToTextActivity, SpeechDownloadsActivity::class.java)) } }
+        content.addView(status)
+        conversionProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            isIndeterminate = false
+            progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF29384D.toInt() else 0xFFDCE3EB.toInt())
+        }
+        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(14) })
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
             minLines = 7; maxLines = 18; gravity = Gravity.TOP; textSize = 16f
-            hint = "Your converted text will appear here…"; setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(surface); setTextColor(ink); setHintTextColor(muted)
+            hint = "Your converted text will appear here…"; setPadding(dp(14), dp(14), dp(14), dp(14))
+            setTextColor(ink); setHintTextColor(muted)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            isVerticalScrollBarEnabled = true
+            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
         }
-        content.addView(resultText, LinearLayout.LayoutParams(-1, dp(210)))
+        content.addView(resultText, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(12) })
         copyButton = Button(this).apply { text = "Copy Text"; isAllCaps = false; isEnabled = false; setOnClickListener { copyResult() } }
-        content.addView(copyButton, LinearLayout.LayoutParams(-1, dp(48)))
+        content.addView(JarvisUiStyle.styleButton(this, copyButton), LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(2) })
         setContentView(page)
     }
 
@@ -127,7 +161,7 @@ class VoiceToTextActivity : Activity() {
             return
         }
         val choice = selectedLanguage()
-        if (choice == null) { status.text = "Choose a supported language first."; return }
+        if (choice == null || models.isEmpty()) { status.text = "Choose a downloaded model and language first."; return }
         val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
         val pack = if (isShruti) SpeechModelCatalog.shruti(choice.value) else SpeechModelCatalog.indicConformer(choice.value)
         val ready = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
@@ -135,7 +169,6 @@ class VoiceToTextActivity : Activity() {
         else OfflineSpeechEngineFactory.isReady(this, pack)
         if (!ready) { status.text = "Download the selected offline model before using the microphone."; return }
         recording = true
-        micButton.text = "Stop Live Microphone"
         modelSpinner.isEnabled = false
         languageSpinner.isEnabled = false
         convertButton.isEnabled = false
@@ -162,8 +195,13 @@ class VoiceToTextActivity : Activity() {
                 recorder = mic
                 check(mic.state == AudioRecord.STATE_INITIALIZED) { "Android could not open the microphone." }
                 activeRecorder = mic
+                // Both offline engines process short rolling windows. A one-second overlap
+                // preserves words at chunk boundaries while updating the transcript about every five seconds.
                 val pcm = ShortArray(rate * 5)
+                val overlapSamples = ShortArray(rate)
                 val transcript = StringBuilder()
+                var previousChunkText = ""
+                var hasPreviousChunk = false
                 mic.startRecording()
                 while (recording) {
                     var count = 0
@@ -173,9 +211,21 @@ class VoiceToTextActivity : Activity() {
                         else if (read < 0) throw IllegalStateException("Microphone read failed ($read).")
                     }
                     if (count <= 0) continue
-                    val samples = FloatArray(count) { pcm[it] / 32768f }
-                    val text = if (isShruti) shruti!!.decode(samples) else indic!!.transcribe(samples)
+                    val samples = if (hasPreviousChunk) {
+                        FloatArray(overlapSamples.size + count).also { combined ->
+                            for (i in overlapSamples.indices) combined[i] = overlapSamples[i] / 32768f
+                            for (i in 0 until count) combined[overlapSamples.size + i] = pcm[i] / 32768f
+                        }
+                    } else FloatArray(count) { pcm[it] / 32768f }
+                    val decoded = if (isShruti) shruti!!.decode(samples) else indic!!.transcribe(samples)
                     samples.fill(0f)
+                    val previousText = previousChunkText
+                    val keep = minOf(overlapSamples.size, count)
+                    for (i in 0 until keep) overlapSamples[i] = pcm[count - keep + i]
+                    previousChunkText = decoded
+                    hasPreviousChunk = true
+                    // The rolling audio overlap may repeat leading words for either engine.
+                    val text = removeTranscriptOverlap(previousText, decoded)
                     if (text.isNotBlank()) {
                         if (transcript.isNotEmpty()) transcript.append(" ")
                         transcript.append(text)
@@ -183,11 +233,12 @@ class VoiceToTextActivity : Activity() {
                             if (!isFinishing && !isDestroyed) {
                                 resultText.setText(transcript.toString())
                                 resultText.setSelection(resultText.text.length)
-                                status.text = "Live transcription · ${transcript.length} characters · offline on this phone"
+                                status.text = "Live transcription · ${transcript.length} characters · updates every ~5 seconds · tap Stop to finish"
                                 copyButton.isEnabled = true
                             }
                         }
                     }
+                    if (!recording && count < pcm.size) break
                 }
             } catch (error: Throwable) {
                 if (recording) runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Live transcription stopped: ${error.message ?: error.javaClass.simpleName}" }
@@ -201,7 +252,6 @@ class VoiceToTextActivity : Activity() {
                 if (reserved) JarvisRuntimeArbiter.releaseSpeech()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        micButton.text = "Start Live Microphone"
                         modelSpinner.isEnabled = true
                         languageSpinner.isEnabled = true
                         convertButton.isEnabled = selectedAudio != null
@@ -210,6 +260,18 @@ class VoiceToTextActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun removeTranscriptOverlap(previous: String, current: String): String {
+        if (previous.isBlank() || current.isBlank()) return current
+        val left = previous.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        val right = current.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        for (count in minOf(8, left.size, right.size) downTo 1) {
+            if ((0 until count).all { left[left.size - count + it].equals(right[it], ignoreCase = true) }) {
+                return right.drop(count).joinToString(" ")
+            }
+        }
+        return current
     }
 
     private fun stopLiveMic() {
@@ -241,8 +303,46 @@ class VoiceToTextActivity : Activity() {
         selectedAudio = uri
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
-        status.text = "Audio selected. It will be processed on this phone; no audio upload or internet is used."
+        audioControls.visibility = View.VISIBLE
+        convertButton.isEnabled = models.isNotEmpty() && selectedLanguage() != null
+        status.text = ""
         resultText.setText(""); copyButton.isEnabled = false
+    }
+
+    private fun toggleSelectedAudio(button: Button) {
+        val uri = selectedAudio ?: return
+        if (audioPlayer?.isPlaying == true) {
+            audioPlayer?.pause(); button.text = "▶"; button.contentDescription = "Play selected audio"; return
+        }
+        runCatching {
+            if (audioPlayer != null) { audioPlayer?.start(); button.text = "Ⅱ"; button.contentDescription = "Pause selected audio"; return }
+            audioPlayer = MediaPlayer().apply {
+                setDataSource(this@VoiceToTextActivity, uri)
+                setOnPreparedListener { player -> player.start(); button.text = "Ⅱ"; button.contentDescription = "Pause selected audio" }
+                setOnCompletionListener { player -> player.release(); audioPlayer = null; button.text = "▶"; button.contentDescription = "Play selected audio" }
+                prepareAsync()
+            }
+        }.onFailure { error -> status.text = "Audio playback failed: " + (error.message ?: "unknown error"); button.text = "▶" }
+    }
+
+    private fun clearSelectedAudio() {
+        audioPlayer?.release(); audioPlayer = null
+        audioControls.findViewWithTag<Button>("audio-play")?.apply { text = "▶"; contentDescription = "Play selected audio" }
+        selectedAudio = null
+        audioControls.visibility = View.GONE
+        fileName.text = "No audio selected"
+        convertButton.isEnabled = false
+        resultText.setText(""); copyButton.isEnabled = false
+        status.text = ""
+    }
+
+    private fun openSpeechSettings() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
+        panel.addView(label("MODEL"))
+        panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        panel.addView(label("LANGUAGE"))
+        panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        AlertDialog.Builder(this).setTitle("Voice To Text Settings").setView(panel).setPositiveButton("Done", null).create().also { dialog -> dialog.setOnDismissListener { panel.removeAllViews() }; dialog.show() }
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -251,57 +351,98 @@ class VoiceToTextActivity : Activity() {
         }
     }.getOrNull()
 
+    private fun isSpeechPackReady(pack: SpeechModelCatalog.Pack, shruti: Boolean): Boolean = runCatching {
+        speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
+            if (shruti) pack.files.all { file -> File(speechManager.modelDirectory(pack), file.relativePath).let { it.isFile && it.length() > 0L } }
+            else OfflineSpeechEngineFactory.isReady(this, pack)
+    }.getOrDefault(false)
+
+    private fun packFor(model: String, language: String) =
+        if (model == "shruti") SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
+
+    private fun downloadedModels(): List<Choice> = allModels.filter { model ->
+        val codes = if (model.value == "shruti") listOf("hi", "gu") else supportedLanguages.map { it.value }
+        codes.any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
+    }
+
     private fun downloadedLanguages(): List<Choice> {
-        if (::modelSpinner.isInitialized && models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti") return listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu"))
-        return supportedLanguages.filter { choice -> runCatching { val pack = SpeechModelCatalog.indicConformer(choice.value); speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE && OfflineSpeechEngineFactory.isReady(this, pack) }.getOrDefault(false) }
+        val model = (if (::modelSpinner.isInitialized) models.getOrNull(modelSpinner.selectedItemPosition)?.value else models.firstOrNull()?.value) ?: return emptyList()
+        val candidates = if (model == "shruti") listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu")) else supportedLanguages
+        return candidates.filter { choice -> isSpeechPackReady(packFor(model, choice.value), model == "shruti") }
     }
 
     private fun selectedLanguage(): Choice? = languages.getOrNull(languageSpinner.selectedItemPosition)
 
     private fun refreshDownloadedLanguages() {
         if (!::languageSpinner.isInitialized || isFinishing) return
-        val selected = selectedLanguage()?.value
+        val previous = selectedLanguage()?.value
+        val availableModels = downloadedModels()
+        if (availableModels.map { it.value } != models.map { it.value }) {
+            models = availableModels
+            modelSpinner.adapter = adapter(models)
+            if (models.isNotEmpty()) modelSpinner.setSelection(0)
+        }
         val available = downloadedLanguages()
-        if (available.map { it.value } == languages.map { it.value }) return
         languages = available
         languageSpinner.adapter = adapter(languages)
-        val selectedIndex = languages.indexOfFirst { it.value == selected }
+        val selectedIndex = languages.indexOfFirst { it.value == previous }
         if (languages.isNotEmpty()) languageSpinner.setSelection(if (selectedIndex >= 0) selectedIndex else 0)
+        if (models.isEmpty() || languages.isEmpty()) {
+            status.text = "No downloaded speech model or language is available. Tap here to open Download Models."
+            convertButton.isEnabled = false
+        } else {
+        }
     }
 
     private fun refreshModelStatus() {
         if (!::status.isInitialized || !::convertButton.isInitialized || isFinishing) return
         val choice = selectedLanguage()
-        if (choice == null) {
-            status.text = "No downloaded speech model is available. Download a language model in Download Models first."
+        if (choice == null || models.isEmpty()) {
+            status.text = "No downloaded speech model is available. Tap here to open Download Models."
             convertButton.isEnabled = false
             return
         }
         val language = choice.value
         val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
-        val pack = if (isShruti) SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
+        val pack = packFor(if (isShruti) "shruti" else "indicconformer", language)
         val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull()
-        val ready = if (isShruti) snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && pack.files.all { File(speechManager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } } else snapshot?.state == SpeechPackDownloadManager.State.COMPLETE && OfflineSpeechEngineFactory.isReady(this, pack)
-        status.text = if (ready) "" else if (isShruti) "Shruti ${choice.label} is not downloaded. Open Download Models and download the matching Shruti pack first (~54 MB)." else "Model not downloaded for ${choice.label}. Open Download Models and download AI4Bharat IndicConformer INT8 · ${choice.label} first (about ${pack.totalBytes / 1_000_000} MB)."
+        val ready = isSpeechPackReady(pack, isShruti)
+        val state = snapshot?.state ?: SpeechPackDownloadManager.State.NOT_DOWNLOADED
+        status.text = when {
+            ready -> ""
+            state == SpeechPackDownloadManager.State.RUNNING -> "Downloading ${choice.label} · ${snapshot?.percent}% · ${snapshot?.downloadedBytes?.div(1_000_000)} / ${snapshot?.totalBytes?.div(1_000_000)} MB"
+            state == SpeechPackDownloadManager.State.PENDING -> "Download queued · ${choice.label}"
+            state == SpeechPackDownloadManager.State.PAUSED -> "Download paused · waiting for network"
+            state == SpeechPackDownloadManager.State.FAILED -> "Download failed · open Download Models and retry ${choice.label}."
+            isShruti -> "Shruti ${choice.label} is not downloaded. Open Download Models and download the matching Shruti pack first (~54 MB)."
+            else -> "Model not downloaded for ${choice.label}. Open Download Models and download AI4Bharat IndicConformer INT8 · ${choice.label} first (about ${pack.totalBytes / 1_000_000} MB)."
+        }
+        if (state == SpeechPackDownloadManager.State.RUNNING || state == SpeechPackDownloadManager.State.PENDING || state == SpeechPackDownloadManager.State.PAUSED) {
+            status.postDelayed({ if (!isFinishing && !recording) refreshModelStatus() }, 1000L)
+        }
         convertButton.isEnabled = ready && selectedAudio != null
+        JarvisUiStyle.styleButton(this, convertButton)
     }
 
     private fun convertAudio() {
         val uri = selectedAudio
         if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
         val choice = selectedLanguage()
-        if (choice == null) {
-            status.text = "No downloaded speech model is available. Download a language model in Download Models first."
+        if (choice == null || models.isEmpty()) {
+            status.text = "No downloaded speech model is available. Tap here to open Download Models."
             return
         }
         val language = choice.value
         val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
         val pack = if (isShruti) SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
-        val ready = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE && pack.files.all { File(speechManager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } } else OfflineSpeechEngineFactory.isReady(this, pack)
+        val ready = isSpeechPackReady(pack, isShruti)
         if (!ready) { status.text = "Download the ${choice.label} offline model first."; convertButton.isEnabled = false; return }
         convertButton.isEnabled = false
         convertButton.text = "Converting…"
-        status.text = "Decoding audio and transcribing locally on this phone…"
+        conversionProgress.visibility = View.VISIBLE
+        conversionProgress.isIndeterminate = true
+        conversionProgress.progress = 0
+        status.text = "Processing audio · preparing offline speech model…"
         resultText.setText("")
         copyButton.isEnabled = false
         worker.execute {
@@ -309,7 +450,15 @@ class VoiceToTextActivity : Activity() {
             var stage = "audio decoding"
             var samples: FloatArray? = null
             try {
-                val decodedSamples = AudioFileDecoder.decode(this, uri)
+                val decodedSamples = AudioFileDecoder.decode(this, uri) { percent ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.isIndeterminate = false
+                            conversionProgress.progress = (percent * 0.25f).toInt()
+                            status.text = "Decoding audio · $percent%"
+                        }
+                    }
+                }
                 samples = decodedSamples
                 check(decodedSamples.isNotEmpty()) {
                     "The selected audio could not be decoded. Try an MP3, WAV, M4A or AAC audio file."
@@ -319,24 +468,57 @@ class VoiceToTextActivity : Activity() {
                 }
                 stage = "offline speech model loading"
                 stage = "speech recognition"
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        conversionProgress.isIndeterminate = true
+                        status.text = "Transcribing · preparing offline recognizer…"
+                    }
+                }
                 val transcript = if (isShruti) {
-                    val engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
+                    check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+                        "Shruti is waiting for device resources. Close other local AI models and retry when at least 768 MB RAM is available and the phone is cool."
+                    }
+                    var engine: ShrutiEngine? = null
                     val combined = StringBuilder()
-                    try { engine.transcribeLong(decodedSamples) { chunk, index, total ->
-                        if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                        runOnUiThread { if (!isFinishing && !isDestroyed) { resultText.setText(combined.toString()); status.text = "Shruti transcription · $index/$total audio sections" } }
-                    } } finally { engine.close() }
+                    try {
+                        engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
+                        engine.transcribeLong(decodedSamples) { chunk, index, total ->
+                            if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; val percent = (25 + (index * 75 / total)).coerceIn(25, 100); conversionProgress.progress = percent; resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · $percent%" } }
+                        }
+                    } finally {
+                        runCatching { engine?.close() }
+                        JarvisRuntimeArbiter.releaseSpeech()
+                    }
                     combined.toString()
-                } else { val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language); try { engine.transcribe(decodedSamples) } finally { engine.close() } }
+                } else {
+                    val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
+                    try {
+                        engine.transcribe(decodedSamples) { done, total, partial ->
+                            val percent = (25 + (done * 75 / total)).coerceIn(25, 100)
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    conversionProgress.isIndeterminate = false
+                                    conversionProgress.progress = percent
+                                    if (partial.isNotBlank()) resultText.setText(partial)
+                                    status.text = "Transcribing · $done/$total sections · $percent%"
+                                }
+                            }
+                        }
+                    } finally {
+                        engine.close()
+                    }
+                }
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
                 ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
+                    conversionProgress.visibility = View.GONE
                     copyButton.isEnabled = true
                     status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
                     convertButton.isEnabled = true
-                    convertButton.text = "Convert Offline"
+                    convertButton.text = "Converter Text"
                 }
             } catch (error: Throwable) {
                 val detail = generateSequence(error) { it.cause }
@@ -345,8 +527,9 @@ class VoiceToTextActivity : Activity() {
                     ?: error.javaClass.simpleName
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
+                    conversionProgress.visibility = View.GONE
                     status.text = "Failed during $stage: $detail"
-                    convertButton.isEnabled = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE else OfflineSpeechEngineFactory.isReady(this, pack); convertButton.isEnabled = convertButton.isEnabled && selectedAudio != null
+                    convertButton.isEnabled = runCatching { isSpeechPackReady(pack, isShruti) }.getOrDefault(false) && selectedAudio != null
                     convertButton.text = "Try Convert Again"
                 }
             } finally {
@@ -374,8 +557,18 @@ class VoiceToTextActivity : Activity() {
     }
     private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
     private fun <T> adapter(items: List<T>) = ArrayAdapter(this, android.R.layout.simple_spinner_item, items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    /** Keep the focused editor above the IME while allowing the page to scroll. */
+    private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
+        if (!editor.isShown || !editor.hasFocus()) return
+        val rect = android.graphics.Rect(0, 0, editor.width, editor.height)
+        scroll.offsetDescendantRectToMyCoords(editor, rect)
+        val visibleBottom = scroll.scrollY + scroll.height - dp(20)
+        val target = if (rect.bottom > visibleBottom) rect.bottom - scroll.height + dp(28) else rect.top - dp(12)
+        if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
+    }
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    override fun onDestroy() { stopLiveMic(); worker.shutdownNow(); super.onDestroy() }
+    override fun onDestroy() { recording = false; runCatching { activeRecorder?.stop() }; runCatching { activeRecorder?.release() }; activeRecorder = null; audioPlayer?.release(); audioPlayer = null; worker.shutdownNow(); super.onDestroy() }
 
     companion object { private const val REQUEST_AUDIO = 2401; private const val REQUEST_MIC = 2402 }
 }

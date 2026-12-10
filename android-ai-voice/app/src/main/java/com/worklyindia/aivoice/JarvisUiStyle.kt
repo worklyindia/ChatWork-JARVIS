@@ -37,7 +37,7 @@ internal object JarvisUiStyle {
         val dark = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val fill = if (dark) 0xFF222B36.toInt() else 0xFFE9EEF3.toInt()
         val stroke = if (dark) 0xFF465566.toInt() else 0xFFC9D3DD.toInt()
-        val disabledFill = if (dark) 0xFF1B2027.toInt() else 0xFFE9EAEC.toInt()
+        val disabledFill = if (dark) 0xFF222B36.toInt() else 0xFFE9EEF3.toInt()
         val shape = GradientDrawable().apply {
             setColor(if (button.isEnabled) fill else disabledFill)
             setStroke(dp(context, 1), if (button.isEnabled) stroke else if (dark) 0xFF343B44.toInt() else 0xFFD6DADF.toInt())
@@ -122,7 +122,9 @@ internal object JarvisUiStyle {
                         child.minHeight = maxOf(child.minHeight, dp(activity, 44))
                     }
                     is android.widget.EditText -> {
-                        child.backgroundTintList = ColorStateList.valueOf(0xFFE4572E.toInt())
+                        // Keep the screen's own theme-matched editor drawable; never force the
+                        // global orange brand tint onto text-entry surfaces.
+                        child.backgroundTintList = null
                         child.minHeight = maxOf(child.minHeight, dp(activity, 48))
                     }
                     is TextView -> if (child.text?.toString()?.trim() in setOf("‹", "←")) {
@@ -141,11 +143,8 @@ internal object JarvisUiStyle {
                         }
                         child.setTextColor(if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt())
                         child.contentDescription = child.contentDescription ?: "Back"
-                        child.background = GradientDrawable().apply {
-                            setColor(if (dark) 0xFF171A1F.toInt() else android.graphics.Color.WHITE)
-                            setStroke(dp(activity, 1), if (dark) 0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
-                            shape = GradientDrawable.OVAL
-                        }
+                        // Header back control is an icon-only hit target, not a circular chip.
+                        child.background = null
                     }
                 }
                 if (child is ViewGroup) visit(child)

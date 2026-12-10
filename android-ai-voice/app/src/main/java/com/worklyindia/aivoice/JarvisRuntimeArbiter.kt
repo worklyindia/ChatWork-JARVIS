@@ -62,8 +62,11 @@ object JarvisRuntimeArbiter {
     fun acquireSpeech(context: Context): Boolean = synchronized(lock) {
         if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
+        // Speech packs here are compact CPU models (ASR/TTS), not the multi-GB local LLM.
+        // Permit them when at least 768 MB is available while still respecting Android's
+        // low-memory signal, severe thermal pressure and exclusive model ownership.
         if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
-            profile.availableRamBytes < 1_024L * MB
+            profile.availableRamBytes < 768L * MB
         ) return false
         speechActive = true
         true
