@@ -1,0 +1,212 @@
+package com.worklyindia.aivoice
+
+import android.app.Activity
+import android.content.res.Configuration
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
+
+/** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
+class JarvisPrismDownloadActivity : Activity() {
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int)
+    private val items = mutableListOf<Item>()
+    private val executor = Executors.newSingleThreadExecutor()
+    private val handler = Handler(Looper.getMainLooper())
+    private var dark = false
+    private val prefs by lazy { getSharedPreferences("chatwork_prism_downloads", MODE_PRIVATE) }
+    private val primary get() = if (dark) 0xFFEAF0F8.toInt() else 0xFF172337.toInt()
+    private val secondary get() = if (dark) 0xFFB4C1D2.toInt() else 0xFF63748A.toInt()
+    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
+    private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
+    private lateinit var list: LinearLayout
+    private lateinit var urlInput: EditText
+    private lateinit var nameInput: EditText
+    private lateinit var shaInput: EditText
+    private lateinit var connectionsInput: EditText
+    private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(background) }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
+        header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 19f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        root.addView(header)
+        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
+        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(label("ADD DOWNLOAD", 12, secondary, true))
+        urlInput = field("https://example.com/file.zip", InputType.TYPE_TEXT_VARIATION_URI)
+        nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
+        shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
+        connectionsInput = field("Connections: 8 (1–16)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
+        listOf(urlInput, nameInput, shaInput, connectionsInput).forEach { body.addView(it, fieldParams()) }
+        body.addView(button("Start Download") { addDownload() }, buttonParams())
+        body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(list)
+        body.addView(label("Files are saved in ChatWork's app Downloads/ChatWork folder. Byte-range servers use parallel connections; other servers automatically use one connection. Downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
+        setContentView(root)
+        loadItems()
+        renderQueue()
+        handler.post(poll)
+    }
+
+    private fun addDownload() {
+        val url = urlInput.text.toString().trim()
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            Toast.makeText(this, "Enter a valid HTTP or HTTPS URL.", Toast.LENGTH_LONG).show(); return
+        }
+        val sha = shaInput.text.toString().trim().lowercase()
+        if (sha.isNotBlank() && !sha.matches(Regex("[a-f0-9]{64}"))) {
+            Toast.makeText(this, "SHA-256 must be 64 hexadecimal characters.", Toast.LENGTH_LONG).show(); return
+        }
+        val name = nameInput.text.toString().trim().ifBlank { url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" } }
+        val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 16) ?: 8
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections)
+        items.add(0, item); saveItems(); enqueue(item); renderQueue()
+        urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
+    }
+
+    private fun enqueue(item: Item) {
+        val data = Data.Builder()
+            .putString(PrismHttpDownloadWorker.KEY_ID, item.id)
+            .putString(PrismHttpDownloadWorker.KEY_URL, item.url)
+            .putString(PrismHttpDownloadWorker.KEY_NAME, item.name)
+            .putString(PrismHttpDownloadWorker.KEY_SHA256, item.sha)
+            .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
+            .build()
+        val request = OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
+            .setInputData(data)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .addTag("chatwork_prism_download")
+            .build()
+        WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
+    }
+
+    private fun refreshQueue() {
+        val snapshot = items.toList()
+        executor.execute {
+            val states = snapshot.associate { item ->
+                val info = runCatching { WorkManager.getInstance(this).getWorkInfosForUniqueWork(workName(item)).get().firstOrNull() }.getOrNull()
+                item.id to info
+            }
+            runOnUiThread { renderQueue(states) }
+        }
+    }
+
+    private fun renderQueue(states: Map<String, WorkInfo?> = emptyMap()) {
+        if (!::list.isInitialized) return
+        list.removeAllViews()
+        if (items.isEmpty()) {
+            list.addView(label("No downloads yet.", 14, secondary, false)); return
+        }
+        items.forEach { item ->
+            val info = states[item.id]
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(surface); cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
+                }
+            }
+            card.addView(label(item.name, 15, primary, true))
+            card.addView(label(item.url, 11, secondary, false))
+            val state = when (info?.state) {
+                WorkInfo.State.SUCCEEDED -> "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB"
+                WorkInfo.State.RUNNING -> {
+                    val total = info.progress.getLong("total", 0L)
+                    val done = info.progress.getLong("downloaded", 0L)
+                    if (total > 0) "Downloading · " + (done * 100L / total) + "%" else "Downloading…"
+                }
+                WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Retry the download.")
+                WorkInfo.State.ENQUEUED or WorkInfo.State.BLOCKED -> "Queued · waiting for network"
+                WorkInfo.State.CANCELLED -> "Paused"
+                null -> "Ready to resume"
+            }
+            card.addView(label(state, 12, secondary, false))
+            if (info?.state == WorkInfo.State.RUNNING) {
+                val p = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                val total = info.progress.getLong("total", 0L)
+                p.max = 100; p.progress = if (total > 0) (info.progress.getLong("downloaded", 0L) * 100L / total).toInt().coerceIn(0, 100) else 0
+                card.addView(p, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(6) })
+            }
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) {
+                actions.addView(button("Pause") { WorkManager.getInstance(this@JarvisPrismDownloadActivity).cancelUniqueWork(workName(item)) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            } else if (info?.state != WorkInfo.State.SUCCEEDED) {
+                actions.addView(button("Resume") { enqueue(item); refreshQueue() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+            }
+            actions.addView(button("Remove") { removeItem(item) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
+            card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+    }
+
+    private fun removeItem(item: Item) {
+        WorkManager.getInstance(this).cancelUniqueWork(workName(item))
+        val folder = File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "downloads"), "ChatWork")
+        File(folder, item.id + ".part").delete(); File(folder, item.id + ".segments").delete()
+        items.removeAll { it.id == item.id }; saveItems(); renderQueue()
+    }
+
+    private fun loadItems() {
+        val array = runCatching { JSONArray(prefs.getString("items", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until array.length()) runCatching {
+            val o = array.getJSONObject(i)
+            items.add(Item(o.getString("id"), o.getString("url"), o.getString("name"), o.optString("sha"), o.optInt("connections", 8)))
+        }
+    }
+
+    private fun saveItems() {
+        val array = JSONArray()
+        items.forEach { item -> array.put(JSONObject().put("id", item.id).put("url", item.url).put("name", item.name).put("sha", item.sha).put("connections", item.connections)) }
+        prefs.edit().putString("items", array.toString()).apply()
+    }
+
+    private fun workName(item: Item) = "chatwork_prism_" + item.id
+    private fun field(hintText: String, type: Int) = EditText(this).apply {
+        hint = hintText; textSize = 14f; setTextColor(primary); setHintTextColor(secondary)
+        inputType = type; singleLine = true; setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(surface); cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
+        }
+    }
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) }
+    private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value; textSize = size.toFloat(); setTextColor(color); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        maxLines = if (size <= 12) 2 else 1; ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+    private fun button(text: String, action: () -> Unit) = Button(this).apply {
+        this.text = text; isAllCaps = false; setOnClickListener { action() }
+    }
+    private fun buttonParams() = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null); executor.shutdownNow(); super.onDestroy()
+    }
+}
