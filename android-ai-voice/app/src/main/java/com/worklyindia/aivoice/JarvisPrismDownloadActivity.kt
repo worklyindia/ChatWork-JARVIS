@@ -502,7 +502,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         if (!valid) {
             Toast.makeText(this, when (downloadType) {
-                "video", "audio" -> "Video and MP3 downloads need a valid HTTP or HTTPS page URL."
+                "video", "audio", "playlist" -> "Video, playlist and MP3 downloads need a valid HTTP or HTTPS page URL."
                 else -> "Enter a valid HTTP(S), FTP(S), .torrent or magnet URL."
             }, Toast.LENGTH_LONG).show()
             return
