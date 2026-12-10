@@ -43,8 +43,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val checksum = inputData.getString(KEY_SHA256).orEmpty().lowercase()
         val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
         val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
+        if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure()
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
-        if (url.protocol != "https" && url.protocol != "http") return Result.failure()
 
         val root = applicationContext.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
             ?: File(applicationContext.filesDir, "downloads")
