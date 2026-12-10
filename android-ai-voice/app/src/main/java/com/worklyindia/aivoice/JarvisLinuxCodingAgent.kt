@@ -245,7 +245,7 @@ class JarvisLinuxCodingAgent(
         append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
         append("\nUSER TASK:\n").append(request.take(2_000))
         append("\nVERIFIED ACTION EVIDENCE:\n")
-        completedEvidence.takeLast(6).forEach { append("- ").append(it.take(1_000)).append('\n') }
+        evidence.takeLast(6).forEach { append("- ").append(it.take(1_000)).append('\n') }
         append("\nReturn exactly one next action JSON object.")
     }
 
