@@ -420,8 +420,8 @@ class JarvisPrismDownloadActivity : Activity() {
             Toast.makeText(this, "Schedule delay must be 0 to 525600 minutes.", Toast.LENGTH_LONG).show()
             return
         }
-        val category = categoryInput.text.toString().trim().ifBlank { "General" }.take(40)
-        val scheduledAt = if (delayMinutes == 0L) 0L else System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(delayMinutes)
+        val category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString())
+        val scheduledAt = PrismDownloadPolicy.scheduledAtFromDelayMinutes(delayMinutes)
         val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked,
             downloadType, videoQuality, subtitleLanguages, includeSubtitles, category, scheduledAt)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
@@ -462,7 +462,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 else parsed?.lastPathSegment?.takeIf { it.isNotBlank() } ?: "download.bin"
             val name = PrismDownloadPolicy.safeFileName(rawName)
             val item = Item(UUID.randomUUID().toString(), url, name, "", connections, speedLimit,
-                wifiOnlyInput.isChecked, category = categoryInput.text.toString().trim().ifBlank { "General" }.take(40))
+                wifiOnlyInput.isChecked, category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString()))
             items.add(0, item)
             pending.add(item)
             added++
