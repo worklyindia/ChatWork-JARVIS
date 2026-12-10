@@ -870,75 +870,63 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
 
-    /** Render real Developer Agent lifecycle events as compact cards inside the existing AI chat. */
+    /** Render Developer Agent activity as an animated, card-free timeline in the chat. */
     private fun addDeveloperAgentEvent(detail: String) {
         val value = detail.trim().take(900)
         if (value.isBlank()) return
         val title = when {
-            value.startsWith("Task started") -> "Developer Agent · Planning"
-            value.startsWith("Next coding step") || value.startsWith("Action ready") -> "Tool call"
-            value.startsWith("Running") -> "Executing"
-            value.startsWith("Verifying") -> "Verification"
+            value.startsWith("Task started") -> "Planning"
+            value.startsWith("Next coding step") || value.startsWith("Action ready") -> "Next step"
+            value.startsWith("Running") -> "Working"
+            value.startsWith("Verifying") -> "Checking"
             value.startsWith("Verified") || value.contains("verification gates passed") -> "Verified"
-            value.startsWith("Recovery") -> "Recovery"
-            else -> "Agent activity"
+            value.startsWith("Recovery") -> "Recovering"
+            else -> "Agent"
         }
         val tint = when (title) {
             "Verified" -> 0xFF2E9D68.toInt()
-            "Recovery" -> 0xFFD18A32.toInt()
-            "Verification" -> 0xFF5797D8.toInt()
+            "Recovering" -> 0xFFD18A32.toInt()
+            "Checking" -> 0xFF5797D8.toInt()
             else -> accent
         }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(surface)
-                cornerRadius = dp(13).toFloat()
-                setStroke(dp(1), if (dark) 0xFF343941.toInt() else 0xFFE2E4E7.toInt())
-            }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(dp(4), dp(7), dp(18), dp(7))
         }
-        card.addView(TextView(this).apply {
-            text = "●  $title"
+        row.addView(TextView(this).apply {
+            text = "●"
             textSize = 12f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             setTextColor(tint)
-        })
-        card.addView(TextView(this).apply {
+            setPadding(0, dp(2), dp(9), 0)
+        }, LinearLayout.LayoutParams(dp(20), -2))
+        row.addView(TextView(this).apply {
             text = value
             textSize = 13f
             setTextColor(primaryText)
-            setPadding(0, dp(5), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextIsSelectable(true)
-        })
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.START
-            setPadding(0, dp(3), 0, dp(3))
-            addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = dp(24) })
-        }
+            contentDescription = "Developer Agent $title: $value"
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        row.alpha = 0f
+        row.translationY = dp(5).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(190L).start()
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    /** Keep terminal output in one monospace card, bounded to the latest 3,500 characters. */
+    /** Stream terminal output inline without wrapping it in a separate card. */
     private fun appendDeveloperTerminalOutput(chunk: String) {
         if (chunk.isBlank()) return
         val existingOutput = codingOutputCard
         if (existingOutput == null || existingOutput.parent == null) {
-            val card = LinearLayout(this).apply {
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(9), dp(12), dp(9))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (dark) 0xFF101820.toInt() else 0xFFF1F3F5.toInt())
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), if (dark) 0xFF303A45.toInt() else 0xFFE0E4E8.toInt())
-                }
+                setPadding(dp(4), dp(5), dp(12), dp(8))
             }
-            card.addView(TextView(this).apply {
-                text = "TERMINAL OUTPUT"
-                textSize = 10f
-                letterSpacing = 0.08f
+            row.addView(TextView(this).apply {
+                text = "Terminal"
+                textSize = 11f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
                 setTextColor(secondaryText)
             })
@@ -946,17 +934,14 @@ class OfflineAiChatActivity : ComponentActivity() {
                 textSize = 11f
                 typeface = android.graphics.Typeface.MONOSPACE
                 setTextColor(primaryText)
-                setPadding(0, dp(7), 0, 0)
-                maxLines = 16
+                setPadding(0, dp(5), 0, 0)
+                maxLines = 18
                 setTextIsSelectable(true)
             }
-            card.addView(newOutput)
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(3), 0, dp(3))
-                addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = dp(12) })
-            }
+            row.addView(newOutput, LinearLayout.LayoutParams(-1, -2))
             chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+            row.alpha = 0f
+            row.animate().alpha(1f).setDuration(160L).start()
             codingOutputCard = newOutput
         }
         val terminal = codingOutputCard ?: return
