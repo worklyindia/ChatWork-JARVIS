@@ -152,7 +152,11 @@ class JarvisLinuxEnvironmentActivity : Activity() {
 
     private fun finishForegroundJournal(taskId: String, success: Boolean, detail: String, cancelled: Boolean = false) {
         val current = JarvisAgentTaskManager.current(this) ?: return
-        if (current.id != taskId || current.state != JarvisAgentTaskManager.State.RUNNING) return
+        if (current.id != taskId) return
+        if (current.state != JarvisAgentTaskManager.State.RUNNING) {
+            if (activeJournalId == taskId) activeJournalId = null
+            return
+        }
         if (cancelled) {
             JarvisAgentTaskManager.cancel(this)
         } else {
@@ -276,7 +280,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
             Toast.makeText(this, "Add a JARVIS AI provider first.", Toast.LENGTH_LONG).show()
             return
         }
-        val journalId = runCatching { startForegroundJournal("JARVIS coding: " + request.take(100)) }.getOrElse {
+        val journalId = runCatching { startForegroundJournal("JARVIS coding task") }.getOrElse {
             Toast.makeText(this, it.message ?: "Another JARVIS task is active.", Toast.LENGTH_LONG).show()
             return
         }
