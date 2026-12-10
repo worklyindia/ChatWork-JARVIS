@@ -1,9 +1,12 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import id.or.oo.pr.engine.ProotHost
 import id.or.oo.pr.engine.ProotLauncher
+import id.or.oo.pr.engine.NetworkDns
+import java.net.Inet6Address
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -16,6 +19,16 @@ class JarvisLinuxCommandRunner(context: Context) {
         override val homeDir = File(app.filesDir, "jarvis-linux/home")
         override val packageName = app.packageName
         override val cacheDir = File(app.cacheDir, "jarvis-linux").apply { mkdirs() }
+        override val dnsServers: List<String>
+            get() {
+                val manager = app.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
+                val network = manager.activeNetwork ?: return emptyList()
+                val link = manager.getLinkProperties(network) ?: return emptyList()
+                val hasIpv6DefaultRoute = link.routes.any {
+                    it.destination.prefixLength == 0 && it.destination.address is Inet6Address
+                }
+                return NetworkDns.usableServers(link.dnsServers, hasIpv6DefaultRoute)
+            }
     }
 
     data class CommandReport(val exitCode: Int, val output: String)
