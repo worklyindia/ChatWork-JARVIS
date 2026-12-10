@@ -23,9 +23,14 @@ internal data class PrismDownloadRecord(
     val keepInList: Boolean = false
 )
 
-/** Durable SQLite metadata store for the in-app download queue. */
+internal data class PrismDownloadHistoryRecord(
+    val id: String, val url: String, val name: String, val downloadType: String,
+    val completedAt: Long, val location: String, val bytes: Long
+)
+
+/** Durable SQLite metadata store for the in-app download queue and completion history. */
 internal class PrismDownloadDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 8) {
+    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 9) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -50,6 +55,7 @@ internal class PrismDownloadDatabase(context: Context) :
             """.trimIndent()
         )
         db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL, location TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE download_history (id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, name TEXT NOT NULL, download_type TEXT NOT NULL DEFAULT 'file', completed_at INTEGER NOT NULL, location TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -76,6 +82,9 @@ internal class PrismDownloadDatabase(context: Context) :
         } else if (oldVersion < 8) {
             db.execSQL("ALTER TABLE download_completions ADD COLUMN location TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 9) {
+            db.execSQL("CREATE TABLE download_history (id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, name TEXT NOT NULL, download_type TEXT NOT NULL DEFAULT 'file', completed_at INTEGER NOT NULL, location TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0)")
+        }
     }
 
     fun loadAll(): List<PrismDownloadRecord> {
@@ -97,7 +106,16 @@ internal class PrismDownloadDatabase(context: Context) :
         return rows
     }
 
-    fun markCompleted(id: String, completedAtMillis: Long, location: String) {
+    fun markCompleted(id: String, completedAtMillis: Long, location: String, bytes: Long = 0L) {
+        val row = readableDatabase.query("downloads", arrayOf("url", "name", "download_type"), "id = ?", arrayOf(id), null, null, null).use { cursor ->
+            if (cursor.moveToFirst()) Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2)) else Triple("", id, "file")
+        }
+        val history = ContentValues().apply {
+            put("id", id); put("url", row.first); put("name", row.second); put("download_type", row.third)
+            put("completed_at", completedAtMillis.coerceAtLeast(1L)); put("location", location); put("bytes", bytes.coerceAtLeast(0L))
+        }
+        writableDatabase.insertWithOnConflict("download_history", null, history, SQLiteDatabase.CONFLICT_REPLACE)
+        writableDatabase.execSQL("DELETE FROM download_history WHERE id NOT IN (SELECT id FROM download_history ORDER BY completed_at DESC LIMIT 500)")
         val values = ContentValues().apply {
             put("id", id)
             put("completed_at", completedAtMillis.coerceAtLeast(1L))
@@ -113,6 +131,19 @@ internal class PrismDownloadDatabase(context: Context) :
         ).use { cursor ->
             if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getString(1) else null
         }
+
+    fun loadHistory(limit: Int = 200): List<PrismDownloadHistoryRecord> {
+        val rows = mutableListOf<PrismDownloadHistoryRecord>()
+        readableDatabase.query("download_history", arrayOf("id", "url", "name", "download_type", "completed_at", "location", "bytes"),
+            null, null, null, null, "completed_at DESC", limit.coerceIn(1, 500).toString()).use { cursor ->
+            while (cursor.moveToNext()) rows += PrismDownloadHistoryRecord(
+                cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3),
+                cursor.getLong(4), cursor.getString(5), cursor.getLong(6))
+        }
+        return rows
+    }
+
+    fun clearHistory() { writableDatabase.delete("download_history", null, null) }
 
     fun delete(id: String) {
         writableDatabase.delete("downloads", "id = ?", arrayOf(id))
