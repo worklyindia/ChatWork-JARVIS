@@ -55,7 +55,7 @@ class JarvisDownloadModelActivity : ComponentActivity() {
         })
         val linuxActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val linuxDownload = Button(this).apply {
-            text = "Download"
+            text = "Download Model"
             isAllCaps = false
             setOnClickListener {
                 startActivity(Intent(this@JarvisDownloadModelActivity, JarvisLinuxEnvironmentActivity::class.java)
