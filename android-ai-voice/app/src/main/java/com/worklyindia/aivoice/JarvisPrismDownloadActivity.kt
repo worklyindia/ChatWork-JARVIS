@@ -54,6 +54,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private lateinit var list: LinearLayout
+    private lateinit var scrollContainer: ScrollView
+    private lateinit var bodyContainer: LinearLayout
     private lateinit var categoryFilter: Spinner
     private lateinit var statisticsLabel: TextView
     private var selectedCategory: String = ""
@@ -100,12 +102,15 @@ class JarvisPrismDownloadActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@JarvisPrismDownloadActivity.background) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
-        header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 19f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 18f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("Menu") { showSectionMenu() }, LinearLayout.LayoutParams(dp(76), dp(44)))
         root.addView(header)
-        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
-        scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        body.addView(label("ADD DOWNLOAD", 12, secondary, true))
+        scrollContainer = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, 0, 0, dp(16)) }
+        bodyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(40)); clipChildren = false }
+        scrollContainer.addView(bodyContainer); root.addView(scrollContainer, LinearLayout.LayoutParams(-1, 0, 1f))
+        val scroll = scrollContainer
+        val body = bodyContainer
+        body.addView(label("ADD DOWNLOAD", 12, secondary, true).apply { tag = "prism:download" })
         urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · .torrent / magnet", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
@@ -189,7 +194,7 @@ class JarvisPrismDownloadActivity : Activity() {
             }
         }
         body.addView(proxyTypeSpinner, fieldParams())
-        body.addView(label("Proxy credentials are encrypted with Android Keystore. Routing is applied only by workers that support the selected proxy protocol; unsupported routes fail clearly.", 11, secondary, false))
+        body.addView(label("Proxy credentials are encrypted with Android Keystore. Routing is applied only by workers that support the selected proxy protocol; unsupported routes fail clearly.", 11, secondary, false).apply { tag = "prism:proxy" })
         autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed files and queue entries after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
         body.addView(autoCleanupInput)
         body.addView(label("Off by default. When enabled, only the exact saved MediaStore/SAF file is deleted after 30 days. Keep in list protects an item; unsupported destinations or failed deletions are retained.", 11, secondary, false))
@@ -197,12 +202,13 @@ class JarvisPrismDownloadActivity : Activity() {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
         }
-        body.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(6) })
+        body.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(112)).apply { topMargin = dp(6) })
+        batchUrlsInput.tag = "prism:batch"
         body.addView(button("Add Batch URLs") { addBatchDownloads() }, buttonParams())
         siteGrabberInput = field("Site Grabber · same-site crawl · max 10 pages / depth 2", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         body.addView(siteGrabberInput, fieldParams())
         body.addView(button("Grab Download Links") { grabSiteLinks() }, buttonParams())
-        body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
+        body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { tag = "prism:ftp"; setPadding(0, dp(12), 0, 0) })
         body.addView(label("FTP is unencrypted; use FTPS whenever the server supports it.", 11, secondary, false))
         body.addView(ftpUserInput, fieldParams())
         body.addView(ftpPasswordInput, fieldParams())
@@ -250,7 +256,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(button("Choose Download Folder") { openDestinationPicker() }, buttonParams())
         body.addView(button("Use Default Downloads Folder") { clearDestination() }, buttonParams())
         body.addView(button("Start Download") { addDownload("file") }, buttonParams())
-        body.addView(label("VIDEO / AUDIO DOWNLOADS", 11, secondary, true).apply { setPadding(0, dp(16), 0, 0) })
+        body.addView(label("VIDEO / AUDIO DOWNLOADS", 11, secondary, true).apply { tag = "prism:video"; setPadding(0, dp(16), 0, 0) })
         videoToolsStatus = label("Video downloads use yt-dlp and FFmpeg inside ChatWork's Debian environment.", 11, secondary, false)
         body.addView(videoToolsStatus)
         body.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
@@ -286,7 +292,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(label("8K/HDR depends on the source formats and device storage. SponsorBlock requires supported yt-dlp metadata and an internet connection.", 11, secondary, false))
         subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
         body.addView(subtitleLanguagesInput, fieldParams())
-        body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
+        body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
         statisticsLabel = label("Loading download statistics…", 12, secondary, false)
         body.addView(statisticsLabel)
         body.addView(button("Download History") { showDownloadHistory() }, buttonParams())
@@ -301,13 +307,10 @@ class JarvisPrismDownloadActivity : Activity() {
         queueControls.addView(button("Resume All") { resumeAllDownloads() },
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
         body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        val selectionControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        selectionControls.addView(button("Select All") { selectVisibleDownloads() },
-            LinearLayout.LayoutParams(0, dp(40), 1f))
-        selectionControls.addView(button("Pause Selected") { pauseSelectedDownloads() },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(6) })
-        selectionControls.addView(button("Remove Selected") { removeSelectedDownloads() },
-            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(6) })
+        val selectionControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        selectionControls.addView(button("Select All") { selectVisibleDownloads() }, buttonParams())
+        selectionControls.addView(button("Pause Selected") { pauseSelectedDownloads() }, buttonParams())
+        selectionControls.addView(button("Remove Selected") { removeSelectedDownloads() }, buttonParams())
         body.addView(selectionControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         categoryFilter = Spinner(this).apply {
             contentDescription = "Filter downloads by category"
@@ -323,6 +326,28 @@ class JarvisPrismDownloadActivity : Activity() {
         refreshCategoryFilter()
         renderQueue()
         handler.post(poll)
+    }
+
+    private fun showSectionMenu() {
+        val entries = arrayOf(
+            "Add Download",
+            "Video / Audio",
+            "Download Queue & History",
+            "Batch & Site Grabber",
+            "FTP / FTPS",
+            "Proxy & Advanced Settings"
+        )
+        val tags = arrayOf("prism:download", "prism:video", "prism:queue", "prism:batch", "prism:ftp", "prism:proxy")
+        AlertDialog.Builder(this)
+            .setTitle("Download Manager")
+            .setItems(entries) { _, index ->
+                val target = bodyContainer.findViewWithTag<View>(tags[index])
+                if (target != null) scrollContainer.post {
+                    scrollContainer.smoothScrollTo(0, (target.top + target.parent.let { (it as? View)?.top ?: 0 }).coerceAtLeast(0))
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun simplePreferenceWatcher(key: String) = object : android.text.TextWatcher {
@@ -1462,15 +1487,18 @@ class JarvisPrismDownloadActivity : Activity() {
             setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
         }
     }
-    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) }
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); height = dp(56) }
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        maxLines = if (size <= 12) 2 else 1; ellipsize = android.text.TextUtils.TruncateAt.END
+        maxLines = 6; ellipsize = null; includeFontPadding = true; setLineSpacing(dp(2).toFloat(), 1f)
     }
     private fun button(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; setOnClickListener { action() }
+        this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(52)
+        minLines = 1; maxLines = 3; setSingleLine(false); includeFontPadding = true
+        gravity = android.view.Gravity.CENTER; setPadding(dp(10), dp(10), dp(10), dp(10))
+        setOnClickListener { action() }
     }
-    private fun buttonParams() = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) }
+    private fun buttonParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object { private const val REQUEST_DESTINATION = 7301 }
