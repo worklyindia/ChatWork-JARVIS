@@ -418,7 +418,7 @@ class TextToVoiceActivity : Activity() {
                                 }
                             }
                             engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
-                                runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" }
+                                runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" } }
                             })
                         } catch (error: Throwable) {
                             val reason = generateSequence(error as Throwable?) { it.cause }
