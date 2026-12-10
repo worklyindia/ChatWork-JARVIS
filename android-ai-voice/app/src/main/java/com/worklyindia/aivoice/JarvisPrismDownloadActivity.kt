@@ -981,6 +981,21 @@ class JarvisPrismDownloadActivity : Activity() {
                 null -> "Ready to resume"
             }
             card.addView(label(state, 12, secondary, false))
+            val isTorrentItem = item.url.startsWith("magnet:", true) ||
+                Uri.parse(item.url).path.orEmpty().endsWith(".torrent", true)
+            if (isTorrentItem && info?.state == WorkInfo.State.RUNNING) {
+                val peers = info.progress.getLong("torrent_peers", -1L)
+                val seeders = info.progress.getLong("torrent_seeders", -1L)
+                val down = info.progress.getLong("torrent_download_speed", 0L)
+                val up = info.progress.getLong("torrent_upload_speed", 0L)
+                val telemetry = buildList {
+                    if (peers >= 0L) add("Peers $peers")
+                    if (seeders >= 0L) add("Seeders $seeders")
+                    if (down > 0L) add("DL ${formatBytes(down)}/s")
+                    if (up > 0L) add("UL ${formatBytes(up)}/s")
+                }
+                if (telemetry.isNotEmpty()) card.addView(label("Torrent · " + telemetry.joinToString(" · "), 11, secondary, false))
+            }
             if (info?.state == WorkInfo.State.SUCCEEDED) {
                 val keep = CheckBox(this).apply {
                     text = "Keep in list"
