@@ -1166,7 +1166,7 @@ class JarvisPrismDownloadActivity : Activity() {
             .entries.sortedBy { it.key }.joinToString(" · ") { it.key + " " + it.value }
         val latest = formatter.format(java.util.Date(history.first().completedAt))
         AlertDialog.Builder(this).setTitle("Download History Dashboard · ${history.size}")
-            .setMessage("Stored on this device · Total downloaded: ${formatBytes(totalBytes)}\\n${byType.ifBlank { "No type data" }}\\nLatest completion: $latest")
+            .setMessage("Stored on this device · Total downloaded: ${formatBytes(totalBytes)}\n${byType.ifBlank { "No type data" }}\nLatest completion: $latest")
             .setItems(labels) { _, index ->
                 val row = history[index]
                 AlertDialog.Builder(this).setTitle(row.name)
