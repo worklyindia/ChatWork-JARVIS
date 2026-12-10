@@ -224,7 +224,7 @@ object JarvisApiStore {
        "resource_exhausted" in lower -> 2L*60L*1000L
        else -> 60_000L
       }
-     "http 503" in lower || "service unavailable" in lower || "http 502" in lower -> 30_000L
+     "http 503" in lower || "service unavailable" in lower || "http 502" in lower || "http 504" in lower -> 2_000L
      "timeout" in lower || "timed out" in lower -> 20_000L
      else -> 0L
     }
