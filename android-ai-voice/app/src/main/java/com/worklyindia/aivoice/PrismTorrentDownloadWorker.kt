@@ -269,5 +269,8 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         const val KEY_FILE_SELECTION = "torrent_download_file_selection"
         const val KEY_EXTRA_TRACKERS = "torrent_download_extra_trackers"
         const val KEY_DESTINATION_TREE_URI = "torrent_download_destination_tree_uri"
+        const val KEY_PROXY_HOST = "torrent_download_proxy_host"
+        const val KEY_PROXY_PORT = "torrent_download_proxy_port"
+        const val KEY_PROXY_TYPE = "torrent_download_proxy_type"
     }
 }
