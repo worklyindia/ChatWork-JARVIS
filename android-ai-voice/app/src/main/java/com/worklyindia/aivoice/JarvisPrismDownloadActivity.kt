@@ -74,6 +74,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var scheduleDelayInput: EditText
     private lateinit var proxyHostInput: EditText
     private lateinit var proxyPortInput: EditText
+    private lateinit var proxyTypeSpinner: Spinner
     private lateinit var autoCleanupInput: CheckBox
     private lateinit var clipboardMonitorInput: CheckBox
     private var activityResumed = false
@@ -142,7 +143,19 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(proxyHostInput, fieldParams())
         body.addView(proxyPortInput, fieldParams())
-        body.addView(label("Proxy applies to HTTP/HTTPS file downloads only. Leave both fields blank for direct connection.", 11, secondary, false))
+        proxyTypeSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("HTTP proxy", "SOCKS5 proxy"))
+            setSelection(if (prefs.getString("http_proxy_type", "http") == "socks5") 1 else 0)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    prefs.edit().putString("http_proxy_type", if (position == 1) "socks5" else "http").apply()
+                }
+            }
+        }
+        body.addView(proxyTypeSpinner, fieldParams())
+        body.addView(label("HTTP and SOCKS5 proxy routing applies to HTTP/HTTPS file downloads only. Proxy authentication and FTP/video/torrent routing are not supported.", 11, secondary, false))
         autoCleanupInput = CheckBox(this).apply { text = "Auto-remove completed downloads from list after 30 days (files stay)"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
         body.addView(autoCleanupInput)
         batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
@@ -675,6 +688,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
                 .putString(PrismHttpDownloadWorker.KEY_PROXY_HOST, prefs.getString("http_proxy_host", "").orEmpty())
                 .putInt(PrismHttpDownloadWorker.KEY_PROXY_PORT, prefs.getInt("http_proxy_port", 0))
+                .putString(PrismHttpDownloadWorker.KEY_PROXY_TYPE, prefs.getString("http_proxy_type", "http"))
                 .build()
         }
         val constraints = Constraints.Builder().setRequiredNetworkType(
