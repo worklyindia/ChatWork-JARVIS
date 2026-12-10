@@ -9,7 +9,7 @@ Upstream release reviewed: v1.3.2 (2026-12-07), commit 404a0ddc571f4bd3b7b6f37d6
 
 ## ChatWork integration requirements
 
-Expose the manager from the existing AI Model Downloads area and retain ChatWork's current navigation and theme. Downloads must remain available after app relaunch and must not depend on the JARVIS coding environment being installed.
+Expose the manager from the existing AI Model Downloads area and retain ChatWork's current navigation and theme. Core HTTP/HTTPS, FTP/FTPS, HLS and DASH downloads remain independent of the JARVIS coding environment. Optional yt-dlp/FFmpeg video and aria2 magnet features use ChatWork's existing embedded Debian runtime; they do not require a separate app.
 
 ### Required Android-native capabilities
 
