@@ -175,19 +175,23 @@ class PrismMcpBridgeService : Service() {
     private fun toolDefinitions(): JSONArray = JSONArray().apply {
         put(tool("prism_list_downloads", "List active and queued ChatWork downloads.", JSONObject()))
         put(tool("prism_download_history", "Read locally stored completed-download history.", JSONObject().put("limit", integerSchema(200, 1, 500))))
-        put(tool("prism_add_download", "Queue a supported HTTP(S), FTP(S), .torrent or magnet download.", JSONObject()
+        put(tool("prism_add_download", "Queue a supported file, video, MP3, playlist, FTP(S), torrent or magnet download.", JSONObject()
             .put("url", stringSchema()).put("name", stringSchema()).put("category", stringSchema())
-            .put("connections", integerSchema(8, 1, 32)).put("wifi_only", JSONObject().put("type", "boolean"))))
-        put(tool("prism_pause_download", "Pause a download without deleting its partial file.", JSONObject().put("id", stringSchema())))
-        put(tool("prism_resume_download", "Resume or restart a paused/failed download.", JSONObject().put("id", stringSchema())))
+            .put("download_type", JSONObject().put("type", "string").put("enum", JSONArray(listOf("file", "video", "audio", "playlist"))))
+            .put("video_quality", JSONObject().put("type", "string").put("enum", JSONArray(listOf("best", "8k hdr", "8k (4320p)", "2160p", "1440p", "1080p", "720p", "480p", "360p"))))
+            .put("download_subtitles", JSONObject().put("type", "boolean"))
+            .put("subtitle_languages", stringSchema())
+            .put("connections", integerSchema(8, 1, 32)).put("wifi_only", JSONObject().put("type", "boolean")), listOf("url")))
+        put(tool("prism_pause_download", "Pause a download without deleting its partial file.", JSONObject().put("id", stringSchema()), listOf("id")))
+        put(tool("prism_resume_download", "Resume or restart a paused/failed download.", JSONObject().put("id", stringSchema()), listOf("id")))
         put(tool("prism_pause_all", "Pause all active downloads.", JSONObject()))
         put(tool("prism_start_all", "Start eligible paused or failed downloads.", JSONObject()))
-        put(tool("prism_remove_from_queue", "Remove a queue record only; files are never deleted by this tool.", JSONObject().put("id", stringSchema())))
+        put(tool("prism_remove_from_queue", "Remove a queue record only; files are never deleted by this tool.", JSONObject().put("id", stringSchema()), listOf("id")))
     }
 
-    private fun tool(name: String, description: String, properties: JSONObject) =
+    private fun tool(name: String, description: String, properties: JSONObject, required: List<String> = emptyList()) =
         JSONObject().put("name", name).put("description", description)
-            .put("inputSchema", JSONObject().put("type", "object").put("properties", properties).put("required", JSONArray()))
+            .put("inputSchema", JSONObject().put("type", "object").put("properties", properties).put("required", JSONArray(required)))
 
     private fun stringSchema() = JSONObject().put("type", "string").put("maxLength", 2048)
     private fun integerSchema(default: Int, min: Int, max: Int) =
@@ -241,9 +245,18 @@ class PrismMcpBridgeService : Service() {
     private fun addDownload(args: JSONObject): String {
         val url = args.getString("url").trim()
         val torrent = PrismDownloadPolicy.isSupportedTorrentUrl(url)
-        require(torrent || PrismDownloadPolicy.isSupportedDownloadUrl(url)) {
-            "Only supported HTTP(S), FTP(S), .torrent and magnet URLs can be queued."
-        }
+        val downloadType = args.optString("download_type", "file").ifBlank { "file" }
+        require(downloadType in setOf("file", "video", "audio", "playlist")) { "Unsupported download type." }
+        val urlValid = if (downloadType == "file") {
+            torrent || PrismDownloadPolicy.isSupportedDownloadUrl(url)
+        } else PrismDownloadPolicy.isSupportedHttpUrl(url)
+        require(urlValid) { "Use a valid supported URL for the selected download type." }
+        require(!torrent || downloadType == "file") { "Torrent links use the file download type." }
+        val subtitleLanguages = if (args.optBoolean("download_subtitles", false)) {
+            PrismVideoDownloadPolicy.normalizeSubtitleLanguages(args.optString("subtitle_languages", "en,hi"))
+        } else "en,hi"
+        val quality = args.optString("video_quality", "best").lowercase()
+        PrismVideoDownloadPolicy.formatSelector(quality)
         val id = UUID.randomUUID().toString()
         val fallbackName = url.substringBefore('?').substringAfterLast('/').ifBlank { "chatwork-download.bin" }
         val name = PrismDownloadPolicy.safeFileName(args.optString("name").ifBlank { fallbackName })
@@ -252,6 +265,10 @@ class PrismMcpBridgeService : Service() {
             connections = args.optInt("connections", 8).coerceIn(1, 32),
             speedLimitKbps = 0L, wifiOnly = args.optBoolean("wifi_only", true),
             category = PrismDownloadPolicy.normalizeCategory(args.optString("category", "General")),
+            downloadType = downloadType,
+            videoQuality = quality,
+            subtitleLanguages = subtitleLanguages,
+            downloadSubtitles = args.optBoolean("download_subtitles", false),
             createdAt = System.currentTimeMillis()
         )
         val database = PrismDownloadDatabase(this)
