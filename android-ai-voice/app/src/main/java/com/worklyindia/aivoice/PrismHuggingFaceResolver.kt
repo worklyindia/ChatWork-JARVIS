@@ -10,11 +10,13 @@ internal object PrismHuggingFaceResolver {
     data class Model(val id: String, val downloads: Long, val likes: Long)
 
     fun normalizeRepository(value: String): String {
-        val raw = value.trim().removeSuffix("/")
+        val raw = value.trim()
         val repo = if (raw.startsWith("https://huggingface.co/", true)) {
-            raw.removePrefix("https://").removePrefix("HuggingFace.co/").substringBefore('?').substringBefore('#')
-                .split('/').take(2).joinToString("/")
-        } else raw
+            val uri = runCatching { java.net.URI(raw) }.getOrNull()
+                ?: throw IllegalArgumentException("Invalid Hugging Face model URL.")
+            require(uri.host.equals("huggingface.co", true)) { "Only huggingface.co model links are supported." }
+            uri.path.trim('/').split('/').take(2).joinToString("/")
+        } else raw.removeSuffix("/")
         require(repo.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
             "Enter a Hugging Face model name or https://huggingface.co/owner/model."
         }
