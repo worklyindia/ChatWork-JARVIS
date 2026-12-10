@@ -100,7 +100,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(actionButton("Install web tools · Node.js") { confirmInstall(listOf("nodejs")) })
         content.addView(actionButton("Install native tools · Clang + CMake + Make") { confirmInstall(listOf("clang", "cmake", "make")) })
         content.addView(actionButton("Install Java / Gradle tools") { confirmInstall(listOf("openjdk-17", "gradle")) })
-        content.addView(actionButton("Install all listed development tools") { confirmInstall(tools.map { it.id }) }, bottom = true)
+        content.addView(actionButton("Install all listed development tools", bottom = true) { confirmInstall(tools.map { it.id }) })
 
         val list = card()
         list.addView(label("Available packages", true))
