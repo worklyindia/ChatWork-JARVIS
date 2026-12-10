@@ -72,9 +72,13 @@ class PrismMcpBridgeService : Service() {
 
     private fun serve() {
         try {
-            PrismMcpTokenVault.read(this) ?: error("MCP token is missing.")
+            val token = PrismMcpTokenVault.read(this) ?: error("MCP token is missing.")
             ServerSocket(PORT, 8, InetAddress.getByName("127.0.0.1")).use { socket ->
                 server = socket
+                runCatching {
+                    val linux = JarvisLinuxCommandRunner(this)
+                    if (linux.isDebianInstalled()) linux.installPrismCliBridge(token)
+                }
                 while (!stopping && !socket.isClosed) {
                     val client = runCatching { socket.accept() }.getOrNull() ?: break
                     Thread({ handleClient(client) }, "ChatWork-Prism-MCP-client").apply { isDaemon = true; start() }
@@ -82,7 +86,10 @@ class PrismMcpBridgeService : Service() {
             }
         } catch (_: Throwable) {
             // The foreground notification remains visible so the user can stop/restart the bridge.
-        } finally { server = null }
+        } finally {
+            server = null
+            runCatching { JarvisLinuxCommandRunner(this).removePrismCliBridge() }
+        }
     }
 
     private fun handleClient(socket: Socket) {
@@ -415,6 +422,7 @@ class PrismMcpBridgeService : Service() {
         server = null
         serverThread?.interrupt()
         serverThread = null
+        runCatching { JarvisLinuxCommandRunner(this).removePrismCliBridge() }
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
         else @Suppress("DEPRECATION") stopForeground(true)
     }
