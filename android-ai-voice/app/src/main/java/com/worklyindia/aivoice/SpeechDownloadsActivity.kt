@@ -149,6 +149,14 @@ class SpeechDownloadsActivity : Activity() {
         val avatarSection = section("AVATAR")
         val codingSection = section("CODING")
         addInlineAvatarCatalog(avatarSection)
+        val prismCard = card(codingSection, "Prism Download Manager", "HTTP/HTTPS · multi-connection · pause/resume · SHA-256")
+        val prismOpen = JarvisUiStyle.styleButton(this, Button(this).apply {
+            isAllCaps = false
+            minHeight = dp(42)
+            text = "Open Download Manager"
+            setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, JarvisPrismDownloadActivity::class.java)) }
+        })
+        prismCard.addView(prismOpen)
         val linuxCard = card(codingSection, "Debian ARM64", "")
         val linuxStatus = label("", 12, secondary, false).apply { visibility = View.GONE }
         val linuxProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
