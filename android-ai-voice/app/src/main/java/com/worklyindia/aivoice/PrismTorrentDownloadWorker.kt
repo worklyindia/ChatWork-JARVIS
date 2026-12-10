@@ -124,7 +124,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             val completedAt = System.currentTimeMillis()
             runCatching {
                 val completionDb = PrismDownloadDatabase(applicationContext)
-                try { completionDb.markCompleted(id, completedAt, location) } finally { completionDb.close() }
+                try { completionDb.markCompleted(id, completedAt, location, finalBytes) } finally { completionDb.close() }
             }
             Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).putLong("completed_at", completedAt).build())
         } catch (failure: Throwable) {
