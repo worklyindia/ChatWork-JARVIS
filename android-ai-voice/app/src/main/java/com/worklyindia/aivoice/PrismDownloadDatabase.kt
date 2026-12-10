@@ -104,6 +104,22 @@ internal class PrismDownloadDatabase(context: Context) :
         readableDatabase.query("download_completions", arrayOf("completed_at"), "id = ?", arrayOf(id), null, null, null)
             .use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
 
+    fun markCompleted(id: String, completedAtMillis: Long) {
+        val values = ContentValues().apply {
+            put("id", id)
+            put("completed_at", completedAtMillis.coerceAtLeast(1L))
+        }
+        writableDatabase.insertWithOnConflict(
+            "download_completions", null, values, SQLiteDatabase.CONFLICT_REPLACE
+        )
+    }
+
+    fun completedAt(id: String): Long? =
+        readableDatabase.query(
+            "download_completions", arrayOf("completed_at"), "id = ?", arrayOf(id),
+            null, null, null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+
     fun delete(id: String) {
         writableDatabase.delete("downloads", "id = ?", arrayOf(id))
         writableDatabase.delete("download_completions", "id = ?", arrayOf(id))
