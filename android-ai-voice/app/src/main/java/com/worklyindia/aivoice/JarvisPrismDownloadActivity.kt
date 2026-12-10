@@ -132,7 +132,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(categoryInput, fieldParams())
         body.addView(scheduleDelayInput, fieldParams())
         body.addView(button("Choose schedule date & time") { chooseScheduleDateTime() }, buttonParams())
-        proxyHostInput = field("HTTP proxy host · optional", InputType.TYPE_CLASS_TEXT).apply {
+        proxyHostInput = field("Proxy host · optional", InputType.TYPE_CLASS_TEXT).apply {
             setText(prefs.getString("http_proxy_host", "").orEmpty())
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -142,7 +142,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) = Unit
             })
         }
-        proxyPortInput = field("HTTP proxy port · optional", InputType.TYPE_CLASS_NUMBER).apply {
+        proxyPortInput = field("Proxy port · optional", InputType.TYPE_CLASS_NUMBER).apply {
             setText(prefs.getInt("http_proxy_port", 0).takeIf { it > 0 }?.toString().orEmpty())
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
