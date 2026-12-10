@@ -31,6 +31,9 @@ internal object PrismDownloadPolicy {
         return ByteRange(start, end, total)
     }
 
+    fun canReuseSegmentCheckpoint(checkpointExists: Boolean, partialLength: Long, expectedLength: Long): Boolean =
+        checkpointExists && expectedLength > 0L && partialLength == expectedLength
+
     fun isTransientHttpStatus(code: Int): Boolean =
         code == 408 || code == 425 || code == 429 || code in 500..599
 
