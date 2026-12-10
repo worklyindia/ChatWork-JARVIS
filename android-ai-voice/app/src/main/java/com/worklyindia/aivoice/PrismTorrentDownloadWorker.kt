@@ -91,7 +91,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                         if (output.length > 16000) output.delete(0, output.length - 12000)
                         val snapshot = output.toString()
                         val progress = parseProgress(snapshot)
-                        val telemetry = parseTelemetry(snapshot)
+                        val telemetry = PrismTorrentTelemetry.parse(snapshot)
                         if (progress != null || telemetry.isNotEmpty()) {
                             val (done, total) = progress ?: (0L to 0L)
                             val data = Data.Builder().putLong("downloaded", done).putLong("total", total)
@@ -145,29 +145,6 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         is JarvisLinuxCommandRunner.CommandResult.Completed -> result.report.output.takeLast(1200).ifBlank { fallback }
         is JarvisLinuxCommandRunner.CommandResult.NeedsConfirmation -> result.reason
         is JarvisLinuxCommandRunner.CommandResult.Rejected -> result.reason
-    }
-
-    private fun parseTelemetry(output: String): Map<String, Long> {
-        val line = output.lineSequence().lastOrNull { it.contains("CN:") || it.contains("DL:") } ?: return emptyMap()
-        val result = linkedMapOf<String, Long>()
-        Regex("""\bCN:(\d+)""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { result["torrent_peers"] = it }
-        Regex("""\bSD:(\d+)""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { result["torrent_seeders"] = it }
-        fun rate(pattern: String): Long? {
-            val raw = Regex(pattern, RegexOption.IGNORE_CASE).find(line)?.groupValues?.getOrNull(1) ?: return null
-            val number = Regex("""[0-9]+(?:\.[0-9]+)?""").find(raw)?.value?.toDoubleOrNull() ?: return null
-            val unit = raw.takeLastWhile { it.isLetter() }.uppercase()
-            val multiplier = when (unit) {
-                "KIB", "KB" -> 1024.0
-                "MIB", "MB" -> 1024.0 * 1024.0
-                "GIB", "GB" -> 1024.0 * 1024.0 * 1024.0
-                else -> 1.0
-            }
-            return (number * multiplier).toLong().coerceAtLeast(0L)
-        }
-        rate("""DL:([0-9]+(?:\.[0-9]+)?(?:KiB|MiB|GiB|KB|MB|GB|B))""")?.let { result["torrent_download_speed"] = it }
-        rate("""UL:([0-9]+(?:\.[0-9]+)?(?:KiB|MiB|GiB|KB|MB|GB|B))""")?.let { result["torrent_upload_speed"] = it }
-        Regex("""\b(\d{1,3})%""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { result["torrent_percent"] = it.coerceIn(0L, 100L) }
-        return result
     }
 
     private fun parseProgress(output: String): Pair<Long, Long>? {
