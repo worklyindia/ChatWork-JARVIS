@@ -53,7 +53,7 @@ class SpeechDownloadsActivity : Activity() {
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
-    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); val pendingAvatar = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE).getString("pending_id","").orEmpty().isNotBlank(); if (pendingAvatar || rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
+    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); val pendingAvatar = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE).getStringSet("pending_downloads", emptySet())?.isNotEmpty() == true; if (pendingAvatar || rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1102,32 +1102,41 @@ class SpeechDownloadsActivity : Activity() {
         }
     }
 
+    private fun avatarPendingEntries(): Set<String> =
+        avatarPrefs.getStringSet("pending_downloads", emptySet())?.toSet() ?: emptySet()
+
+    private fun saveAvatarPending(entries: Set<String>) {
+        avatarPrefs.edit().putStringSet("pending_downloads", entries).apply()
+    }
+
     private fun onInlineAvatarAction(avatar: InlineAvatar) {
         val file = avatarFile(avatar.id)
-        val installed = avatarPrefs.getString("downloaded_id","").orEmpty()
         val active = avatarPrefs.getString("active_id","").orEmpty()
         if (file.isFile && file.length() > 10_000L) {
             if (active == avatar.id) avatarPrefs.edit().putString("active_id","").apply()
-            else avatarPrefs.edit().putString("downloaded_id",avatar.id).putString("active_id",avatar.id).apply()
+            else avatarPrefs.edit().putString("active_id",avatar.id).apply()
             refreshInlineAvatarCards()
-            Toast.makeText(this, if (active == avatar.id) "Avatar turned off." else "${avatar.name} selected for Video Call.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, if (active == avatar.id) "Avatar deactivated." else "${avatar.name} is now the only active avatar.", Toast.LENGTH_SHORT).show()
             return
         }
-        val oldName = inlineAvatars.firstOrNull { it.id == installed }?.name
-        val prompt = if (oldName != null) "Only one avatar is kept. Downloading ${avatar.name} will replace $oldName." else "Download ${avatar.name} (${avatar.sizeMb} MB)? Other avatars will not be downloaded."
-        AlertDialog.Builder(this).setTitle("Download ${avatar.name}?").setMessage(prompt)
+        if (avatarPendingEntries().any { it.substringAfter("|","") == avatar.id }) {
+            Toast.makeText(this, "${avatar.name} is already downloading.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Download ${avatar.name}?")
+            .setMessage("Download ${avatar.name} (${avatar.sizeMb} MB)? You can download and keep other avatars too, but only ONE can be active at a time.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download") { _,_ ->
                 val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
                 val request = android.app.DownloadManager.Request(Uri.parse(avatar.url)).apply {
                     setTitle("ChatWork Avatar · ${avatar.name}")
-                    setDescription("Downloading one selected human avatar")
+                    setDescription("Downloading avatar model")
                     setAllowedOverMetered(true); setAllowedOverRoaming(false)
                     setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
                     setDestinationInExternalFilesDir(this@SpeechDownloadsActivity,"avatar_models","${avatar.id}.zip")
                 }
                 val id = manager.enqueue(request)
-                avatarPrefs.edit().putLong("download_id",id).putString("pending_id",avatar.id).putString("replace_id",installed).apply()
+                saveAvatarPending(avatarPendingEntries() + ("$id|${avatar.id}"))
                 refreshInlineAvatarCards()
                 handler.removeCallbacks(poll); handler.post(poll)
             }.show()
@@ -1135,35 +1144,64 @@ class SpeechDownloadsActivity : Activity() {
 
     private fun refreshInlineAvatarCards() {
         if (avatarStates.isEmpty()) return
-        val pending = avatarPrefs.getString("pending_id","").orEmpty()
-        val id = avatarPrefs.getLong("download_id",-1L)
         val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
-        val downloadStatus = if (id >= 0L) runCatching {
-            manager.query(android.app.DownloadManager.Query().setFilterById(id)).use { cursor ->
-                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) else -1
+        val pendingEntries = avatarPendingEntries()
+        pendingEntries.forEach { entry ->
+            val id = entry.substringBefore("|").toLongOrNull() ?: -1L
+            val avatarId = entry.substringAfter("|","")
+            val status = if (id > 0L) runCatching {
+                manager.query(android.app.DownloadManager.Query().setFilterById(id)).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) else -1
+                }
+            }.getOrDefault(-1) else -1
+            if (status == android.app.DownloadManager.STATUS_SUCCESSFUL || status == android.app.DownloadManager.STATUS_FAILED) {
+                val avatar = inlineAvatars.firstOrNull { it.id == avatarId }
+                if (status == android.app.DownloadManager.STATUS_SUCCESSFUL && avatarFile(avatarId).isFile && avatarFile(avatarId).length() > 10_000L) {
+                    Toast.makeText(this, "${avatar?.name ?: "Avatar"} downloaded. Choose Set Active Avatar when ready.", Toast.LENGTH_LONG).show()
+                } else if (status == android.app.DownloadManager.STATUS_FAILED) {
+                    Toast.makeText(this, "${avatar?.name ?: "Avatar"} download failed. Please retry.", Toast.LENGTH_LONG).show()
+                }
+                saveAvatarPending(avatarPendingEntries() - entry)
             }
-        }.getOrDefault(-1) else -1
-        if (pending.isNotBlank() && downloadStatus == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-            if (avatarFile(pending).length() > 10_000L) {
-                val previous = avatarPrefs.getString("replace_id","").orEmpty()
-                if (previous.isNotBlank() && previous != pending) avatarFile(previous).delete()
-                avatarPrefs.edit().putString("downloaded_id",pending).putString("active_id",pending).putString("pending_id","").remove("replace_id").apply()
-                Toast.makeText(this,"Avatar downloaded and selected.",Toast.LENGTH_LONG).show()
-            } else avatarPrefs.edit().putString("pending_id","").apply()
-        } else if (pending.isNotBlank() && downloadStatus == android.app.DownloadManager.STATUS_FAILED) {
-            avatarPrefs.edit().putString("pending_id","").apply()
-            Toast.makeText(this,"Avatar download failed. Please retry.",Toast.LENGTH_LONG).show()
         }
         val active = avatarPrefs.getString("active_id","").orEmpty()
-        val currentPending = avatarPrefs.getString("pending_id","").orEmpty()
+        val currentPending = avatarPendingEntries()
         inlineAvatars.forEach { avatar ->
             val fileReady = avatarFile(avatar.id).isFile && avatarFile(avatar.id).length() > 10_000L
             val state = avatarStates[avatar.id] ?: return@forEach
             val button = avatarActions[avatar.id] ?: return@forEach
-            val running = currentPending == avatar.id && downloadStatus == android.app.DownloadManager.STATUS_RUNNING
-            state.text = when { running -> "Downloading…"; fileReady && active == avatar.id -> "Downloaded · Active"; fileReady -> "Downloaded · Ready"; else -> "Not downloaded" }
-            button.text = when { running -> "Downloading…"; fileReady && active == avatar.id -> "Turn Avatar Off"; fileReady -> "Set Active Avatar"; else -> "Download · ${avatar.sizeMb} MB" }
-            button.isEnabled = !running
+            val entry = currentPending.firstOrNull { it.substringAfter("|","") == avatar.id }
+            val downloadId = entry?.substringBefore("|")?.toLongOrNull() ?: -1L
+            val downloadStatus = if (downloadId > 0L) runCatching {
+                manager.query(android.app.DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) else -1
+                }
+            }.getOrDefault(-1) else -1
+            val running = downloadStatus == android.app.DownloadManager.STATUS_RUNNING || downloadStatus == android.app.DownloadManager.STATUS_PENDING
+            val percent = if (running) runCatching {
+                manager.query(android.app.DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val total = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val got = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        if (total > 0L) (got * 100L / total).toInt() else 0
+                    } else 0
+                }
+            }.getOrDefault(0) else 0
+            state.text = when {
+                running -> if (downloadStatus == android.app.DownloadManager.STATUS_PENDING) "Waiting to download" else "Downloading · $percent%"
+                fileReady && active == avatar.id -> "Downloaded · Active avatar"
+                fileReady -> "Downloaded · Ready to activate"
+                entry != null -> "Download queued"
+                else -> "Not downloaded"
+            }
+            button.text = when {
+                running -> if (downloadStatus == android.app.DownloadManager.STATUS_PENDING) "Waiting…" else "Downloading · $percent%"
+                entry != null -> "Queued…"
+                fileReady && active == avatar.id -> "Active Avatar ✓"
+                fileReady -> "Set Active Avatar"
+                else -> "Download · ${avatar.sizeMb} MB"
+            }
+            button.isEnabled = entry == null
         }
     }
 
