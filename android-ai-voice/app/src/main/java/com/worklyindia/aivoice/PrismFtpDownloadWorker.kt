@@ -46,7 +46,8 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
         val host = parsed.host?.takeIf { it.isNotBlank() } ?: return Result.failure()
         if (parsed.rawQuery != null || parsed.rawFragment != null) return Result.failure()
         val remotePath = URLDecoder.decode(parsed.rawPath.orEmpty().replace("+", "%2B"), "UTF-8")
-        if (remotePath.isBlank() || remotePath == "/") return Result.failure()
+        if (remotePath.isBlank() || remotePath == "/" ||
+            remotePath.any { it.code < 32 || it.code == 127 }) return Result.failure()
         val port = parsed.port.takeIf { it > 0 } ?: if (secure) 990 else 21
         val name = PrismDownloadPolicy.safeFileName(
             inputData.getString(KEY_NAME).orEmpty().ifBlank { remotePath.substringAfterLast('/') }
@@ -70,6 +71,9 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
             setForegroundAsync(ForegroundInfo(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
             ftp.connectTimeout = 20000
             ftp.defaultTimeout = 20000
+            ftp.setIpAddressFromPasvResponse(false)
+            ftp.setRemoteVerificationEnabled(true)
+            if (ftp is FTPSClient) ftp.setEndpointCheckingEnabled(true)
             ftp.soTimeout = 60000
             ftp.setDataTimeout(60000)
             ftp.connect(host, port)
