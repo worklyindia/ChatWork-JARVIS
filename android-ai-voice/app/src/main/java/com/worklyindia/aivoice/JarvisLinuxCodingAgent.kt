@@ -158,6 +158,9 @@ class JarvisLinuxCodingAgent(
                         it.startsWith("command-verified:") &&
                             (Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it.lowercase()) || it.lowercase().contains("test"))
                     }
+                    val commandPassed = completedEvidence.any {
+                        it.startsWith("command-verified:") && it.contains("exit=0")
+                    }
                     val kind = when {
                         androidTask -> JarvisCodingTaskKind.ANDROID_APP
                         lower.contains("website") || lower.contains("web app") -> JarvisCodingTaskKind.WEBSITE
@@ -168,7 +171,9 @@ class JarvisLinuxCodingAgent(
                         buildRequired = buildRequired,
                         buildPassed = buildPassed,
                         testsRequired = testsRequired,
-                        testsPassed = testsPassed
+                        testsPassed = testsPassed,
+                        executionRequired = true,
+                        executionPassed = commandPassed
                     )
                     check(JarvisCodingAgentPolicy.canDeclareComplete(kind, verification)) {
                         "Completion blocked: write and review changed files, and pass every required build/test command first."
