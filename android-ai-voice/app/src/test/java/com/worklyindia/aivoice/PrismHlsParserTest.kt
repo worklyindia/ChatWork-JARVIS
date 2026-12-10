@@ -85,6 +85,23 @@ class PrismHlsParserTest {
         }
     }
 
+    @Test fun rejectsDiscontinuitySequencesUntilTimelineStitchingIsAvailable() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHlsParser.parse(
+                """
+                #EXTM3U
+                #EXTINF:5,
+                first.ts
+                #EXT-X-DISCONTINUITY
+                #EXTINF:5,
+                second.ts
+                #EXT-X-ENDLIST
+                """.trimIndent(),
+                "https://cdn.example.com/a.m3u8"
+            )
+        }
+    }
+
     @Test fun rejectsMalformedAndOversizedPlaylists() {
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse("not a playlist", "https://cdn.example.com/a.m3u8")
