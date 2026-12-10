@@ -154,7 +154,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(proxyHostInput, fieldParams())
         body.addView(proxyPortInput, fieldParams())
-        val savedProxyCredentials = PrismProxyCredentialVault.read(this)
+        val savedProxyCredentials = runCatching { PrismProxyCredentialVault.read(this) }.getOrNull()
         proxyUsernameInput = field("Proxy username · optional", InputType.TYPE_CLASS_TEXT).apply {
             setText(savedProxyCredentials?.username.orEmpty())
         }
@@ -162,7 +162,7 @@ class JarvisPrismDownloadActivity : Activity() {
             setText(savedProxyCredentials?.password.orEmpty())
         }
         val persistProxyCredentials = {
-            PrismProxyCredentialVault.save(this, proxyUsernameInput.text.toString(), proxyPasswordInput.text.toString())
+            runCatching { PrismProxyCredentialVault.save(this, proxyUsernameInput.text.toString(), proxyPasswordInput.text.toString()) }
         }
         proxyUsernameInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
