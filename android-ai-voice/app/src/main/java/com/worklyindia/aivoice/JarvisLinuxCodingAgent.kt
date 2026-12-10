@@ -19,7 +19,7 @@ class JarvisLinuxCodingAgent(
     private val appContext = context.applicationContext
     private val runner = JarvisLinuxCommandRunner(appContext)
 
-    fun run(request: String): JarvisAgentReport {
+    fun run(request: String, cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER): JarvisAgentReport {
         require(request.isNotBlank()) { "Describe the coding task first." }
         require(request.length <= 2_000) { "Coding task is too long; keep it under 2,000 characters." }
         check(runner.isDebianInstalled()) { "Install Debian in ChatWork before starting a coding task." }
@@ -109,7 +109,7 @@ class JarvisLinuxCodingAgent(
                 val args = (0 until array.length()).map { array.getString(it) }
                 // JarvisAgentLoop has already required explicit approval for any command
                 // classified as sensitive by the same local policy used by the runner.
-                return when (val result = runner.execute(args, approved = true, onOutput = onOutput)) {
+                return when (val result = runner.execute(args, approved = true, cancellation = cancellation, onOutput = onOutput)) {
                     is JarvisLinuxCommandRunner.CommandResult.Completed -> {
                         val report = result.report
                         JarvisSkillHandlerRegistry.Execution(
@@ -215,6 +215,7 @@ class JarvisLinuxCodingAgent(
             maxActions = 18
         ).run(
             userRequest = request,
+            cancellation = cancellation,
             maxDurationMs = 15 * 60 * 1000L
         )
     }
