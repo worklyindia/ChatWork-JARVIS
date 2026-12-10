@@ -25,7 +25,13 @@ class PrismHlsParserTest {
         val parsed = PrismHlsParser.parse(
             """
             #EXTM3U
-            #EXT-X-MAP:URI="init.mp4"
+                """
+                #EXTM3U
+                #EXT-X-MAP:URI="init.mp4",BYTERANGE="100@0"
+                #EXTINF:5,
+                seg.m4s
+                #EXT-X-ENDLIST
+                """.trimIndent(),
             #EXTINF:5.0,
             seg-1.m4s
             #EXTINF:4.5,
