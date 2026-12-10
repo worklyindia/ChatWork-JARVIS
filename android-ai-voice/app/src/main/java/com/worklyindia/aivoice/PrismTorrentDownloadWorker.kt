@@ -72,6 +72,14 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                     "--dir=$workspaceDir"
                 )
             if (speedLimitKbps > 0L) ariaArguments += "--max-overall-download-limit=" + speedLimitKbps + "K"
+            val fileSelection = inputData.getString(KEY_FILE_SELECTION).orEmpty().trim()
+            if (!PrismDownloadPolicy.isValidTorrentFileSelection(fileSelection)) {
+                throw IllegalArgumentException("Torrent file selection is invalid. Use indexes such as 1,3-5.")
+            }
+            if (fileSelection.isNotEmpty()) ariaArguments += "--select-file=$fileSelection"
+            val extraTrackers = inputData.getStringArray(KEY_EXTRA_TRACKERS).orEmpty()
+            PrismDownloadPolicy.normalizeTorrentTrackers(extraTrackers.joinToString("\n"))
+                .forEach { ariaArguments += "--bt-tracker=$it" }
             ariaArguments += magnet
             val download = runner.execute(
                 ariaArguments,
@@ -252,6 +260,8 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         const val KEY_SHA256 = "torrent_download_sha256"
         const val KEY_SPEED_LIMIT_KBPS = "torrent_download_speed_limit_kbps"
         const val KEY_MAX_PEERS = "torrent_download_max_peers"
+        const val KEY_FILE_SELECTION = "torrent_download_file_selection"
+        const val KEY_EXTRA_TRACKERS = "torrent_download_extra_trackers"
         const val KEY_DESTINATION_TREE_URI = "torrent_download_destination_tree_uri"
     }
 }
