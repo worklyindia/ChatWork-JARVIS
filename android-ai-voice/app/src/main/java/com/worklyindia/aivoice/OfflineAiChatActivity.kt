@@ -1813,7 +1813,14 @@ class OfflineAiChatActivity : ComponentActivity() {
             bubble.alpha = 0.72f
             bubble.animate().alpha(1f).setDuration(160L).start()
             val row = bubble.parent?.parent as? LinearLayout
-            if (row != null) addAssistantActions(row, answer)
+            if (row != null) {
+                addAssistantActions(row, answer)
+                val parent = row.parent as? ViewGroup
+                if (parent === chatMessages) {
+                    parent.removeView(row)
+                    parent.addView(row)
+                }
+            }
         } else addMessage(answer, false)
         thinkingBubble = null
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
