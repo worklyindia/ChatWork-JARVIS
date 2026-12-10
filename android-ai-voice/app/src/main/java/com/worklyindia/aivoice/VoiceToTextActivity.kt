@@ -441,7 +441,15 @@ class VoiceToTextActivity : Activity() {
             var stage = "audio decoding"
             var samples: FloatArray? = null
             try {
-                val decodedSamples = AudioFileDecoder.decode(this, uri)
+                val decodedSamples = AudioFileDecoder.decode(this, uri) { percent ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.isIndeterminate = false
+                            conversionProgress.progress = (percent * 0.25f).toInt()
+                            status.text = "Decoding audio · $percent%"
+                        }
+                    }
+                }
                 samples = decodedSamples
                 check(decodedSamples.isNotEmpty()) {
                     "The selected audio could not be decoded. Try an MP3, WAV, M4A or AAC audio file."
@@ -468,7 +476,24 @@ class VoiceToTextActivity : Activity() {
                         JarvisRuntimeArbiter.releaseSpeech()
                     }
                     combined.toString()
-                } else { val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language); try { engine.transcribe(decodedSamples) } finally { engine.close() } }
+                } else {
+                    val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
+                    try {
+                        engine.transcribe(decodedSamples) { done, total, partial ->
+                            val percent = (25 + (done * 75 / total)).coerceIn(25, 100)
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    conversionProgress.isIndeterminate = false
+                                    conversionProgress.progress = percent
+                                    if (partial.isNotBlank()) resultText.setText(partial)
+                                    status.text = "Transcribing · $done/$total sections · $percent%"
+                                }
+                            }
+                        }
+                    } finally {
+                        engine.close()
+                    }
+                }
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
                 ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
                 runOnUiThread {
@@ -489,7 +514,7 @@ class VoiceToTextActivity : Activity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     conversionProgress.visibility = View.GONE
                     status.text = "Failed during $stage: $detail"
-                    convertButton.isEnabled = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE else OfflineSpeechEngineFactory.isReady(this, pack); convertButton.isEnabled = convertButton.isEnabled && selectedAudio != null
+                    convertButton.isEnabled = runCatching { isSpeechPackReady(pack, isShruti) }.getOrDefault(false) && selectedAudio != null
                     convertButton.text = "Try Convert Again"
                 }
             } finally {
