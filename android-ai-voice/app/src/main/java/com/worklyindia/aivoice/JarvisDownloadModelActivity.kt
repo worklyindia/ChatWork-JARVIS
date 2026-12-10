@@ -55,18 +55,9 @@ class JarvisDownloadModelActivity : ComponentActivity() {
             setTextColor(0xFF171816.toInt())
             setPadding(0, 0, 0, JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 5))
         })
-        val linuxSizeLabelView = TextView(this).apply {
-            text = "Download size varies by Debian image; exact installed size is measured after setup."
-            textSize = 12f
-            setTextColor(0xFF62645F.toInt())
-            setPadding(0, 0, 0, JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 10))
-        }
-        linuxSizeLabel = linuxSizeLabelView
-        linuxCard.addView(linuxSizeLabelView)
         val linuxActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val linuxDownload = Button(this).apply {
-            text = "Download Model · size varies"
-            contentDescription = "Download Debian ARM64. The exact installed size is measured after setup."
+            text = "Download Model (size varies)"
             isAllCaps = false
             setOnClickListener {
                 startActivity(Intent(this@JarvisDownloadModelActivity, JarvisLinuxEnvironmentActivity::class.java)
@@ -143,30 +134,10 @@ class JarvisDownloadModelActivity : ComponentActivity() {
     }
 
     private fun refreshLinuxCard(download: Button, delete: Button) {
-        val runner = JarvisLinuxCommandRunner(this)
-        val installed = runCatching { runner.isDebianInstalled() }.getOrDefault(false)
+        val installed = runCatching { JarvisLinuxCommandRunner(this).isDebianInstalled() }.getOrDefault(false)
+        // Exactly one compact action is visible: Download before install, Delete after install.
         download.visibility = if (installed) ViewGroup.GONE else ViewGroup.VISIBLE
         delete.visibility = if (installed) ViewGroup.VISIBLE else ViewGroup.GONE
-        val sizeLabel = linuxSizeLabel
-        if (!installed) {
-            sizeLabel?.text = "Download size varies by Debian image; exact installed size is measured after setup."
-            return
-        }
-        sizeLabel?.text = "Installed size: measuring…"
-        if (linuxSizeMeasurementRunning) return
-        linuxSizeMeasurementRunning = true
-        Thread {
-            val sizeMb = runCatching { runner.installedSizeMb() }.getOrNull()
-            runOnUiThread {
-                linuxSizeMeasurementRunning = false
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                linuxSizeLabel?.text = if (sizeMb != null && sizeMb >= 0L) {
-                    "Installed model size: $sizeMb MB"
-                } else {
-                    "Debian ARM64 installed · size unavailable"
-                }
-            }
-        }.start()
     }
 
     private fun confirmDeleteDebian() {
