@@ -62,9 +62,15 @@ class PrismMcpBridgeService : Service() {
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId)
             else @Suppress("DEPRECATION") Notification.Builder(this)
+        val stopIntent = Intent(this, PrismMcpBridgeService::class.java).setAction(ACTION_STOP)
+        val stopPendingIntent = android.app.PendingIntent.getService(
+            this, notificationId, stopIntent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = builder.setContentTitle("Prism MCP/CLI bridge is active")
             .setContentText("Loopback only · 127.0.0.1:" + PORT + " · authentication required")
-            .setSmallIcon(android.R.drawable.stat_sys_download_done).setOngoing(true).build()
+            .setSmallIcon(android.R.drawable.stat_sys_download_done).setOngoing(true)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(
             notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         ) else startForeground(notificationId, notification)
@@ -315,7 +321,14 @@ class PrismMcpBridgeService : Service() {
 
     private fun removeFromQueue(id: String): String {
         require(validId(id))
-        WorkManager.getInstance(this).cancelUniqueWork(workName(id))
+        val workManager = WorkManager.getInstance(this)
+        val state = runCatching {
+            workManager.getWorkInfosForUniqueWork(workName(id)).get(3, TimeUnit.SECONDS).firstOrNull()?.state
+        }.getOrNull()
+        require(state != androidx.work.WorkInfo.State.RUNNING) {
+            "Pause the download first, then remove its queue record. This prevents a running worker from recreating its history."
+        }
+        workManager.cancelUniqueWork(workName(id))
         val database = PrismDownloadDatabase(this)
         try {
             require(database.loadAll().any { it.id == id }) { "Download is not in the queue." }
