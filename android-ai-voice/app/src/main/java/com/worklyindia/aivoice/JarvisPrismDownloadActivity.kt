@@ -29,6 +29,7 @@ import androidx.work.WorkManager
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
@@ -446,14 +447,27 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun removeItem(item: Item) {
-        WorkManager.getInstance(this).cancelUniqueWork(workName(item))
-        val folder = File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "downloads"), "ChatWork")
-        File(folder, item.id + ".part").delete()
-        File(folder, item.id + ".segments").delete()
-        File(folder, item.id + ".hls").delete()
-        File(folder, item.id + ".dash").delete()
-        File(folder, item.id + ".ftp").delete()
-        items.removeAll { it.id == item.id }; saveItems(); renderQueue()
+        val manager = WorkManager.getInstance(this)
+        val cancellation = manager.cancelUniqueWork(workName(item))
+        items.removeAll { it.id == item.id }
+        saveItems()
+        renderQueue()
+        executor.execute {
+            runCatching { cancellation.result.get(20, TimeUnit.SECONDS) }
+            repeat(20) {
+                val states = runCatching { manager.getWorkInfosForUniqueWork(workName(item)).get() }.getOrNull()
+                if (states.isNullOrEmpty() || states.all {
+                    it.state == WorkInfo.State.CANCELLED || it.state == WorkInfo.State.SUCCEEDED || it.state == WorkInfo.State.FAILED
+                }) return@repeat
+                Thread.sleep(250L)
+            }
+            val folder = File(
+                getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "downloads"),
+                "ChatWork"
+            )
+            File(folder, item.id + ".part").delete()
+            listOf(".segments", ".ftp", ".hls", ".dash").forEach { File(folder, item.id + it).delete() }
+        }
     }
 
     private fun loadItems() {
