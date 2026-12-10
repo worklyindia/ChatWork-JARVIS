@@ -79,8 +79,6 @@ class AvatarModelDownloadsActivity : Activity() {
         scroll.addView(list);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("POCKETCOMPANION · 11 HUMAN AVATARS",17,ink,true))
         list.addView(label("Preview the faces and download only ONE avatar. Each model is downloaded separately; the other 10 are not downloaded.",13,muted,false))
-        list.addView(label("Compatibility: this phone has 6 GB RAM. PocketCompanion lists 8 GB minimum and 12 GB recommended, so smooth real-time rendering is not guaranteed.",13,if(dark)0xFFFFC66D.toInt() else 0xFF9A5A00.toInt(),false))
-        list.addView(label("Note: this adds the avatar catalog, single-model download and saved selection. The Duix rendering engine must still be connected before the selected face can appear in AI Chat.",12,muted,false))
         avatars.forEach{addAvatarCard(list,it)}
         list.addView(label("Duix Community License applies. Check its terms before commercial distribution.",11,muted,false))
         setContentView(root)
