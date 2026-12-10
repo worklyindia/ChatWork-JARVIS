@@ -43,6 +43,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val completedLocationChecks = mutableMapOf<String, Pair<Long, Boolean>>()
+    private val selectedDownloadIds = linkedSetOf<String>()
     private val executor = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private var dark = false
@@ -54,6 +55,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private lateinit var list: LinearLayout
     private lateinit var categoryFilter: Spinner
+    private lateinit var statisticsLabel: TextView
     private var selectedCategory: String = ""
     private lateinit var urlInput: EditText
     private lateinit var batchUrlsInput: EditText
@@ -220,12 +222,24 @@ class JarvisPrismDownloadActivity : Activity() {
         subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
         body.addView(subtitleLanguagesInput, fieldParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
+        statisticsLabel = label("Loading download statistics…", 12, secondary, false)
+        body.addView(statisticsLabel)
         val queueControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        queueControls.addView(button("Pause All") { pauseAllDownloads() },
+        queueControls.addView(button("Start All") { startAllDownloads() },
             LinearLayout.LayoutParams(0, dp(42), 1f))
+        queueControls.addView(button("Pause All") { pauseAllDownloads() },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
         queueControls.addView(button("Resume All") { resumeAllDownloads() },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
-        body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
+        body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        val selectionControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        selectionControls.addView(button("Select All") { selectVisibleDownloads() },
+            LinearLayout.LayoutParams(0, dp(40), 1f))
+        selectionControls.addView(button("Pause Selected") { pauseSelectedDownloads() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(6) })
+        selectionControls.addView(button("Remove Selected") { removeSelectedDownloads() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { leftMargin = dp(6) })
+        body.addView(selectionControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         categoryFilter = Spinner(this).apply {
             contentDescription = "Filter downloads by category"
         }
@@ -784,6 +798,7 @@ class JarvisPrismDownloadActivity : Activity() {
             list.addView(label(if (items.isEmpty()) "No downloads yet." else "No downloads in this category.", 14, secondary, false))
             return
         }
+        updateStatistics(states)
         visibleItems.forEach { item ->
             val info = states[item.id]
             val card = LinearLayout(this).apply {
@@ -793,6 +808,17 @@ class JarvisPrismDownloadActivity : Activity() {
                     setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
                 }
             }
+            val selectItem = CheckBox(this).apply {
+                text = "Select download"
+                textSize = 11f
+                setTextColor(secondary)
+                isChecked = item.id in selectedDownloadIds
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selectedDownloadIds.add(item.id) else selectedDownloadIds.remove(item.id)
+                    updateSelectionControls()
+                }
+            }
+            card.addView(selectItem)
             card.addView(label(item.name, 15, primary, true))
             card.addView(label("Category · " + item.category, 11, secondary, false))
             card.addView(button("Move to Category") {
@@ -956,6 +982,101 @@ class JarvisPrismDownloadActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Share download"))
+    }
+
+    private fun updateStatistics(states: Map<String, WorkInfo?>) {
+        if (!::statisticsLabel.isInitialized) return
+        var running = 0
+        var queued = 0
+        var completed = 0
+        var failed = 0
+        var completedBytes = 0L
+        var activeBytes = 0L
+        items.forEach { item ->
+            val info = states[item.id]
+            when (info?.state) {
+                WorkInfo.State.RUNNING -> {
+                    running++
+                    activeBytes += info.progress.getLong("downloaded", 0L).coerceAtLeast(0L)
+                }
+                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> queued++
+                WorkInfo.State.SUCCEEDED -> {
+                    completed++
+                    completedBytes += info.outputData.getLong("bytes", 0L).coerceAtLeast(0L)
+                }
+                WorkInfo.State.FAILED -> failed++
+                else -> Unit
+            }
+        }
+        statisticsLabel.text = "Total ${items.size} · Active $running · Queued $queued · Completed $completed · Failed $failed\nSaved ${formatBytes(completedBytes)} · In progress ${formatBytes(activeBytes)}"
+        updateSelectionControls()
+    }
+
+    private fun updateSelectionControls() {
+        if (!::statisticsLabel.isInitialized) return
+        val count = selectedDownloadIds.count { id -> items.any { it.id == id } }
+        statisticsLabel.contentDescription = "$count downloads selected"
+    }
+
+    private fun selectVisibleDownloads() {
+        val visible = items.filter { selectedCategory.isBlank() || it.category == selectedCategory }
+        if (visible.isEmpty()) return
+        val allSelected = visible.all { it.id in selectedDownloadIds }
+        if (allSelected) visible.forEach { selectedDownloadIds.remove(it.id) }
+        else visible.forEach { selectedDownloadIds.add(it.id) }
+        renderQueue()
+        Toast.makeText(this, if (allSelected) "Selection cleared." else "Selected ${visible.size} downloads.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun pauseSelectedDownloads() {
+        val selected = items.filter { it.id in selectedDownloadIds }
+        if (selected.isEmpty()) {
+            Toast.makeText(this, "Select downloads first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        selected.forEach { WorkManager.getInstance(this).cancelUniqueWork(workName(it)) }
+        Toast.makeText(this, "Pausing ${selected.size} selected download(s)…", Toast.LENGTH_SHORT).show()
+        handler.postDelayed({ refreshQueue() }, 800L)
+    }
+
+    private fun removeSelectedDownloads() {
+        val selected = items.filter { it.id in selectedDownloadIds }
+        if (selected.isEmpty()) {
+            Toast.makeText(this, "Select downloads first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Remove ${selected.size} downloads?")
+            .setMessage("Selected queue entries and temporary partial files will be removed. Completed files already saved to Downloads or a chosen folder will be kept.")
+            .setPositiveButton("Remove") { _, _ ->
+                selected.forEach { selectedDownloadIds.remove(it.id); removeItem(it) }
+                Toast.makeText(this, "Removed ${selected.size} selected queue item(s).", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startAllDownloads() {
+        val manager = WorkManager.getInstance(this)
+        val snapshot = items.toList()
+        executor.execute {
+            var started = 0
+            snapshot.forEach { item ->
+                val state = runCatching {
+                    manager.getWorkInfosForUniqueWork(workName(item)).get(15, TimeUnit.SECONDS).firstOrNull()?.state
+                }.getOrNull()
+                if (state == null || state == WorkInfo.State.CANCELLED || state == WorkInfo.State.FAILED) {
+                    enqueue(item)
+                    started++
+                }
+            }
+            val count = started
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                refreshQueue()
+                Toast.makeText(this, "Started $count eligible download(s). Running and completed items were left unchanged.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun pauseAllDownloads() {
