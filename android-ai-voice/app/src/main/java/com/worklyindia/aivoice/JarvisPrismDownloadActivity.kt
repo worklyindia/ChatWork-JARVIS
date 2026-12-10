@@ -75,6 +75,11 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var proxyHostInput: EditText
     private lateinit var proxyPortInput: EditText
     private lateinit var autoCleanupInput: CheckBox
+    private lateinit var clipboardMonitorInput: CheckBox
+    private var activityResumed = false
+    private var clipboardListenerRegistered = false
+    private var lastClipboardCandidate = ""
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { onClipboardChanged() }
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,6 +103,18 @@ class JarvisPrismDownloadActivity : Activity() {
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
         body.addView(button("Paste link from clipboard") { pasteClipboardLink() }, buttonParams())
+        clipboardMonitorInput = CheckBox(this).apply {
+            text = "Monitor clipboard while Download Manager is open"
+            textSize = 13f
+            setTextColor(primary)
+            isChecked = prefs.getBoolean("clipboard_monitor_foreground", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("clipboard_monitor_foreground", checked).apply()
+                updateClipboardMonitoring()
+            }
+        }
+        body.addView(clipboardMonitorInput)
+        body.addView(label("Foreground-only monitoring: supported links are filled into the URL field for review; downloads never start automatically.", 11, secondary, false))
         categoryInput = field("Category · General / Models / Videos / Music", InputType.TYPE_CLASS_TEXT).apply { setText("General") }
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         body.addView(categoryInput, fieldParams())
@@ -219,6 +236,35 @@ class JarvisPrismDownloadActivity : Activity() {
             urlInput.setText(candidate)
             Toast.makeText(this, "Link pasted. Review it before starting.", Toast.LENGTH_SHORT).show()
         } else Toast.makeText(this, "No supported download link found in clipboard.", Toast.LENGTH_SHORT).show()
+    }
+
+
+    private fun onClipboardChanged() {
+        if (!activityResumed || !::clipboardMonitorInput.isInitialized || !clipboardMonitorInput.isChecked) return
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val value = runCatching {
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        }.getOrDefault("")
+        val candidate = value.lineSequence().map { it.trim() }.firstOrNull {
+            PrismDownloadPolicy.isSupportedDownloadUrl(it)
+        } ?: return
+        if (candidate == lastClipboardCandidate || candidate == urlInput.text.toString()) return
+        lastClipboardCandidate = candidate
+        urlInput.setText(candidate)
+        Toast.makeText(this, "Download link detected in clipboard. Review it before starting.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun updateClipboardMonitoring() {
+        if (!::clipboardMonitorInput.isInitialized) return
+        val shouldListen = activityResumed && clipboardMonitorInput.isChecked
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        if (shouldListen && !clipboardListenerRegistered) {
+            clipboard.addPrimaryClipChangedListener(clipboardListener)
+            clipboardListenerRegistered = true
+        } else if (!shouldListen && clipboardListenerRegistered) {
+            clipboard.removePrimaryClipChangedListener(clipboardListener)
+            clipboardListenerRegistered = false
+        }
     }
 
     private fun consumeSharedLink(source: Intent?) {
@@ -948,6 +994,19 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object { private const val REQUEST_DESTINATION = 7301 }
+
+
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+        updateClipboardMonitoring()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        updateClipboardMonitoring()
+        super.onPause()
+    }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null); executor.shutdownNow(); database.close(); super.onDestroy()
