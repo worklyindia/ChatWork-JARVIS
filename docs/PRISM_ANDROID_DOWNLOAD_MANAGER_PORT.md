@@ -1,0 +1,53 @@
+# Prism-inspired Android Download Manager for ChatWork
+
+## Product boundary
+
+This is an Android-native port of selected Prism capabilities into the existing ChatWork app. Do not embed or launch the Prism Tauri desktop application, and do not add a companion app. Prism's React/Tauri desktop shell and browser native-messaging host are not Android components.
+
+Upstream reference: https://github.com/FortoGraphy/prism-download-manager
+Upstream release reviewed: v1.3.2 (2026-12-07), commit 404a0ddc571f4bd3b7b6f37d67fb7c4afdf0c8ab.
+
+## ChatWork integration requirements
+
+Expose the manager from the existing AI Model Downloads area and retain ChatWork's current navigation and theme. Downloads must remain available after app relaunch and must not depend on the JARVIS coding environment being installed.
+
+### Required Android-native capabilities
+
+1. HTTP/HTTPS download queue with persistent SQLite metadata.
+2. Segmented HTTP downloads when the server advertises byte ranges; automatically fall back to a single stream when it does not.
+3. Pause, resume, cancel, retry, bounded concurrency, and per-download speed limits.
+4. Crash-safe checkpoints and resume validation using URL, expected length, ETag and Last-Modified.
+5. Progress, current speed, ETA, downloaded/total bytes, state, and destination.
+6. SHA-256 verification when a trusted digest is supplied; never invent a digest.
+7. Hugging Face model URL/repository download flow, with optional user-provided access token stored using Android Keystore-backed encryption. Never log or expose tokens.
+8. Download notifications and Android foreground-service behavior for long transfers; obey Android background execution limits.
+9. Storage destination selection through Storage Access Framework, with app-private storage as a safe default.
+10. Dark/light ChatWork styling, accessible controls, and recovery after process death.
+
+### Additional Prism-inspired modules
+
+- Video extraction: yt-dlp plus a compatible ARM64 ffmpeg build, with explicit content-rights guidance, format/quality selection, subtitles where supported, and clear license notices.
+- HLS/DASH: playlist parsing and segment download with strict size/count limits and host-scoped credentials.
+- BitTorrent/magnet: only after a compatible Android build of the selected engine, storage sandboxing, and license/security review.
+- Browser capture: Android share-intent and clipboard handoff. Do not claim desktop Chrome/Firefox native-messaging parity; Android browsers do not expose the same desktop host integration.
+
+## Architecture constraints
+
+- Keep all user-visible download management inside ChatWork.
+- Do not package Tauri, React desktop UI, desktop browser extension, or desktop executables in the Android APK.
+- Prefer a tested Android-native Kotlin service/repository and SQLite persistence first. If the Rust Prism engine is reused, it must be built for Android ARM64 through an explicit NDK/Cargo target pipeline and exposed through a narrow JNI interface; desktop-only crates must stay out of the Android dependency graph.
+- Keep the existing Debian ARM64 CODING environment independent. Do not replace or delete it.
+- Do not silently use cellular data for large downloads. Show size and network policy before starting; honor the user's choice.
+- Never claim a download is complete until file length and any supplied checksum are verified.
+
+## Acceptance gates
+
+- Unit tests for range negotiation, segment boundaries, retries, resume validators, checksum mismatch, and path safety.
+- Instrumentation tests for pause/resume, process death/relaunch, notification actions, and SAF destinations.
+- CI builds the ARM64 APK and runs all relevant tests.
+- Manual test on a real Android 16 device: multi-connection server, single-connection server, interrupted network, app swipe/relaunch, large model file, and checksum failure.
+- Separate license audit for Prism crates and every video/torrent dependency before release.
+
+## Delivery status
+
+This document is the implementation contract only. It does not mean the downloader is implemented. Ship functionality in reviewable increments and keep the pull request draft until the acceptance gates pass.
