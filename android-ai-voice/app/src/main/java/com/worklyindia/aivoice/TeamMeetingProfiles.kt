@@ -58,6 +58,19 @@ object TeamMeetingProfiles {
     }
 
     fun voiceFor(id: String): String = members.firstOrNull { it.id == id }?.voice ?: "Host voice · Android"
+    fun voiceId(id: String): String? = when (id) {
+        "manager" -> "M1"
+        "research" -> "M2"
+        "script" -> "M3"
+        "voice" -> "M4"
+        "visual" -> "M5"
+        "editor" -> "F1"
+        "seo" -> "F2"
+        "posting_time" -> "F3"
+        "publishing" -> "F4"
+        "growth" -> "F5"
+        else -> null
+    }
 
     fun decodeScaled(context: Context, uri: android.net.Uri, maxSide: Int = 1400): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
