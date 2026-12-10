@@ -74,9 +74,9 @@ Not yet implemented:
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
 - Native Android libtorrent parity; magnet and direct .torrent downloads currently use an aria2 adapter in the optional embedded Debian runtime and export ZIP archives.
 - Hugging Face model search, public/private repository file browsing and optional Android Keystore-backed read token are implemented; gated-repository acceptance still requires a live authenticated model test.
-- Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
+- Desktop browser extension/native messaging parity (Android share handoff and user-triggered clipboard import are implemented instead; background clipboard monitoring is intentionally not enabled).\n- Per-download proxy configuration is not implemented yet.\n- Automatic retention/cleanup policies are not implemented yet; users can remove queue entries manually, while completed files are kept unless deleted through the destination provider.
 - Video playlist/batch extraction, exact-format/codec selection, external subtitle sidecar export, authenticated-site cookies, and real-site yt-dlp acceptance tests.
 - Torrent/video engine installation and download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face downloads, and SAF folder behavior still need live acceptance tests.
-- Full acceptance tests and real-device validation.
+- Full acceptance tests and real-device validation.\n- Scheduled-download reboot/Doze acceptance and category migration tests.
 
 This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
