@@ -25,7 +25,7 @@ internal data class PrismDownloadRecord(
 
 /** Durable SQLite metadata store for the in-app download queue. */
 internal class PrismDownloadDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 6) {
+    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 7) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -49,6 +49,7 @@ internal class PrismDownloadDatabase(context: Context) :
             )
             """.trimIndent()
         )
+        db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -69,6 +70,9 @@ internal class PrismDownloadDatabase(context: Context) :
         }
         if (oldVersion < 6) {
             db.execSQL("ALTER TABLE downloads ADD COLUMN keep_in_list INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 7) {
+            db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL)")
         }
     }
 
@@ -91,7 +95,19 @@ internal class PrismDownloadDatabase(context: Context) :
         return rows
     }
 
-    fun delete(id: String) { writableDatabase.delete("downloads", "id = ?", arrayOf(id)) }
+    fun markCompleted(id: String, completedAtMillis: Long) {
+        val values = ContentValues().apply { put("id", id); put("completed_at", completedAtMillis.coerceAtLeast(1L)) }
+        writableDatabase.insertWithOnConflict("download_completions", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun completedAt(id: String): Long? =
+        readableDatabase.query("download_completions", arrayOf("completed_at"), "id = ?", arrayOf(id), null, null, null)
+            .use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+
+    fun delete(id: String) {
+        writableDatabase.delete("downloads", "id = ?", arrayOf(id))
+        writableDatabase.delete("download_completions", "id = ?", arrayOf(id))
+    }
 
     fun replaceAll(records: List<PrismDownloadRecord>) {
         val db = writableDatabase
