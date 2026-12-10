@@ -142,12 +142,16 @@ class OfflineAiChatActivity : ComponentActivity() {
         continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         thinkMode = getSharedPreferences("jarvis_chat_preferences", MODE_PRIVATE).getBoolean("think_mode", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
-        // Restore the saved on-device conversation into the visible chat before the user types.
+        // Keep completed replies at the bottom; restore the active task timeline after
+        // older turns only when the app process ended during an unfinished task.
+        val hasInterruptedCodingTask = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+            .getString("active_task_prompt", "").orEmpty().isNotBlank()
+        if (!hasInterruptedCodingTask) restoreDeveloperAgentHistory()
         JarvisConversationMemory.recentTurns(this, 100).forEach { turn ->
             addMessage(turn.user, true)
             addMessage(turn.assistant, false)
         }
-        restoreDeveloperAgentHistory()
+        if (hasInterruptedCodingTask) restoreDeveloperAgentHistory()
         if (chatMessages.childCount > 0) {
             chatHasMessages = true
             chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
