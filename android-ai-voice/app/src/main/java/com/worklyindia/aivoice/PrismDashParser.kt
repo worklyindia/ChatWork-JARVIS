@@ -100,15 +100,10 @@ internal object PrismDashParser {
                 }
             }
             segmentTemplate != null -> {
-                require(children(segmentTemplate, "SegmentTimeline").isEmpty()) {
-                    "DASH SegmentTimeline manifests are not supported yet."
-                }
                 val media = segmentTemplate.getAttribute("media")
                 require(media.isNotBlank()) { "DASH SegmentTemplate has no media pattern." }
-                val duration = segmentTemplate.getAttribute("duration").toLongOrNull()
-                    ?: throw IllegalArgumentException("DASH SegmentTemplate duration is missing.")
                 val timescale = segmentTemplate.getAttribute("timescale").toLongOrNull() ?: 1L
-                require(timescale > 0L) { "DASH timescale must be positive." }
+                require(timescale in 1L..1_000_000_000L) { "DASH timescale must be positive and bounded." }
                 require(segmentTemplate.getAttribute("presentationTimeOffset").isBlank() ||
                     segmentTemplate.getAttribute("presentationTimeOffset") == "0") {
                     "DASH presentationTimeOffset is not supported yet."
@@ -118,15 +113,49 @@ internal object PrismDashParser {
                 val periodDuration = period.getAttribute("duration").ifBlank { mpd.getAttribute("mediaPresentationDuration") }
                 require(periodDuration.isNotBlank()) { "DASH MPD needs a finite Period duration." }
                 val durationMillis = Duration.parse(periodDuration).toMillis()
-                require(durationMillis > 0L && duration > 0L) { "DASH duration values must be positive." }
-                val count = kotlin.math.ceil(durationMillis.toDouble() * timescale / (duration.toDouble() * 1000.0)).toInt()
-                require(count in 1..MAX_SEGMENTS) { "DASH segment count exceeds the safety limit." }
+                require(durationMillis > 0L) { "DASH Period duration must be positive." }
                 val initPattern = segmentTemplate.getAttribute("initialization")
                 init = initPattern.takeIf { it.isNotBlank() }?.let {
-                    resolvedBase.resolve(expandTemplate(it, id, bandwidth, startNumber))
+                    resolvedBase.resolve(expandTemplate(it, id, bandwidth, startNumber, 0L))
                 }
-                segments = (0 until count).map { index ->
-                    resolvedBase.resolve(expandTemplate(media, id, bandwidth, startNumber + index))
+                val timeline = children(segmentTemplate, "SegmentTimeline").firstOrNull()
+                if (timeline != null) {
+                    val entries = children(timeline, "S")
+                    require(entries.isNotEmpty()) { "DASH SegmentTimeline is empty." }
+                    var currentTime = 0L
+                    var number = startNumber
+                    val expanded = mutableListOf<URI>()
+                    entries.forEach { entry ->
+                        val duration = entry.getAttribute("d").toLongOrNull()
+                            ?: throw IllegalArgumentException("DASH SegmentTimeline entry has no duration.")
+                        require(duration > 0L) { "DASH SegmentTimeline duration must be positive." }
+                        val explicitTime = entry.getAttribute("t").takeIf { it.isNotBlank() }?.toLongOrNull()
+                        if (explicitTime != null) currentTime = explicitTime
+                        val repeat = entry.getAttribute("r").takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
+                        require(repeat in 0..MAX_SEGMENTS) {
+                            "Negative or excessive DASH SegmentTimeline repeats are not supported."
+                        }
+                        repeat(repeat + 1) {
+                            require(expanded.size < MAX_SEGMENTS) { "DASH SegmentTimeline exceeds the segment limit." }
+                            expanded += resolvedBase.resolve(expandTemplate(media, id, bandwidth, number, currentTime))
+                            number++
+                            currentTime = Math.addExact(currentTime, duration)
+                        }
+                    }
+                    val periodTicks = durationMillis.toDouble() * timescale / 1000.0
+                    require(currentTime.toDouble() <= periodTicks + timescale.toDouble()) {
+                        "DASH SegmentTimeline extends beyond the declared Period duration."
+                    }
+                    segments = expanded
+                } else {
+                    val duration = segmentTemplate.getAttribute("duration").toLongOrNull()
+                        ?: throw IllegalArgumentException("DASH SegmentTemplate needs duration or SegmentTimeline.")
+                    require(duration > 0L) { "DASH segment duration must be positive." }
+                    val count = kotlin.math.ceil(durationMillis.toDouble() * timescale / (duration.toDouble() * 1000.0)).toInt()
+                    require(count in 1..MAX_SEGMENTS) { "DASH segment count exceeds the safety limit." }
+                    segments = (0 until count).map { index ->
+                        resolvedBase.resolve(expandTemplate(media, id, bandwidth, startNumber + index, (index * duration)))
+                    }
                 }
             }
             else -> {
@@ -153,9 +182,10 @@ internal object PrismDashParser {
         return base.resolve(value)
     }
 
-    private fun expandTemplate(pattern: String, id: String, bandwidth: Long, number: Long): String {
+    private fun expandTemplate(pattern: String, id: String, bandwidth: Long, number: Long, time: Long): String {
         var value = pattern.replace("$" + "RepresentationID$", id)
             .replace("$" + "Bandwidth$", bandwidth.toString())
+            .replace("$" + "Time$", time.toString())
         val token = Regex("""\${'$'}Number(?:%0(\d+)d)?\${'$'}""")
         value = token.replace(value) { match ->
             val width = match.groupValues[1].toIntOrNull()?.coerceIn(1, 12) ?: 0
