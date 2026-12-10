@@ -64,7 +64,7 @@ Implemented in the current draft PR:
 - Optional per-download bandwidth cap shared across parallel segments (0 means unlimited).
 - Persistent user-selected download folder through Android Storage Access Framework; Android Downloads/ChatWork remains the default.
 - Download queue metadata persisted in SQLite; WorkManager persists work state.
-- Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime (best-quality MP4 and MP3 actions).
+- Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, and optional subtitle embedding in video output.
 - Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives.
 
 Not yet implemented:
@@ -74,7 +74,7 @@ Not yet implemented:
 - Native Android libtorrent parity; magnet and direct .torrent downloads currently use an aria2 adapter in the optional embedded Debian runtime and export ZIP archives.
 - Hugging Face model search, public/private repository file browsing and optional Android Keystore-backed read token are implemented; gated-repository acceptance still requires a live authenticated model test.
 - Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
-- Manual video format/quality selection, subtitle downloads, cookies and real-site yt-dlp acceptance tests.
+- Video playlist/batch extraction, exact-format/codec selection, external subtitle sidecar export, authenticated-site cookies, and real-site yt-dlp acceptance tests.
 - Torrent/video engine installation and download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face downloads, and SAF folder behavior still need live acceptance tests.
 - Full acceptance tests and real-device validation.
 
