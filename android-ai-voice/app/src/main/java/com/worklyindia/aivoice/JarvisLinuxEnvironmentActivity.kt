@@ -1,0 +1,242 @@
+package com.worklyindia.aivoice
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.os.StatFs
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import java.util.concurrent.Executors
+
+/** Single-app Linux runtime and terminal UI. No Termux companion is used. */
+class JarvisLinuxEnvironmentActivity : Activity() {
+    private val runner by lazy { JarvisLinuxCommandRunner(this) }
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private lateinit var status: TextView
+    private lateinit var output: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var installButton: Button
+    private lateinit var toolsButton: Button
+    private lateinit var terminalButton: Button
+    private lateinit var commandInput: EditText
+    private var terminal: id.or.oo.pr.engine.ProotLauncher.Session? = null
+    private var installing = false
+
+    private val ink get() = ChatWorkTheme.color(this, 0xFF171816.toInt())
+    private val muted get() = ChatWorkTheme.color(this, 0xFF5F605A.toInt())
+    private val canvas get() = ChatWorkTheme.color(this, 0xFFF2F2EF.toInt())
+    private val surface get() = ChatWorkTheme.color(this, 0xFFFFFFFF.toInt())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ChatWorkTheme.applyWindow(this)
+        render()
+        refreshState()
+    }
+
+    private fun render() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(canvas) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        header.addView(TextView(this).apply {
+            text = "‹"; textSize = 34f; setTextColor(ink); gravity = Gravity.CENTER
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(44), dp(48)))
+        header.addView(TextView(this).apply {
+            text = "Linux Environment"; textSize = 19f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(ink)
+        })
+        root.addView(header)
+
+        val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(28))
+        }
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        content.addView(sectionTitle("JARVIS Coding Environment"))
+        content.addView(body("Debian ARM64 runs inside ChatWork's private storage. ChatWork remains one app; no Termux installation and no Android root are required."))
+        status = TextView(this).apply {
+            textSize = 14f; setTextColor(muted); setPadding(dp(14), dp(14), dp(14), dp(14)); setBackgroundColor(surface)
+        }
+        content.addView(status, match().apply { bottomMargin = dp(12) })
+        progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
+        content.addView(progress, match().apply { bottomMargin = dp(10) })
+        installButton = button("Download Linux Environment") { confirmInstall() }
+        content.addView(installButton, match())
+        toolsButton = button("Install Development Tools") { confirmTools() }
+        content.addView(toolsButton, match())
+        terminalButton = button("Open Linux Terminal") { openTerminal() }
+        content.addView(terminalButton, match())
+
+        content.addView(sectionTitle("JARVIS Coding Workspace"))
+        content.addView(body("The Linux command runner is available to JARVIS for bounded, verified commands and workspace file operations. AI task planning and autonomous multi-step coding still require the agent adapter to be connected."))
+        content.addView(body("Workspace: /root/chatwork-workspace inside Debian."))
+        content.addView(sectionTitle("Terminal Output"))
+        output = TextView(this).apply {
+            textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE; setTextColor(ink)
+            setPadding(dp(12), dp(12), dp(12), dp(12)); setBackgroundColor(surface); minHeight = dp(150)
+            text = "Linux output will appear here."
+        }
+        content.addView(output, match().apply { bottomMargin = dp(10) })
+        commandInput = EditText(this).apply {
+            hint = "Enter Linux command"; singleLine = true; setTextColor(ink); setHintTextColor(muted)
+            setOnEditorActionListener { _, _, _ -> sendCommand(); true }
+        }
+        content.addView(commandInput, match())
+        content.addView(button("Send Command") { sendCommand() }, match())
+        content.addView(button("Close Terminal Session") { closeTerminal() }, match())
+        setContentView(root)
+    }
+
+    private fun confirmInstall() {
+        if (installing) return
+        if (runner.isDebianInstalled()) { refreshState(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Download Debian ARM64?")
+            .setMessage("ChatWork will download and install Debian into its private app storage. This needs an internet connection and additional storage. The exact installed size will be measured on this phone after installation. Mobile data charges may apply.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download & Install") { _, _ -> installDebian() }
+            .show()
+    }
+
+    private fun installDebian() {
+        if (installing) return
+        installing = true; setBusy(true); append("Preparing the verified embedded PRoot runtime…")
+        worker.execute {
+            val result = runCatching { runner.installDebian(::appendOnMain) }
+            main.post {
+                installing = false; setBusy(false)
+                result.onSuccess { code ->
+                    if (code == 0 && runner.isDebianInstalled()) append("Debian ARM64 installed and detected.")
+                    else append("Debian installation did not complete successfully (exit " + code + ").")
+                    refreshState()
+                }.onFailure { append("Linux setup failed: " + (it.message ?: it.javaClass.simpleName)); refreshState() }
+            }
+        }
+    }
+
+    private fun confirmTools() {
+        if (!runner.isDebianInstalled()) { Toast.makeText(this, "Install Debian first.", Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this)
+            .setTitle("Install development tools?")
+            .setMessage("Install Python 3, Git, Node.js/npm, Java, Gradle, Clang/CMake, SQLite and build tools. This downloads packages and may use mobile data.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Install") { _, _ -> installTools() }
+            .show()
+    }
+
+    private fun installTools() {
+        setBusy(true)
+        worker.execute {
+            val result = runCatching {
+                runner.installPackages(
+                    listOf("python3", "python3-pip", "git", "nodejs", "npm", "default-jdk",
+                        "gradle", "clang", "cmake", "sqlite3", "make", "curl", "wget",
+                        "unzip", "zip", "build-essential", "pkg-config"),
+                    approved = true,
+                    onOutput = ::appendOnMain
+                )
+            }
+            main.post {
+                setBusy(false)
+                result.onSuccess { report ->
+                    append(if (report.exitCode == 0) "Development tools installation completed." else "Package installation failed (exit " + report.exitCode + ").")
+                }.onFailure { append("Package installation failed: " + (it.message ?: it.javaClass.simpleName)) }
+                refreshState()
+            }
+        }
+    }
+
+    private fun openTerminal() {
+        if (!runner.isDebianInstalled()) { Toast.makeText(this, "Install Debian first.", Toast.LENGTH_LONG).show(); return }
+        closeTerminal()
+        val session = runCatching { runner.openTerminal() }.getOrNull()
+        if (session == null) { Toast.makeText(this, "Could not start the Debian terminal.", Toast.LENGTH_LONG).show(); return }
+        terminal = session; append("Debian terminal session started."); terminalButton.isEnabled = false
+        worker.execute {
+            val buffer = ByteArray(4096)
+            while (terminal === session) {
+                val count = runCatching { session.read(buffer) }.getOrDefault(-1)
+                if (count < 0) break
+                if (count > 0) appendOnMain(String(buffer, 0, count, Charsets.UTF_8))
+            }
+            main.post {
+                if (terminal === session) {
+                    terminal = null
+                    append("Terminal session ended (exit " + (session.exitCode?.toString() ?: "unknown") + ").")
+                    terminalButton.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun sendCommand() {
+        val session = terminal ?: run { Toast.makeText(this, "Open the Linux terminal first.", Toast.LENGTH_SHORT).show(); return }
+        val command = commandInput.text.toString()
+        if (command.isBlank()) return
+        commandInput.text.clear()
+        session.write((command + "\n").toByteArray(Charsets.UTF_8))
+    }
+
+    private fun closeTerminal() {
+        terminal?.close(); terminal = null
+        if (::terminalButton.isInitialized) terminalButton.isEnabled = true
+    }
+
+    private fun refreshState() {
+        val installed = runCatching { runner.isDebianInstalled() }.getOrDefault(false)
+        val available = runCatching { StatFs(filesDir.absolutePath).availableBytes / (1024L * 1024L) }.getOrNull()
+        status.text = buildString {
+            append(if (installed) "Status: Debian ARM64 Ready" else "Status: Linux environment not installed")
+            append("\nRuntime: embedded PRoot · ARM64")
+            append("\nStorage: ChatWork private app storage")
+            append("\nAvailable storage: " + (available?.let { it.toString() + " MB" } ?: "unavailable"))
+            if (installed) append("\nInstalled environment size: " + runner.installedSizeMb() + " MB")
+        }
+        installButton.text = if (installed) "Linux Environment Installed" else "Download Linux Environment"
+        installButton.isEnabled = !installed && !installing
+        toolsButton.isEnabled = installed && !installing
+        terminalButton.isEnabled = installed && terminal == null && !installing
+    }
+
+    private fun setBusy(busy: Boolean) {
+        progress.visibility = if (busy) View.VISIBLE else View.GONE
+        installButton.isEnabled = !busy && !runner.isDebianInstalled()
+        toolsButton.isEnabled = !busy && runner.isDebianInstalled()
+        terminalButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
+    }
+
+    private fun appendOnMain(value: String) = main.post { append(value) }
+    private fun append(value: String) {
+        if (!::output.isInitialized) return
+        output.text = (output.text.toString() + "\n" + value).takeLast(24_000)
+    }
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value; textSize = 17f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(ink); setPadding(0, dp(16), 0, dp(8))
+    }
+    private fun body(value: String) = TextView(this).apply {
+        text = value; textSize = 13f; setTextColor(muted); setPadding(0, 0, 0, dp(12))
+    }
+    private fun button(value: String, action: () -> Unit) = JarvisUiStyle.styleButton(this, Button(this).apply {
+        text = value; isAllCaps = false; setOnClickListener { action() }
+    })
+    private fun match() = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        closeTerminal(); worker.shutdownNow(); super.onDestroy()
+    }
+}
