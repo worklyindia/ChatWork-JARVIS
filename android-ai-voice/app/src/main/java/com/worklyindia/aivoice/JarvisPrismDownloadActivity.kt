@@ -103,7 +103,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
         header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 18f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(button("Menu") { showSectionMenu() }, LinearLayout.LayoutParams(dp(76), -2))
+        header.addView(button("Menu") { showSectionMenu() }, LinearLayout.LayoutParams(dp(84), -2))
         root.addView(header)
         scrollContainer = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, 0, 0, dp(16)) }
         bodyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(40)); clipChildren = false }
@@ -112,7 +112,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = bodyContainer
         body.addView(label("ADD DOWNLOAD", 12, secondary, true).apply { tag = "prism:download" })
         urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · .torrent / magnet", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
+        hfRepoInput = field("Hugging Face repository ID", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         ftpUserInput = field("FTP/FTPS username · optional for anonymous servers", InputType.TYPE_CLASS_TEXT)
@@ -215,7 +215,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
         body.addView(button("Clear FTP/FTPS Credentials for Host") { clearFtpCredentials() }, buttonParams())
         body.addView(button("Install Torrent Engine · aria2") { installTorrentEngine() }, buttonParams())
-        torrentFilesInput = field("Torrent file selection · 1,3-5 · blank = all", InputType.TYPE_CLASS_TEXT).apply {
+        torrentFilesInput = field("Torrent file selection · 1,3-5 · blank = all", InputType.TYPE_CLASS_TEXT).apply { tag = "prism:torrent"
             setText(prefs.getString("torrent_file_selection", "").orEmpty())
             addTextChangedListener(simplePreferenceWatcher("torrent_file_selection"))
         }
@@ -230,6 +230,7 @@ class JarvisPrismDownloadActivity : Activity() {
             setText(prefs.getString("hf_mirror_base", "https://huggingface.co").orEmpty())
             addTextChangedListener(simplePreferenceWatcher("hf_mirror_base"))
         }
+        body.addView(label("HUGGING FACE MODEL · enter owner/repository", 11, secondary, true).apply { tag = "prism:huggingface"; setPadding(0, dp(14), 0, 0) })
         body.addView(hfRepoInput, fieldParams())
         body.addView(hfMirrorInput, fieldParams())
         body.addView(hfTokenInput, fieldParams())
@@ -299,13 +300,10 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         body.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
         body.addView(label("Local bridge listens only on 127.0.0.1. A Keystore-encrypted bearer token is required; it is off until you enable it.", 11, secondary, false))
-        val queueControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        queueControls.addView(button("Start All") { startAllDownloads() },
-            LinearLayout.LayoutParams(0, dp(42), 1f))
-        queueControls.addView(button("Pause All") { pauseAllDownloads() },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
-        queueControls.addView(button("Resume All") { resumeAllDownloads() },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
+        val queueControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        queueControls.addView(button("Start All") { startAllDownloads() }, buttonParams())
+        queueControls.addView(button("Pause All") { pauseAllDownloads() }, buttonParams())
+        queueControls.addView(button("Resume All") { resumeAllDownloads() }, buttonParams())
         body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         val selectionControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         selectionControls.addView(button("Select All") { selectVisibleDownloads() }, buttonParams())
@@ -333,11 +331,13 @@ class JarvisPrismDownloadActivity : Activity() {
             "Add Download",
             "Video / Audio",
             "Download Queue & History",
-            "Batch & Site Grabber",
-            "FTP / FTPS",
+            "Batch URLs & Site Grabber",
+            "FTP / FTPS Login",
+            "Torrent Settings",
+            "Hugging Face Models",
             "Proxy & Advanced Settings"
         )
-        val tags = arrayOf("prism:download", "prism:video", "prism:queue", "prism:batch", "prism:ftp", "prism:proxy")
+        val tags = arrayOf("prism:download", "prism:video", "prism:queue", "prism:batch", "prism:ftp", "prism:torrent", "prism:huggingface", "prism:proxy")
         AlertDialog.Builder(this)
             .setTitle("Download Manager")
             .setItems(entries) { _, index ->
@@ -1514,15 +1514,16 @@ class JarvisPrismDownloadActivity : Activity() {
             setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
         }
     }
-    private fun fieldParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); height = dp(56) }
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); minHeight = dp(58) }
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color); if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         maxLines = 6; ellipsize = null; includeFontPadding = true; setLineSpacing(dp(2).toFloat(), 1f)
     }
     private fun button(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(52)
+        this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(56)
         minLines = 1; maxLines = 3; setSingleLine(false); includeFontPadding = true
-        gravity = android.view.Gravity.CENTER; setPadding(dp(10), dp(10), dp(10), dp(10))
+        gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12))
+        isHorizontallyScrolling = false; ellipsize = null
         setOnClickListener { action() }
     }
     private fun buttonParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) }
