@@ -71,16 +71,30 @@ class PrismDashParserTest {
         }
     }
 
-    @Test fun rejectsUnboundedOrUnsupportedSegmentTemplates() {
+    @Test fun rejectsUnboundedSegmentTemplatesAndExpandsSegmentTimeline() {
         val noDuration = """<MPD><Period><AdaptationSet><Representation><SegmentTemplate media="s-DOLLARNumberDOLLAR.m4s"/></Representation></AdaptationSet></Period></MPD>"""
             .replace("DOLLAR", 36.toChar().toString())
         assertThrows(IllegalArgumentException::class.java) {
             PrismDashParser.parse(noDuration, "https://cdn.example.com/a.mpd")
         }
-        val timeline = """<MPD mediaPresentationDuration="PT10S"><Period><AdaptationSet><Representation><SegmentTemplate duration="2" media="s-DOLLARNumberDOLLAR.m4s"><SegmentTimeline><S d="2" r="4"/></SegmentTimeline></SegmentTemplate></Representation></AdaptationSet></Period></MPD>"""
-            .replace("DOLLAR", 36.toChar().toString())
-        assertThrows(IllegalArgumentException::class.java) {
-            PrismDashParser.parse(timeline, "https://cdn.example.com/a.mpd")
-        }
+        val timeline = """
+            <MPD mediaPresentationDuration="PT6S">
+              <Period duration="PT6S">
+                <AdaptationSet mimeType="video/mp4" codecs="avc1,mp4a">
+                  <Representation id="main" bandwidth="1000000">
+                    <BaseURL>https://cdn.example.com/media/</BaseURL>
+                    <SegmentTemplate timescale="1000" startNumber="10"
+                      initialization="init.mp4" media="chunk-DOLLARNumberDOLLAR-DOLLARTimeDOLLAR.m4s">
+                      <SegmentTimeline><S t="0" d="2000" r="2"/></SegmentTimeline>
+                    </SegmentTemplate>
+                  </Representation>
+                </AdaptationSet>
+              </Period>
+            </MPD>
+        """.trimIndent().replace("DOLLAR", 36.toChar().toString())
+        val parsed = PrismDashParser.parse(timeline, "https://cdn.example.com/a.mpd")
+        assertEquals(listOf("chunk-10-0.m4s", "chunk-11-2000.m4s", "chunk-12-4000.m4s"),
+            parsed.segments.map { it.path.substringAfterLast('/') })
+        assertEquals("https://cdn.example.com/media/init.mp4", parsed.initSegment.toString())
     }
 }
