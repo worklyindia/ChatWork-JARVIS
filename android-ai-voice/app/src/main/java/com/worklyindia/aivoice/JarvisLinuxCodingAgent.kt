@@ -152,11 +152,11 @@ class JarvisLinuxCodingAgent(
                     val reviewedFiles = writtenPaths.isNotEmpty() && writtenPaths.all { it in reviewedPaths }
                     val buildPassed = completedEvidence.any {
                         it.startsWith("command-verified:") &&
-                            Regex("\\b(gradle|gradlew|cmake|make|gcc|clang|javac)\\b").containsMatchIn(it)
+                            Regex("\\b(gradle|gradlew|cmake|make|gcc|clang|javac)\\b").containsMatchIn(it.lowercase())
                     }
                     val testsPassed = completedEvidence.any {
                         it.startsWith("command-verified:") &&
-                            Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it.lowercase()) || it.lowercase().contains("test")
+                            (Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it.lowercase()) || it.lowercase().contains("test"))
                     }
                     val kind = when {
                         androidTask -> JarvisCodingTaskKind.ANDROID_APP
