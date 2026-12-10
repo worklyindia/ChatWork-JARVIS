@@ -84,7 +84,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(title("1. Install Termux"))
         content.addView(hint("Install Termux from its official release source. Keep Termux and any Termux add-ons from the same distribution source to avoid signature conflicts."))
         content.addView(actionButton("Download official Termux") { openUrl("https://github.com/termux/termux-app/releases") })
-        content.addView(actionButton("Open Termux") { openTermux() }, bottom = true)
+        content.addView(actionButton("Open Termux", bottom = true) { openTermux() })
 
         content.addView(title("2. Enable ChatWork command access"))
         content.addView(hint("After installing Termux, open it once. In Termux run this command, then reopen ChatWork. This enables the official RUN_COMMAND bridge; it does not grant ChatWork unrestricted Android or root access."))
@@ -92,7 +92,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(actionButton("Copy setup command") {
             copy("mkdir -p ~/.termux && printf 'allow-external-apps = true\\n' >> ~/.termux/termux.properties")
         })
-        content.addView(actionButton("Test Termux connection") { runTermuxCommand("echo CHATWORK_TERMUX_CONNECTED") }, bottom = true)
+        content.addView(actionButton("Test Termux connection", bottom = true) { runTermuxCommand("echo CHATWORK_TERMUX_CONNECTED") })
 
         content.addView(title("3. Install coding packages"))
         content.addView(hint("Choose only the tools you need. ChatWork requests installation through Termux; package installation requires your confirmation. Downloads use phone storage and data."))
@@ -118,7 +118,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(title("4. Safety and limits"))
         content.addView(hint("JARVIS can request allow-listed package installs and run approved commands. Unknown shell scripts, destructive commands, root actions and access to private app data are not enabled by this setup. Review commands before approving them. Android battery and background limits still apply."))
         content.addView(actionButton("Back") { finish() })
-        setContentView(scroll)
+        setContentView(root)
         refreshStatus()
     }
 
@@ -223,10 +223,10 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
     }
 
-    private fun codeCard(value: String) {
+    private fun codeCard(value: String): LinearLayout {
         val block = card()
         block.addView(TextView(this).apply { text = value; textSize = 12f; setTextColor(ink); setTextIsSelectable(true) })
-        root.addView(block)
+        return block
     }
 
     private fun actionButton(textValue: String, bottom: Boolean = false, action: () -> Unit): Button =
