@@ -54,6 +54,19 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.canResume("\"etag\"", "\"etag\"", 4096L, -1L))
     }
 
+    @Test fun huggingFacePublicModelUrlsEncodePathAndRejectTraversal() {
+        assertEquals(
+            "https://huggingface.co/org/model/resolve/main/sub%20folder/model.gguf",
+            PrismHuggingFaceResolver.resolveUrl("org/model", "sub folder/model.gguf")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHuggingFaceResolver.resolveUrl("org/model", "../private.bin")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHuggingFaceResolver.resolveUrl("org/model/extra", "model.gguf")
+        }
+    }
+
     @Test fun fileNamesCannotEscapeDestinationDirectory() {
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("../../secret.zip"))
         assertEquals("secret.zip", PrismDownloadPolicy.safeFileName("C:\\private\\secret.zip"))
