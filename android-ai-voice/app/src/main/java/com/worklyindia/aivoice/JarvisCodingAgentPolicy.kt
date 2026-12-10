@@ -31,10 +31,10 @@ object JarvisCodingAgentPolicy {
     fun validateWorkspacePath(path: String): String? {
         if (path.isBlank() || path.length > 240) return "Workspace path is empty or too long."
         if (path.startsWith("/") || path.startsWith("\\\\") || path.contains(':')) return "Absolute paths and drive prefixes are not allowed."
-        if (path.any { it == '\\u0000' || it.isISOControl() }) return "Control characters are not allowed in paths."
-        val segments = path.replace('\\\\', '/').split('/')
+        if (path.any { it == '\u0000' || Character.isISOControl(it) }) return "Control characters are not allowed in paths."
+        val segments = path.replace('\\', '/').split('/')
         if (segments.any { it.isBlank() || it == "." || it == ".." }) return "Path traversal and empty path segments are not allowed."
-        if (segments.firstOrNull() in setOf(".ssh", ".gnupg", "Android/data")) return "This protected path is outside the coding workspace."
+        if (segments.firstOrNull()?.let { it in setOf(".ssh", ".gnupg", "Android/data") } == true) return "This protected path is outside the coding workspace."
         return null
     }
 
