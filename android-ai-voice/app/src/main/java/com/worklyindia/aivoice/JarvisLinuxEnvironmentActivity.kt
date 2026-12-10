@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.os.StatFs
 import android.view.Gravity
@@ -13,7 +14,9 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Single-app Linux runtime and terminal UI. No Termux companion is used. */
 class JarvisLinuxEnvironmentActivity : Activity() {
@@ -27,6 +30,9 @@ class JarvisLinuxEnvironmentActivity : Activity() {
     private lateinit var toolsButton: Button
     private lateinit var terminalButton: Button
     private lateinit var commandInput: EditText
+    private lateinit var codingTaskInput: EditText
+    private lateinit var codingTaskButton: Button
+    private var codingTaskRunning = false
     private var terminal: id.or.oo.pr.engine.ProotLauncher.Session? = null
     private var installing = false
 
@@ -81,8 +87,21 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         content.addView(terminalButton, match())
 
         content.addView(sectionTitle("JARVIS Coding Workspace"))
-        content.addView(body("The Linux command runner is available to JARVIS for bounded, verified commands and workspace file operations. AI task planning and autonomous multi-step coding still require the agent adapter to be connected."))
+        content.addView(body("Describe a coding task. JARVIS will plan steps, write files in its private workspace, run commands, inspect errors and verify required checks. Sensitive commands and package/network operations ask for approval."))
         content.addView(body("Workspace: /root/chatwork-workspace inside Debian."))
+        codingTaskInput = EditText(this).apply {
+            hint = "Example: Create a Python calculator, add tests and run them."
+            minLines = 3
+            gravity = Gravity.TOP
+            setTextColor(ink)
+            setHintTextColor(muted)
+        }
+        content.addView(codingTaskInput, match())
+        content.addView(button("Manage JARVIS AI APIs") {
+            startActivity(Intent(this, JarvisApiManagerActivity::class.java))
+        }, match())
+        codingTaskButton = button("Run JARVIS Coding Task") { runCodingTask() }
+        content.addView(codingTaskButton, match())
         content.addView(sectionTitle("Terminal Output"))
         output = TextView(this).apply {
             textSize = 12f; typeface = android.graphics.Typeface.MONOSPACE; setTextColor(ink)
@@ -159,6 +178,85 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         }
     }
 
+    private fun runCodingTask() {
+        if (codingTaskRunning) return
+        if (!runner.isDebianInstalled()) {
+            Toast.makeText(this, "Install Debian first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (terminal != null) {
+            Toast.makeText(this, "Close the interactive terminal before starting an AI coding task.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val request = codingTaskInput.text.toString().trim()
+        if (request.isBlank()) {
+            codingTaskInput.error = "Describe the coding task."
+            return
+        }
+        if (JarvisApiStore.entries(this).isEmpty()) {
+            startActivity(Intent(this, JarvisApiManagerActivity::class.java))
+            Toast.makeText(this, "Add a JARVIS AI provider first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        codingTaskRunning = true
+        setBusy(true)
+        append("JARVIS Coding Agent started.")
+        worker.execute {
+            val result = runCatching {
+                val gate = object : JarvisConfirmationGate {
+                    override fun isConfirmed(action: JarvisPlannedAction): Boolean = confirmSensitiveAction(action)
+                }
+                JarvisLinuxCodingAgent(
+                    context = applicationContext,
+                    confirmation = gate,
+                    onProgress = ::appendOnMain,
+                    onOutput = ::appendOnMain
+                ).run(request)
+            }
+            main.post {
+                codingTaskRunning = false
+                setBusy(false)
+                result.onSuccess { report ->
+                    append("JARVIS result: " + report.outcome + " · verified actions: " + report.completedActions)
+                    append(report.detail)
+                }.onFailure {
+                    append("JARVIS coding task failed: " + (it.message ?: it.javaClass.simpleName))
+                }
+                refreshState()
+            }
+        }
+    }
+
+    private fun confirmSensitiveAction(action: JarvisPlannedAction): Boolean {
+        val latch = CountDownLatch(1)
+        var approved = false
+        runOnUiThread {
+            if (isFinishing || isDestroyed) {
+                latch.countDown()
+                return@runOnUiThread
+            }
+            val details = runCatching {
+                val json = org.json.JSONObject(action.input)
+                val args = json.optJSONArray("args")
+                if (args != null) (0 until args.length()).joinToString(" ") { args.optString(it) }
+                else json.optString("path", action.skillId)
+            }.getOrDefault(action.skillId)
+            AlertDialog.Builder(this)
+                .setTitle("JARVIS needs your approval")
+                .setMessage("Allow this sensitive Linux action?\n\n" + details.take(900) + "\n\nThis action may access the network, install packages, run a shell or change files.")
+                .setNegativeButton("Deny") { _, _ -> approved = false; latch.countDown() }
+                .setPositiveButton("Allow once") { _, _ -> approved = true; latch.countDown() }
+                .setOnCancelListener { latch.countDown() }
+                .show()
+        }
+        return try {
+            latch.await(90, TimeUnit.SECONDS) && approved
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+    }
+
     private fun openTerminal() {
         if (!runner.isDebianInstalled()) { Toast.makeText(this, "Install Debian first.", Toast.LENGTH_LONG).show(); return }
         closeTerminal()
@@ -208,7 +306,9 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         installButton.text = if (installed) "Linux Environment Installed" else "Download Linux Environment"
         installButton.isEnabled = !installed && !installing
         toolsButton.isEnabled = installed && !installing
-        terminalButton.isEnabled = installed && terminal == null && !installing
+        terminalButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
+        if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = installed && terminal == null && !installing && !codingTaskRunning
+        if (::codingTaskInput.isInitialized) codingTaskInput.isEnabled = !installing && !codingTaskRunning
     }
 
     private fun setBusy(busy: Boolean) {
@@ -216,6 +316,8 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         installButton.isEnabled = !busy && !runner.isDebianInstalled()
         toolsButton.isEnabled = !busy && runner.isDebianInstalled()
         terminalButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
+        if (::codingTaskButton.isInitialized) codingTaskButton.isEnabled = !busy && runner.isDebianInstalled() && terminal == null
+        if (::codingTaskInput.isInitialized) codingTaskInput.isEnabled = !busy
     }
 
     private fun appendOnMain(value: String) { main.post { append(value) } }
