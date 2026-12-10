@@ -71,6 +71,22 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                     "--bt-max-peers=$maxPeers",
                     "--dir=$workspaceDir"
                 )
+            val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
+            val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
+            val proxyType = inputData.getString(KEY_PROXY_TYPE).orEmpty().lowercase().ifBlank { "http" }
+            require(proxyType in setOf("http", "socks5")) { "Proxy type must be HTTP or SOCKS5." }
+            if (proxyHost.isNotBlank()) {
+                require(proxyPort in 1..65535 && proxyHost.matches(Regex("[A-Za-z0-9.:-]{1,253}"))) {
+                    "Proxy host or port is invalid."
+                }
+                val scheme = if (proxyType == "socks5") "socks5" else "http"
+                ariaArguments += "--all-proxy=$scheme://$proxyHost:$proxyPort"
+                val credentials = PrismProxyCredentialVault.read(applicationContext)
+                if (credentials != null) {
+                    if (credentials.username.isNotBlank()) ariaArguments += "--all-proxy-user=${credentials.username}"
+                    if (credentials.password.isNotBlank()) ariaArguments += "--all-proxy-passwd=${credentials.password}"
+                }
+            } else require(proxyPort == 0) { "Enter both proxy host and port, or clear both." }
             if (speedLimitKbps > 0L) ariaArguments += "--max-overall-download-limit=" + speedLimitKbps + "K"
             val fileSelection = inputData.getString(KEY_FILE_SELECTION).orEmpty().trim()
             if (!PrismDownloadPolicy.isValidTorrentFileSelection(fileSelection)) {
