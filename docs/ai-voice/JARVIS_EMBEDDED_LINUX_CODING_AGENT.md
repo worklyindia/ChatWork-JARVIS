@@ -1,48 +1,60 @@
-# JARVIS embedded Linux coding agent — implementation contract
+# JARVIS embedded Linux coding agent
 
 ## Product boundary
 
-The Linux runtime, terminal, package manager and coding agent belong inside the existing ChatWork APK and its app-private storage. No Termux installation, companion APK, root access, or user-visible external Linux app is part of the design.
+The Linux runtime, terminal, package manager and coding agent run inside the existing ChatWork APK and its app-private storage. No Termux installation, companion APK, root access or user-visible external Linux app is required.
 
-## Runtime candidate
+## Current implementation
 
-Use the standalone :proot-engine Android library from https://github.com/oonid/pr as the PRoot execution foundation. Pin an immutable upstream commit before integration; do not track a floating branch in a release build.
+- PRoot Kotlin launcher/PTY bridge is pinned to upstream oonid/pr commit `4ee28730225dddce0d942f84fbc2ad9431a68241`.
+- ChatWork's Gradle build downloads the three ARM64 native runtime binaries from that immutable commit and verifies each Git blob SHA-1 before packaging.
+- The PTY JNI bridge is compiled from the pinned upstream C source using ChatWork's existing NDK/CMake toolchain.
+- The CODING category in Download Models opens the in-app Linux Environment screen.
+- The embedded PRoot CLI installs Debian ARM64 under ChatWork's private files directory. The Linux root filesystem is downloaded after install and is not bundled in the APK.
+- The screen provides measured Debian rootfs storage, cancellation, an interactive terminal and a reviewed development package installer.
+- The app-private workspace is `/root/chatwork-workspace` inside Debian. The runner supports bounded writes/appends, safe readback and direct argv execution.
+- `JarvisLinuxCodingAgent` connects the configured JARVIS API provider to the existing bounded `JarvisAgentLoop`. Its registered skills are `linux.write_file`, `linux.review_file` and `linux.exec`.
+- The agent uses a maximum of 18 actions and a 15-minute deadline, deterministic idempotency keys, bounded file/output sizes, complete changed-file review, and build/test evidence gates.
+- Package installs are restricted to the reviewed apt catalog. Network, package, shell, destructive and publishing commands require explicit user approval. Active Linux processes observe the agent cancellation signal.
 
-Upstream exposes ProotHost and ProotLauncher, with ARM64 pr-cli/PROOT loader runtime and Debian/Alpine distro support. Its Android library currently declares minSdk 28 and compileSdk 37, while ChatWork declares minSdk 26 and compileSdk 36. Resolve those compatibility differences and verify exact API/native behavior before adding it as an app dependency. Do not bypass Android W^X, SELinux, seccomp, or ABI restrictions.
+## Compatibility and size
 
-## Required integration phases
-
-1. Engine integration: pin/vendor the upstream library, reconcile Android SDK/minSdk requirements, validate ARM64 native libraries, and preserve upstream multi-license notices and GPL source obligations for distributed native binaries.
-2. Private Linux installation: install a Debian ARM64 root filesystem under ChatWork's private files directory; use atomic partial downloads, checksums/digests, cancellation, retry/resume, free-space checks, and cleanup of incomplete installs. Do not bundle the root filesystem in the APK.
-3. In-app terminal: expose an embedded terminal/session manager and a foreground service for long-running tasks. Sessions must be cancellable and controlled by an ongoing notification.
-4. Package catalog: start with reviewed packages only (Python, Git, Node.js, Java/Gradle, Clang/CMake, SQLite and basic build tools). Package installs always require user approval and report actual disk usage.
-5. Coding agent: reuse ChatWork's existing bounded JarvisAgentLoop and plan/execute/verify contract. The Linux runner is a capability adapter, not an unrestricted shell endpoint.
-6. Verification: test unit policy, Gradle build, engine installation, package installation, terminal I/O, cancellation, process cleanup, offline relaunch, and an ARM64 Android 16 device before calling the feature ready.
+- ChatWork's app-wide minSdk remains API 26.
+- The embedded PRoot runtime is gated to Android API 28+; Android 8.0/8.1 devices keep ChatWork but cannot start this Linux runtime.
+- Only ARM64 native binaries are packaged, matching ChatWork's current ABI configuration.
+- The three upstream native runtime files total 4,490,160 bytes before APK compression; the Linux rootfs is a separate download and does not inflate the initial APK by its full size.
+- The exact rootfs size is measured from the installed files on-device. No fixed download-size claim is made.
+- Android APK builds may still require remote CI because a complete Android SDK/NDK toolchain is not bundled for ARM64 Linux. Python, Node.js, Java, Git and native Linux development tools are the initial local target.
 
 ## Coding safety contract
 
-JarvisCodingAgentPolicy is the first implementation slice. It defines app-private relative workspace paths with traversal/absolute-path rejection; bounded argv and output sizes (no implicit shell interpolation); a reviewed initial apt package catalog; explicit confirmation for package installation, shell execution, network operations, destructive commands, Git publishing and ADB; and completion gates requiring changed-file review plus all task-required build/test checks to pass.
+`JarvisCodingAgentPolicy` and the Linux runner enforce:
+- relative workspace paths only, traversal rejection, symlink checks and app-private file operations;
+- bounded command argv and output; no implicit shell interpolation;
+- an allowlisted apt package catalog;
+- confirmation for network, package installation, shell, destructive, ADB and publishing operations;
+- deterministic duplicate-action blocking;
+- readback verification for writes and complete review of each changed workspace file;
+- completion gates that require task-relevant build/test commands to exit successfully.
 
-This policy is not itself a terminal or Linux runtime. The agent must not claim that code was run, built, tested, or an APK was produced unless the connected runner returns verifiable evidence.
+The agent must never report a build, test, APK or command as successful without corresponding runner evidence. Code chunks and terminal output used for planning are sent to the configured JARVIS AI provider; users should not include passwords or private keys.
 
-## Distribution and licensing
+## Upstream licensing
 
-The upstream oonid/pr project identifies Android library code as MIT and PRoot/pr-cli native components as GPL-2.0-or-later / GPL-3.0-or-later (including linked components with their own notices). Before shipping copied or linked binaries, preserve notices, provide corresponding source as required by applicable licenses, and review the final distribution arrangement. Do not silently download or bundle upstream binaries without this review.
+Upstream license map:
+https://github.com/oonid/pr/blob/4ee28730225dddce0d942f84fbc2ad9431a68241/LICENSE
 
-## Pinned runtime integration
-
-ChatWork now vendors the Kotlin PTY/PROot launcher bridge from upstream oonid/pr at immutable commit `4ee28730225dddce0d942f84fbc2ad9431a68241`. The Android build downloads the three ARM64 native runtime files from that exact commit and verifies their Git blob SHA-1 values before packaging. The JNI PTY bridge is compiled from the pinned upstream C source using ChatWork's NDK/CMake toolchain.
-
-The runtime is gated to Android API 28+; ChatWork's app-wide minSdk remains 26. The Linux root filesystem is not bundled in the APK. The in-app setup screen invokes the pinned PRoot CLI to install Debian into ChatWork's private files directory, then offers an interactive terminal and a reviewed development-package installer. Actual rootfs size is measured on-device after installation.
-
-Upstream license map: https://github.com/oonid/pr/blob/4ee28730225dddce0d942f84fbc2ad9431a68241/LICENSE
 - Android Kotlin bridge: MIT.
 - `libproot.so`: GPL-2.0-or-later; combined binary GPL-3.0-or-later because it links talloc (LGPL-3.0-or-later).
 - `libproot-loader.so`: GPL-2.0-or-later.
 - `libpr-cli.so`: GPL-3.0-or-later.
 
-Any distributed APK must preserve the applicable upstream notices and provide corresponding source/build materials as required by GPL/LGPL terms. Do not alter or redistribute modified native binaries without rebuilding from the pinned source and reviewing the corresponding-source obligations.
+Any distributed APK must preserve applicable upstream notices and provide corresponding source/build materials as required by GPL/LGPL terms. Do not redistribute modified native binaries without rebuilding from the pinned source and reviewing corresponding-source obligations.
 
-## Remaining verification
+## Remaining release gates
 
-The Linux runner and UI are now wired into the app source, but the feature must not be called release-ready until CI compiles the ARM64 JNI bridge and packages the pinned native binaries, and an Android API 28+ ARM64 device verifies install, terminal I/O, package installation, cancellation, process cleanup, and relaunch. The autonomous LLM planner/agent loop still needs a dedicated adapter to dispatch coding tasks through this runner.
+- Latest GitHub Actions checks and APK build must pass.
+- Install Debian, install development packages, run terminal commands, execute a real API-planned coding task, verify cancellation/process cleanup and relaunch on an ARM64 Android 16 device.
+- Long-running operations still need a dedicated foreground-service/ongoing-notification integration before they can safely continue when the Linux screen is backgrounded or ChatWork is swiped away.
+- The end-to-end device test must confirm the upstream PRoot CLI's rootfs path, DNS behavior, native loader resolution and actual disk usage on the target phone.
+- Do not call this release-ready or merge the draft PR until CI, license review and device verification pass.
