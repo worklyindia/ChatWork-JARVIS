@@ -68,7 +68,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(24)) }
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
-        urlInput = field("https://example.com/file.zip", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        urlInput = field("HTTP(S) file · HLS .m3u8 · DASH .mpd URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
