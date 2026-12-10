@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -30,7 +31,7 @@ import java.util.concurrent.Executors
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L)
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true)
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
@@ -48,6 +49,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var shaInput: EditText
     private lateinit var connectionsInput: EditText
     private lateinit var speedLimitInput: EditText
+    private lateinit var wifiOnlyInput: CheckBox
     private lateinit var destinationLabel: TextView
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
@@ -69,6 +71,11 @@ class JarvisPrismDownloadActivity : Activity() {
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
         speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         listOf(urlInput, nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
+        wifiOnlyInput = CheckBox(this).apply {
+            text = "Wi-Fi only · turn off to allow mobile data"
+            textSize = 13f; setTextColor(primary); isChecked = true
+        }
+        body.addView(wifiOnlyInput)
         destinationLabel = label(destinationDescription(), 12, secondary, false)
         body.addView(destinationLabel)
         body.addView(button("Choose Download Folder") { openDestinationPicker() }, buttonParams())
@@ -86,7 +93,8 @@ class JarvisPrismDownloadActivity : Activity() {
 
     private fun addDownload() {
         val url = urlInput.text.toString().trim()
-        if (!url.startsWith("https://") && !url.startsWith("http://")) {
+        val parsedUrl = runCatching { Uri.parse(url) }.getOrNull()
+        if (parsedUrl?.scheme !in setOf("https", "http") || parsedUrl.host.isNullOrBlank()) {
             Toast.makeText(this, "Enter a valid HTTP or HTTPS URL.", Toast.LENGTH_LONG).show(); return
         }
         val sha = shaInput.text.toString().trim().lowercase()
@@ -99,7 +107,7 @@ class JarvisPrismDownloadActivity : Activity() {
         if (speedLimit < 0L || speedLimit > 102400L) {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
         }
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit)
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
     }
@@ -113,10 +121,13 @@ class JarvisPrismDownloadActivity : Activity() {
             .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
             .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
             .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
+            .putBoolean("wifi_only", item.wifiOnly)
             .build()
         val request = OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
             .setInputData(data)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(
+                if (item.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+            ).build())
             .addTag("chatwork_prism_download")
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
@@ -192,6 +203,7 @@ class JarvisPrismDownloadActivity : Activity() {
             card.addView(label(item.name, 15, primary, true))
             card.addView(label(item.url, 11, secondary, false))
             if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
+            card.addView(label(if (item.wifiOnly) "Wi-Fi only" else "Wi-Fi + mobile data", 11, secondary, false))
             val state = when (info?.state) {
                 WorkInfo.State.SUCCEEDED -> {
                     val location = info.outputData.getString("location").orEmpty()
@@ -248,13 +260,13 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun loadItems() {
         items.clear()
         items.addAll(database.loadAll().map { row ->
-            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps)
+            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly)
         })
     }
 
     private fun saveItems() {
         database.replaceAll(items.map { item ->
-            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps)
+            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly)
         })
     }
 
