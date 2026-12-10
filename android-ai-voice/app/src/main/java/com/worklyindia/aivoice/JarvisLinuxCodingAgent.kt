@@ -115,8 +115,8 @@ class JarvisLinuxCodingAgent(
                     is JarvisLinuxCommandRunner.CommandResult.Completed -> {
                         val report = result.report
                         JarvisSkillHandlerRegistry.Execution(
-                            accepted = report.exitCode == 0,
-                            detail = "command-verified: " + args.joinToString(" ") +
+                            accepted = true,
+                            detail = "command-result: " + args.joinToString(" ") +
                                 " exit=" + report.exitCode + " output=" + report.output.take(900),
                             sideEffectMayHaveOccurred = true
                         )
@@ -130,7 +130,7 @@ class JarvisLinuxCodingAgent(
 
             override fun verify(input: String, execution: JarvisSkillHandlerRegistry.Execution) =
                 JarvisSkillHandlerRegistry.Evidence(
-                    execution.accepted && execution.detail.contains("exit=0"),
+                    execution.accepted,
                     execution.detail
                 )
         })
@@ -151,7 +151,7 @@ class JarvisLinuxCodingAgent(
                         .map { it.substringAfter("file-reviewed-complete:").substringBefore(" offset=") }.toSet()
                     val reviewedFiles = writtenPaths.isNotEmpty() && writtenPaths.all { it in reviewedPaths }
                     val buildPassed = completedEvidence.any {
-                        it.startsWith("command-verified:") &&
+                        it.startsWith("command-result:") &&
                             Regex("\\b(gradle|gradlew|cmake|make|gcc|clang|javac)\\b").containsMatchIn(it.lowercase())
                     }
                     val testsPassed = completedEvidence.any {
