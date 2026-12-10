@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.Manifest
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
@@ -62,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -134,6 +136,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var profileVersion by remember { mutableStateOf(0) }
+    val meetingSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { profileVersion++ }
     var listening by remember { mutableStateOf(false) }
     var userSpeaking by remember { mutableStateOf(false) }
     var assistantAudioActive by remember { mutableStateOf(false) }
@@ -310,11 +314,15 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         if (micPermission) { listening = true; runCatching { continuousSpeech.start() }.onFailure { listening = false; status = it.message ?: "Microphone unavailable" } }
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
-    // People roster includes the Host, Team Manager, and all nine specialist members.
+    val hostDisplayName = TeamMeetingProfiles.displayName(context, "host", "Host")
+    val managerDisplayName = TeamMeetingProfiles.displayName(context, "manager", "Manager")
+    val participants = engine.agents.map { agent ->
+        RoomPerson(TeamMeetingProfiles.displayName(context, agent.id, agent.name), agent.role, providers.isNotEmpty(), agent.id)
+    }
+    // The Host is permanent; the Manager and nine specialists complete the 11-person roster.
     val allMeetingParticipants = listOf(
-        RoomPerson("Host", "HOST", true),
-        RoomPerson("Manager", "Team Manager", providers.isNotEmpty())
+        RoomPerson(hostDisplayName, "HOST", true, "host"),
+        RoomPerson(managerDisplayName, "Team Manager", providers.isNotEmpty(), "manager")
     ) + participants
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
@@ -365,14 +373,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         RoomAgentAvatar(
-                            RoomPerson("You", "HOST", true),
+                            RoomPerson(hostDisplayName, "HOST", true, "host"),
                             userSpeaking,
                             if (userSpeaking) pulse else 1f,
                             avatarSize = 76.dp,
                             micOn = listening && !assistantAudioActive
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("You · HOST", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("$hostDisplayName · HOST", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             when { !listening -> "Mic off"; assistantAudioActive -> "AI speaking · Mic paused"; userSpeaking -> "Speaking"; else -> "Listening" },
                             color = if (listening && (userSpeaking || assistantAudioActive)) RoomGreen else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -385,7 +393,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     ) {
                         val managerSpeaking = speaking == "Manager"
                         RoomAgentAvatar(
-                            person = RoomPerson("Manager", "Team coordinator", providers.isNotEmpty()),
+                            person = RoomPerson(managerDisplayName, "Team coordinator", providers.isNotEmpty(), "manager"),
                             active = managerSpeaking,
                             pulse = if (managerSpeaking) pulse else 1f,
                             avatarSize = 76.dp,
@@ -532,7 +540,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     if (mine) {
                                         Text(owner, color = RoomGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         Spacer(Modifier.width(7.dp))
-                                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 25.dp, showMicBadge = false)
+                                        RoomAgentAvatar(RoomPerson(hostDisplayName, "HOST", true, "host"), false, 1f, 25.dp, showMicBadge = false, profileVersion = profileVersion)
                                     } else {
                                         RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp, showMicBadge = false)
                                         Spacer(Modifier.width(7.dp))
@@ -680,9 +688,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 if (showInvite) {
                     Text("Coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
                 } else if (showMore) {
-                    listOf("Meeting transcript", "AI provider status", "End meeting").forEach { option ->
+                    listOf("Meeting Settings", "Meeting transcript", "AI provider status", "End meeting").forEach { option ->
                         TextButton(onClick = {
                             when (option) {
+                                "Meeting Settings" -> { showMore = false; meetingSettingsLauncher.launch(Intent(context, JarvisTeamMeetingSettingsActivity::class.java)) }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
                                 "AI provider status" -> { showMore = false; showPeople = true }
                                 else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
@@ -701,7 +710,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     person,
                                     speaking == person.name || (person.name == "Host" && userSpeaking),
                                     1f,
-                                    micOn = if (person.name == "Host") listening else speaking == person.name
+                                    micOn = if (person.id == "host") listening else speaking == person.name,
+                                    profileVersion = profileVersion
                                 )
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -718,7 +728,24 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
 }
 
-private data class RoomPerson(val name: String, val role: String, val online: Boolean)
+private data class RoomPerson(
+    val name: String,
+    val role: String,
+    val online: Boolean,
+    val id: String = when (name) {
+        "You", "Host" -> "host"
+        "Manager" -> "manager"
+        "Research" -> "research"
+        "Script" -> "script"
+        "Voice" -> "voice"
+        "Visual" -> "visual"
+        "Editor" -> "editor"
+        "SEO" -> "seo"
+        "Posting Time" -> "posting_time"
+        "Publishing" -> "publishing"
+        else -> "growth"
+    }
+)
 
 @Composable
 private fun RoomAgentAvatar(
@@ -727,8 +754,14 @@ private fun RoomAgentAvatar(
     pulse: Float,
     avatarSize: androidx.compose.ui.unit.Dp = 92.dp,
     micOn: Boolean = active,
-    showMicBadge: Boolean = true
+    showMicBadge: Boolean = true,
+    profileVersion: Int = 0
 ) {
+    val context = LocalContext.current
+    val customAvatar = remember(person.id, profileVersion) {
+        val file = TeamMeetingProfiles.avatarFile(context, person.id)
+        if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
+    }
     val avatar = when (person.name) {
         "You", "Host" -> R.drawable.team_avatar_you
         "Manager" -> R.drawable.team_avatar_manager
@@ -743,12 +776,21 @@ private fun RoomAgentAvatar(
         else -> R.drawable.team_avatar_growth
     }
     Box(Modifier.size(avatarSize), contentAlignment = Alignment.Center) {
-        Image(
-            painter = painterResource(avatar),
-            contentDescription = person.name + " custom profile portrait",
-            modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
-                .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
-        )
+        if (customAvatar != null) {
+            Image(
+                bitmap = customAvatar,
+                contentDescription = person.name + " custom profile portrait",
+                modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
+                    .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
+            )
+        } else {
+            Image(
+                painter = painterResource(avatar),
+                contentDescription = person.name + " profile portrait",
+                modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
+                    .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
+            )
+        }
         if (showMicBadge) {
             Box(
                 Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
