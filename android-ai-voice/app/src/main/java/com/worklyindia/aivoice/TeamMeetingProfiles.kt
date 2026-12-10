@@ -57,18 +57,39 @@ object TeamMeetingProfiles {
         if (file.exists()) check(file.delete()) { "Could not delete this profile image." }
     }
 
-    fun voiceFor(id: String): String = members.firstOrNull { it.id == id }?.voice ?: "Host voice · Android"
+    private val voiceSlots = mapOf(
+        "manager" to 1, "research" to 2, "script" to 3, "voice" to 4, "visual" to 5,
+        "editor" to 1, "seo" to 2, "posting_time" to 3, "publishing" to 4, "growth" to 5
+    )
+
+    /** Gender preference is local to this device and can be changed independently per AI member. */
+    fun gender(context: Context, id: String): String {
+        val default = if (id in setOf("manager", "research", "script", "voice", "visual")) "boy" else "girl"
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("gender_$id", default) ?: default
+    }
+
+    fun saveGender(context: Context, id: String, value: String) {
+        require(id in voiceSlots) { "Only AI meeting members have a selectable generated voice." }
+        require(value == "boy" || value == "girl") { "Choose Boy or Girl voice." }
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("gender_$id", value).commit()) { "Could not save voice gender." }
+    }
+
+    fun voiceFor(context: Context, id: String): String {
+        val voice = voiceId(context, id) ?: return "Host voice · Android"
+        return "Supertonic V3 · $voice · " + if (voice.startsWith("M")) "Boy voice" else "Girl voice"
+    }
+
+    fun voiceId(context: Context, id: String): String? {
+        val slot = voiceSlots[id] ?: return null
+        return (if (gender(context, id) == "boy") "M" else "F") + slot
+    }
+
+    /** Default voice mapping retained for call sites that only need the original preset. */
     fun voiceId(id: String): String? = when (id) {
-        "manager" -> "M1"
-        "research" -> "M2"
-        "script" -> "M3"
-        "voice" -> "M4"
-        "visual" -> "M5"
-        "editor" -> "F1"
-        "seo" -> "F2"
-        "posting_time" -> "F3"
-        "publishing" -> "F4"
-        "growth" -> "F5"
+        "manager" -> "M1"; "research" -> "M2"; "script" -> "M3"; "voice" -> "M4"; "visual" -> "M5"
+        "editor" -> "F1"; "seo" -> "F2"; "posting_time" -> "F3"; "publishing" -> "F4"; "growth" -> "F5"
         else -> null
     }
 
