@@ -40,7 +40,7 @@ class PrismAria2RpcClientTest {
                 val response = """{"jsonrpc":"2.0","id":"chatwork-prism","result":"0123456789abcdef"}"""
                 val bytes = response.toByteArray(Charsets.UTF_8)
                 socket.getOutputStream().write(
-                    ("HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: ${bytes.size}\\r\\nConnection: close\\r\\n\\r\\n")
+                    ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
                         .toByteArray(Charsets.US_ASCII) + bytes
                 )
                 socket.getOutputStream().flush()
