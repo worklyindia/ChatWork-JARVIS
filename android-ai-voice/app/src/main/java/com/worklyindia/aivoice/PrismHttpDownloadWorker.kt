@@ -30,15 +30,18 @@ import kotlin.math.min
 /** Resumable Android HTTP(S) downloader with server-aware byte-range segmentation. */
 class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     private val channelId = "chatwork_prism_downloads"
+    private var activeNotificationId = 0
+    private var activeNotificationName = "ChatWork download"
 
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
         val name = safeName(inputData.getString(KEY_NAME).orEmpty())
+        activeNotificationId = id.hashCode()
+        activeNotificationName = name
         val checksum = inputData.getString(KEY_SHA256).orEmpty().lowercase()
         val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
         val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
-        val throttle = TransferThrottle(speedLimitKbps * 1024L)
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
         if (url.protocol != "https" && url.protocol != "http") return Result.failure()
 
@@ -52,8 +55,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val active = ConcurrentHashMap.newKeySet<HttpURLConnection>()
         return try {
             ensureChannel()
-            setForegroundAsync(ForegroundInfo(id.hashCode(), notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
+            setForegroundAsync(ForegroundInfo(activeNotificationId, notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
             val probe = probe(url, active)
+            val throttle = TransferThrottle(speedLimitKbps * 1024L)
             if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
                 try {
                     segmented(url, part, checkpoints, probe, connections, active, throttle)
@@ -115,11 +119,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val done = Properties()
         if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
         val hasSavedState = checkpoint.isFile && checkpoint.length() > 0L
-        if (hasSavedState && !PrismDownloadPolicy.canResume(done.getProperty("validator"), probe.validator)) {
+        if (hasSavedState && !PrismDownloadPolicy.canResume(
+                done.getProperty("validator"), probe.validator,
+                done.getProperty("total")?.toLongOrNull(), total
+            )) {
             // Never combine bytes from two different server representations.
             part.delete(); checkpoint.delete(); done.clear()
         }
         if (probe.validator.isNotBlank()) done.setProperty("validator", probe.validator)
+        done.setProperty("total", total.toString())
         checkpoint.outputStream().use { done.store(it, "ChatWork download checkpoints") }
         RandomAccessFile(part, "rw").use { it.setLength(total) }
         val finishedBytes = ranges.indices.filter { done.getProperty(it.toString()) == "done" }
@@ -152,7 +160,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                                 throttle.await(n.toLong())
                                 out.write(buffer, 0, n); bytes += n
                                 val current = progress.addAndGet(n.toLong())
-                                setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+                                reportProgress(current, total)
                             }
                         }
                     }
@@ -166,18 +174,22 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
         try { jobs.forEach { it.get() } } finally { pool.shutdownNow() }
         check(!isStopped && part.length() == total) { "Download incomplete." }
-        setProgressAsync(Data.Builder().putLong("downloaded", total).putLong("total", total).build())
+        reportProgress(total, total)
     }
 
     private fun sequential(url: URL, part: File, probe: Probe, active: MutableSet<HttpURLConnection>, throttle: TransferThrottle) {
         var offset = if (part.isFile) part.length() else 0L
         val saved = Properties()
         if (checkpointFile(part).isFile) runCatching { checkpointFile(part).inputStream().use { saved.load(it) } }
-        if (offset > 0L && !PrismDownloadPolicy.canResume(saved.getProperty("validator"), probe.validator)) {
+        if (offset > 0L && !PrismDownloadPolicy.canResume(
+                saved.getProperty("validator"), probe.validator,
+                saved.getProperty("total")?.toLongOrNull(), probe.totalBytes
+            )) {
             part.delete(); checkpointFile(part).delete(); offset = 0L
         }
         if (probe.validator.isNotBlank()) {
             saved.setProperty("validator", probe.validator)
+            saved.setProperty("total", probe.totalBytes.toString())
             checkpointFile(part).outputStream().use { saved.store(it, "ChatWork resume validator") }
         }
         val c = url.openConnection() as HttpURLConnection
@@ -255,6 +267,14 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 Thread.sleep(millis, nanos)
             }
             throw InterruptedException("Download paused.")
+        }
+    }
+
+    private fun reportProgress(current: Long, total: Long) {
+        setProgressAsync(Data.Builder().putLong("downloaded", current).putLong("total", total).build())
+        if (activeNotificationId != 0) {
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(activeNotificationId, notification(activeNotificationName, current, total))
         }
     }
 
