@@ -24,6 +24,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
+import java.net.Proxy
+import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -66,6 +68,26 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
         val checkpoint = File(folder, id + ".ftp")
         val destination = File(folder, name)
         val ftp: FTPClient = if (secure) FTPSClient("TLS", port == 990) else FTPClient()
+        val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
+        val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
+        val proxyType = inputData.getString(KEY_PROXY_TYPE).orEmpty().lowercase().ifBlank { "http" }
+        if (proxyType !in setOf("http", "socks5") ||
+            (proxyHost.isNotBlank() && (proxyPort !in 1..65535 || !proxyHost.matches(Regex("[A-Za-z0-9.:-]{1,253}")))) ||
+            (proxyHost.isBlank() && proxyPort != 0)) {
+            return Result.failure(Data.Builder().putString("error", "FTP proxy host, port or type is invalid.").build())
+        }
+        if (proxyHost.isNotBlank()) {
+            val credentials = runCatching { PrismProxyCredentialVault.read(applicationContext) }.getOrElse {
+                return Result.failure(Data.Builder().putString("error", it.message ?: "Proxy credentials are unavailable.").build())
+            }
+            if (credentials != null && (credentials.username.isNotBlank() || credentials.password.isNotBlank())) {
+                return Result.failure(Data.Builder().putString("error", "Authenticated proxy routing for FTP/FTPS is not supported by the current FTP socket adapter. Use a proxy without authentication for FTP/FTPS.").build())
+            }
+            ftp.setProxy(Proxy(
+                if (proxyType == "socks5") Proxy.Type.SOCKS else Proxy.Type.HTTP,
+                InetSocketAddress.createUnresolved(proxyHost, proxyPort)
+            ))
+        }
         return try {
             ensureChannel()
             setForegroundAsync(ForegroundInfo(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
