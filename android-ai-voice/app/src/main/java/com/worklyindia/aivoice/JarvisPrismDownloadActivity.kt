@@ -47,6 +47,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var urlInput: EditText
     private lateinit var hfRepoInput: EditText
+    private lateinit var hfTokenInput: EditText
     private lateinit var nameInput: EditText
     private lateinit var shaInput: EditText
     private lateinit var connectionsInput: EditText
@@ -68,9 +69,18 @@ class JarvisPrismDownloadActivity : Activity() {
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
         urlInput = field("https://example.com/file.zip", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        hfRepoInput = field("Public Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
+        hfRepoInput = field("Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
+        hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         body.addView(urlInput, fieldParams())
         body.addView(hfRepoInput, fieldParams())
+        body.addView(hfTokenInput, fieldParams())
+        body.addView(button("Save Hugging Face Token Securely") { saveHuggingFaceToken() }, buttonParams())
+        body.addView(button("Clear Saved Hugging Face Token") {
+            PrismHuggingFaceTokenVault.clear(this)
+            hfTokenInput.setText("")
+            Toast.makeText(this, "Saved Hugging Face token cleared.", Toast.LENGTH_SHORT).show()
+        }, buttonParams())
         body.addView(button("Browse Hugging Face Model Files") { browseHuggingFaceModels() }, buttonParams())
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
@@ -118,6 +128,22 @@ class JarvisPrismDownloadActivity : Activity() {
         consumeSharedLink(intent)
     }
 
+    private fun saveHuggingFaceToken() {
+        val token = hfTokenInput.text.toString().trim()
+        if (token.isBlank()) {
+            Toast.makeText(this, "Enter a Hugging Face read token first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching { PrismHuggingFaceTokenVault.save(this, token) }
+            .onSuccess {
+                hfTokenInput.setText("")
+                Toast.makeText(this, "Token encrypted with Android Keystore and saved on this device.", Toast.LENGTH_LONG).show()
+            }
+            .onFailure {
+                Toast.makeText(this, it.message ?: "Could not save token securely.", Toast.LENGTH_LONG).show()
+            }
+    }
+
     private fun browseHuggingFaceModels() {
         val repository = hfRepoInput.text.toString().trim()
         if (repository.isBlank()) {
@@ -126,7 +152,9 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         Toast.makeText(this, "Loading public model files…", Toast.LENGTH_SHORT).show()
         executor.execute {
-            val result = runCatching { PrismHuggingFaceResolver.listPublicFiles(repository) }
+            val result = runCatching {
+                PrismHuggingFaceResolver.listPublicFiles(repository, PrismHuggingFaceTokenVault.read(this))
+            }
             runOnUiThread {
                 val files = result.getOrNull()
                 if (files == null) {
