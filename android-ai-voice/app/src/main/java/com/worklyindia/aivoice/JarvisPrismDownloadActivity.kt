@@ -83,7 +83,9 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var scheduleDelayInput: EditText
     private lateinit var proxyHostInput: EditText
     private lateinit var proxyPortInput: EditText
-    private lateinit var proxyTypeSpinner: Spinner
+    private lateinit var proxyUsernameInput: EditText
+    private lateinit var proxyPasswordInput: EditText
+    private lateinit var proxyTypeSpinner
     private lateinit var autoCleanupInput: CheckBox
     private lateinit var clipboardMonitorInput: CheckBox
     private var activityResumed = false
@@ -152,6 +154,28 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(proxyHostInput, fieldParams())
         body.addView(proxyPortInput, fieldParams())
+        val savedProxyCredentials = PrismProxyCredentialVault.read(this)
+        proxyUsernameInput = field("Proxy username · optional", InputType.TYPE_CLASS_TEXT).apply {
+            setText(savedProxyCredentials?.username.orEmpty())
+        }
+        proxyPasswordInput = field("Proxy password · encrypted on this device", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+            setText(savedProxyCredentials?.password.orEmpty())
+        }
+        val persistProxyCredentials = {
+            PrismProxyCredentialVault.save(this, proxyUsernameInput.text.toString(), proxyPasswordInput.text.toString())
+        }
+        proxyUsernameInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = persistProxyCredentials()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        proxyPasswordInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = persistProxyCredentials()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        body.addView(proxyUsernameInput, fieldParams())
+        body.addView(proxyPasswordInput, fieldParams())
         proxyTypeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("HTTP proxy", "SOCKS5 proxy"))
@@ -164,7 +188,7 @@ class JarvisPrismDownloadActivity : Activity() {
             }
         }
         body.addView(proxyTypeSpinner, fieldParams())
-        body.addView(label("HTTP and SOCKS5 proxy routing applies to HTTP/HTTPS file downloads only. Proxy authentication and FTP/video/torrent routing are not supported.", 11, secondary, false))
+        body.addView(label("Proxy credentials are encrypted with Android Keystore. Routing is applied only by workers that support the selected proxy protocol; unsupported routes fail clearly.", 11, secondary, false))
         autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed files and queue entries after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
         body.addView(autoCleanupInput)
         body.addView(label("Off by default. When enabled, only the exact saved MediaStore/SAF file is deleted after 30 days. Keep in list protects an item; unsupported destinations or failed deletions are retained.", 11, secondary, false))
