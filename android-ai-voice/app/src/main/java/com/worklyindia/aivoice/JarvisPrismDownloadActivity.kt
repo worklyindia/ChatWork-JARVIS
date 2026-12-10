@@ -679,7 +679,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 AlertDialog.Builder(this).setTitle("Move download")
                     .setView(editor)
                     .setPositiveButton("Save") { _, _ ->
-                        val next = editor.text.toString().trim().take(40).ifBlank { "General" }
+                        val next = PrismDownloadPolicy.normalizeCategory(editor.text.toString())
                         val index = items.indexOfFirst { it.id == item.id }
                         if (index >= 0) { items[index] = items[index].copy(category = next); saveItems(); renderQueue() }
                     }.setNegativeButton("Cancel", null).show()
@@ -864,9 +864,8 @@ class JarvisPrismDownloadActivity : Activity() {
             PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly,
                 item.downloadType, item.videoQuality, item.subtitleLanguages, item.downloadSubtitles, item.category, item.scheduledAt, item.createdAt)
         })
-            refreshCategoryFilter()
+        refreshCategoryFilter()
     }
-
 
     private fun formatBytes(value: Long): String {
         if (value < 1024L) return value.toString() + " B"
