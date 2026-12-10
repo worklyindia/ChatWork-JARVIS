@@ -3,8 +3,6 @@ package com.worklyindia.aivoice
 import android.content.Context
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import androidx.work.WorkManager
-import androidx.work.WorkInfo
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,15 +20,10 @@ class PrismCompletedDownloadCleanupWorker(
 
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30)
         val database = PrismDownloadDatabase(applicationContext)
-        val manager = WorkManager.getInstance(applicationContext)
         try {
             database.loadAll().forEach { item ->
                 if (isStopped) return Result.retry()
-                val states = runCatching {
-                    manager.getWorkInfosForUniqueWork("chatwork_prism_" + item.id).get(20, TimeUnit.SECONDS)
-                }.getOrNull() ?: return@forEach
-                val completed = states.firstOrNull { it.state == WorkInfo.State.SUCCEEDED } ?: return@forEach
-                val completedAt = completed.outputData.getLong("completed_at", 0L)
+                val completedAt = database.completedAt(item.id) ?: return@forEach
                 if (!PrismDownloadPolicy.shouldAutoRemoveCompletedDownload(completedAt, cutoff, item.keepInList)) return@forEach
                 // Match Prism retention: remove the completed row, but leave the saved file untouched.
                 database.delete(item.id)
