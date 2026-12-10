@@ -148,13 +148,22 @@ class JarvisLinuxCodingAgent(
                     JarvisApiStore.generateReply(appContext, prompt)
                 }
                 val json = try {
-                    parseJsonObject(raw)
+                    JarvisPlannerResponseParser.parse(raw)
                 } catch (firstError: Exception) {
-                    // Provider responses can be cut off when a file-write JSON payload is too large.
-                    // Retry once with a much smaller file chunk before failing the whole task.
-                    onProgress("Recovery · planner response was incomplete; retrying with a smaller action")
-                    val retryPrompt = prompt + "\n\nIMPORTANT RETRY: Return valid compact JSON only. For linux.write_file keep content at or below 500 characters. Escape every quote, backslash and newline inside JSON strings. Do not add Markdown."
-                    parseJsonObject(JarvisApiStore.generateReply(appContext, retryPrompt))
+                    // First recovery: ask for a smaller, compact action because large file writes
+                    // are the most common cause of provider truncation.
+                    onProgress("Recovery · planner response was not valid JSON; retrying with a smaller action")
+                    val retryPrompt = prompt + "\n\nFORMAT RECOVERY 1: Your previous response was not a valid JSON object. Return exactly one compact JSON object and nothing else. For linux.write_file keep content at or below 500 characters. Escape quotes, backslashes and newlines. Do not use Markdown."
+                    val retryRaw = JarvisApiStore.generateReply(appContext, retryPrompt)
+                    try {
+                        JarvisPlannerResponseParser.parse(retryRaw)
+                    } catch (secondError: Exception) {
+                        // Final bounded format repair. No action is executed unless the response
+                        // parses and passes the same skill/input schema validation.
+                        onProgress("Recovery · asking the planner to repair its action format")
+                        val repairPrompt = prompt + "\n\nFORMAT RECOVERY 2: Output exactly one valid JSON object. Allowed: {\"done\":true} only if every requested change is verified; otherwise {\"done\":false,\"skill\":\"linux.review_file\",\"input\":{\"path\":\"relative/path\",\"offset\":0}} or another allowed action with an object input. No prose, no Markdown, no arrays."
+                        JarvisPlannerResponseParser.parse(JarvisApiStore.generateReply(appContext, repairPrompt))
+                    }
                 }
                 if (json.optBoolean("done", false)) {
                     val lower = userRequest.lowercase()
@@ -264,13 +273,6 @@ class JarvisLinuxCodingAgent(
         append("\nVERIFIED ACTION EVIDENCE:\n")
         evidence.takeLast(6).forEach { append("- ").append(it.take(1_000)).append('\n') }
         append("\nReturn exactly one next action JSON object.")
-    }
-
-    private fun parseJsonObject(raw: String): JSONObject {
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
-        require(start >= 0 && end > start) { "AI planner did not return a JSON action." }
-        return JSONObject(raw.substring(start, end + 1))
     }
 
     private fun sha256(bytes: ByteArray): String =
