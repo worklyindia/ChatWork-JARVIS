@@ -83,9 +83,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
     }
 
-    private data class Probe(val supportsRanges: Boolean, val totalBytes: Long, val etag: String, val lastModified: String) {
-        val validator: String get() = etag.ifBlank { lastModified }
-    }
+    private data class Probe(val supportsRanges: Boolean, val totalBytes: Long, val validator: String)
 
     private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Probe {
         val c = url.openConnection() as HttpURLConnection
