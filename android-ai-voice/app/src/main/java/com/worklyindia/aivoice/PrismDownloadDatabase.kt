@@ -151,13 +151,7 @@ internal class PrismDownloadDatabase(context: Context) :
                 }
                 db.insertOrThrow("downloads", null, values)
             }
-            val retainedIds = records.map { it.id }
-            if (retainedIds.isEmpty()) {
-                db.delete("download_completions", null, null)
-            } else {
-                val placeholders = retainedIds.joinToString(",") { "?" }
-                db.delete("download_completions", "id NOT IN ($placeholders)", retainedIds.toTypedArray())
-            }
+            db.delete("download_completions", "id NOT IN (SELECT id FROM downloads)", null)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
