@@ -2,6 +2,8 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -47,6 +49,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var shaInput: EditText
     private lateinit var connectionsInput: EditText
     private lateinit var speedLimitInput: EditText
+    private lateinit var destinationLabel: TextView
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +70,10 @@ class JarvisPrismDownloadActivity : Activity() {
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
         speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         listOf(urlInput, nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
+        destinationLabel = label(destinationDescription(), 12, secondary, false)
+        body.addView(destinationLabel)
+        body.addView(button("Choose Download Folder") { openDestinationPicker() }, buttonParams())
+        body.addView(button("Use Default Downloads Folder") { clearDestination() }, buttonParams())
         body.addView(button("Start Download") { addDownload() }, buttonParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -106,6 +113,7 @@ class JarvisPrismDownloadActivity : Activity() {
             .putString(PrismHttpDownloadWorker.KEY_SHA256, item.sha)
             .putInt(PrismHttpDownloadWorker.KEY_CONNECTIONS, item.connections)
             .putLong(PrismHttpDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
+            .putString(PrismHttpDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
             .build()
         val request = OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
             .setInputData(data)
@@ -114,6 +122,43 @@ class JarvisPrismDownloadActivity : Activity() {
             .build()
         WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
     }
+
+    private fun openDestinationPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        )
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQUEST_DESTINATION)
+    }
+
+    @Deprecated("Uses the system folder picker for broad Android compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_DESTINATION || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+        prefs.edit().putString("destination_tree_uri", uri.toString()).apply()
+        if (::destinationLabel.isInitialized) destinationLabel.text = destinationDescription()
+        Toast.makeText(this, "Download folder selected.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearDestination() {
+        val old = prefs.getString("destination_tree_uri", "").orEmpty()
+        if (old.isNotBlank()) runCatching {
+            contentResolver.releasePersistableUriPermission(
+                Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        prefs.edit().remove("destination_tree_uri").apply()
+        if (::destinationLabel.isInitialized) destinationLabel.text = destinationDescription()
+    }
+
+    private fun destinationDescription(): String =
+        if (prefs.getString("destination_tree_uri", "").isNullOrBlank())
+            "Save location · Android Downloads/ChatWork"
+        else "Save location · Custom folder selected"
 
     private fun refreshQueue() {
         val snapshot = items.toList()
@@ -243,6 +288,8 @@ class JarvisPrismDownloadActivity : Activity() {
     }
     private fun buttonParams() = LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    companion object { private const val REQUEST_DESTINATION = 7301 }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null); executor.shutdownNow(); super.onDestroy()
