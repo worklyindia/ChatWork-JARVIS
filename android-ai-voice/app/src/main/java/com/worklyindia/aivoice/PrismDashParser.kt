@@ -109,7 +109,12 @@ internal object PrismDashParser {
                     ?: throw IllegalArgumentException("DASH SegmentTemplate duration is missing.")
                 val timescale = segmentTemplate.getAttribute("timescale").toLongOrNull() ?: 1L
                 require(timescale > 0L) { "DASH timescale must be positive." }
+                require(segmentTemplate.getAttribute("presentationTimeOffset").isBlank() ||
+                    segmentTemplate.getAttribute("presentationTimeOffset") == "0") {
+                    "DASH presentationTimeOffset is not supported yet."
+                }
                 val startNumber = segmentTemplate.getAttribute("startNumber").toLongOrNull() ?: 1L
+                require(startNumber >= 0L) { "DASH startNumber must not be negative." }
                 val periodDuration = period.getAttribute("duration").ifBlank { mpd.getAttribute("mediaPresentationDuration") }
                 require(periodDuration.isNotBlank()) { "DASH MPD needs a finite Period duration." }
                 val durationMillis = Duration.parse(periodDuration).toMillis()
