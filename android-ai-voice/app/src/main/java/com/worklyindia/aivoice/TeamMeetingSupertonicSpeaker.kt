@@ -51,7 +51,7 @@ internal class TeamMeetingSupertonicSpeaker(
     @Volatile private var sharedEngine: SupertonicTtsEngine? = null
 
     fun enqueue(memberId: String, memberName: String, text: String, append: Boolean) {
-        val voice = TeamMeetingProfiles.voiceId(memberId)
+        val voice = TeamMeetingProfiles.voiceId(appContext, memberId)
         if (!isReady || voice == null) {
             main.post { onError("Supertonic V3 is not ready. Download its 10-voice model pack first.") }
             return
@@ -93,7 +93,7 @@ internal class TeamMeetingSupertonicSpeaker(
             sharedEngine = localEngine
             while (token == generation.get()) {
                 val task = tasks.poll() ?: break
-                val voice = TeamMeetingProfiles.voiceId(task.memberId) ?: continue
+                val voice = TeamMeetingProfiles.voiceId(appContext, task.memberId) ?: continue
                 val output = File(appContext.cacheDir, "meeting_voice_" + System.currentTimeMillis() + ".wav")
                 try {
                     localEngine.synthesizeToWav(task.text, language, voice, output) { done, total ->
