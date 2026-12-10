@@ -195,7 +195,7 @@ class JarvisAgentLoop(
             }
             trace("action_verified", skill.id, "verified", ((System.nanoTime() - verificationStartedAt) / 1_000_000L).coerceAtLeast(0L))
             completed++
-            evidence += verified.evidence.take(500)
+            evidence += verified.evidence.take(1_200)
             stoppedReport()?.let { return it }
         }
         stoppedReport()?.let { return it }
