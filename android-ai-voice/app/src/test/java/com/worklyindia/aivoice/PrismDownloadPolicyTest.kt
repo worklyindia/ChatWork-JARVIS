@@ -21,6 +21,15 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.canReuseSegmentCheckpoint(true, 4096L, -1L))
     }
 
+    @Test fun ftpAndFtpsUrlsRequireHostAndRemotePathWithoutInlineCredentials() {
+        assertTrue(PrismDownloadPolicy.isSupportedDownloadUrl("ftp://files.example.com/pub/file.zip"))
+        assertTrue(PrismDownloadPolicy.isSupportedDownloadUrl("ftps://files.example.com:990/pub/file.zip"))
+        assertFalse(PrismDownloadPolicy.isSupportedDownloadUrl("ftp://files.example.com/"))
+        assertFalse(PrismDownloadPolicy.isSupportedDownloadUrl("ftp://user:pass@files.example.com/file.zip"))
+        assertFalse(PrismDownloadPolicy.isSupportedDownloadUrl("ftps:///missing-host/file.zip"))
+        assertFalse(PrismDownloadPolicy.isSupportedDownloadUrl("sftp://files.example.com/file.zip"))
+    }
+
     @Test fun transientServerStatusesAreRetriedButPermanentErrorsAreNot() {
         listOf(408, 425, 429, 500, 502, 503, 599).forEach {
             assertTrue(PrismDownloadPolicy.isTransientHttpStatus(it))
