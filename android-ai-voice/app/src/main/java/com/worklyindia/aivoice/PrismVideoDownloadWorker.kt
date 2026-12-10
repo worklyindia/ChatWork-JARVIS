@@ -63,7 +63,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             val outputPrefix = "$id-$outputStem"
             val outputTemplate = "/root/chatwork-workspace/prism-downloads/$outputPrefix.%(ext)s"
             val args = mutableListOf(
-                "yt-dlp", "--no-playlist", "--newline", "--no-warnings", "--no-overwrites",
+                "yt-dlp", "--no-playlist", "--newline", "--no-warnings", "--no-colors", "--no-overwrites",
                 "--progress-template",
                 "download:__CW_PRISM__%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
                 "--output", outputTemplate,
@@ -123,6 +123,9 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(applicationContext.filesDir, "downloads"),
                 "ChatWork/$finalName"
             )
+            check(destination.parentFile?.mkdirs() == true || destination.parentFile?.isDirectory == true) {
+                "Could not create the final video download folder."
+            }
             val location = publish(source, finalName, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
             reportProgress(finalBytes, finalBytes, startedAt)
             Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
@@ -201,15 +204,29 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
 
     private fun moveWithoutOverwrite(source: File, directory: File?, requestedName: String): File {
         val parent = directory ?: error("Download destination folder is unavailable.")
+        check(parent.mkdirs() || parent.isDirectory) { "Could not create the final video download folder." }
         val dot = requestedName.lastIndexOf('.').takeIf { it > 0 }
         val stem = if (dot == null) requestedName else requestedName.substring(0, dot)
         val extension = if (dot == null) "" else requestedName.substring(dot)
         for (index in 0..9999) {
             val candidate = File(parent, if (index == 0) requestedName else "$stem ($index)$extension")
+            val temporary = File(parent, ".${candidate.name}.${java.util.UUID.randomUUID()}.part")
             try {
-                Files.move(source.toPath(), candidate.toPath())
-                return candidate
-            } catch (_: FileAlreadyExistsException) { }
+                source.inputStream().buffered().use { input ->
+                    temporary.outputStream().buffered().use { output -> input.copyTo(output, 128 * 1024) }
+                }
+                java.io.RandomAccessFile(temporary, "rw").use { it.fd.sync() }
+                try {
+                    Files.move(temporary.toPath(), candidate.toPath())
+                    source.delete()
+                    return candidate
+                } catch (_: FileAlreadyExistsException) {
+                    temporary.delete()
+                }
+            } catch (failure: Throwable) {
+                temporary.delete()
+                throw failure
+            }
         }
         error("Could not find a free filename for this download.")
     }
