@@ -94,6 +94,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     )
     private lateinit var chatMessages: LinearLayout
     private var thinkingBubble: TextView? = null
+    @Volatile private var codingOutputCard: TextView? = null
     private var thinkingAvatar: LottieAnimationView? = null
     private var thinkingAnimator: ValueAnimator? = null
     private var replyTts: TextToSpeech? = null
@@ -815,6 +816,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun runCodingTaskInChat(request: String): String {
+        codingOutputCard = null
         val runner = JarvisLinuxCommandRunner(applicationContext)
         if (!runner.isDebianInstalled()) {
             return "Developer Agent ready hai, lekin Debian Linux environment abhi install nahi hai. Download Models → CODING mein Download Linux Environment ek baar install karein. Uske baad isi AI Chat mein task dobara bhejein."
@@ -851,18 +853,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                     catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
                 }
             },
-            onProgress = { line ->
-                runOnUiThread {
-                    thinkingBubble?.text = "🛠 Developer Agent\n" + line.takeLast(900)
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                }
-            },
-            onOutput = { line ->
-                runOnUiThread {
-                    thinkingBubble?.text = "🛠 Developer Agent\n" + line.takeLast(900)
-                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-                }
-            }
+            onProgress = { line -> runOnUiThread { if (!isFinishing) addDeveloperAgentEvent(line) } },
+            onOutput = { line -> runOnUiThread { if (!isFinishing) appendDeveloperTerminalOutput(line) } }
         ).run(request)
         return buildString {
             append("Developer Agent · ")
@@ -875,6 +867,100 @@ class OfflineAiChatActivity : ComponentActivity() {
                 append("\n\nTask is not marked complete because the required verification did not pass.")
             }
         }
+    }
+
+
+    /** Render real Developer Agent lifecycle events as compact cards inside the existing AI chat. */
+    private fun addDeveloperAgentEvent(detail: String) {
+        val value = detail.trim().take(900)
+        if (value.isBlank()) return
+        val title = when {
+            value.startsWith("Task started") -> "Developer Agent · Planning"
+            value.startsWith("Next coding step") || value.startsWith("Action ready") -> "Tool call"
+            value.startsWith("Running") -> "Executing"
+            value.startsWith("Verifying") -> "Verification"
+            value.startsWith("Verified") || value.contains("verification gates passed") -> "Verified"
+            value.startsWith("Recovery") -> "Recovery"
+            else -> "Agent activity"
+        }
+        val tint = when (title) {
+            "Verified" -> 0xFF2E9D68.toInt()
+            "Recovery" -> 0xFFD18A32.toInt()
+            "Verification" -> 0xFF5797D8.toInt()
+            else -> accent
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surface)
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), if (dark) 0xFF343941.toInt() else 0xFFE2E4E7.toInt())
+            }
+        }
+        card.addView(TextView(this).apply {
+            text = "●  $title"
+            textSize = 12f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            setTextColor(tint)
+        })
+        card.addView(TextView(this).apply {
+            text = value
+            textSize = 13f
+            setTextColor(primaryText)
+            setPadding(0, dp(5), 0, 0)
+            setTextIsSelectable(true)
+        })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+            setPadding(0, dp(3), 0, dp(3))
+            addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = dp(24) })
+        }
+        chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Keep terminal output in one monospace card, bounded to the latest 3,500 characters. */
+    private fun appendDeveloperTerminalOutput(chunk: String) {
+        if (chunk.isBlank()) return
+        var output = codingOutputCard
+        if (output == null || output.parent == null) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (dark) 0xFF101820.toInt() else 0xFFF1F3F5.toInt())
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), if (dark) 0xFF303A45.toInt() else 0xFFE0E4E8.toInt())
+                }
+            }
+            card.addView(TextView(this).apply {
+                text = "TERMINAL OUTPUT"
+                textSize = 10f
+                letterSpacing = 0.08f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                setTextColor(secondaryText)
+            })
+            output = TextView(this).apply {
+                textSize = 11f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(primaryText)
+                setPadding(0, dp(7), 0, 0)
+                maxLines = 16
+                setTextIsSelectable(true)
+            }
+            card.addView(output)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(3), 0, dp(3))
+                addView(card, LinearLayout.LayoutParams(-1, -2).apply { marginEnd = dp(12) })
+            }
+            chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+            codingOutputCard = output
+        }
+        output.text = (output.text.toString() + chunk).takeLast(3_500)
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun sendPrompt() {
