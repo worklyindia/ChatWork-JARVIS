@@ -144,6 +144,12 @@ class JarvisPrismDownloadActivity : Activity() {
         subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
         body.addView(subtitleLanguagesInput, fieldParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
+        val queueControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        queueControls.addView(button("Pause All") { pauseAllDownloads() },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        queueControls.addView(button("Resume All") { resumeAllDownloads() },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
+        body.addView(queueControls, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
         body.addView(label("Choose a save folder or keep the default Android Downloads/ChatWork location. Range-capable servers use up to 32 connections; downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
@@ -692,6 +698,38 @@ class JarvisPrismDownloadActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Share download"))
+    }
+
+    private fun pauseAllDownloads() {
+        val manager = WorkManager.getInstance(this)
+        items.forEach { manager.cancelUniqueWork(workName(it)) }
+        Toast.makeText(this, "Pausing active downloads…", Toast.LENGTH_SHORT).show()
+        handler.postDelayed({ refreshQueue() }, 800L)
+    }
+
+    private fun resumeAllDownloads() {
+        val manager = WorkManager.getInstance(this)
+        val snapshot = items.toList()
+        Toast.makeText(this, "Checking paused and failed downloads…", Toast.LENGTH_SHORT).show()
+        executor.execute {
+            var resumed = 0
+            snapshot.forEach { item ->
+                val state = runCatching {
+                    manager.getWorkInfosForUniqueWork(workName(item)).get(15, TimeUnit.SECONDS)
+                        .firstOrNull()?.state
+                }.getOrNull()
+                if (state == null || state == WorkInfo.State.CANCELLED || state == WorkInfo.State.FAILED) {
+                    enqueue(item)
+                    resumed++
+                }
+            }
+            val count = resumed
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                refreshQueue()
+                Toast.makeText(this, "Resumed $count download(s).", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun removeItem(item: Item) {
