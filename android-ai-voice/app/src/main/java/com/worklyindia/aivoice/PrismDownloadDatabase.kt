@@ -86,7 +86,9 @@ internal class PrismDownloadDatabase(context: Context) :
         return rows
     }
 
-    fun delete(id: String) { writableDatabase.delete("downloads", "id = ?", arrayOf(id)) }\n\n    fun replaceAll(records: List<PrismDownloadRecord>) {
+    fun delete(id: String) { writableDatabase.delete("downloads", "id = ?", arrayOf(id)) }
+
+    fun replaceAll(records: List<PrismDownloadRecord>) {
         val db = writableDatabase
         db.beginTransaction()
         try {
