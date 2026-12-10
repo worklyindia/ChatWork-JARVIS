@@ -970,7 +970,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (codingTask) {
             addMessage(
                 "Main pehle aapka task plan karunga, phir files create/update, required tools aur tests run karke result verify karunga. Progress yahin live dikhegi.",
-                false
+                fromUser = false,
+                showAssistantActions = false
             )
         }
         thinkingBubble = addMessage("Thinking", false)
@@ -1489,7 +1490,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         return languages.first { it.tag.startsWith(detected) }
     }
 
-    private fun addMessage(value: String, fromUser: Boolean): TextView {
+    private fun addMessage(value: String, fromUser: Boolean, showAssistantActions: Boolean = true): TextView {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (fromUser) Gravity.END else Gravity.START
@@ -1543,7 +1544,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
             row.addView(bubble, params)
-            if (!fromUser) addAssistantActions(row, value)
+            if (!fromUser && showAssistantActions) addAssistantActions(row, value)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
         row.alpha = 0f
