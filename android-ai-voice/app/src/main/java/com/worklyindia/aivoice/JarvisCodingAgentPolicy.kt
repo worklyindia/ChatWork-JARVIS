@@ -26,7 +26,7 @@ object JarvisCodingAgentPolicy {
     private val allowedPackages = setOf(
         "python3", "python3-pip", "git", "nodejs", "npm", "openjdk-17-jdk",
         "gradle", "default-jdk", "clang", "cmake", "sqlite3", "make", "curl", "wget",
-        "unzip", "zip", "build-essential", "pkg-config", "yt-dlp", "ffmpeg"
+        "unzip", "zip", "aria2", "build-essential", "pkg-config", "yt-dlp", "ffmpeg"
     )
 
     /** Paths are always relative to ChatWork's app-private coding workspace. */
