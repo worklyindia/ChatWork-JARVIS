@@ -32,7 +32,7 @@ internal object PrismDownloadPolicy {
     }
 
     fun safeFileName(value: String): String {
-        val cleaned = value.trim().substringAfterLast('/').substringAfterLast('\\\\')
+        val cleaned = value.trim().substringAfterLast('/').substringAfterLast(92.toChar())
             .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
         return cleaned.ifBlank { "chatwork-download.bin" }
     }
