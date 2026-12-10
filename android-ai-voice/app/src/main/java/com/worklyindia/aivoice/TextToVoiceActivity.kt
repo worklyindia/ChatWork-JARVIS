@@ -366,8 +366,6 @@ class TextToVoiceActivity : Activity() {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
                     synthesizeWithSystemVoice(text, language.code, output) { percent ->
-                                runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · phone voice fallback" } }
-                            } { percent ->
                         runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent%" } }
                     }
                     runOnUiThread {
@@ -436,7 +434,9 @@ class TextToVoiceActivity : Activity() {
                             // while JARVIS/E5/Qwen/ASR owns the shared inference slot.
                             // Generate this requested audio with Android's installed TTS engine.
                             runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = true; modelStatus.text = "Using phone voice · shared AI model is busy…" } }
-                            synthesizeWithSystemVoice(text, language.code, output)
+                            synthesizeWithSystemVoice(text, language.code, output) { percent ->
+                                runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · phone voice fallback" } }
+                            }
                             runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = true; modelStatus.text = "Phone voice fallback used · Indic Tiny paused for device safety" } }
                         }
                     }
