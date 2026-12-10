@@ -64,7 +64,7 @@ Implemented in the current draft PR:
 - Optional per-download bandwidth cap shared across parallel segments (0 means unlimited).
 - Persistent user-selected download folder through Android Storage Access Framework; Android Downloads/ChatWork remains the default.
 - Download queue metadata persisted in SQLite; WorkManager persists work state; batch URL import supports up to 50 links, with duplicate filtering and Pause All/Resume All controls.
-- Persistent user-defined categories, per-item category display and Move to Category action.
+- Persistent user-defined categories, per-item category display, Move to Category action and queue category filter.
 - Delayed scheduled downloads (0–525600 minutes) using WorkManager initial delays; schedule metadata is persisted in SQLite and network constraints remain enforced.
 - Explicit Paste link from clipboard action; clipboard is not monitored silently or in the background.
 - Optional unauthenticated HTTP proxy host/port applied to HTTP/HTTPS file-worker requests only.
