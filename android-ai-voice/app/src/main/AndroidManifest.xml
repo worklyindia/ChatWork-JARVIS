@@ -165,6 +165,9 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+                <data android:scheme="ftp" />
+                <data android:scheme="ftps" />
+                <data android:scheme="magnet" />
             </intent-filter>
         </activity>
         <activity android:name=".JarvisLinuxEnvironmentActivity" android:exported="false" />
