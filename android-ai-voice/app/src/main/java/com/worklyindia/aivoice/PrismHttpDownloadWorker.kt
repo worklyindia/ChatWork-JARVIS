@@ -61,13 +61,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val checkpoints = File(folder, id + ".segments")
         val destination = File(folder, name)
         val hlsCheckpoint = File(folder, id + ".hls")
+        val dashCheckpoint = File(folder, id + ".dash")
         val active = ConcurrentHashMap.newKeySet<HttpURLConnection>()
         return try {
             ensureChannel()
             setForegroundAsync(ForegroundInfo(activeNotificationId, notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
             val throttle = TransferThrottle(speedLimitKbps * 1024L)
-            val isHls = rawUrl.substringBefore('?').substringBefore('#').endsWith(".m3u8", true) ||
-                rawUrl.substringBefore('?').substringBefore('#').endsWith(".m3u", true)
+            val manifestPath = rawUrl.substringBefore('?').substringBefore('#')
+            val isHls = manifestPath.endsWith(".m3u8", true) || manifestPath.endsWith(".m3u", true)
+            val isDash = manifestPath.endsWith(".mpd", true)
             val finalName = if (isHls) {
                 val extension = downloadHls(url, part, hlsCheckpoint, active, throttle)
                 when {
@@ -76,18 +78,25 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     !name.contains('.') -> name + extension
                     else -> name
                 }
+            } else if (isDash) {
+                val extension = downloadDash(url, part, dashCheckpoint, active, throttle)
+                when {
+                    name.substringAfterLast('.', "").equals("mpd", true) -> name.substringBeforeLast('.') + extension
+                    !name.contains('.') -> name + extension
+                    else -> name
+                }
             } else {
                 val probe = probe(url, active)
                 if (probe.supportsRanges && probe.totalBytes > 0L && connections > 1) {
-                try {
-                    segmented(url, part, checkpoints, probe, connections, active, throttle)
-                } catch (t: Throwable) {
-                    val message = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ")
-                    if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range")) {
-                        part.delete(); checkpoints.delete()
-                        sequential(url, part, probe, active, throttle)
-                    } else throw t
-                }
+                    try {
+                        segmented(url, part, checkpoints, probe, connections, active, throttle)
+                    } catch (t: Throwable) {
+                        val message = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                        if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range")) {
+                            part.delete(); checkpoints.delete()
+                            sequential(url, part, probe, active, throttle)
+                        } else throw t
+                    }
                 } else {
                     sequential(url, part, probe, active, throttle)
                 }
@@ -105,6 +114,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             val savedLocation = publishToDownloads(part, finalName, File(folder, finalName), selectedTree)
             checkpoints.delete()
             hlsCheckpoint.delete()
+            dashCheckpoint.delete()
             Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).build())
         } catch (t: Throwable) {
             if (isStopped || generateSequence(t) { it.cause }.any { it is InterruptedException || it is java.io.IOException }) Result.retry()
@@ -122,14 +132,14 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         throttle: TransferThrottle
     ): String {
         var manifestUrl = url
-        var fetched = fetchHlsPlaylist(manifestUrl, active)
+        var fetched = fetchManifestText(manifestUrl, active)
         var playlist = PrismHlsParser.parse(fetched.first, fetched.second.toString())
         var redirects = 0
         while (playlist.isMaster && redirects++ < 3) {
             val selectedVariant = playlist.variants.firstOrNull { it.audioGroup.isNullOrBlank() }
                 ?: throw IllegalArgumentException("HLS playlist uses a separate audio rendition; that format is not supported yet.")
             manifestUrl = URL(selectedVariant.uri.toString())
-            fetched = fetchHlsPlaylist(manifestUrl, active)
+            fetched = fetchManifestText(manifestUrl, active)
             playlist = PrismHlsParser.parse(fetched.first, fetched.second.toString())
         }
         check(!playlist.isMaster && playlist.isVod) { "HLS master playlist nesting is too deep." }
@@ -163,7 +173,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
         var written = part.length()
         if (playlist.initSegment != null && state.getProperty("init_done") != "true") {
-            written += streamHlsResource(playlist.initSegment, part, true, active, throttle, written)
+            written += streamManifestResource(playlist.initSegment, part, true, active, throttle, written)
             RandomAccessFile(part, "rw").use { it.fd.sync() }
             state.setProperty("init_done", "true")
             state.setProperty("bytes", written.toString())
@@ -173,7 +183,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         var index = state.getProperty("next_segment")?.toIntOrNull() ?: 0
         while (index < playlist.segments.size) {
             check(!isStopped) { "HLS download paused." }
-            written += streamHlsResource(playlist.segments[index], part, true, active, throttle, written)
+            written += streamManifestResource(playlist.segments[index], part, true, active, throttle, written)
             RandomAccessFile(part, "rw").use { it.fd.sync() }
             index++
             state.setProperty("next_segment", index.toString())
@@ -185,7 +195,68 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         return if (playlist.initSegment != null) ".mp4" else ".ts"
     }
 
-    private fun fetchHlsPlaylist(
+    private fun downloadDash(
+        url: URL,
+        part: File,
+        checkpoint: File,
+        active: MutableSet<HttpURLConnection>,
+        throttle: TransferThrottle
+    ): String {
+        val fetched = fetchManifestText(url, active)
+        val manifest = PrismDashParser.parse(fetched.first, fetched.second.toString())
+        val resources = listOfNotNull(manifest.initSegment) + manifest.segments
+        check(resources.size <= PrismDashParser.MAX_SEGMENTS + 1) { "DASH manifest contains too many segments." }
+        resources.forEach { resource ->
+            check(PrismDownloadPolicy.isSupportedHttpUrl(resource.toString())) {
+                "DASH manifest contains an unsupported segment URL."
+            }
+        }
+        val fingerprint = MessageDigest.getInstance("SHA-256")
+            .digest((fetched.second.toString() + "\n" + fetched.first).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val state = Properties()
+        if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { state.load(it) } }
+        val hasCheckpoint = checkpoint.isFile && checkpoint.length() > 0L
+        val savedBytes = state.getProperty("bytes")?.toLongOrNull() ?: -1L
+        val nextSegment = state.getProperty("next_segment")?.toIntOrNull() ?: 0
+        if (!hasCheckpoint || state.getProperty("fingerprint") != fingerprint ||
+            savedBytes < 0L || part.length() != savedBytes ||
+            nextSegment !in 0..manifest.segments.size
+        ) {
+            part.delete()
+            checkpoint.delete()
+            state.clear()
+            state.setProperty("fingerprint", fingerprint)
+            state.setProperty("next_segment", "0")
+            state.setProperty("bytes", "0")
+            state.setProperty("init_done", "false")
+            checkpoint.outputStream().use { state.store(it, "ChatWork DASH checkpoints") }
+        }
+        var written = part.length()
+        if (manifest.initSegment != null && state.getProperty("init_done") != "true") {
+            written += streamManifestResource(manifest.initSegment, part, true, active, throttle, written)
+            RandomAccessFile(part, "rw").use { it.fd.sync() }
+            state.setProperty("init_done", "true")
+            state.setProperty("bytes", written.toString())
+            checkpoint.outputStream().use { state.store(it, "ChatWork DASH checkpoints") }
+            reportProgress(written, 0L)
+        }
+        var index = state.getProperty("next_segment")?.toIntOrNull() ?: 0
+        while (index < manifest.segments.size) {
+            check(!isStopped) { "DASH download paused." }
+            written += streamManifestResource(manifest.segments[index], part, true, active, throttle, written)
+            RandomAccessFile(part, "rw").use { it.fd.sync() }
+            index++
+            state.setProperty("next_segment", index.toString())
+            state.setProperty("bytes", written.toString())
+            checkpoint.outputStream().use { state.store(it, "ChatWork DASH checkpoints") }
+            reportProgress(written, 0L)
+        }
+        check(!isStopped && written > 0L && part.length() == written) { "DASH download is incomplete." }
+        return manifest.extension
+    }
+
+    private fun fetchManifestText(
         url: URL,
         active: MutableSet<HttpURLConnection>
     ): Pair<String, URL> {
@@ -193,7 +264,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         active.add(connection)
         try {
             connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept", "application/vnd.apple.mpegurl, application/x-mpegURL, */*")
+            connection.setRequestProperty("Accept", "application/vnd.apple.mpegurl, application/x-mpegURL, application/dash+xml, */*")
             connection.setRequestProperty("User-Agent", "ChatWork-Android")
             connection.connectTimeout = 20000
             connection.readTimeout = 30000
@@ -223,7 +294,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         }
     }
 
-    private fun streamHlsResource(
+    private fun streamManifestResource(
         url: java.net.URI,
         part: File,
         append: Boolean,
