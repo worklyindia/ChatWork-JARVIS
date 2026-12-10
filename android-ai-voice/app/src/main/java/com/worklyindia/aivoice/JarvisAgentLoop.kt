@@ -199,18 +199,28 @@ class JarvisAgentLoop(
                 return@repeat
             }
             if (!result.accepted) {
-                val suffix = if (result.sideEffectMayHaveOccurred) " Side effect is uncertain; do not retry blindly." else ""
-                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, result.detail.take(300) + suffix)
+                val suffix = if (result.sideEffectMayHaveOccurred) {
+                    " Side effect is uncertain; do not repeat it. Inspect current state before recovery."
+                } else {
+                    " Action was not accepted; choose a different safe action."
+                }
+                evidence += "action-rejected: ${skill.id}: ${result.detail.take(240)}.$suffix"
+                runCatching { onEvent("Recovery · ${skill.id} was not accepted; replanning from the returned evidence") }
+                return@repeat
             }
             runCatching { onEvent("Verifying · ${skill.id}") }
             val verificationStartedAt = System.nanoTime()
             val verified = try {
                 executor.verify(skill, action.input, result)
             } catch (error: Exception) {
-                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Verification failed: ${error.javaClass.simpleName}")
+                evidence += "verification-exception: ${skill.id} verification raised ${error.javaClass.simpleName}: ${error.message?.take(160).orEmpty()}. The action may already have changed state. Inspect before any recovery; never repeat it blindly."
+                runCatching { onEvent("Recovery · verification raised ${error.javaClass.simpleName}; inspecting the result before continuing") }
+                return@repeat
             }
             if (!verified.verified) {
-                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Action was not verified. " + verified.evidence.take(300))
+                evidence += "verification-failed: ${skill.id}: ${verified.evidence.take(240)}. The action may already have changed state. Inspect current state and choose a safe recovery; do not repeat blindly."
+                runCatching { onEvent("Recovery · ${skill.id} did not verify; planning a safe correction") }
+                return@repeat
             }
             trace("action_verified", skill.id, "verified", ((System.nanoTime() - verificationStartedAt) / 1_000_000L).coerceAtLeast(0L))
             completed++
