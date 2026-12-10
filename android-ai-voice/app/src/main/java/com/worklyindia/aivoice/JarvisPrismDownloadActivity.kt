@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.res.Configuration
 import android.content.Intent
 import android.net.Uri
@@ -45,6 +46,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private lateinit var list: LinearLayout
     private lateinit var urlInput: EditText
+    private lateinit var hfRepoInput: EditText
     private lateinit var nameInput: EditText
     private lateinit var shaInput: EditText
     private lateinit var connectionsInput: EditText
@@ -66,11 +68,15 @@ class JarvisPrismDownloadActivity : Activity() {
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("ADD DOWNLOAD", 12, secondary, true))
         urlInput = field("https://example.com/file.zip", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        hfRepoInput = field("Public Hugging Face model · owner/repository", InputType.TYPE_CLASS_TEXT)
+        body.addView(urlInput, fieldParams())
+        body.addView(hfRepoInput, fieldParams())
+        body.addView(button("Browse Hugging Face Model Files") { browseHuggingFaceModels() }, buttonParams())
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("SHA-256 (optional)", InputType.TYPE_CLASS_TEXT)
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
         speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
-        listOf(urlInput, nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
+        listOf(nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
         wifiOnlyInput = CheckBox(this).apply {
             text = "Wi-Fi only · turn off to allow mobile data"
             textSize = 13f; setTextColor(primary); isChecked = true
@@ -110,6 +116,46 @@ class JarvisPrismDownloadActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         consumeSharedLink(intent)
+    }
+
+    private fun browseHuggingFaceModels() {
+        val repository = hfRepoInput.text.toString().trim()
+        if (repository.isBlank()) {
+            Toast.makeText(this, "Enter a public Hugging Face model repository.", Toast.LENGTH_LONG).show()
+            return
+        }
+        Toast.makeText(this, "Loading public model files…", Toast.LENGTH_SHORT).show()
+        executor.execute {
+            val result = runCatching { PrismHuggingFaceResolver.listPublicFiles(repository) }
+            runOnUiThread {
+                val files = result.getOrNull()
+                if (files == null) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Hugging Face")
+                        .setMessage(result.exceptionOrNull()?.message ?: "Could not load model files.")
+                        .setPositiveButton("OK", null).show()
+                    return@runOnUiThread
+                }
+                if (files.isEmpty()) {
+                    Toast.makeText(this, "No downloadable files found in this public model.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val labels = files.map { file ->
+                    file.path + " · " + formatBytes(file.sizeBytes)
+                }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("Choose model file · " + files.size + " shown")
+                    .setItems(labels) { _, index ->
+                        val selected = files[index]
+                        urlInput.setText(PrismHuggingFaceResolver.resolveUrl(repository, selected.path))
+                        nameInput.setText(selected.path.substringAfterLast('/'))
+                        shaInput.setText(selected.sha256)
+                        Toast.makeText(this, "Model file added. Review size and network policy, then tap Start Download.", Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
     }
 
     private fun addDownload() {
