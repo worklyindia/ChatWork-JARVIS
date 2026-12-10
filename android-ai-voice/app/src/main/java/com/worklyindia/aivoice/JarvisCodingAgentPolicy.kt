@@ -40,6 +40,16 @@ object JarvisCodingAgentPolicy {
         return null
     }
 
+    /** Returns the port for the one supported long-running preview-server command. */
+    fun pythonHttpServerPort(arguments: List<String>): Int? {
+        val executable = arguments.firstOrNull()?.substringAfterLast('/')?.lowercase() ?: return null
+        if (executable !in setOf("python", "python3")) return null
+        if (arguments.getOrNull(1) != "-m" || arguments.getOrNull(2) != "http.server") return null
+        if (arguments.size > 4) return null
+        val port = if (arguments.size == 4) arguments[3].toIntOrNull() ?: return null else 8000
+        return port.takeIf { it in 1024..65535 }
+    }
+
     fun validateCommandArguments(arguments: List<String>): String? {
         if (arguments.isEmpty()) return "Command is empty."
         if (arguments.size > MAX_COMMAND_ARGUMENTS) return "Command has too many arguments."
