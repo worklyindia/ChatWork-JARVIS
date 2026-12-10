@@ -77,7 +77,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
-        body.addView(label("Completed files are saved in Android Downloads/ChatWork. Byte-range servers use up to 32 parallel connections; other servers automatically use one connection. Downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
+        body.addView(label("Choose a save folder or keep the default Android Downloads/ChatWork location. Range-capable servers use up to 32 connections; downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
         setContentView(root)
         loadItems()
         renderQueue()
@@ -137,7 +137,11 @@ class JarvisPrismDownloadActivity : Activity() {
         if (requestCode != REQUEST_DESTINATION || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-        runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+        val persisted = runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+        if (persisted.isFailure) {
+            Toast.makeText(this, "Could not keep access to that folder. Choose another folder.", Toast.LENGTH_LONG).show()
+            return
+        }
         prefs.edit().putString("destination_tree_uri", uri.toString()).apply()
         if (::destinationLabel.isInitialized) destinationLabel.text = destinationDescription()
         Toast.makeText(this, "Download folder selected.", Toast.LENGTH_SHORT).show()
@@ -189,7 +193,13 @@ class JarvisPrismDownloadActivity : Activity() {
             card.addView(label(item.url, 11, secondary, false))
             if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
             val state = when (info?.state) {
-                WorkInfo.State.SUCCEEDED -> "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · Downloads/ChatWork"
+                WorkInfo.State.SUCCEEDED -> {
+                    val location = info.outputData.getString("location").orEmpty()
+                    val where = if (location.startsWith("content://media/")) "Android Downloads/ChatWork"
+                        else if (location.startsWith("content://")) "selected folder"
+                        else "ChatWork storage"
+                    "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · " + where
+                }
                 WorkInfo.State.RUNNING -> {
                     val total = info.progress.getLong("total", 0L)
                     val done = info.progress.getLong("downloaded", 0L)
