@@ -617,6 +617,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismTorrentDownloadWorker.KEY_NAME, item.name)
                 .putString(PrismTorrentDownloadWorker.KEY_SHA256, item.sha)
                 .putLong(PrismTorrentDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
+                .putInt(PrismTorrentDownloadWorker.KEY_MAX_PEERS, item.connections)
                 .putString(PrismTorrentDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
                 .build()
             isFtp -> Data.Builder()
