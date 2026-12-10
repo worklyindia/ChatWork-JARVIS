@@ -100,6 +100,7 @@ class JarvisAgentLoop(
         runCatching { onEvent("Task started · planning the request") }
         val evidence = mutableListOf<String>()
         val seenKeys = mutableSetOf<String>()
+        var consecutiveDuplicateActions = 0
         // Any failed/uncertain step keeps completion closed until a later action
         // successfully verifies the recovery state.
         var recoveryPending = false
@@ -107,10 +108,44 @@ class JarvisAgentLoop(
         repeat(maxActions) {
             stoppedReport()?.let { return it }
             val planningStartedAt = System.nanoTime()
-            val action = try {
+            val plannerFuture = java.util.concurrent.FutureTask<JarvisPlannedAction?> {
                 planner.nextAction(userRequest, evidence.toList())
-            } catch (error: Exception) {
-                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${error.message?.take(240) ?: error.javaClass.simpleName}")
+            }
+            Thread(plannerFuture, "jarvis-agent-planner").apply {
+                isDaemon = true
+                start()
+            }
+            val plannerDeadline = minOf(
+                startedAtNanos + maxDurationNanos,
+                System.nanoTime() + 90_000_000_000L
+            )
+            var action: JarvisPlannedAction? = null
+            while (true) {
+                stoppedReport()?.let {
+                    plannerFuture.cancel(true)
+                    return it
+                }
+                if (System.nanoTime() >= plannerDeadline) {
+                    plannerFuture.cancel(true)
+                    return JarvisAgentReport(
+                        JarvisAgentOutcome.TIMED_OUT,
+                        completed,
+                        "AI planner timed out after 90 seconds. The task is saved as incomplete; retry after checking the provider connection."
+                    )
+                }
+                try {
+                    action = plannerFuture.get(250L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    break
+                } catch (_: java.util.concurrent.TimeoutException) {
+                    // Re-check cancellation and the task deadline while the provider is working.
+                } catch (interrupted: InterruptedException) {
+                    plannerFuture.cancel(true)
+                    Thread.currentThread().interrupt()
+                    return JarvisAgentReport(JarvisAgentOutcome.CANCELLED, completed, "Planner wait interrupted; no further actions will be dispatched.")
+                } catch (error: java.util.concurrent.ExecutionException) {
+                    val cause = error.cause ?: error
+                    return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${cause.message?.take(240) ?: cause.javaClass.simpleName}")
+                }
             }
             trace("planner_completed", durationMs = ((System.nanoTime() - planningStartedAt) / 1_000_000L).coerceAtLeast(0L))
             stoppedReport()?.let { return it }
@@ -126,6 +161,7 @@ class JarvisAgentLoop(
                 return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Planner produced an invalid action.")
             }
             if (!seenKeys.add(action.idempotencyKey)) {
+                consecutiveDuplicateActions++
                 recoveryPending = true
                 // Never dispatch a duplicate side effect. Give the planner bounded feedback so it
                 // can choose a different verification/recovery step instead of ending the task
@@ -134,9 +170,17 @@ class JarvisAgentLoop(
                     " was already attempted in this task. Do not repeat it. Inspect the existing evidence " +
                     "and choose a different safe recovery or verification action."
                 trace("duplicate_action_blocked", action.skillId, "replan")
+                if (consecutiveDuplicateActions >= 2) {
+                    return JarvisAgentReport(
+                        JarvisAgentOutcome.FAILED,
+                        completed,
+                        "Planner repeated the same action twice. Duplicate execution was blocked to protect your files. Task remains incomplete; inspect the workspace and retry with a different next step."
+                    )
+                }
                 runCatching { onEvent("Recovery · duplicate ${action.skillId} blocked; replanning without repeating the side effect") }
                 return@repeat
             }
+            consecutiveDuplicateActions = 0
             val skill = registry.find(action.skillId)
                 ?: return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Skill is not registered: ${action.skillId}")
             if (!executor.hasCapabilities(skill)) {
