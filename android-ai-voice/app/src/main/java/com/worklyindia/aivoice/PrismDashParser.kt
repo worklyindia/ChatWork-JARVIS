@@ -148,7 +148,7 @@ internal object PrismDashParser {
     private fun expandTemplate(pattern: String, id: String, bandwidth: Long, number: Long): String {
         var value = pattern.replace("$" + "RepresentationID$", id)
             .replace("$" + "Bandwidth$", bandwidth.toString())
-        val token = Regex("""\$Number(?:%0(\d+)d)?\$""")
+        val token = Regex("""\${'$'}Number(?:%0(\d+)d)?\${'$'}""")
         value = token.replace(value) { match ->
             val width = match.groupValues[1].toIntOrNull()?.coerceIn(1, 12) ?: 0
             if (width > 0) number.toString().padStart(width, '0') else number.toString()
