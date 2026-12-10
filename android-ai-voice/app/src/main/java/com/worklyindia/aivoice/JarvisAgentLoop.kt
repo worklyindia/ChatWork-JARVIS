@@ -121,7 +121,14 @@ class JarvisAgentLoop(
                 return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Planner produced an invalid action.")
             }
             if (!seenKeys.add(action.idempotencyKey)) {
-                return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Duplicate action blocked to prevent repeated side effects.")
+                // Never dispatch a duplicate side effect. Give the planner bounded feedback so it
+                // can choose a different verification/recovery step instead of ending the task
+                // immediately with BLOCKED. Repeated planner loops still terminate at maxActions.
+                evidence += "duplicate-action-blocked: " + action.skillId +
+                    " was already attempted in this task. Do not repeat it. Inspect the existing evidence " +
+                    "and choose a different safe recovery or verification action."
+                trace("duplicate_action_blocked", action.skillId, "replan")
+                return@repeat
             }
             val skill = registry.find(action.skillId)
                 ?: return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Skill is not registered: ${action.skillId}")
