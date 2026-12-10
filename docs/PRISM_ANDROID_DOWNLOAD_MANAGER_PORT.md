@@ -71,22 +71,20 @@ Implemented in the current draft PR:
 - Completed content downloads expose Open and Share actions through Android content URIs.
 - Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, and optional subtitle embedding in video output.
 - Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives.
-- Opt-in daily 30-day retention worker; removes old completed downloads only when Android's content provider confirms deletion of the content URI, then removes the queue record.
+- Opt-in daily 30-day retention worker; checks the actual completion timestamp and removes old completed downloads only when Android's content provider confirms deletion of the content URI, then removes the queue record.
 
 Not yet implemented:
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
 - FTP server-specific REST/MDTM compatibility still needs live-server acceptance tests.
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
 - Native Android libtorrent parity; magnet and direct .torrent downloads currently use an aria2 adapter in the optional embedded Debian runtime and export ZIP archives.
-- Hugging Face model search, public/private repository file browsing and optional Android Keystore-backed read token are implemented; gated-repository acceptance still requires a live authenticated model test.
+- Gated/private Hugging Face repository acceptance still requires a live authenticated model test.
 - Desktop browser extension/native messaging parity (Android share handoff and user-triggered clipboard import are implemented instead; background clipboard monitoring is intentionally not enabled).
 - Authenticated proxy credentials, SOCKS proxies, and proxy routing for FTP/video/torrent workers.
 - Cleanup is limited to completed content-URI downloads older than 30 days; providers that refuse deletion cause the file and queue record to be retained.
-- Authenticated proxy credentials, SOCKS proxies, and proxy routing for FTP/video/torrent workers are not implemented yet.
-
 - Video playlist/batch extraction, exact-format/codec selection, external subtitle sidecar export, authenticated-site cookies, and real-site yt-dlp acceptance tests.
 - Torrent/video engine installation and download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face downloads, and SAF folder behavior still need live acceptance tests.
 - Full acceptance tests and real-device validation.
-- Scheduled-download reboot/Doze acceptance, proxy routing, cleanup deletion and category migration tests.
+- Scheduled-download reboot/Doze acceptance, proxy routing, provider-confirmed cleanup deletion and category migration tests. JVM coverage now verifies retention expiry against the completion timestamp.
 
 This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
