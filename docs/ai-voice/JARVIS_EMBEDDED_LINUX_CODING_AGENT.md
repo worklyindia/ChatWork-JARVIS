@@ -28,3 +28,21 @@ This policy is not itself a terminal or Linux runtime. The agent must not claim 
 ## Distribution and licensing
 
 The upstream oonid/pr project identifies Android library code as MIT and PRoot/pr-cli native components as GPL-2.0-or-later / GPL-3.0-or-later (including linked components with their own notices). Before shipping copied or linked binaries, preserve notices, provide corresponding source as required by applicable licenses, and review the final distribution arrangement. Do not silently download or bundle upstream binaries without this review.
+
+## Pinned runtime integration
+
+ChatWork now vendors the Kotlin PTY/PROot launcher bridge from upstream oonid/pr at immutable commit `4ee28730225dddce0d942f84fbc2ad9431a68241`. The Android build downloads the three ARM64 native runtime files from that exact commit and verifies their Git blob SHA-1 values before packaging. The JNI PTY bridge is compiled from the pinned upstream C source using ChatWork's NDK/CMake toolchain.
+
+The runtime is gated to Android API 28+; ChatWork's app-wide minSdk remains 26. The Linux root filesystem is not bundled in the APK. The in-app setup screen invokes the pinned PRoot CLI to install Debian into ChatWork's private files directory, then offers an interactive terminal and a reviewed development-package installer. Actual rootfs size is measured on-device after installation.
+
+Upstream license map: https://github.com/oonid/pr/blob/4ee28730225dddce0d942f84fbc2ad9431a68241/LICENSE
+- Android Kotlin bridge: MIT.
+- `libproot.so`: GPL-2.0-or-later; combined binary GPL-3.0-or-later because it links talloc (LGPL-3.0-or-later).
+- `libproot-loader.so`: GPL-2.0-or-later.
+- `libpr-cli.so`: GPL-3.0-or-later.
+
+Any distributed APK must preserve the applicable upstream notices and provide corresponding source/build materials as required by GPL/LGPL terms. Do not alter or redistribute modified native binaries without rebuilding from the pinned source and reviewing the corresponding-source obligations.
+
+## Remaining verification
+
+The Linux runner and UI are now wired into the app source, but the feature must not be called release-ready until CI compiles the ARM64 JNI bridge and packages the pinned native binaries, and an Android API 28+ ARM64 device verifies install, terminal I/O, package installation, cancellation, process cleanup, and relaunch. The autonomous LLM planner/agent loop still needs a dedicated adapter to dispatch coding tasks through this runner.
