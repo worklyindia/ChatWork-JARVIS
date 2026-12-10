@@ -16,7 +16,7 @@ class JarvisCodingAgentPolicyTest {
         assertNull(JarvisCodingAgentPolicy.validateCommandArguments(listOf("python3", "--version")))
     }
     @Test fun packageInstallUsesReviewedCatalogAndAlwaysNeedsApproval() {
-        assertNull(JarvisCodingAgentPolicy.validatePackageInstall(listOf("python3", "git", "nodejs")))
+        assertNull(JarvisCodingAgentPolicy.validatePackageInstall(listOf("python3", "git", "nodejs", "default-jdk")))
         assertNotNull(JarvisCodingAgentPolicy.validatePackageInstall(listOf("python3", "unknown-package")))
         assertTrue(JarvisCodingAgentPolicy.packageInstallNeedsConfirmation())
     }
@@ -32,12 +32,16 @@ class JarvisCodingAgentPolicyTest {
         assertFalse(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.CODE, good.copy(changedFilesReviewed = false)))
         assertFalse(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.CODE, good.copy(testsPassed = false)))
         assertFalse(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.ANDROID_APP, good.copy(buildRequired = false)))
+        assertFalse(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.CODE, good.copy(executionRequired = true, executionPassed = false)))
+        assertTrue(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.CODE, good.copy(executionRequired = true, executionPassed = true)))
         assertTrue(JarvisCodingAgentPolicy.canDeclareComplete(JarvisCodingTaskKind.ANDROID_APP, good))
     }
     @Test fun packageAndNetworkCommandsRequireApproval() {
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("apt-get", "install", "python3")))
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "clone", "https://example.invalid/repo")))
         assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("npm", "install")))
+        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("rm", "generated.py")))
+        assertTrue(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("python3", "-c", "print(1)")))
         assertFalse(JarvisCodingAgentPolicy.commandNeedsConfirmation(listOf("git", "status")))
     }
 
