@@ -160,16 +160,16 @@ class JarvisLinuxCommandRunner(context: Context) {
         script.writeText("""#!/bin/sh
 set -eu
 TOKEN_FILE="/root/.config/chatwork/prism.token"
-[ -r "$TOKEN_FILE" ] || { echo "Prism bridge is disabled. Enable it in ChatWork." >&2; exit 1; }
-TOKEN="$(cat "$TOKEN_FILE")"
-COMMAND="$*"
+[ -r "${'$'}TOKEN_FILE" ] || { echo "Prism bridge is disabled. Enable it in ChatWork." >&2; exit 1; }
+TOKEN="${'$'}(cat "${'$'}TOKEN_FILE")"
+COMMAND="${'$'}*"
 URL="http://127.0.0.1:38761/cli"
 if command -v curl >/dev/null 2>&1; then
-  exec curl -fsS -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" --data-binary "$COMMAND" "$URL"
+  exec curl -fsS -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" --data-binary "${'$'}COMMAND" "${'$'}URL"
 elif command -v wget >/dev/null 2>&1; then
-  exec wget -qO- --header="Authorization: Bearer $TOKEN" --header="Content-Type: text/plain" --post-data="$COMMAND" "$URL"
+  exec wget -qO- --header="Authorization: Bearer $TOKEN" --header="Content-Type: text/plain" --post-data="${'$'}COMMAND" "${'$'}URL"
 elif command -v python3 >/dev/null 2>&1; then
-  exec python3 - "$TOKEN" "$COMMAND" <<'PY'
+  exec python3 - "${'$'}TOKEN" "${'$'}COMMAND" <<'PY'
 import sys, urllib.request
 request = urllib.request.Request("http://127.0.0.1:38761/cli", data=sys.argv[2].encode(), headers={"Authorization": "Bearer " + sys.argv[1], "Content-Type": "text/plain"}, method="POST")
 with urllib.request.urlopen(request, timeout=10) as response:
