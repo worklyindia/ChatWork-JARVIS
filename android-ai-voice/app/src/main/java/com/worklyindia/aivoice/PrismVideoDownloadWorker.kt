@@ -20,6 +20,8 @@ import java.io.File
 import java.io.FileAlreadyExistsException
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import java.util.concurrent.TimeUnit
 
 /** yt-dlp + FFmpeg adapter that runs inside ChatWork's app-private Debian/PRoot runtime. */
@@ -36,6 +38,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
         )
         val audioOnly = inputData.getBoolean(KEY_AUDIO_ONLY, false)
+        val playlistZip = inputData.getBoolean(KEY_PLAYLIST_ZIP, false)
+        if (audioOnly && playlistZip) return Result.failure(Data.Builder().putString("error", "Playlist ZIP is not available for MP3-only mode.").build())
         val quality = inputData.getString(KEY_QUALITY).orEmpty().ifBlank { "best" }
         val downloadSubtitles = inputData.getBoolean(KEY_DOWNLOAD_SUBTITLES, false) && !audioOnly
         val subtitleLanguages = inputData.getString(KEY_SUBTITLE_LANGUAGES).orEmpty().ifBlank { "en,hi" }
@@ -70,9 +74,9 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             val outputStem = requestedName.substringBeforeLast('.', requestedName)
                 .replace(Regex("[^A-Za-z0-9_-]"), "_").take(80).ifBlank { if (audioOnly) "audio" else "video" }
             val outputPrefix = "$id-$outputStem"
-            val outputTemplate = "/root/chatwork-workspace/prism-downloads/$outputPrefix.%(ext)s"
+            val outputTemplate = if (playlistZip) "/root/chatwork-workspace/prism-downloads/$outputPrefix-%(playlist_index)03d-%(title)s.%(ext)s" else "/root/chatwork-workspace/prism-downloads/$outputPrefix.%(ext)s"
             val args = mutableListOf(
-                "yt-dlp", "--no-playlist", "--newline", "--no-warnings", "--no-colors", "--no-overwrites",
+                "yt-dlp", if (playlistZip) "--yes-playlist" else "--no-playlist", "--newline", "--no-warnings", "--no-colors", "--no-overwrites",
                 "--progress-template",
                 "download:__CW_PRISM__%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
                 "--output", outputTemplate,
@@ -118,21 +122,39 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             }
             val candidates = directory.listFiles().orEmpty().filter { file ->
                 file.isFile && !Files.isSymbolicLink(file.toPath()) &&
-                    file.name.startsWith("$outputPrefix.") &&
+                    (if (playlistZip) file.name.startsWith("$outputPrefix-") else file.name.startsWith("$outputPrefix.")) &&
                     !file.name.endsWith(".part", true) && !file.name.endsWith(".ytdl", true) &&
-                    !file.name.endsWith(".json", true) && !file.name.endsWith(".srt", true) &&
-                    !file.name.endsWith(".vtt", true) && file.length() > 0L
-            }
-            check(candidates.size == 1) {
+                    !file.name.endsWith(".json", true) && file.length() > 0L &&
+                    (playlistZip || (!file.name.endsWith(".srt", true) && !file.name.endsWith(".vtt", true)))
+            }.sortedBy { it.name }
+            check(if (playlistZip) candidates.isNotEmpty() else candidates.size == 1) {
                 if (candidates.isEmpty()) "yt-dlp finished but no completed media file was found."
                 else "More than one media output was found; refusing to publish an ambiguous result."
             }
-            val source = candidates.single()
+            val source = if (playlistZip) {
+                val archive = File(directory, "$outputPrefix.zip")
+                archive.delete()
+                ZipOutputStream(archive.outputStream().buffered()).use { zip ->
+                    candidates.forEach { media ->
+                        val entryName = File(media.name.removePrefix("$outputPrefix-")).name
+                        require(entryName.isNotBlank() && entryName != "." && entryName != "..") {
+                            "Playlist produced an unsafe archive entry name."
+                        }
+                        zip.putNextEntry(ZipEntry(entryName))
+                        media.inputStream().buffered().use { input -> input.copyTo(zip, 128 * 1024) }
+                        zip.closeEntry()
+                    }
+                }
+                check(archive.isFile && archive.length() > 0L) { "Could not create the playlist ZIP archive." }
+                archive
+            } else candidates.single()
             if (expectedSha.isNotBlank() && !sha256(source).equals(expectedSha, true)) {
                 source.delete()
                 return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
             }
-            val finalName = source.name.substringAfter("$outputPrefix.").let { "$outputStem.$it" }
+            val finalName = if (playlistZip) {
+                if (requestedName.endsWith(".zip", true)) requestedName else "$requestedName.zip"
+            } else source.name.substringAfter("$outputPrefix.").let { "$outputStem.$it" }
             val finalBytes = source.length()
             val destination = File(
                 applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(applicationContext.filesDir, "downloads"),
@@ -297,5 +319,6 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         const val KEY_CONNECTIONS = "video_download_connections"
         const val KEY_SPEED_LIMIT_KBPS = "video_download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "video_download_destination_tree_uri"
+        const val KEY_PLAYLIST_ZIP = "video_download_playlist_zip"
     }
 }
