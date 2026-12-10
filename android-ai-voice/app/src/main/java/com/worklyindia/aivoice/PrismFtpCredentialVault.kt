@@ -21,7 +21,9 @@ internal object PrismFtpCredentialVault {
     fun save(context: Context, host: String, username: String, password: String) {
         val cleanHost = host.trim().lowercase()
         require(cleanHost.isNotBlank() && cleanHost.length <= 253)
-        require(username.length <= 512 && password.length <= 2048)
+        require(username.isNotBlank() && username.length <= 512 && password.length <= 2048)
+        require(!username.any { it == '\\r' || it == '\\n' || it == '\\u0000' } &&
+            !password.any { it == '\\r' || it == '\\n' || it == '\\u0000' })
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val payload = (username + "\n" + password).toByteArray(Charsets.UTF_8)
