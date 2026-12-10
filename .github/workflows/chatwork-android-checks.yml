@@ -9,6 +9,7 @@ on:
       - feat/voice-settings-connection-call-history
       - feat/jarvis-completion-code-pass
       - feat/openphoneuse-ui-port
+      - feature/prism-android-download-manager
     paths:
       - "android-ai-voice/**"
       - ".github/workflows/chatwork-android-checks.yml"
