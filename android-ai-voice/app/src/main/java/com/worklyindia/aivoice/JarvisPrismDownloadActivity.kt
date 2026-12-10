@@ -265,6 +265,9 @@ class JarvisPrismDownloadActivity : Activity() {
         statisticsLabel = label("Loading download statistics…", 12, secondary, false)
         body.addView(statisticsLabel)
         body.addView(button("Download History") { showDownloadHistory() }, buttonParams())
+        body.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
+        body.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
+        body.addView(label("Local bridge listens only on 127.0.0.1. A Keystore-encrypted bearer token is required; it is off until you enable it.", 11, secondary, false))
         val queueControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         queueControls.addView(button("Start All") { startAllDownloads() },
             LinearLayout.LayoutParams(0, dp(42), 1f))
@@ -1106,6 +1109,39 @@ class JarvisPrismDownloadActivity : Activity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(intent, "Share download"))
+    }
+
+    private fun startLocalMcpBridge() {
+        val token = runCatching { PrismMcpTokenVault.createOrRead(this) }.getOrElse {
+            Toast.makeText(this, it.message ?: "Could not create the local bridge token.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(this, PrismMcpBridgeService::class.java).setAction(PrismMcpBridgeService.ACTION_START)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+        }.onSuccess {
+            val details = "MCP endpoint: http://127.0.0.1:${PrismMcpBridgeService.PORT}/mcp\nCLI endpoint: http://127.0.0.1:${PrismMcpBridgeService.PORT}/cli\n\nBearer token (keep private):\n" + token +
+                "\n\nCLI commands: list | history | add <url> | pause <id> | resume <id> | remove <id> | pause-all | start-all"
+            AlertDialog.Builder(this).setTitle("Local JARVIS MCP / CLI")
+                .setMessage(details)
+                .setPositiveButton("Copy token") { _, _ ->
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Prism MCP token", token))
+                    Toast.makeText(this, "Local MCP token copied. Keep it private.", Toast.LENGTH_LONG).show()
+                }
+                .setNegativeButton("Close", null).show()
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Could not start local MCP bridge.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopLocalMcpBridge() {
+        val intent = Intent(this, PrismMcpBridgeService::class.java).setAction(PrismMcpBridgeService.ACTION_STOP)
+        runCatching { startService(intent) }.onSuccess {
+            Toast.makeText(this, "Local MCP / CLI bridge stop requested.", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Could not stop local bridge.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun showDownloadHistory() {
