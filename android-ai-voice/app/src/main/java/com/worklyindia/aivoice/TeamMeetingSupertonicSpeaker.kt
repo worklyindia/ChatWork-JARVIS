@@ -182,7 +182,5 @@ internal class TeamMeetingSupertonicSpeaker(
     override fun close() {
         stop()
         executor.shutdownNow()
-        runCatching { sharedEngine?.close() }
-        sharedEngine = null
     }
 }
