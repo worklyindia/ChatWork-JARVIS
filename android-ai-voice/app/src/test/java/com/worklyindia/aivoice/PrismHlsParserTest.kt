@@ -18,6 +18,7 @@ class PrismHlsParserTest {
         assertTrue(parsed.isMaster)
         assertEquals("https://cdn.example.com/live/high/index.m3u8", parsed.variants.first().uri.toString())
         assertEquals(2400000L, parsed.variants.first().bandwidth)
+        assertNull(parsed.variants.first().audioGroup)
     }
 
     @Test fun parsesFiniteVodPlaylistAndInitializationSegment() {
@@ -37,6 +38,20 @@ class PrismHlsParserTest {
         assertEquals("https://cdn.example.com/video/init.mp4", parsed.initSegment.toString())
         assertEquals(2, parsed.segments.size)
         assertEquals("https://cdn.example.com/video/seg-2.m4s", parsed.segments.last().toString())
+    }
+
+    @Test fun identifiesExternalAudioRenditionsAndRejectsMapByteRanges() {
+        val parsed = PrismHlsParser.parse(
+            "#EXTM3U\\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO=audio\\nvideo.m3u8",
+            "https://cdn.example.com/master.m3u8"
+        )
+        assertEquals("audio", parsed.variants.first().audioGroup)
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHlsParser.parse(
+                "#EXTM3U\\n#EXT-X-MAP:URI=\\"init.mp4\\",BYTERANGE=\\"100@0\\"\\n#EXTINF:5,\\nseg.m4s\\n#EXT-X-ENDLIST",
+                "https://cdn.example.com/live.m3u8"
+            )
+        }
     }
 
     @Test fun rejectsLiveEncryptedAndByteRangePlaylists() {
