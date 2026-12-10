@@ -67,7 +67,7 @@ class PrismHlsParserTest {
     @Test fun acceptsIdentityAes128KeysAndByteRangeSegments() {
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse(
-                "#EXTM3U\\n#EXTINF:5,\\nseg.ts",
+                "#EXTM3U\n#EXTINF:5,\nseg.ts",
                 "https://cdn.example.com/live.m3u8"
             )
         }
@@ -108,19 +108,19 @@ class PrismHlsParserTest {
     @Test fun rejectsUnsupportedHlsEncryptionAndMalformedByteRanges() {
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse(
-                "#EXTM3U\\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\\"key.bin\\"\\n#EXTINF:5,\\nseg.ts\\n#EXT-X-ENDLIST",
+                "#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\\"key.bin\\"\n#EXTINF:5,\nseg.ts\n#EXT-X-ENDLIST",
                 "https://cdn.example.com/live.m3u8"
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse(
-                "#EXTM3U\\n#EXT-X-BYTERANGE:0@0\\n#EXTINF:5,\\nseg.ts\\n#EXT-X-ENDLIST",
+                "#EXTM3U\n#EXT-X-BYTERANGE:0@0\n#EXTINF:5,\nseg.ts\n#EXT-X-ENDLIST",
                 "https://cdn.example.com/live.m3u8"
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
             PrismHlsParser.parse(
-                "#EXTM3U\\n#EXT-X-BYTERANGE:100\\n#EXTINF:5,\\nseg.ts\\n#EXT-X-ENDLIST",
+                "#EXTM3U\n#EXT-X-BYTERANGE:100\n#EXTINF:5,\nseg.ts\n#EXT-X-ENDLIST",
                 "https://cdn.example.com/live.m3u8"
             )
         }
