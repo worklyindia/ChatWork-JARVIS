@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PrismDownloadPolicyTest {
+    @Test fun categoryNamesAreTrimmedBoundedAndDefaulted() {
+        assertEquals("General", PrismDownloadPolicy.normalizeCategory("  "))
+        assertEquals("Videos", PrismDownloadPolicy.normalizeCategory("  Videos  "))
+        assertEquals(40, PrismDownloadPolicy.normalizeCategory("x".repeat(60)).length)
+    }
+
+    @Test fun scheduledDelayIsBoundedAndZeroMeansImmediate() {
+        assertEquals(0L, PrismDownloadPolicy.scheduledAtFromDelayMinutes(0L, 1234L))
+        assertEquals(1234L + 60_000L, PrismDownloadPolicy.scheduledAtFromDelayMinutes(1L, 1234L))
+        assertEquals(1234L + 525600L * 60_000L, PrismDownloadPolicy.scheduledAtFromDelayMinutes(525600L, 1234L))
+        assertThrows(IllegalArgumentException::class.java) { PrismDownloadPolicy.scheduledAtFromDelayMinutes(-1L, 0L) }
+        assertThrows(IllegalArgumentException::class.java) { PrismDownloadPolicy.scheduledAtFromDelayMinutes(525601L, 0L) }
+    }
+
     @Test fun onlyAbsoluteHttpAndHttpsUrlsAreAccepted() {
         assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("https://example.com/file.zip"))
         assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("http://127.0.0.1:8080/file"))
