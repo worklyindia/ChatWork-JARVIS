@@ -126,7 +126,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         var playlist = PrismHlsParser.parse(fetched.first, fetched.second.toString())
         var redirects = 0
         while (playlist.isMaster && redirects++ < 3) {
-            manifestUrl = URL(playlist.variants.first().uri.toString())
+            val selectedVariant = playlist.variants.firstOrNull { it.audioGroup.isNullOrBlank() }
+                ?: throw IllegalArgumentException("HLS playlist uses a separate audio rendition; that format is not supported yet.")
+            manifestUrl = URL(selectedVariant.uri.toString())
             fetched = fetchHlsPlaylist(manifestUrl, active)
             playlist = PrismHlsParser.parse(fetched.first, fetched.second.toString())
         }
