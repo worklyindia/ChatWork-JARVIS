@@ -18,7 +18,8 @@ internal object PrismAdvancedStreamFallback {
         isStopped: () -> Boolean,
         proxyHost: String = "",
         proxyPort: Int = 0,
-        proxyType: String = "http"
+        proxyType: String = "http",
+        liveCapture: Boolean = false
     ): String {
         require(PrismDownloadPolicy.isSupportedHttpUrl(manifestUrl)) {
             "Advanced HLS/DASH fallback requires an HTTP or HTTPS manifest URL."
@@ -50,6 +51,7 @@ internal object PrismAdvancedStreamFallback {
             require(proxyPort in 1..65535) { "Proxy port must be between 1 and 65535." }
             args += listOf("-http_proxy", "http://$proxyHost:$proxyPort")
         }
+        if (liveCapture) args += listOf("-t", "7200") // bounded two-hour live capture; user can cancel earlier.
         args += listOf(
             "-i", manifestUrl,
             "-map", "0:v?", "-map", "0:a?",
