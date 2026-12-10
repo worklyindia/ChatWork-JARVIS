@@ -27,8 +27,8 @@ internal object PrismDashParser {
             setFeature("http://xml.org/sax/features/external-general-entities", false)
             setFeature("http://xml.org/sax/features/external-parameter-entities", false)
             setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+            runCatching { setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "") }
+            runCatching { setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "") }
         }
         val document = factory.newDocumentBuilder().parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
         val mpd = document.documentElement
@@ -71,8 +71,12 @@ internal object PrismDashParser {
 
         val segmentList = children(representation, "SegmentList").firstOrNull()
             ?: children(adaptation, "SegmentList").firstOrNull()
+            ?: children(period, "SegmentList").firstOrNull()
+            ?: children(mpd, "SegmentList").firstOrNull()
         val segmentTemplate = children(representation, "SegmentTemplate").firstOrNull()
             ?: children(adaptation, "SegmentTemplate").firstOrNull()
+            ?: children(period, "SegmentTemplate").firstOrNull()
+            ?: children(mpd, "SegmentTemplate").firstOrNull()
 
         val init: URI?
         val segments: List<URI>
@@ -118,6 +122,9 @@ internal object PrismDashParser {
                 }
             }
             else -> {
+                require(!resolvedBase.path.endsWith(".mpd", true)) {
+                    "DASH MPD has no SegmentList, SegmentTemplate, or media BaseURL."
+                }
                 init = null
                 segments = listOf(resolvedBase)
             }
