@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 /** In-app Prism-inspired download queue. All downloads stay inside ChatWork. */
 class JarvisPrismDownloadActivity : Activity() {
-    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true)
+    private data class Item(val id: String, val url: String, val name: String, val sha: String, val connections: Int, val speedLimitKbps: Long = 0L, val wifiOnly: Boolean = true, val downloadType: String = "file")
     private val items = mutableListOf<Item>()
     private val speedSamples = mutableMapOf<String, Pair<Long, Long>>()
     private val executor = Executors.newSingleThreadExecutor()
@@ -57,6 +57,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var speedLimitInput: EditText
     private lateinit var wifiOnlyInput: CheckBox
     private lateinit var destinationLabel: TextView
+    private lateinit var videoToolsStatus: TextView
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,7 +111,13 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(destinationLabel)
         body.addView(button("Choose Download Folder") { openDestinationPicker() }, buttonParams())
         body.addView(button("Use Default Downloads Folder") { clearDestination() }, buttonParams())
-        body.addView(button("Start Download") { addDownload() }, buttonParams())
+        body.addView(button("Start Download") { addDownload("file") }, buttonParams())
+        body.addView(label("VIDEO / AUDIO DOWNLOADS", 11, secondary, true).apply { setPadding(0, dp(16), 0, 0) })
+        videoToolsStatus = label("Video downloads use yt-dlp and FFmpeg inside ChatWork's Debian environment.", 11, secondary, false)
+        body.addView(videoToolsStatus)
+        body.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
+        body.addView(button("Download Video") { addDownload("video") }, buttonParams())
+        body.addView(button("Download MP3 Audio") { addDownload("audio") }, buttonParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
@@ -302,33 +309,99 @@ class JarvisPrismDownloadActivity : Activity() {
         }
     }
 
-    private fun addDownload() {
+    private fun addDownload() = addDownload("file")
+
+    private fun addDownload(downloadType: String) {
         val url = urlInput.text.toString().trim()
-        if (!PrismDownloadPolicy.isSupportedDownloadUrl(url)) {
-            Toast.makeText(this, "Enter a valid HTTP(S), FTP or FTPS URL.", Toast.LENGTH_LONG).show(); return
+        val valid = when {
+            url.startsWith("magnet:", true) -> downloadType == "file" && PrismDownloadPolicy.isSupportedTorrentUrl(url)
+            downloadType == "file" -> PrismDownloadPolicy.isSupportedDownloadUrl(url)
+            else -> PrismDownloadPolicy.isSupportedHttpUrl(url)
+        }
+        if (!valid) {
+            Toast.makeText(this, when (downloadType) {
+                "video", "audio" -> "Video and MP3 downloads need a valid HTTP or HTTPS page URL."
+                else -> "Enter a valid HTTP(S), FTP(S) or magnet URL."
+            }, Toast.LENGTH_LONG).show()
+            return
         }
         val sha = shaInput.text.toString().trim().lowercase()
         if (sha.isNotBlank() && !sha.matches(Regex("[a-f0-9]{64}"))) {
             Toast.makeText(this, "SHA-256 must be 64 hexadecimal characters.", Toast.LENGTH_LONG).show(); return
         }
-        val name = nameInput.text.toString().trim().ifBlank {
-            if (url.startsWith("magnet:", true)) "torrent-download.zip"
-            else url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" }
+        val defaultName = when (downloadType) {
+            "video" -> "video"
+            "audio" -> "audio"
+            else -> if (url.startsWith("magnet:", true)) "torrent-download.zip"
+                else url.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" }
         }
+        val name = nameInput.text.toString().trim().ifBlank { defaultName }
         val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: 8
         val speedLimit = speedLimitInput.text.toString().toLongOrNull() ?: 0L
         if (speedLimit < 0L || speedLimit > 102400L) {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
         }
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked)
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked, downloadType)
         items.add(0, item); saveItems(); enqueue(item); renderQueue()
         urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
+    }
+
+    private fun installVideoTools() {
+        val runner = JarvisLinuxCommandRunner(this)
+        if (!runner.isDebianInstalled()) {
+            AlertDialog.Builder(this)
+                .setTitle("Embedded Debian required")
+                .setMessage("Install Debian ARM64 from Download Models > CODING first. Then return here to install yt-dlp and FFmpeg.")
+                .setPositiveButton("Open Linux Environment") { _, _ ->
+                    startActivity(Intent(this, JarvisLinuxEnvironmentActivity::class.java))
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        videoToolsStatus.text = "Installing yt-dlp and FFmpeg inside ChatWork…"
+        executor.execute {
+            val output = StringBuilder()
+            val result = runCatching {
+                runner.installPrismVideoTools(onOutput = { chunk ->
+                    synchronized(output) {
+                        output.append(chunk)
+                        if (output.length > 1800) output.delete(0, output.length - 1200)
+                    }
+                    runOnUiThread {
+                        if (!isFinishing) videoToolsStatus.text = "Installing video tools… " + output.toString().takeLast(160)
+                    }
+                })
+                check(runner.arePrismVideoToolsInstalled()) { "yt-dlp and FFmpeg installation could not be verified." }
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                if (result.isSuccess) {
+                    videoToolsStatus.text = "Ready · yt-dlp and FFmpeg installed in ChatWork Debian."
+                    Toast.makeText(this, "Video tools installed and verified.", Toast.LENGTH_LONG).show()
+                } else {
+                    videoToolsStatus.text = result.exceptionOrNull()?.message ?: "Video tool installation failed."
+                    Toast.makeText(this, videoToolsStatus.text, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun enqueue(item: Item) {
         val isTorrent = item.url.startsWith("magnet:", true)
         val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
+        val isVideo = item.downloadType == "video" || item.downloadType == "audio"
         val data = when {
+            isVideo -> Data.Builder()
+                .putString(PrismVideoDownloadWorker.KEY_ID, item.id)
+                .putString(PrismVideoDownloadWorker.KEY_URL, item.url)
+                .putString(PrismVideoDownloadWorker.KEY_NAME, item.name)
+                .putString(PrismVideoDownloadWorker.KEY_SHA256, item.sha)
+                .putBoolean(PrismVideoDownloadWorker.KEY_AUDIO_ONLY, item.downloadType == "audio")
+                .putInt(PrismVideoDownloadWorker.KEY_CONNECTIONS, item.connections)
+                .putLong(PrismVideoDownloadWorker.KEY_SPEED_LIMIT_KBPS, item.speedLimitKbps)
+                .putString(PrismVideoDownloadWorker.KEY_DESTINATION_TREE_URI, prefs.getString("destination_tree_uri", ""))
+                .build()
             isTorrent -> Data.Builder()
                 .putString(PrismTorrentDownloadWorker.KEY_ID, item.id)
                 .putString(PrismTorrentDownloadWorker.KEY_URL, item.url)
@@ -357,6 +430,8 @@ class JarvisPrismDownloadActivity : Activity() {
             if (item.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         ).build()
         val request = when {
+            isVideo -> OneTimeWorkRequestBuilder<PrismVideoDownloadWorker>()
+                .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
             isTorrent -> OneTimeWorkRequestBuilder<PrismTorrentDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).addTag("chatwork_prism_download").build()
             isFtp -> OneTimeWorkRequestBuilder<PrismFtpDownloadWorker>()
@@ -435,7 +510,11 @@ class JarvisPrismDownloadActivity : Activity() {
                 }
             }
             card.addView(label(item.name, 15, primary, true))
-            card.addView(label(item.url, 11, secondary, false))
+            card.addView(label(when (item.downloadType) {
+                "video" -> "Video · " + item.url
+                "audio" -> "MP3 audio · " + item.url
+                else -> item.url
+            }, 11, secondary, false))
             if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
             card.addView(label(if (item.wifiOnly) "Unmetered network only" else "Wi-Fi + mobile data", 11, secondary, false))
             val state = when (info?.state) {
@@ -505,19 +584,20 @@ class JarvisPrismDownloadActivity : Activity() {
             )
             File(folder, item.id + ".part").delete()
             listOf(".segments", ".ftp", ".hls", ".dash").forEach { File(folder, item.id + it).delete() }
+            runCatching { JarvisLinuxCommandRunner(this).deletePrismVideoArtifacts(item.id) }
         }
     }
 
     private fun loadItems() {
         items.clear()
         items.addAll(database.loadAll().map { row ->
-            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly)
+            Item(row.id, row.url, row.name, row.sha256, row.connections, row.speedLimitKbps, row.wifiOnly, row.downloadType)
         })
     }
 
     private fun saveItems() {
         database.replaceAll(items.map { item ->
-            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly)
+            PrismDownloadRecord(item.id, item.url, item.name, item.sha, item.connections, item.speedLimitKbps, item.wifiOnly, item.downloadType)
         })
     }
 
