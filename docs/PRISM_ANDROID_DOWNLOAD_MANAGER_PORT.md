@@ -72,7 +72,7 @@ Implemented in the current draft PR:
 - Completed content downloads expose Open and Share actions through Android content URIs.
 - Video/audio extraction via yt-dlp and FFmpeg inside the optional Debian runtime, with selectable maximum video quality (Best/2160p/1440p/1080p/720p/480p/360p), MP3 conversion, subtitle language filters, optional subtitle embedding, and playlist ZIP export that includes downloaded media plus requested subtitle sidecars.
 - Magnet links and direct HTTP(S) .torrent files via aria2 inside the optional Debian runtime; completed multi-file torrents are exported as ZIP archives, with a configurable 1–32 peer cap.
-- Opt-in daily 30-day retention worker (off by default); records completion time in a dedicated SQLite table independent of WorkManager history, removes only the completed queue row after 30 days, and leaves the downloaded file untouched. Per-item Keep in list prevents automatic removal.
+- Opt-in daily 30-day retention worker (off by default); records completion time in a dedicated SQLite table independent of WorkManager history, deletes the exact saved MediaStore/SAF content URI after 30 days when Android's provider confirms deletion, then removes the queue row; unsupported file-path destinations are retained. Per-item Keep in list prevents automatic removal.
 
 Not yet implemented:
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.

@@ -25,7 +25,7 @@ internal data class PrismDownloadRecord(
 
 /** Durable SQLite metadata store for the in-app download queue. */
 internal class PrismDownloadDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 7) {
+    SQLiteOpenHelper(context.applicationContext, "chatwork_prism_downloads.db", null, 8) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -49,7 +49,7 @@ internal class PrismDownloadDatabase(context: Context) :
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL, location TEXT NOT NULL DEFAULT '')")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -72,7 +72,9 @@ internal class PrismDownloadDatabase(context: Context) :
             db.execSQL("ALTER TABLE downloads ADD COLUMN keep_in_list INTEGER NOT NULL DEFAULT 0")
         }
         if (oldVersion < 7) {
-            db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE download_completions (id TEXT PRIMARY KEY NOT NULL, completed_at INTEGER NOT NULL, location TEXT NOT NULL DEFAULT '')")
+        } else if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE download_completions ADD COLUMN location TEXT NOT NULL DEFAULT ''")
         }
     }
 
@@ -95,14 +97,22 @@ internal class PrismDownloadDatabase(context: Context) :
         return rows
     }
 
-    fun markCompleted(id: String, completedAtMillis: Long) {
-        val values = ContentValues().apply { put("id", id); put("completed_at", completedAtMillis.coerceAtLeast(1L)) }
+    fun markCompleted(id: String, completedAtMillis: Long, location: String) {
+        val values = ContentValues().apply {
+            put("id", id)
+            put("completed_at", completedAtMillis.coerceAtLeast(1L))
+            put("location", location)
+        }
         writableDatabase.insertWithOnConflict("download_completions", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun completedAt(id: String): Long? =
-        readableDatabase.query("download_completions", arrayOf("completed_at"), "id = ?", arrayOf(id), null, null, null)
-            .use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    fun completedDownload(id: String): Pair<Long, String>? =
+        readableDatabase.query(
+            "download_completions", arrayOf("completed_at", "location"), "id = ?", arrayOf(id),
+            null, null, null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) to cursor.getString(1) else null
+        }
 
     fun delete(id: String) {
         writableDatabase.delete("downloads", "id = ?", arrayOf(id))
