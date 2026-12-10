@@ -92,7 +92,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                         segmented(url, part, checkpoints, probe, connections, active, throttle)
                     } catch (t: Throwable) {
                         val message = generateSequence(t) { it.cause }.mapNotNull { it.message }.joinToString(" ")
-                        if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range")) {
+                        if (message.contains("did not honor byte ranges") || message.contains("Invalid Content-Range") ||
+                            message.contains("refused parallel connections")) {
                             part.delete(); checkpoints.delete()
                             sequential(url, part, probe, active, throttle)
                         } else throw t
@@ -312,11 +313,11 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             connection.readTimeout = 60000
             val status = connection.responseCode
             if (PrismDownloadPolicy.isTransientHttpStatus(status)) {
-                throw java.io.IOException("Temporary HLS segment HTTP $status")
+                throw java.io.IOException("Temporary media segment HTTP $status")
             }
-            check(status == HttpURLConnection.HTTP_OK) { "HLS segment returned HTTP $status." }
+            check(status == HttpURLConnection.HTTP_OK) { "Media segment returned HTTP $status." }
             val declared = connection.getHeaderFieldLong("Content-Length", -1L)
-            check(declared <= MAX_HLS_SEGMENT_BYTES) { "HLS segment exceeds the 2 GB safety limit." }
+            check(declared <= MAX_HLS_SEGMENT_BYTES) { "Media segment exceeds the 2 GB safety limit." }
             var countWritten = 0L
             FileOutputStream(part, append).buffered(128 * 1024).use { output ->
                 connection.inputStream.use { input ->
@@ -329,7 +330,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                         countWritten += count
                         check(countWritten <= MAX_HLS_SEGMENT_BYTES &&
                             alreadyWritten + countWritten <= MAX_HLS_TOTAL_BYTES) {
-                            "HLS download exceeds the configured safety limit."
+                            "Media download exceeds the configured safety limit."
                         }
                         output.write(buffer, 0, count)
                     }
@@ -444,6 +445,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 active.add(c)
                 try {
                     val responseCode = c.responseCode
+                    if (responseCode == 403 || responseCode == 429 || responseCode == 503) {
+                        throw java.io.IOException("Server refused parallel connections (HTTP $responseCode).")
+                    }
                     if (PrismDownloadPolicy.isTransientHttpStatus(responseCode)) {
                         throw java.io.IOException("Temporary HTTP $responseCode")
                     }
