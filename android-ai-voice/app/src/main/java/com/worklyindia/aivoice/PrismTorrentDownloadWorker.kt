@@ -16,6 +16,10 @@ import java.io.File
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.util.Locale
+import java.util.UUID
+import java.security.SecureRandom
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /** Magnet downloads powered by aria2 inside ChatWork's existing app-private Debian runtime. */
@@ -49,28 +53,13 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         val relativeZip = "prism-torrents/$id.zip"
         val workspaceDir = "/root/chatwork-workspace/$relativeDir"
         val workspaceZip = "/root/chatwork-workspace/$relativeZip"
+        var rpcClient: PrismAria2RpcClient? = null
         return try {
             ensureChannel()
             setForegroundAsync(ForegroundInfo(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
             val mkdir = runner.execute(listOf("mkdir", "-p", workspaceDir), approved = true)
             check(commandSucceeded(mkdir)) { commandError(mkdir, "Could not prepare the torrent workspace.") }
-            val output = StringBuilder()
             val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
-            val ariaArguments = mutableListOf(
-                    "aria2c",
-                    "--follow-torrent=true",
-                    "--seed-time=0",
-                    "--bt-stop-timeout=60",
-                    "--summary-interval=1",
-                    "--console-log-level=notice",
-                    "--file-allocation=none",
-                    "--max-tries=8",
-                    "--retry-wait=5",
-                    "--connect-timeout=30",
-                    "--timeout=60",
-                    "--bt-max-peers=$maxPeers",
-                    "--dir=$workspaceDir"
-                )
             val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
             val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
             val proxyType = inputData.getString(KEY_PROXY_TYPE).orEmpty().lowercase().ifBlank { "http" }
@@ -79,46 +68,97 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                 require(proxyPort in 1..65535 && proxyHost.matches(Regex("[A-Za-z0-9.:-]{1,253}"))) {
                     "Proxy host or port is invalid."
                 }
-                val scheme = if (proxyType == "socks5") "socks5" else "http"
-                ariaArguments += "--all-proxy=$scheme://$proxyHost:$proxyPort"
-                val credentials = PrismProxyCredentialVault.read(applicationContext)
-                if (credentials != null) {
-                    if (credentials.username.isNotBlank()) ariaArguments += "--all-proxy-user=${credentials.username}"
-                    if (credentials.password.isNotBlank()) ariaArguments += "--all-proxy-passwd=${credentials.password}"
-                }
             } else require(proxyPort == 0) { "Enter both proxy host and port, or clear both." }
-            if (speedLimitKbps > 0L) ariaArguments += "--max-overall-download-limit=" + speedLimitKbps + "K"
             val fileSelection = inputData.getString(KEY_FILE_SELECTION).orEmpty().trim()
             if (!PrismDownloadPolicy.isValidTorrentFileSelection(fileSelection)) {
                 throw IllegalArgumentException("Torrent file selection is invalid. Use indexes such as 1,3-5.")
             }
-            if (fileSelection.isNotEmpty()) ariaArguments += "--select-file=$fileSelection"
-            val extraTrackers = inputData.getStringArray(KEY_EXTRA_TRACKERS).orEmpty()
-            PrismDownloadPolicy.normalizeTorrentTrackers(extraTrackers.joinToString("\n"))
-                .forEach { ariaArguments += "--bt-tracker=$it" }
-            ariaArguments += magnet
-            val download = runner.execute(
-                ariaArguments,
-                approved = true,
-                cancellation = JarvisAgentCancellation { isStopped },
-                onOutput = { chunk ->
-                    synchronized(output) {
-                        output.append(chunk)
-                        if (output.length > 16000) output.delete(0, output.length - 12000)
-                        val snapshot = output.toString()
-                        val progress = parseProgress(snapshot)
-                        val telemetry = PrismTorrentTelemetry.parse(snapshot)
-                        if (progress != null || telemetry.isNotEmpty()) {
-                            val (done, total) = progress ?: (0L to 0L)
-                            val data = Data.Builder().putLong("downloaded", done).putLong("total", total)
-                            telemetry.forEach { (key, value) -> data.putLong(key, value) }
-                            setProgressAsync(data.build())
-                            if (progress != null) getNotificationManager().notify(notificationId, notification(name, done, total))
-                        }
-                    }
-                }
+            val extraTrackers = PrismDownloadPolicy.normalizeTorrentTrackers(
+                inputData.getStringArray(KEY_EXTRA_TRACKERS).orEmpty().joinToString("\n")
             )
-            check(commandSucceeded(download)) { commandError(download, "aria2 could not complete the magnet download.") }
+            val rpcPort = 42000 + SecureRandom().nextInt(18000)
+            val rpcSecret = UUID.randomUUID().toString().replace("-", "")
+            val daemonArgs = listOf(
+                "aria2c", "--no-conf=true", "--enable-rpc=true", "--rpc-listen-all=false",
+                "--rpc-listen-port=$rpcPort", "--rpc-secret=$rpcSecret", "--daemon=true",
+                "--console-log-level=warn", "--summary-interval=0", "--seed-time=0",
+                "--dir=$workspaceDir"
+            )
+            val daemonStart = runner.execute(daemonArgs, approved = true)
+            check(commandSucceeded(daemonStart)) {
+                commandError(daemonStart, "Could not start the private aria2 diagnostics service.")
+            }
+            rpcClient = PrismAria2RpcClient(rpcPort, rpcSecret)
+            rpcClient!!.waitUntilReady()
+            val options = JSONObject()
+                .put("dir", workspaceDir)
+                .put("follow-torrent", "true")
+                .put("seed-time", "0")
+                .put("bt-stop-timeout", "60")
+                .put("file-allocation", "none")
+                .put("max-tries", "8")
+                .put("retry-wait", "5")
+                .put("connect-timeout", "30")
+                .put("timeout", "60")
+                .put("bt-max-peers", maxPeers.toString())
+            if (fileSelection.isNotEmpty()) options.put("select-file", fileSelection)
+            if (extraTrackers.isNotEmpty()) options.put("bt-tracker", extraTrackers.joinToString(","))
+            if (speedLimitKbps > 0L) options.put("max-overall-download-limit", speedLimitKbps.toString() + "K")
+            if (proxyHost.isNotBlank()) {
+                options.put("all-proxy", (if (proxyType == "socks5") "socks5" else "http") + "://$proxyHost:$proxyPort")
+                val credentials = PrismProxyCredentialVault.read(applicationContext)
+                if (credentials != null) {
+                    if (credentials.username.isNotBlank()) options.put("all-proxy-user", credentials.username)
+                    if (credentials.password.isNotBlank()) options.put("all-proxy-passwd", credentials.password)
+                }
+            }
+            var gid = rpcClient!!.addUri(magnet, options)
+            val deadline = System.currentTimeMillis() + TimeUnit.HOURS.toMillis(24)
+            while (true) {
+                check(!isStopped) { "Torrent download cancelled." }
+                check(System.currentTimeMillis() < deadline) { "Torrent download exceeded the 24-hour worker limit." }
+                val status = rpcClient!!.tellStatus(gid)
+                val state = status.optString("status")
+                val followedBy = status.optJSONArray("followedBy")
+                if (state == "complete" && followedBy != null && followedBy.length() > 0) {
+                    gid = followedBy.optString(0).ifBlank { gid }
+                    continue
+                }
+                if (state == "error" || state == "removed") {
+                    throw IllegalStateException(status.optString("errorMessage").ifBlank { "aria2 torrent failed: $state" })
+                }
+                val done = status.optString("completedLength").toLongOrNull() ?: 0L
+                val total = status.optString("totalLength").toLongOrNull() ?: 0L
+                val down = status.optString("downloadSpeed").toLongOrNull() ?: 0L
+                val up = status.optString("uploadSpeed").toLongOrNull() ?: 0L
+                val connections = status.optString("connections").toLongOrNull() ?: 0L
+                val seeders = status.optString("numSeeders").toLongOrNull() ?: 0L
+                val bitfield = status.optString("bitfield").take(8192)
+                val peers = runCatching { rpcClient!!.getPeers(gid) }.getOrDefault(JSONArray())
+                val peerDetails = JSONArray()
+                for (index in 0 until minOf(peers.length(), 32)) {
+                    val peer = peers.optJSONObject(index) ?: continue
+                    peerDetails.put(JSONObject()
+                        .put("ip", peer.optString("ip"))
+                        .put("port", peer.optString("port"))
+                        .put("download", peer.optString("downloadSpeed"))
+                        .put("upload", peer.optString("uploadSpeed"))
+                        .put("seeder", peer.optString("seeder"))
+                        .put("bitfield", peer.optString("bitfield").take(256)))
+                }
+                setProgressAsync(Data.Builder()
+                    .putLong("downloaded", done).putLong("total", total)
+                    .putLong("torrent_peers", connections).putLong("torrent_seeders", seeders)
+                    .putLong("torrent_download_speed", down).putLong("torrent_upload_speed", up)
+                    .putString("torrent_piece_bitfield", bitfield)
+                    .putString("torrent_peer_details", peerDetails.toString())
+                    .build())
+                if (total > 0L) getNotificationManager().notify(notificationId, notification(name, done, total))
+                if (state == "complete") break
+                Thread.sleep(1000L)
+            }
+            rpcClient!!.forceShutdown()
+            rpcClient = null
             check(!isStopped) { "Torrent download cancelled." }
             runner.deleteWorkspacePath(relativeZip)
             val archive = runner.execute(
@@ -151,6 +191,8 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).putLong("completed_at", completedAt).build())
         } catch (failure: Throwable) {
             Result.failure(Data.Builder().putString("error", failure.message ?: "Torrent download failed.").build())
+        } finally {
+            runCatching { rpcClient?.forceShutdown() }
         }
     }
 
