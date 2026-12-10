@@ -36,6 +36,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
         )
         val audioOnly = inputData.getBoolean(KEY_AUDIO_ONLY, false)
+        val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
+        val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
         val expectedSha = inputData.getString(KEY_SHA256).orEmpty().lowercase()
         if (expectedSha.isNotBlank() && !expectedSha.matches(Regex("[a-f0-9]{64}"))) return Result.failure(
             Data.Builder().putString("error", "SHA-256 must be 64 hexadecimal characters.").build()
@@ -64,8 +66,13 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 "yt-dlp", "--no-playlist", "--newline", "--no-warnings", "--no-overwrites",
                 "--progress-template",
                 "download:__CW_PRISM__%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
-                "--output", outputTemplate
+                "--output", outputTemplate,
+                "--concurrent-fragments", connections.toString(),
+                "--socket-timeout", "30",
+                "--retries", "10",
+                "--fragment-retries", "10"
             )
+            if (speedLimitKbps > 0L) args += listOf("--limit-rate", "${speedLimitKbps}K")
             if (audioOnly) {
                 args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0")
             } else {
@@ -111,13 +118,14 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 return Result.failure(Data.Builder().putString("error", "SHA-256 verification failed.").build())
             }
             val finalName = source.name.substringAfter("$outputPrefix.").let { "$outputStem.$it" }
+            val finalBytes = source.length()
             val destination = File(
                 applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: File(applicationContext.filesDir, "downloads"),
                 "ChatWork/$finalName"
             )
             val location = publish(source, finalName, destination, inputData.getString(KEY_DESTINATION_TREE_URI))
-            reportProgress(source.length(), source.length(), startedAt)
-            Result.success(Data.Builder().putString("location", location).putLong("bytes", source.length()).build())
+            reportProgress(finalBytes, finalBytes, startedAt)
+            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
         } catch (failure: Throwable) {
             if (isStopped || failure is InterruptedException) Result.retry()
             else Result.failure(Data.Builder().putString("error", failure.message ?: "Video download failed.").build())
@@ -244,6 +252,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         const val KEY_NAME = "video_download_name"
         const val KEY_SHA256 = "video_download_sha256"
         const val KEY_AUDIO_ONLY = "video_download_audio_only"
+        const val KEY_CONNECTIONS = "video_download_connections"
+        const val KEY_SPEED_LIMIT_KBPS = "video_download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "video_download_destination_tree_uri"
     }
 }
