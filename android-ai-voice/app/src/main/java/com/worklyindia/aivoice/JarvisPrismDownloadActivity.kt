@@ -86,9 +86,30 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(list)
         body.addView(label("Choose a save folder or keep the default Android Downloads/ChatWork location. Range-capable servers use up to 32 connections; downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
         setContentView(root)
+        consumeSharedLink(intent)
         loadItems()
         renderQueue()
         handler.post(poll)
+    }
+
+    private fun consumeSharedLink(source: Intent?) {
+        val sharedText = when (source?.action) {
+            Intent.ACTION_SEND -> source.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> source.dataString
+            else -> null
+        }.orEmpty()
+        val candidate = Regex("""https?://[^\\s<>"']+""", RegexOption.IGNORE_CASE)
+            .find(sharedText)?.value?.trimEnd('.', ',', ';', ')', ']', '}')
+        if (candidate != null && PrismDownloadPolicy.isSupportedHttpUrl(candidate)) {
+            urlInput.setText(candidate)
+            Toast.makeText(this, "Link received. Review it, then tap Start Download.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeSharedLink(intent)
     }
 
     private fun addDownload() {
