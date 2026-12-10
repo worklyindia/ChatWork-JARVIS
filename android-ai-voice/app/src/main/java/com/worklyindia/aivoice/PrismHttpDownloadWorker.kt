@@ -109,8 +109,9 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val count = ranges.size
         val done = Properties()
         if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
-        val hasCompletedSegments = (0 until count).any { done.getProperty(it.toString()) == "done" }
-        if (hasCompletedSegments && (probe.validator.isBlank() || done.getProperty("validator") != probe.validator)) {
+        val hasSavedState = checkpoint.isFile && checkpoint.length() > 0L
+        if (hasSavedState && (probe.validator.isBlank() || done.getProperty("validator") != probe.validator)) {
+            // Never combine bytes from two different server representations.
             part.delete(); checkpoint.delete(); done.clear()
         }
         if (probe.validator.isNotBlank()) done.setProperty("validator", probe.validator)
@@ -164,7 +165,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
 
     private fun sequential(url: URL, part: File, probe: Probe, active: MutableSet<HttpURLConnection>) {
         var offset = if (part.isFile) part.length() else 0L
-        if (offset > 0L && probe.validator.isBlank()) { part.delete(); offset = 0L }
+        val saved = Properties()
+        if (checkpointFile(part).isFile) runCatching { checkpointFile(part).inputStream().use { saved.load(it) } }
+        if (offset > 0L && (probe.validator.isBlank() || saved.getProperty("validator") != probe.validator)) {
+            part.delete(); checkpointFile(part).delete(); offset = 0L
+        }
+        if (probe.validator.isNotBlank()) {
+            saved.setProperty("validator", probe.validator)
+            checkpointFile(part).outputStream().use { saved.store(it, "ChatWork resume validator") }
+        }
         val c = url.openConnection() as HttpURLConnection
         active.add(c)
         try {
@@ -216,6 +225,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         } finally { active.remove(c); c.disconnect() }
     }
 
+
+    private fun checkpointFile(part: File): File = File(part.parentFile, part.nameWithoutExtension + ".segments")
 
     private fun publishToDownloads(part: File, name: String, fallback: File): String {
         if (Build.VERSION.SDK_INT >= 29) {
