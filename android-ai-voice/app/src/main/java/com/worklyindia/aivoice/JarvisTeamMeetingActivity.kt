@@ -261,7 +261,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished && supertonicSpeaker.isIdle) {
                         assistantAudioActive = false
                         resumeMeetingMic?.invoke()
                     }
