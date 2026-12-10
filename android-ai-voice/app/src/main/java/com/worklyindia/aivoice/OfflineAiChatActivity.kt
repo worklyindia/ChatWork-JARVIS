@@ -67,12 +67,19 @@ import com.airbnb.lottie.LottieDrawable
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class OfflineAiChatActivity : ComponentActivity() {
     private var composeDraft by mutableStateOf("")
     private var chatHasMessages by mutableStateOf(false)
+    private var aiReplyRunning by mutableStateOf(false)
+    @Volatile private var activeCodingStopSignal: AtomicBoolean? = null
+    @Volatile private var activeReplyStopSignal: AtomicBoolean? = null
+    @Volatile private var activeReplyThread: Thread? = null
     private var composeVoiceRecording by mutableStateOf(false)
     private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -92,6 +99,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     )
     private lateinit var chatMessages: LinearLayout
     private var thinkingBubble: TextView? = null
+    @Volatile private var codingOutputCard: TextView? = null
     private var thinkingAvatar: LottieAnimationView? = null
     private var thinkingAnimator: ValueAnimator? = null
     private var replyTts: TextToSpeech? = null
@@ -134,11 +142,16 @@ class OfflineAiChatActivity : ComponentActivity() {
         continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         thinkMode = getSharedPreferences("jarvis_chat_preferences", MODE_PRIVATE).getBoolean("think_mode", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
-        // Restore the saved on-device conversation into the visible chat before the user types.
+        // Keep completed replies at the bottom; restore the active task timeline after
+        // older turns only when the app process ended during an unfinished task.
+        val hasInterruptedCodingTask = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+            .getString("active_task_prompt", "").orEmpty().isNotBlank()
+        if (!hasInterruptedCodingTask) restoreDeveloperAgentHistory()
         JarvisConversationMemory.recentTurns(this, 100).forEach { turn ->
             addMessage(turn.user, true)
             addMessage(turn.assistant, false)
         }
+        if (hasInterruptedCodingTask) restoreDeveloperAgentHistory()
         if (chatMessages.childCount > 0) {
             chatHasMessages = true
             chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
@@ -302,7 +315,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             contentDescription = "Send message"
             setOnClickListener {
                 ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
-                sendPrompt()
+                if (aiReplyRunning) stopCurrentAiWork() else sendPrompt()
             }
         }
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
@@ -433,6 +446,16 @@ class OfflineAiChatActivity : ComponentActivity() {
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
+                    if (aiReplyRunning) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+                                .size(54.dp).background(Color(0xFFD94A43), RoundedCornerShape(50))
+                                .clickable { stopCurrentAiWork() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("■", color = Color.White, fontSize = 20.sp)
+                        }
+                    }
                 }
             }
 
@@ -610,7 +633,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     bitmap.recycle()
                 }
                 check(extracted.isNotBlank()) { "No readable text was found in this photo. Try a clearer image with visible text." }
-                val context = "Attached photo: $name\\nText recognized locally from the photo:\\n$extracted".take(10000)
+                val context = "Attached photo: $name\nText recognized locally from the photo:\n$extracted".take(10000)
                 getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit()
                     .putString("pending_file_context", context).apply()
                 runOnUiThread {
@@ -803,6 +826,203 @@ class OfflineAiChatActivity : ComponentActivity() {
         runOnUiThread { if (!isFinishing) status.text = message }
     }
 
+    private fun isCodingTaskPrompt(prompt: String): Boolean {
+        val text = prompt.lowercase(Locale.ROOT)
+        val hasBuildVerb = Regex("\\b(create|build|develop|make|write|code|implement|generate|बनाओ|बनाना|બનાવો|બનાવ)\\b").containsMatchIn(text)
+        val hasSoftwareTarget = Regex("\\b(app|application|website|web site|web app|software|program|project|android|apk|desktop|frontend|backend|api)\\b").containsMatchIn(text)
+        return (hasBuildVerb && hasSoftwareTarget) ||
+            text.contains("app bana") || text.contains("website bana") ||
+            text.contains("software bana") || text.contains("android app")
+    }
+
+    private fun runCodingTaskInChat(request: String, cancellation: JarvisAgentCancellation): String {
+        codingOutputCard = null
+        val runner = JarvisLinuxCommandRunner(applicationContext)
+        if (!runner.isDebianInstalled()) {
+            return "Developer Agent ready hai, lekin Debian Linux environment abhi install nahi hai. Download Models → CODING mein Download Linux Environment ek baar install karein. Uske baad isi AI Chat mein task dobara bhejein."
+        }
+        if (JarvisApiStore.entries(applicationContext).isEmpty()) {
+            return "Developer Agent ko planning ke liye configured cloud AI provider chahiye. JARVIS AI API Manager mein provider configure karke dobara try karein."
+        }
+        val report = JarvisLinuxCodingAgent(
+            context = applicationContext,
+            confirmation = object : JarvisConfirmationGate {
+                // The user explicitly enabled unattended coding: never interrupt the task
+                // with per-action approval dialogs. Workspace and package policies still apply.
+                override fun isConfirmed(action: JarvisPlannedAction): Boolean = true
+            },
+            onProgress = { line -> runOnUiThread { if (!isFinishing) addDeveloperAgentEvent(line) } },
+            onOutput = { line -> runOnUiThread { if (!isFinishing) appendDeveloperTerminalOutput(line) } }
+        ).run(request, cancellation = cancellation)
+        return buildString {
+            append("Developer Agent · ")
+            append(report.outcome.name)
+            append("\nVerified actions: ")
+            append(report.completedActions)
+            append("\n\n")
+            append(report.detail)
+            if (report.outcome != JarvisAgentOutcome.COMPLETED) {
+                append("\n\nTask is not marked complete because the required verification did not pass.")
+            }
+        }
+    }
+
+
+    private fun restoreDeveloperAgentHistory() {
+        val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+        val interruptedPrompt = prefs.getString("active_task_prompt", "").orEmpty()
+        if (interruptedPrompt.isNotBlank()) {
+            addMessage(interruptedPrompt, true)
+            addMessage(
+                "Developer Agent progress restored from local history. The previous app process ended before this task could be confirmed complete; review the saved steps before starting it again.",
+                fromUser = false,
+                showAssistantActions = false
+            )
+        }
+        prefs.getString("events", "").orEmpty().lineSequence()
+            .filter { it.isNotBlank() }.toList().takeLast(120)
+            .forEach { event -> addDeveloperAgentEvent(event, persist = false) }
+        val terminal = prefs.getString("terminal", "").orEmpty()
+        if (terminal.isNotBlank()) appendDeveloperTerminalOutput(terminal, persist = false)
+    }
+
+    /** Render Developer Agent activity as a persistent, card-free timeline in the chat. */
+    private fun addDeveloperAgentEvent(detail: String, persist: Boolean = true) {
+        val value = detail.trim().take(900)
+        if (value.isBlank()) return
+        if (persist) {
+            val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+            val previous = prefs.getString("events", "").orEmpty()
+            prefs.edit().putString("events", (previous + "\n" + value).takeLast(18_000)).apply()
+        }
+        val title = when {
+            value.startsWith("Task started") -> "Planning"
+            value.startsWith("Next coding step") || value.startsWith("Action ready") -> "Next step"
+            value.startsWith("Running") -> "Working"
+            value.startsWith("Verifying") -> "Checking"
+            value.startsWith("Verified") || value.contains("verification gates passed") -> "Verified"
+            value.startsWith("Recovery") -> "Recovering"
+            else -> "Agent"
+        }
+        val tint = when (title) {
+            "Verified" -> 0xFF2E9D68.toInt()
+            "Recovering" -> 0xFFD18A32.toInt()
+            "Checking" -> 0xFF5797D8.toInt()
+            else -> accent
+        }
+        val displayText = when {
+            value.startsWith("Task started") -> "Main aapka task analyze karke step-by-step plan bana raha hoon."
+            value.startsWith("Next coding step:") -> "Agla kaam: " + value.substringAfter("Next coding step:").trim()
+            value.startsWith("Action ready") -> "Next action tayyar hai: " + value.substringAfter("·").trim()
+            value.startsWith("Running") -> "Ab execute kar raha hoon: " + value.substringAfter("·").trim()
+            value.startsWith("Verifying") -> "Ab changes aur output verify kar raha hoon: " + value.substringAfter("·").trim()
+            value.startsWith("Verified") -> "Step verify ho gaya: " + value.substringAfter("·").trim()
+            value.startsWith("Recovery") -> "Issue mila; main safe recovery aur retry kar raha hoon."
+            value.contains("verification gates passed") -> "Final checks pass ho gaye. Task result prepare kar raha hoon."
+            else -> value
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(dp(4), dp(7), dp(18), dp(7))
+        }
+        row.addView(TextView(this).apply {
+            text = "●"
+            textSize = 12f
+            setTextColor(tint)
+            setPadding(0, dp(2), dp(9), 0)
+        }, LinearLayout.LayoutParams(dp(20), -2))
+        row.addView(TextView(this).apply {
+            text = value
+            textSize = 13f
+            setTextColor(primaryText)
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setTextIsSelectable(true)
+            contentDescription = "Developer Agent $title: $displayText"
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        row.alpha = 0f
+        row.translationY = dp(5).toFloat()
+        row.animate().alpha(1f).translationY(0f).setDuration(190L).start()
+        keepThinkingAtBottom()
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Keep the animated Thinking indicator as the newest row while work is in progress. */
+    private fun keepThinkingAtBottom() {
+        val bubble = thinkingBubble ?: return
+        val row = bubble.parent?.parent as? View ?: return
+        val parent = row.parent as? ViewGroup ?: return
+        if (parent != null && parent === chatMessages && parent.indexOfChild(row) != parent.childCount - 1) {
+            parent.removeView(row)
+            parent.addView(row)
+        }
+    }
+
+    /** Stream terminal output inline without wrapping it in a separate card. */
+    private fun appendDeveloperTerminalOutput(chunk: String, persist: Boolean = true) {
+        if (chunk.isBlank()) return
+        if (persist) {
+            val prefs = getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+            val previous = prefs.getString("terminal", "").orEmpty()
+            prefs.edit().putString("terminal", (previous + chunk).takeLast(3_500)).apply()
+        }
+        val existingOutput = codingOutputCard
+        if (existingOutput == null || existingOutput.parent == null) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), dp(5), dp(12), dp(8))
+            }
+            row.addView(TextView(this).apply {
+                text = "Terminal"
+                textSize = 11f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                setTextColor(secondaryText)
+            })
+            val newOutput = TextView(this).apply {
+                textSize = 11f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(primaryText)
+                setPadding(0, dp(5), 0, 0)
+                maxLines = 18
+                setTextIsSelectable(true)
+            }
+            row.addView(newOutput, LinearLayout.LayoutParams(-1, -2))
+            chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+            row.alpha = 0f
+            row.animate().alpha(1f).setDuration(160L).start()
+            codingOutputCard = newOutput
+        }
+        val terminal = codingOutputCard ?: return
+        terminal.text = (terminal.text.toString() + chunk).takeLast(3_500)
+        keepThinkingAtBottom()
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun refreshSendStopButton() {
+        if (!::sendButton.isInitialized) return
+        val stopping = aiReplyRunning
+        sendButton.isEnabled = true
+        sendButton.alpha = 1f
+        sendButton.text = if (stopping) "■" else "↑"
+        sendButton.contentDescription = if (stopping) "Stop AI response" else "Send message"
+        sendButton.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(when {
+                stopping -> 0xFFD94B4B.toInt()
+                dark -> 0xFF050505.toInt()
+                else -> 0xFF171717.toInt()
+            })
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+        }
+    }
+
+    private fun stopCurrentAiWork() {
+        activeReplyStopSignal?.set(true)
+        activeCodingStopSignal?.set(true)
+        activeReplyThread?.interrupt()
+        status.text = "Stop requested · JARVIS is stopping safely and will not mark this task complete."
+    }
+
     private fun sendPrompt() {
         val prompt = promptInput.text?.toString()?.trim().orEmpty()
         if (prompt.isEmpty()) {
@@ -818,10 +1038,26 @@ class OfflineAiChatActivity : ComponentActivity() {
         composeDraft = ""
         chatHasMessages = true
         addMessage(prompt, true)
+        val codingTask = isCodingTaskPrompt(prompt)
+        val replyStopSignal = AtomicBoolean(false)
+        val codingStopSignal = if (codingTask) replyStopSignal else null
+        activeReplyStopSignal = replyStopSignal
+        activeCodingStopSignal = codingStopSignal
+        if (codingTask) {
+            getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                .edit().putString("active_task_prompt", prompt).apply()
+        }
+        aiReplyRunning = true
+        if (codingTask) {
+            addMessage(
+                "Main pehle aapka task plan karunga, phir files create/update, required tools aur tests run karke result verify karunga. Progress yahin live dikhegi.",
+                fromUser = false,
+                showAssistantActions = false
+            )
+        }
         thinkingBubble = addMessage("Thinking", false)
         startThinkingAnimation()
-        sendButton.isEnabled = false
-        sendButton.alpha = 0.55f
+        refreshSendStopButton()
         status.visibility = View.VISIBLE
         status.text = "JARVIS is thinking…"
         JarvisPersonalLearning.recordTurn(this, prompt)
@@ -871,6 +1107,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
         })
         worker.execute {
+            activeReplyThread = Thread.currentThread()
             val startedAt = SystemClock.elapsedRealtime()
             val screenContext = if (JarvisScreenInspectionIntent.isInspectionRequest(prompt)) {
                 statusOnUiThread("Inspecting your phone screen locally…")
@@ -893,6 +1130,14 @@ class OfflineAiChatActivity : ComponentActivity() {
                 screenContext.startsWith("LIVE SCREEN INSPECTION UNAVAILABLE:") ||
                 screenContext.startsWith("LIVE SCREEN INSPECTION FAILED:")
             val initialAnswer = when {
+                isCodingTaskPrompt(prompt) -> try {
+                    statusOnUiThread("Developer Agent is planning and executing your coding task…")
+                    runCodingTaskInChat(prompt, object : JarvisAgentCancellation {
+                        override fun isCancellationRequested(): Boolean = codingStopSignal?.get() == true
+                    })
+                } catch (error: Throwable) {
+                    "Developer Agent failed: " + (error.message ?: error.javaClass.simpleName)
+                }
                 screenInspectionUnavailable -> screenContext
                 screenContext.isNotBlank() -> try {
                     statusOnUiThread("Analyzing the captured screen on this phone…")
@@ -940,6 +1185,19 @@ class OfflineAiChatActivity : ComponentActivity() {
                     }
                 }
             }
+            if (Thread.currentThread().isInterrupted || replyStopSignal.get()) {
+                runOnUiThread {
+                    activeReplyThread = null
+                    activeReplyStopSignal = null
+                    activeCodingStopSignal = null
+                    aiReplyRunning = false
+                    refreshSendStopButton()
+                    if (!isFinishing) {
+                        status.text = "Task stopped · Current verified progress and saved history are preserved."
+                    }
+                }
+                return@execute
+            }
             val answer = if (JarvisSpeechText.isSuspiciouslyShortReply(prompt, initialAnswer)) {
                 statusOnUiThread("The AI reply looks incomplete. Retrying once…")
                 val retryPrompt = requestContextPrompt +
@@ -974,15 +1232,22 @@ class OfflineAiChatActivity : ComponentActivity() {
                         composerHint.text = if (thinkMode) "✦ Think harder enabled  ·  On-device AI" else "●  On-device AI  ·  Fast & private"
                     }
                 }
+                if (codingTask) {
+                    getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                        .edit().remove("active_task_prompt").apply()
+                }
                 replaceThinking(answer)
+                activeReplyThread = null
+                activeReplyStopSignal = null
+                activeCodingStopSignal = null
+                aiReplyRunning = false
+                refreshSendStopButton()
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.MESSAGE_RECEIVED)
                 } else {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
                 }
                 status.text = "Reply completed in ${elapsedSeconds}s"
-                sendButton.isEnabled = true
-                sendButton.alpha = 1f
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
@@ -1328,7 +1593,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         return languages.first { it.tag.startsWith(detected) }
     }
 
-    private fun addMessage(value: String, fromUser: Boolean): TextView {
+    private fun addMessage(value: String, fromUser: Boolean, showAssistantActions: Boolean = true): TextView {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (fromUser) Gravity.END else Gravity.START
@@ -1374,31 +1639,15 @@ class OfflineAiChatActivity : ComponentActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
-            val miniAnimation = LottieAnimationView(this).apply {
-                setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-                repeatCount = LottieDrawable.INFINITE
-                repeatMode = LottieDrawable.RESTART
-                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-                setPadding(0, 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginStart = dp(2)
-                    marginEnd = dp(5)
-                }
-                playAnimation()
-            }
-            thinkingAvatar = miniAnimation
-            thinkingLine.addView(miniAnimation)
-            // The Lottie artwork has transparent space inside its canvas. Lift only
-            // the visible "Thinking…" label slightly so its optical center aligns
-            // with the animated atom; keep the GIF's position and size unchanged.
+            thinkingAvatar = null
+            // Keep the Thinking row visually steady; only the text indicator animates.
             bubble.gravity = Gravity.CENTER_VERTICAL
-            bubble.translationY = -dp(7).toFloat()
+            bubble.translationY = 0f
             thinkingLine.addView(bubble, params)
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
             row.addView(bubble, params)
-            if (!fromUser) addAssistantActions(row, value)
+            if (!fromUser && showAssistantActions) addAssistantActions(row, value)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
         row.alpha = 0f
@@ -1579,55 +1828,17 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun startThinkingAnimation() {
         thinkingAnimator?.cancel()
         val bubble = thinkingBubble ?: return
-        val label = "Thinking..."
-        thinkingAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1850L
+        bubble.text = "Thinking..."
+        bubble.translationY = 0f
+        bubble.alpha = 1f
+        // Gentle fade only: fixed baseline, no vertical movement or bouncing.
+        thinkingAnimator = ValueAnimator.ofFloat(0.48f, 1f).apply {
+            duration = 900L
             repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.RESTART
+            repeatMode = ValueAnimator.REVERSE
             addUpdateListener { animator ->
                 if (thinkingBubble === bubble && !isFinishing) {
-                    val phase = animator.animatedValue as Float
-                    val styled = SpannableStringBuilder(label)
-
-                    // A moving cool-to-warm spectrum travels across the label;
-                    // the three dots pulse in sequence for a more expressive wait state.
-                    for (index in 0 until 8) {
-                        val hue = (190f + phase * 250f + index * 17f) % 360f
-                        val tint = android.graphics.Color.HSVToColor(255, floatArrayOf(hue, 0.72f, 1f))
-                        styled.setSpan(
-                            ForegroundColorSpan(tint),
-                            index,
-                            index + 1,
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                    }
-                    for (dot in 0..2) {
-                        val center = dot / 3f
-                        val distance = kotlin.math.abs(phase - center)
-                        val wrappedDistance = minOf(distance, 1f - distance)
-                        val intensity = (1f - wrappedDistance * 3f).coerceIn(0f, 1f)
-                        val hue = (185f + dot * 48f + phase * 90f) % 360f
-                        val tint = android.graphics.Color.HSVToColor(
-                            (150 + intensity * 105).toInt(),
-                            floatArrayOf(hue, 0.88f, 1f)
-                        )
-                        styled.setSpan(
-                            ForegroundColorSpan(tint),
-                            8 + dot,
-                            9 + dot,
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                        styled.setSpan(
-                            android.text.style.RelativeSizeSpan(1f + intensity * 0.24f),
-                            8 + dot,
-                            9 + dot,
-                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                    }
-                    bubble.text = styled
-                    val breathe = kotlin.math.sin(phase * 2.0 * Math.PI).toFloat()
-                    bubble.alpha = 0.92f + 0.08f * ((breathe + 1f) / 2f)
-                    bubble.translationY = -dp(7).toFloat() + breathe * dp(1).toFloat()
+                    bubble.alpha = animator.animatedValue as Float
                 }
             }
             start()
@@ -1652,7 +1863,14 @@ class OfflineAiChatActivity : ComponentActivity() {
             bubble.alpha = 0.72f
             bubble.animate().alpha(1f).setDuration(160L).start()
             val row = bubble.parent?.parent as? LinearLayout
-            if (row != null) addAssistantActions(row, answer)
+            if (row != null) {
+                addAssistantActions(row, answer)
+                val parent = row.parent as? ViewGroup
+                if (parent != null && parent === chatMessages) {
+                    parent.removeView(row)
+                    parent.addView(row)
+                }
+            }
         } else addMessage(answer, false)
         thinkingBubble = null
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }

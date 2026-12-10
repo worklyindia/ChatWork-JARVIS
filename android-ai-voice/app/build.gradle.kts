@@ -86,7 +86,8 @@ android {
         layout.projectDirectory.dir("src/main/jniLibs"),
         layout.buildDirectory.dir("generated/wan-jni"),
         layout.buildDirectory.dir("generated/qwen3-jni"),
-        layout.buildDirectory.dir("generated/qvac-jni")
+        layout.buildDirectory.dir("generated/qvac-jni"),
+        layout.buildDirectory.dir("generated/proot-jni")
     ))
     packaging {
         jniLibs {
@@ -132,6 +133,50 @@ fun jarvisGitBlobSha1(file: File): String {
         }
     }
     return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+
+// Pinned ARM64 PRoot runtime from oonid/pr. Verify upstream Git blob IDs before packaging.
+val embeddedProotCommit = "4ee28730225dddce0d942f84fbc2ad9431a68241"
+val embeddedProotJni = layout.buildDirectory.dir("generated/proot-jni/arm64-v8a")
+val embeddedProotBinaries = mapOf(
+    "libpr-cli.so" to "f8307abd1b3cdffc7b2afa11e87903bd07efb2de",
+    "libproot-loader.so" to "0d8e50e8a65be6029e3c65734b6ec1edb652708b",
+    "libproot.so" to "6364379b27b7217a993ae6d96ab5bbede2fed645"
+)
+val downloadEmbeddedProotRuntime by tasks.registering {
+    outputs.dir(embeddedProotJni)
+    doLast {
+        val targetDir = embeddedProotJni.get().asFile
+        targetDir.mkdirs()
+        for ((name, expectedBlob) in embeddedProotBinaries) {
+            val target = File(targetDir, name)
+            if (target.isFile && jarvisGitBlobSha1(target) == expectedBlob) continue
+            val partial = File(targetDir, "$name.part")
+            partial.delete()
+            val source = "https://raw.githubusercontent.com/oonid/pr/$embeddedProotCommit/android/proot-engine/src/main/jniLibs/arm64-v8a/$name"
+            val connection = URL(source).openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 240_000
+            }
+            try {
+                connection.getInputStream().buffered(1024 * 1024).use { input ->
+                    partial.outputStream().buffered(1024 * 1024).use { output -> input.copyTo(output) }
+                }
+            } finally {
+                (connection as? HttpURLConnection)?.disconnect()
+            }
+            check(jarvisGitBlobSha1(partial) == expectedBlob) {
+                "Pinned PRoot binary $name failed Git blob SHA-1 verification."
+            }
+            if (target.exists()) target.delete()
+            check(partial.renameTo(target)) { "Could not stage verified PRoot binary $name." }
+        }
+        logger.lifecycle("Downloaded and verified pinned ARM64 PRoot runtime binaries.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadEmbeddedProotRuntime)
 }
 
 fun verifyJarvisFemaleAvatar(file: File) {

@@ -3,6 +3,7 @@ package com.worklyindia.aivoice
 import androidx.activity.ComponentActivity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.content.Intent
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -21,6 +22,10 @@ class JarvisDownloadModelActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private lateinit var mobileButton: Button
+    private var linuxDownloadButton: Button? = null
+    private var linuxDeleteButton: Button? = null
+    private var linuxSizeLabel: TextView? = null
+    @Volatile private var linuxSizeMeasurementRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +38,44 @@ class JarvisDownloadModelActivity : ComponentActivity() {
             textSize = 26f
             setPadding(0, 0, 0, 12)
         })
+        val linuxCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 14), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 12), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 14), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 12))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFF2F2EF.toInt())
+                cornerRadius = JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 16).toFloat()
+                setStroke(JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 1), 0xFFDADAD5.toInt())
+            }
+        }
+        linuxCard.addView(TextView(this).apply {
+            text = "Debian ARM64"
+            textSize = 16f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(0xFF171816.toInt())
+            setPadding(0, 0, 0, JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 5))
+        })
+        val linuxActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val linuxDownload = Button(this).apply {
+            text = "Download Model · varies"
+            isAllCaps = false
+            setOnClickListener {
+                startActivity(Intent(this@JarvisDownloadModelActivity, JarvisLinuxEnvironmentActivity::class.java)
+                    .putExtra(JarvisLinuxEnvironmentActivity.EXTRA_AUTO_INSTALL, true))
+            }
+        }
+        val linuxDelete = Button(this).apply {
+            text = "Delete"
+            isAllCaps = false
+            setOnClickListener { confirmDeleteDebian() }
+        }
+        linuxDownloadButton = linuxDownload
+        linuxDeleteButton = linuxDelete
+        linuxActions.addView(JarvisUiStyle.styleButton(this, linuxDownload), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        linuxActions.addView(JarvisUiStyle.styleButton(this, linuxDelete), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 8) })
+        linuxCard.addView(linuxActions)
+        root.addView(linuxCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 16) })
+        refreshLinuxCard(linuxDownload, linuxDelete)
         root.addView(TextView(this).apply {
             text = "JARVIS Semantic Memory Model"
             textSize = 19f
@@ -88,6 +131,40 @@ class JarvisDownloadModelActivity : ComponentActivity() {
         setContentView(JarvisUiStyle.scrollView(this, root))
         observeDownload()
         refreshInstalledState()
+    }
+
+    private fun refreshLinuxCard(download: Button, delete: Button) {
+        val installed = runCatching { JarvisLinuxCommandRunner(this).isDebianInstalled() }.getOrDefault(false)
+        // Exactly one compact action is visible: Download before install, Delete after install.
+        download.visibility = if (installed) ViewGroup.GONE else ViewGroup.VISIBLE
+        delete.visibility = if (installed) ViewGroup.VISIBLE else ViewGroup.GONE
+    }
+
+    private fun confirmDeleteDebian() {
+        AlertDialog.Builder(this)
+            .setTitle("Delete Debian ARM64?")
+            .setMessage("This removes the Debian environment and its Linux coding workspace. Other ChatWork models and settings stay untouched.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                Thread {
+                    val result = runCatching { JarvisLinuxCommandRunner(this).deleteDebian() }
+                    runOnUiThread {
+                        result.onSuccess {
+                            Toast.makeText(this, "Debian ARM64 deleted.", Toast.LENGTH_SHORT).show()
+                            recreate()
+                        }.onFailure {
+                            Toast.makeText(this, it.message ?: "Could not delete Debian.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }.start()
+            }.show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val download = linuxDownloadButton
+        val delete = linuxDeleteButton
+        if (download != null && delete != null) refreshLinuxCard(download, delete)
     }
 
     private fun match() = LinearLayout.LayoutParams(
