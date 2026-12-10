@@ -55,17 +55,18 @@ Implemented in the current draft PR:
 - ChatWork Download Models > CODING entry and in-app download queue.
 - WorkManager-backed HTTP/HTTPS downloads with foreground notification.
 - Server byte-range probe, up to 32 parallel segments, and single-connection fallback.
-- Pause/cancel and resume with segment checkpoints; ETag/Last-Modified validation before reusing completed segments.
+- Pause/cancel and resume with segment checkpoints; ETag/Last-Modified and known file-length validation before reusing partial data.
 - Optional SHA-256 verification.
-- Live progress, speed and ETA in the queue.
-- Completed files published to Android Downloads/ChatWork on Android 10+ (app-specific fallback on older Android).
+- Live progress, speed and ETA in the queue and updated foreground notification.
+- Optional per-download bandwidth cap shared across parallel segments (0 means unlimited).
+- Persistent user-selected download folder through Android Storage Access Framework; Android Downloads/ChatWork remains the default.
 - Download queue metadata persisted in SQLite; WorkManager persists work state.
 
 Not yet implemented:
 - yt-dlp/ffmpeg video extraction and quality selection.
 - HLS/DASH playlist and subtitle handling.
 - BitTorrent/magnet engine.
-- Hugging Face repository/model-name resolver and secure token UI (direct file URLs can be downloaded).
+- Hugging Face repository/model-name resolver and secure token UI (direct public file URLs can be downloaded).
 - Desktop browser extension/native messaging parity.
 - Full acceptance tests and real-device validation.
 
