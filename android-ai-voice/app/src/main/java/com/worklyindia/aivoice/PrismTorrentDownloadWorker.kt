@@ -28,7 +28,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         val id = inputData.getString(KEY_ID).orEmpty()
         val magnet = inputData.getString(KEY_URL).orEmpty()
         if (!id.matches(Regex("[A-Za-z0-9-]{1,64}")) || !PrismDownloadPolicy.isSupportedTorrentUrl(magnet)) {
-            return Result.failure(Data.Builder().putString("error", "A valid BitTorrent magnet link is required.").build())
+            return Result.failure(Data.Builder().putString("error", "A valid BitTorrent magnet link or .torrent URL is required.").build())
         }
         val name = PrismDownloadPolicy.safeFileName(
             inputData.getString(KEY_NAME).orEmpty().ifBlank { "torrent-download.zip" }
@@ -57,6 +57,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
             val ariaArguments = mutableListOf(
                     "aria2c",
+                    "--follow-torrent=true",
                     "--seed-time=0",
                     "--bt-stop-timeout=60",
                     "--summary-interval=1",
@@ -87,8 +88,9 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             )
             check(commandSucceeded(download)) { commandError(download, "aria2 could not complete the magnet download.") }
             check(!isStopped) { "Torrent download cancelled." }
+            runner.deleteWorkspacePath(relativeZip)
             val archive = runner.execute(
-                listOf("zip", "-q", "-r", workspaceZip, workspaceDir),
+                listOf("zip", "-q", "-0", "-r", workspaceZip, workspaceDir),
                 approved = true,
                 cancellation = JarvisAgentCancellation { isStopped }
             )
