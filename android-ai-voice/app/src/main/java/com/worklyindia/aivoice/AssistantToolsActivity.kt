@@ -84,6 +84,7 @@ class AssistantToolsActivity : Activity() {
         }
         root.addView(aiConnectionStatus)
         addButton("AI Settings / Model Downloads") { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
+        addButton("Prism Download Manager · Downloads / Site Grabber") { startActivity(Intent(this, JarvisPrismDownloadActivity::class.java)) }
         addButton("JARVIS Runtime RAM / Thermal Profile") { showRuntimeProfile() }
         addButton("Run 5-minute RAM / thermal / battery soak profile") { startRuntimeSoakProfile() }
         addButton("Test AI Connection") { testAiConnection() }
