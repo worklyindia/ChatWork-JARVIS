@@ -105,8 +105,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
 
     private fun segmented(url: URL, part: File, checkpoint: File, probe: Probe, requested: Int, active: MutableSet<HttpURLConnection>) {
         val total = probe.totalBytes
-        val count = min(requested.toLong(), ceil(total / 1048576.0).toLong().coerceAtLeast(1L)).toInt()
-        val chunk = ceil(total.toDouble() / count).toLong()
+        val ranges = PrismDownloadPolicy.segmentRanges(total, requested)
+        val count = ranges.size
         val done = Properties()
         if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
         val hasCompletedSegments = (0 until count).any { done.getProperty(it.toString()) == "done" }
@@ -116,14 +116,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         if (probe.validator.isNotBlank()) done.setProperty("validator", probe.validator)
         checkpoint.outputStream().use { done.store(it, "ChatWork download checkpoints") }
         RandomAccessFile(part, "rw").use { it.setLength(total) }
-        val finishedBytes = (0 until count).filter { done.getProperty(it.toString()) == "done" }
-            .sumOf { i -> min(total - 1L, (i + 1L) * chunk - 1L) - i * chunk + 1L }
+        val finishedBytes = ranges.indices.filter { done.getProperty(it.toString()) == "done" }
+            .sumOf { ranges[it].length }
         val progress = AtomicLong(finishedBytes)
         val pool = Executors.newFixedThreadPool(count)
         val jobs = (0 until count).filter { done.getProperty(it.toString()) != "done" }.map { index ->
             pool.submit {
-                val start = index * chunk
-                val end = min(total - 1L, start + chunk - 1L)
+                val range = ranges[index]
+                val start = range.start
+                val end = range.endInclusive
                 val c = url.openConnection() as HttpURLConnection
                 active.add(c)
                 try {
@@ -132,7 +133,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                     if (probe.validator.isNotBlank()) c.setRequestProperty("If-Range", probe.validator)
                     c.connectTimeout = 20000; c.readTimeout = 30000
                     check(!isStopped && c.responseCode == 206) { "Server did not honor byte ranges; retry with one connection." }
-                    check(c.getHeaderField("Content-Range").orEmpty().startsWith("bytes " + start + "-" + end + "/")) { "Invalid Content-Range response." }
+                    val receivedRange = PrismDownloadPolicy.parseContentRange(c.getHeaderField("Content-Range"))
+                    check(receivedRange == range) { "Invalid Content-Range response." }
                     var bytes = 0L
                     RandomAccessFile(part, "rw").use { out ->
                         c.inputStream.use { input ->
@@ -247,11 +249,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun safeName(value: String): String {
-        val cleaned = value.trim().substringAfterLast('/').substringAfterLast('\\')
-            .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
-        return cleaned.ifBlank { "chatwork-download.bin" }
-    }
+    private fun safeName(value: String): String = PrismDownloadPolicy.safeFileName(value)
 
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
