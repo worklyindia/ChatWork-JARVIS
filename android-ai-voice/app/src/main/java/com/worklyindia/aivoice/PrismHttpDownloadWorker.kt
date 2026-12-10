@@ -736,6 +736,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         const val KEY_DESTINATION_TREE_URI = "download_destination_tree_uri"
         const val KEY_PROXY_HOST = "download_proxy_host"
         const val KEY_PROXY_PORT = "download_proxy_port"
+        const val KEY_PROXY_TYPE = "download_proxy_type"
         private const val MAX_HLS_SEGMENT_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HLS_TOTAL_BYTES = 16L * 1024L * 1024L * 1024L
     }
