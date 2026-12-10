@@ -28,7 +28,7 @@ internal class PrismTorrentPieceMapView(context: Context) : View(context) {
         super.onDraw(canvas)
         if (bitfield.isBlank() || width <= 0 || height <= 0) return
         val bitCount = min(bitfield.length * 4, MAX_VISIBLE_PIECES)
-        val columns = min(48, max(8, bitCount))
+        val columns = min(64, max(8, bitCount))
         val rows = ceil(bitCount.toDouble() / columns).toInt().coerceAtLeast(1)
         val cellWidth = width.toFloat() / columns
         val cellHeight = height.toFloat() / rows
@@ -38,11 +38,11 @@ internal class PrismTorrentPieceMapView(context: Context) : View(context) {
             val left = (index % columns) * cellWidth
             val top = (index / columns) * cellHeight
             val paint = if (isPresent) present else missing
-            canvas.drawRect(left + 1f, top + 1f, left + cellWidth - 1f, top + cellHeight - 1f, paint)
+            canvas.drawRect(left + 0.5f, top + 0.5f, left + cellWidth - 0.5f, top + cellHeight - 0.5f, paint)
         }
     }
 
     private companion object {
-        const val MAX_VISIBLE_PIECES = 8192
+        const val MAX_VISIBLE_PIECES = 2048
     }
 }
