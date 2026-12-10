@@ -71,6 +71,20 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.canResume("\"etag\"", "\"etag\"", 4096L, -1L))
     }
 
+    @Test fun huggingFaceRepositoryNamesAndLinksNormalizeSafely() {
+        assertEquals("org/model", PrismHuggingFaceResolver.normalizeRepository("org/model"))
+        assertEquals(
+            "org/model",
+            PrismHuggingFaceResolver.normalizeRepository("https://huggingface.co/org/model")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHuggingFaceResolver.normalizeRepository("https://example.com/org/model")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismHuggingFaceResolver.normalizeRepository("org/model/extra")
+        }
+    }
+
     @Test fun huggingFacePublicModelUrlsEncodePathAndRejectTraversal() {
         assertEquals(
             "https://huggingface.co/org/model/resolve/main/sub%20folder/model.gguf",
