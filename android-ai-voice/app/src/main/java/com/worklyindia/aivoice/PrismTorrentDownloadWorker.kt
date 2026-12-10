@@ -111,7 +111,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             runCatching { runner.deleteWorkspacePath(relativeDir) }
             runCatching { runner.deleteWorkspacePath(relativeZip) }
             setProgressAsync(Data.Builder().putLong("downloaded", finalBytes).putLong("total", finalBytes).build())
-            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).build())
+            Result.success(Data.Builder().putString("location", location).putLong("bytes", finalBytes).putLong("completed_at", System.currentTimeMillis()).build())
         } catch (failure: Throwable) {
             Result.failure(Data.Builder().putString("error", failure.message ?: "Torrent download failed.").build())
         }
