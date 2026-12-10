@@ -132,7 +132,39 @@ class JarvisLinuxCommandRunner(context: Context) {
         if (!isDebianInstalled()) return CommandResult.Rejected("Install Debian before running coding commands.")
         prepareRuntime()
         val cli = File(host.prefixDir, "bin/pr-cli").absolutePath
-        val command = listOf(cli, "login", "debian", "--user", "root", "--") + arguments
+        val previewPort = JarvisCodingAgentPolicy.pythonHttpServerPort(arguments)
+        val commandArguments = if (previewPort == null) arguments else listOf(
+            "python3",
+            "-c",
+            """import os, subprocess, sys, time, socket
+port = int(sys.argv[1])
+workspace = "/root/chatwork-workspace"
+os.makedirs(workspace, exist_ok=True)
+log = open(os.path.join(workspace, ".chatwork-preview.log"), "ab", buffering=0)
+process = subprocess.Popen(
+    [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+    cwd=workspace, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+    start_new_session=True, close_fds=True
+)
+with open(os.path.join(workspace, ".chatwork-preview.pid"), "w") as pid_file:
+    pid_file.write(str(process.pid))
+ready = False
+for _ in range(30):
+    if process.poll() is not None:
+        break
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+            ready = True
+            break
+    except OSError:
+        time.sleep(0.1)
+if not ready:
+    raise SystemExit("Preview server did not become ready; inspect .chatwork-preview.log")
+print("Preview server started and HTTP port verified: " + str(port) + " (PID " + str(process.pid) + ")")
+""",
+            previewPort.toString()
+        )
+        val command = listOf(cli, "login", "debian", "--user", "root", "--") + commandArguments
         val session = ProotLauncher(host).startCustomSession(command)
             ?: return CommandResult.Rejected("Linux process could not be started.")
         return CommandResult.Completed(consume(session, onOutput, cancellation))
