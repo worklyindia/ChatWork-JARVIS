@@ -478,7 +478,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 check(status == HttpURLConnection.HTTP_PARTIAL) { "HLS byte-range segment server did not return HTTP 206." }
                 val parsed = PrismDownloadPolicy.parseContentRange(connection.getHeaderField("Content-Range"))
                 check(parsed != null && parsed.start == rangeStart &&
-                    parsed.end == rangeStart + rangeLength - 1L) { "HLS byte-range response did not match the requested range." }
+                    parsed.endInclusive == rangeStart + rangeLength - 1L) { "HLS byte-range response did not match the requested range." }
             } else check(status == HttpURLConnection.HTTP_OK) { "Media segment returned HTTP $status." }
             val declared = connection.getHeaderFieldLong("Content-Length", -1L)
             check(declared <= MAX_HLS_SEGMENT_BYTES && (rangeLength == null || declared < 0L || declared == rangeLength)) {
