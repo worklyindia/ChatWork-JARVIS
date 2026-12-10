@@ -54,8 +54,8 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             val mkdir = runner.execute(listOf("mkdir", "-p", workspaceDir), approved = true)
             check(commandSucceeded(mkdir)) { commandError(mkdir, "Could not prepare the torrent workspace.") }
             val output = StringBuilder()
-            val download = runner.execute(
-                listOf(
+            val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
+            val ariaArguments = mutableListOf(
                     "aria2c",
                     "--seed-time=0",
                     "--bt-stop-timeout=60",
@@ -66,9 +66,12 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                     "--retry-wait=5",
                     "--connect-timeout=30",
                     "--timeout=60",
-                    "--dir=$workspaceDir",
-                    magnet
-                ),
+                    "--dir=$workspaceDir"
+                )
+            if (speedLimitKbps > 0L) ariaArguments += "--max-overall-download-limit=" + speedLimitKbps + "K"
+            ariaArguments += magnet
+            val download = runner.execute(
+                ariaArguments,
                 approved = true,
                 cancellation = JarvisAgentCancellation { isStopped },
                 onOutput = { chunk ->
@@ -92,6 +95,14 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
             check(commandSucceeded(archive)) { commandError(archive, "Could not package the torrent files.") }
             check(!isStopped) { "Torrent download cancelled." }
             runner.exportWorkspaceFile(relativeZip, part)
+            val expectedSha = inputData.getString(KEY_SHA256).orEmpty().lowercase()
+            if (expectedSha.isNotBlank()) {
+                require(expectedSha.matches(Regex("[a-f0-9]{64}"))) { "SHA-256 must be 64 hexadecimal characters." }
+                check(sha256(part).equals(expectedSha, true)) {
+                    part.delete()
+                    "Torrent archive SHA-256 verification failed."
+                }
+            }
             val finalBytes = part.length()
             check(finalBytes > 0L) { "Torrent archive is empty." }
             val location = publish(part, name, inputData.getString(KEY_DESTINATION_TREE_URI))
@@ -192,6 +203,19 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         error("Could not find a free filename for the torrent archive.")
     }
 
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun getNotificationManager() =
         applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -216,6 +240,8 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         const val KEY_ID = "torrent_download_id"
         const val KEY_URL = "torrent_download_url"
         const val KEY_NAME = "torrent_download_name"
+        const val KEY_SHA256 = "torrent_download_sha256"
+        const val KEY_SPEED_LIMIT_KBPS = "torrent_download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "torrent_download_destination_tree_uri"
     }
 }
