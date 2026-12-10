@@ -31,6 +31,11 @@ internal object PrismDownloadPolicy {
         return ByteRange(start, end, total)
     }
 
+    fun isSupportedHttpUrl(value: String): Boolean {
+        val uri = runCatching { java.net.URI(value.trim()) }.getOrNull() ?: return false
+        return uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrBlank()
+    }
+
     fun safeFileName(value: String): String {
         val cleaned = value.trim().substringAfterLast('/').substringAfterLast(92.toChar())
             .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
