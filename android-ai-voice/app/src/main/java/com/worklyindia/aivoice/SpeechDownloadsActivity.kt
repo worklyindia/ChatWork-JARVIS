@@ -23,6 +23,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
 import android.widget.LinearLayout
+import android.widget.ImageView
+import android.graphics.BitmapFactory
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -30,6 +32,7 @@ import android.widget.ArrayAdapter
 import android.widget.TextView
 import java.util.Locale
 import java.io.File
+import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
@@ -1021,8 +1024,25 @@ class SpeechDownloadsActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
-            val portrait = AvatarMarkView(this, index)
-            infoRow.addView(portrait, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(14) })
+            val portrait = ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (dark) 0xFF29384D.toInt() else 0xFFE7ECF3.toInt())
+                }
+                clipToOutline = true
+                contentDescription = "${avatar.name} avatar preview"
+            }
+            infoRow.addView(portrait, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(14) })
+            Thread {
+                val bitmap = runCatching {
+                    URL("https://raw.githubusercontent.com/SolvAI/PocketCompanion/main/app/src/main/assets/avatars/${avatar.id}.jpg")
+                        .openConnection().apply { connectTimeout = 4500; readTimeout = 4500 }.getInputStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+                if (bitmap != null) runOnUiThread {
+                    if (!isFinishing && !isDestroyed && portrait.isAttachedToWindow) portrait.setImageBitmap(bitmap)
+                }
+            }.start()
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             details.addView(label(avatar.name, 16, primary, true))
             details.addView(label("${avatar.sizeMb} MB · Offline avatar", 13, secondary, false))
