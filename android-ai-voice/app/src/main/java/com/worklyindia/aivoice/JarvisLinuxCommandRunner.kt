@@ -234,6 +234,22 @@ class JarvisLinuxCommandRunner(context: Context) {
         return target
     }
 
+    /** Export a completed file from the private Debian workspace into ChatWork-owned storage. */
+    fun exportWorkspaceFile(relativePath: String, destination: File): File {
+        val source = resolveWorkspaceFile(relativePath, createParents = false)
+        check(source.isFile && !Files.isSymbolicLink(source.toPath())) {
+            "Completed workspace download does not exist or is not a regular file."
+        }
+        check(destination.parentFile?.let { it.mkdirs() || it.isDirectory } == true) {
+            "Could not create ChatWork export directory."
+        }
+        Files.copy(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        check(destination.isFile && destination.length() == source.length()) {
+            "Exported download failed its file-size verification."
+        }
+        return destination
+    }
+
     fun workspaceFileSize(relativePath: String): Long {
         val target = resolveWorkspaceFile(relativePath, createParents = false)
         check(target.isFile) { "Workspace file does not exist." }
