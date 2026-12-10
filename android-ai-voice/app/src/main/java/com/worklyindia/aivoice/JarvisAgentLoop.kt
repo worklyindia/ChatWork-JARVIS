@@ -187,10 +187,16 @@ class JarvisAgentLoop(
                 }
             }
             if (result == null) {
-                return JarvisAgentReport(
-                    JarvisAgentOutcome.FAILED, completed,
-                    "Action failed${if (maxAttempts > 1) " after one safe read-only retry" else " without retry"}: ${lastError?.javaClass?.simpleName ?: "unknown error"}"
-                )
+                val errorName = lastError?.javaClass?.simpleName ?: "unknown error"
+                val errorDetail = lastError?.message?.take(180).orEmpty()
+                // Do not blindly replay an action after an exception: the operation may
+                // have partially changed state. Persist bounded failure evidence and let
+                // the planner choose a read-only inspection or a different recovery step.
+                evidence += "action-exception: ${action.skillId} failed with ${errorName}: ${errorDetail}. " +
+                    "The side-effect state is unknown. Do not repeat this action. First inspect the workspace or current state with a read-only action, then plan a safe recovery and verify it."
+                trace("action_exception", skill.id, errorName)
+                runCatching { onEvent("Recovery · ${skill.id} raised ${errorName}; checking state before any retry") }
+                return@repeat
             }
             if (!result.accepted) {
                 val suffix = if (result.sideEffectMayHaveOccurred) " Side effect is uncertain; do not retry blindly." else ""
