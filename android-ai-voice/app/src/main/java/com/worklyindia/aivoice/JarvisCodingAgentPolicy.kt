@@ -76,5 +76,5 @@ object JarvisCodingAgentPolicy {
 
     fun boundedOutput(output: String): String =
         if (output.length <= MAX_CAPTURED_OUTPUT_CHARS) output
-        else output.take(MAX_CAPTURED_OUTPUT_CHARS) + "\\n… output truncated by ChatWork safety limit."
+        else output.take(MAX_CAPTURED_OUTPUT_CHARS) + "\n… output truncated by ChatWork safety limit."
 }
