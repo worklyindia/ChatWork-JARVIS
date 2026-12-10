@@ -387,7 +387,9 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun removeItem(item: Item) {
         WorkManager.getInstance(this).cancelUniqueWork(workName(item))
         val folder = File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: File(filesDir, "downloads"), "ChatWork")
-        File(folder, item.id + ".part").delete(); File(folder, item.id + ".segments").delete()
+        File(folder, item.id + ".part").delete()
+        File(folder, item.id + ".segments").delete()
+        File(folder, item.id + ".hls").delete()
         items.removeAll { it.id == item.id }; saveItems(); renderQueue()
     }
 
