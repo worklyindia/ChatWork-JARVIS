@@ -3,6 +3,12 @@ package com.worklyindia.aivoice
 import android.content.Context
 import android.util.Base64
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URL
+import java.util.ArrayDeque
 
 /**
  * Uses the bundled Debian FFmpeg demuxers for finite HLS/DASH manifests whose
