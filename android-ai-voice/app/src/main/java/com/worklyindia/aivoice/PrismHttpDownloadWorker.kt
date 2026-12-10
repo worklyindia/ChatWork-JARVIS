@@ -76,7 +76,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             checkpoints.delete()
             Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).build())
         } catch (t: Throwable) {
-            if (isStopped || t is InterruptedException || t is java.io.IOException) Result.retry()
+            if (isStopped || generateSequence(t) { it.cause }.any { it is InterruptedException || it is java.io.IOException }) Result.retry()
             else Result.failure(Data.Builder().putString("error", t.message ?: "Download failed.").build())
         } finally {
             active.forEach { runCatching { it.disconnect() } }
