@@ -105,6 +105,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var replyTts: TextToSpeech? = null
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
+    private lateinit var stopButton: Button
     private lateinit var micButton: Button
     private lateinit var status: TextView
     private lateinit var composerHint: TextView
@@ -122,6 +123,27 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
+    }
+
+    override fun onPause() {
+        persistChatViewport()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        persistChatViewport()
+        super.onStop()
+    }
+
+    private fun persistChatViewport() {
+        if (!::chatScroll.isInitialized || !::chatMessages.isInitialized) return
+        val prefs = getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE)
+        prefs.edit()
+            .putInt("scroll_y", chatScroll.scrollY.coerceAtLeast(0))
+            .putBoolean("was_at_bottom", chatScroll.height > 0 &&
+                chatScroll.scrollY + chatScroll.height >= chatMessages.height - dp(24))
+            .putString("draft", if (::promptInput.isInitialized) promptInput.text?.toString().orEmpty() else "")
+            .apply()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -154,10 +176,20 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (hasInterruptedCodingTask) restoreDeveloperAgentHistory()
         if (chatMessages.childCount > 0) {
             chatHasMessages = true
-            val savedScrollY = getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE).getInt("scroll_y", 0)
+            val viewportPrefs = getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE)
+            val savedScrollY = viewportPrefs.getInt("scroll_y", 0)
+            val wasAtBottom = viewportPrefs.getBoolean("was_at_bottom", true)
             chatScroll.post {
                 val maxScroll = (chatMessages.height - chatScroll.height).coerceAtLeast(0)
-                chatScroll.scrollTo(0, savedScrollY.coerceIn(0, maxScroll))
+                chatScroll.scrollTo(0, if (wasAtBottom) maxScroll else savedScrollY.coerceIn(0, maxScroll))
+            }
+        }
+        if (savedInstanceState == null && intent.getStringExtra(EXTRA_INITIAL_PROMPT).isNullOrBlank()) {
+            val savedDraft = getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE).getString("draft", "").orEmpty()
+            if (savedDraft.isNotBlank()) {
+                promptInput.setText(savedDraft)
+                composeDraft = savedDraft
+                promptInput.setSelection(savedDraft.length)
             }
         }
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
@@ -323,6 +355,23 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
         }
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
+        stopButton = Button(this).apply {
+            text = "■"
+            textSize = 19f
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFD94B4B.toInt())
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+            }
+            contentDescription = "Stop AI response"
+            visibility = View.GONE
+            setOnClickListener {
+                ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
+                stopCurrentAiWork()
+            }
+        }
+        composerRow.addView(stopButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
         composer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
         composerHint = TextView(this).apply {
             text = "JARVIS · Connected to your saved AI setup"
@@ -1065,19 +1114,17 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     private fun refreshSendStopButton() {
         if (!::sendButton.isInitialized) return
-        val stopping = aiReplyRunning
+        val running = aiReplyRunning
+        // Never show Send and Stop together: both controls use the same 54dp
+        // footprint so the composer does not jump when the state changes.
+        sendButton.visibility = if (running) View.GONE else View.VISIBLE
+        stopButton.visibility = if (running) View.VISIBLE else View.GONE
         sendButton.isEnabled = true
+        stopButton.isEnabled = true
         sendButton.alpha = 1f
-        sendButton.text = if (stopping) "■" else "↑"
-        sendButton.contentDescription = if (stopping) "Stop AI response" else "Send message"
-        sendButton.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(when {
-                stopping -> 0xFFD94B4B.toInt()
-                dark -> 0xFF050505.toInt()
-                else -> 0xFF171717.toInt()
-            })
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-        }
+        stopButton.alpha = 1f
+        sendButton.text = "↑"
+        sendButton.contentDescription = "Send message"
     }
 
     private fun stopCurrentAiWork() {
