@@ -115,8 +115,8 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
 
     private fun parseProgress(output: String): Pair<Long, Long>? {
         val line = output.lineSequence().lastOrNull { it.contains('%') } ?: return null
-        val percent = Regex("""(\\d{1,3})%""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
-        val size = Regex("""([0-9]+(?:\\.[0-9]+)?)(KiB|MiB|GiB)/([0-9]+(?:\\.[0-9]+)?)(KiB|MiB|GiB)""")
+        val percent = Regex("""(\d{1,3})%""").find(line)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
+        val size = Regex("""([0-9]+(?:\.[0-9]+)?)(KiB|MiB|GiB)/([0-9]+(?:\.[0-9]+)?)(KiB|MiB|GiB)""")
             .find(line)
         if (size != null) {
             fun bytes(value: String, unit: String): Long {
