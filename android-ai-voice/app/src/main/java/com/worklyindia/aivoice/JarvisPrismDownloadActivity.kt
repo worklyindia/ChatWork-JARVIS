@@ -61,6 +61,10 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
     private lateinit var hfTokenInput: EditText
+    private lateinit var torrentFilesInput: EditText
+    private lateinit var torrentTrackersInput: EditText
+    private lateinit var hfMirrorInput: EditText
+    private lateinit var siteGrabberInput: EditText
     private lateinit var ftpUserInput: EditText
     private lateinit var ftpPasswordInput: EditText
     private lateinit var nameInput: EditText
@@ -168,6 +172,9 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(6) })
         body.addView(button("Add Batch URLs") { addBatchDownloads() }, buttonParams())
+        siteGrabberInput = field("Site Grabber · paste a page URL", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        body.addView(siteGrabberInput, fieldParams())
+        body.addView(button("Grab Download Links") { grabSiteLinks() }, buttonParams())
         body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
         body.addView(label("FTP is unencrypted; use FTPS whenever the server supports it.", 11, secondary, false))
         body.addView(ftpUserInput, fieldParams())
@@ -175,7 +182,23 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
         body.addView(button("Clear FTP/FTPS Credentials for Host") { clearFtpCredentials() }, buttonParams())
         body.addView(button("Install Torrent Engine · aria2") { installTorrentEngine() }, buttonParams())
+        torrentFilesInput = field("Torrent file selection · 1,3-5 · blank = all", InputType.TYPE_CLASS_TEXT).apply {
+            setText(prefs.getString("torrent_file_selection", "").orEmpty())
+            addTextChangedListener(simplePreferenceWatcher("torrent_file_selection"))
+        }
+        torrentTrackersInput = field("Additional torrent trackers · one URL per line", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
+            setSingleLine(false); minLines = 2; maxLines = 4
+            setText(prefs.getString("torrent_trackers", "").orEmpty())
+            addTextChangedListener(simplePreferenceWatcher("torrent_trackers"))
+        }
+        body.addView(torrentFilesInput, fieldParams())
+        body.addView(torrentTrackersInput, fieldParams())
+        hfMirrorInput = field("Hugging Face mirror · huggingface.co or hf-mirror.com", InputType.TYPE_CLASS_TEXT).apply {
+            setText(prefs.getString("hf_mirror_base", "https://huggingface.co").orEmpty())
+            addTextChangedListener(simplePreferenceWatcher("hf_mirror_base"))
+        }
         body.addView(hfRepoInput, fieldParams())
+        body.addView(hfMirrorInput, fieldParams())
         body.addView(hfTokenInput, fieldParams())
         body.addView(button("Save Hugging Face Token Securely") { saveHuggingFaceToken() }, buttonParams())
         body.addView(button("Clear Saved Hugging Face Token") {
@@ -254,6 +277,14 @@ class JarvisPrismDownloadActivity : Activity() {
         refreshCategoryFilter()
         renderQueue()
         handler.post(poll)
+    }
+
+    private fun simplePreferenceWatcher(key: String) = object : android.text.TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            prefs.edit().putString(key, s?.toString().orEmpty()).apply()
+        }
+        override fun afterTextChanged(s: android.text.Editable?) = Unit
     }
 
     private fun chooseScheduleDateTime() {
@@ -496,7 +527,7 @@ class JarvisPrismDownloadActivity : Activity() {
                     .setTitle("Choose model file · " + files.size + " shown")
                     .setItems(labels) { _, index ->
                         val selected = files[index]
-                        urlInput.setText(PrismHuggingFaceResolver.resolveUrl(repository, selected.path))
+                        urlInput.setText(PrismHuggingFaceResolver.resolveUrl(repository, selected.path, hfMirrorInput.text.toString().trim()))
                         nameInput.setText(selected.path.substringAfterLast('/'))
                         shaInput.setText(selected.sha256)
                         Toast.makeText(this, "Model file added. Review size and network policy, then tap Start Download.", Toast.LENGTH_LONG).show()
@@ -522,6 +553,15 @@ class JarvisPrismDownloadActivity : Activity() {
                 else -> "Enter a valid HTTP(S), FTP(S), .torrent or magnet URL."
             }, Toast.LENGTH_LONG).show()
             return
+        }
+        if (url.startsWith("magnet:", true) || runCatching { Uri.parse(url).path.orEmpty().endsWith(".torrent", true) }.getOrDefault(false)) {
+            val selection = torrentFilesInput.text.toString()
+            if (!PrismDownloadPolicy.isValidTorrentFileSelection(selection)) {
+                Toast.makeText(this, "Torrent file selection must use valid indexes or ranges, e.g. 1,3-5.", Toast.LENGTH_LONG).show()
+                return
+            }
+            runCatching { PrismDownloadPolicy.normalizeTorrentTrackers(torrentTrackersInput.text.toString()) }
+                .onFailure { Toast.makeText(this, it.message ?: "Invalid tracker list.", Toast.LENGTH_LONG).show(); return }
         }
         val sha = shaInput.text.toString().trim().lowercase()
         if (sha.isNotBlank() && !sha.matches(Regex("[a-f0-9]{64}"))) {
@@ -658,7 +698,8 @@ class JarvisPrismDownloadActivity : Activity() {
         val isTorrent = item.url.startsWith("magnet:", true) ||
             runCatching { Uri.parse(item.url).path.orEmpty().endsWith(".torrent", true) }.getOrDefault(false)
         val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
-        val isVideo = item.downloadType in setOf("video", "audio", "playlist")
+        val isVideo = item.downloadType in setOf("video", "audio", "playlist") ||
+            (item.downloadType == "file" && PrismDownloadPolicy.isHlsOrDashManifest(item.url))
         val data = when {
             isVideo -> Data.Builder()
                 .putString(PrismVideoDownloadWorker.KEY_ID, item.id)
@@ -676,6 +717,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 .build()
             isTorrent -> Data.Builder()
                 .putString(PrismTorrentDownloadWorker.KEY_ID, item.id)
+                .putString(PrismTorrentDownloadWorker.KEY_FILE_SELECTION, prefs.getString("torrent_file_selection", "").orEmpty())
+                .putStringArray(PrismTorrentDownloadWorker.KEY_EXTRA_TRACKERS, runCatching { PrismDownloadPolicy.normalizeTorrentTrackers(prefs.getString("torrent_trackers", "").orEmpty()).toTypedArray() }.getOrDefault(emptyArray()))
                 .putString(PrismTorrentDownloadWorker.KEY_URL, item.url)
                 .putString(PrismTorrentDownloadWorker.KEY_NAME, item.name)
                 .putString(PrismTorrentDownloadWorker.KEY_SHA256, item.sha)
