@@ -321,7 +321,7 @@ class JarvisPrismDownloadActivity : Activity() {
         if (!valid) {
             Toast.makeText(this, when (downloadType) {
                 "video", "audio" -> "Video and MP3 downloads need a valid HTTP or HTTPS page URL."
-                else -> "Enter a valid HTTP(S), FTP(S) or magnet URL."
+                else -> "Enter a valid HTTP(S), FTP(S), .torrent or magnet URL."
             }, Toast.LENGTH_LONG).show()
             return
         }
@@ -388,7 +388,8 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun enqueue(item: Item) {
-        val isTorrent = item.url.startsWith("magnet:", true)
+        val isTorrent = item.url.startsWith("magnet:", true) ||
+            runCatching { Uri.parse(item.url).path.orEmpty().endsWith(".torrent", true) }.getOrDefault(false)
         val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
         val isVideo = item.downloadType == "video" || item.downloadType == "audio"
         val data = when {
