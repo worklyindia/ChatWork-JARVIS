@@ -99,14 +99,53 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
 
     private data class Probe(val supportsRanges: Boolean, val totalBytes: Long, val validator: String)
 
+    /**
+     * Follow redirects explicitly so a stored Hugging Face token is sent only to
+     * huggingface.co. Signed CDN redirects receive the signed URL, never the token.
+     */
+    private fun openPrismConnection(
+        initialUrl: URL,
+        configure: (HttpURLConnection) -> Unit
+    ): HttpURLConnection {
+        var current = initialUrl
+        repeat(10) {
+            check(!isStopped) { "Download paused." }
+            val connection = current.openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 20000
+            connection.readTimeout = 30000
+            if (current.host.equals("huggingface.co", ignoreCase = true)) {
+                val token = runCatching { PrismHuggingFaceTokenVault.read(applicationContext) }.getOrNull()
+                if (!token.isNullOrBlank()) connection.setRequestProperty("Authorization", "Bearer $token")
+            }
+            configure(connection)
+            val status = connection.responseCode
+            if (status !in 300..399) return connection
+            val location = connection.getHeaderField("Location")
+            if (location.isNullOrBlank()) return connection
+            val next = runCatching { URL(current, location) }.getOrElse {
+                connection.disconnect()
+                throw java.io.IOException("Server returned an invalid redirect URL.", it)
+            }
+            if (next.protocol !in setOf("http", "https")) {
+                connection.disconnect()
+                throw java.io.IOException("Redirect used an unsupported protocol.")
+            }
+            connection.disconnect()
+            current = next
+        }
+        throw java.io.IOException("Too many download redirects.")
+    }
+
+
     private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Probe {
-        val c = url.openConnection() as HttpURLConnection
+        val c = openPrismConnection(url) {
+            it.requestMethod = "GET"
+            it.setRequestProperty("Range", "bytes=0-0")
+            it.setRequestProperty("Accept-Encoding", "identity")
+        }
         active.add(c)
         return try {
-            c.requestMethod = "GET"
-            c.setRequestProperty("Range", "bytes=0-0")
-            c.setRequestProperty("Accept-Encoding", "identity")
-            c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
             if (PrismDownloadPolicy.isTransientHttpStatus(code)) throw java.io.IOException("Temporary HTTP $code")
             val validator = PrismDownloadPolicy.strongValidator(c.getHeaderField("ETag"), c.getHeaderField("Last-Modified"))
@@ -151,14 +190,14 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 val range = ranges[index]
                 val start = range.start
                 val end = range.endInclusive
-                val c = url.openConnection() as HttpURLConnection
+                check(!isStopped) { "Download paused." }
+                val c = openPrismConnection(url) {
+                    it.setRequestProperty("Range", "bytes=" + start + "-" + end)
+                    it.setRequestProperty("Accept-Encoding", "identity")
+                    if (probe.validator.isNotBlank()) it.setRequestProperty("If-Range", probe.validator)
+                }
                 active.add(c)
                 try {
-                    c.setRequestProperty("Range", "bytes=" + start + "-" + end)
-                    c.setRequestProperty("Accept-Encoding", "identity")
-                    if (probe.validator.isNotBlank()) c.setRequestProperty("If-Range", probe.validator)
-                    c.connectTimeout = 20000; c.readTimeout = 30000
-                    check(!isStopped) { "Download paused." }
                     val responseCode = c.responseCode
                     if (PrismDownloadPolicy.isTransientHttpStatus(responseCode)) {
                         throw java.io.IOException("Temporary HTTP $responseCode")
@@ -221,15 +260,15 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             saved.setProperty("total", probe.totalBytes.toString())
             checkpointFile(part).outputStream().use { saved.store(it, "ChatWork resume validator") }
         }
-        val c = url.openConnection() as HttpURLConnection
+        val c = openPrismConnection(url) {
+            if (offset > 0L) {
+                it.setRequestProperty("Range", "bytes=" + offset + "-")
+                it.setRequestProperty("If-Range", probe.validator)
+            }
+            it.setRequestProperty("Accept-Encoding", "identity")
+        }
         active.add(c)
         try {
-            if (offset > 0L) {
-                c.setRequestProperty("Range", "bytes=" + offset + "-")
-                c.setRequestProperty("If-Range", probe.validator)
-            }
-            c.setRequestProperty("Accept-Encoding", "identity")
-            c.connectTimeout = 20000; c.readTimeout = 30000
             val code = c.responseCode
             if (PrismDownloadPolicy.isTransientHttpStatus(code)) throw java.io.IOException("Temporary HTTP $code")
             val append = offset > 0L && code == 206
