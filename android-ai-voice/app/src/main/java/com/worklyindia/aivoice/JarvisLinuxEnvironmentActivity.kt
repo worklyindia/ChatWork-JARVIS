@@ -109,8 +109,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         }, match())
         codingTaskButton = button("Run JARVIS Coding Task") { runCodingTask() }
         content.addView(codingTaskButton, match())
-        codingCancelButton = button("Cancel Coding Task") {
-            codingCancellation.set(true)
+        codingCancelButton = button("Cancel Current Operation") {
             codingCancellation.set(true)
             append("Cancellation requested. The active Linux operation will be stopped.")
         }.apply { visibility = View.GONE }
