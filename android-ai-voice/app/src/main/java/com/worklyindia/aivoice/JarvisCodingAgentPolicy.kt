@@ -56,18 +56,47 @@ object JarvisCodingAgentPolicy {
 
     fun packageInstallNeedsConfirmation(): Boolean = true
 
-    /** Network, shell interpretation, destructive operations, publishing and ADB need approval. */
+    /**
+     * Routine work inside the private Debian workspace is automatic.
+     * Ask only for operations that can publish/exfiltrate data, execute an arbitrary shell,
+     * alter protected system state, or install packages outside the reviewed allowlist.
+     */
     fun commandNeedsConfirmation(arguments: List<String>): Boolean {
         if (arguments.isEmpty()) return true
         val executable = arguments.first().substringAfterLast('/').lowercase()
         val joined = arguments.joinToString(" ").lowercase()
-        if (executable in setOf("sh", "bash", "zsh", "su", "sudo", "curl", "wget", "ssh", "scp", "adb", "apt", "apt-get", "pip", "pip3", "npm", "npx", "cargo", "gradle", "gradlew", "mvn", "rm", "mv", "chmod", "chown", "dd", "mkfs", "kill", "pkill", "reboot", "shutdown")) return true
-        if ((executable == "git" && arguments.getOrNull(1)?.let { it in setOf("clone", "fetch", "pull", "push", "remote", "submodule") } == true) ||
+
+        if (executable in setOf(
+                "sh", "bash", "zsh", "su", "sudo", "curl", "wget", "ssh", "scp", "adb",
+                "pip", "pip3", "npm", "npx", "cargo", "mvn",
+                "rm", "mv", "chmod", "chown", "dd", "mkfs", "kill", "pkill", "reboot", "shutdown"
+            )) return true
+
+        if (executable == "apt" || executable == "apt-get") {
+            val operation = arguments.getOrNull(1)?.lowercase()
+            if (operation == "update") return false
+            if (operation == "install" || operation == "reinstall") {
+                val packages = arguments.drop(2).filterNot { it.startsWith("-") }
+                    .map { it.substringBefore('=') }
+                return validatePackageInstall(packages) != null
+            }
+            return true
+        }
+
+        // Local builds and tests are normal coding-agent work; they do not prompt on every run.
+        if (executable in setOf("gradle", "gradlew", "make", "cmake", "gcc", "clang", "javac", "pytest")) {
+            return false
+        }
+
+        if ((executable == "git" && arguments.getOrNull(1)?.let {
+                it in setOf("clone", "fetch", "pull", "push", "remote", "submodule")
+            } == true) ||
             (executable in setOf("python", "python3") && (arguments.contains("-c") || joined.contains("pip install"))) ||
             (executable in setOf("node", "nodejs") && arguments.contains("-e")) ||
-            joined.contains("git push") || joined.contains("git remote") || joined.contains("pip install") ||
-            joined.contains("npm install") || joined.contains("| sh") || joined.contains("| bash") ||
-            joined.contains(">/dev/")) return true
+            joined.contains("git push") || joined.contains("git remote") ||
+            joined.contains("pip install") || joined.contains("npm install") ||
+            joined.contains("| sh") || joined.contains("| bash") || joined.contains(">/dev/")) return true
+
         return false
     }
 
