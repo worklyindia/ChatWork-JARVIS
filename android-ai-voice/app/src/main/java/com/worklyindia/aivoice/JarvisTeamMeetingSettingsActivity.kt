@@ -92,7 +92,8 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             top.addView(avatar, LinearLayout.LayoutParams(dp(64), dp(64)))
             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
             details.addView(label(if (member.id == "host") "HOST · PERMANENT MEMBER" else member.role.uppercase(), 10, muted, true))
-            details.addView(label(TeamMeetingProfiles.displayName(this, member.id, member.defaultName), 16, primary, true))
+            val memberNameLabel = label(TeamMeetingProfiles.displayName(this, member.id, member.defaultName), 16, primary, true)
+            details.addView(memberNameLabel)
             details.addView(label(member.voice, 12, if (member.id == "host") muted else 0xFF397BFF.toInt(), false))
             top.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(top)
@@ -114,7 +115,10 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                 val saveName = button("Save Host Name")
                 saveName.setOnClickListener {
                     runCatching { TeamMeetingProfiles.saveDisplayName(this, "host", nameField.text.toString()) }
-                        .onSuccess { Toast.makeText(this, "Host name updated.", Toast.LENGTH_SHORT).show() }
+                        .onSuccess {
+                            memberNameLabel.text = TeamMeetingProfiles.displayName(this, "host", "Host")
+                            Toast.makeText(this, "Host name updated.", Toast.LENGTH_SHORT).show()
+                        }
                         .onFailure { nameField.error = it.message }
                 }
                 card.addView(saveName, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
