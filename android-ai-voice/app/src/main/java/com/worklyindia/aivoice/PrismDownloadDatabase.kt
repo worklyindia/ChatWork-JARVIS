@@ -166,7 +166,7 @@ internal class PrismDownloadDatabase(context: Context) :
                     put("speed_limit_kbps", record.speedLimitKbps.coerceIn(0L, 102400L))
                     put("wifi_only", if (record.wifiOnly) 1 else 0)
                     put("download_type", record.downloadType.takeIf { it in setOf("file", "video", "audio", "playlist") } ?: "file")
-                    put("video_quality", record.videoQuality.takeIf { it in setOf("best", "8k hdr", "4320p", "2160p", "1440p", "1080p", "720p", "480p", "360p") } ?: "best")
+                    put("video_quality", record.videoQuality.takeIf { it in setOf("best", "8k hdr", "8k (4320p)", "4320p", "2160p", "1440p", "1080p", "720p", "480p", "360p") } ?: "best")
                     put("subtitle_languages", record.subtitleLanguages.takeIf { PrismVideoDownloadPolicy.isValidSubtitleLanguages(it) } ?: "en,hi")
                     put("download_subtitles", if (record.downloadSubtitles) 1 else 0)
                     put("category", record.category.take(40).ifBlank { "General" })
