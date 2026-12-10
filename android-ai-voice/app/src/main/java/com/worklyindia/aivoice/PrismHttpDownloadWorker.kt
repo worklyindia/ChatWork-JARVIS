@@ -17,6 +17,8 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.FileAlreadyExistsException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -359,9 +361,26 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
                 throw t
             }
         }
-        if (fallback.exists() && !fallback.delete()) error("Cannot replace existing file.")
-        check(part.renameTo(fallback)) { "Could not finalize downloaded file." }
-        return fallback.absolutePath
+        val saved = moveWithoutOverwrite(part, fallback.parentFile, name)
+        return saved.absolutePath
+    }
+
+    private fun moveWithoutOverwrite(part: File, directory: File?, requestedName: String): File {
+        val parent = directory ?: error("Download destination folder is unavailable.")
+        val dot = requestedName.lastIndexOf('.').takeIf { it > 0 }
+        val stem = if (dot == null) requestedName else requestedName.substring(0, dot)
+        val extension = if (dot == null) "" else requestedName.substring(dot)
+        for (index in 0..9999) {
+            val candidateName = if (index == 0) requestedName else "$stem ($index)$extension"
+            val candidate = File(parent, candidateName)
+            try {
+                Files.move(part.toPath(), candidate.toPath())
+                return candidate
+            } catch (_: FileAlreadyExistsException) {
+                // Preserve the existing download and try a numbered filename.
+            }
+        }
+        error("Could not find a free filename for this download.")
     }
 
     private fun sha256(file: File): String {
