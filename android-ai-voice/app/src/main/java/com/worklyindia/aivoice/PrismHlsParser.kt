@@ -27,6 +27,7 @@ internal object PrismHlsParser {
         var initSegment: URI? = null
         var endList = false
         var sawByteRange = false
+        var sawDiscontinuity = false
 
         for (line in lines.drop(1)) {
             when {
@@ -50,6 +51,7 @@ internal object PrismHlsParser {
                     }
                 }
                 line.startsWith("#EXT-X-BYTERANGE:", true) -> sawByteRange = true
+                line.equals("#EXT-X-DISCONTINUITY", true) -> sawDiscontinuity = true
                 line.equals("#EXT-X-ENDLIST", true) -> endList = true
                 line.startsWith("#") -> Unit
                 pendingBandwidth != null -> {
@@ -65,6 +67,7 @@ internal object PrismHlsParser {
             }
         }
         require(!sawByteRange) { "HLS byte-range segments are not supported yet." }
+        require(!sawDiscontinuity) { "HLS discontinuity sequences are not supported yet." }
         if (variants.isNotEmpty()) return Playlist(variants.sortedByDescending { it.bandwidth }, emptyList(), null, false)
         require(endList) { "Live HLS playlists cannot be downloaded as a completed file." }
         require(segments.isNotEmpty()) { "HLS playlist contains no media segments." }
