@@ -11,12 +11,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.work.Constraints
@@ -584,15 +586,57 @@ class JarvisPrismDownloadActivity : Activity() {
                 card.addView(p, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(6) })
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) {
+            if (info?.state == WorkInfo.State.SUCCEEDED) {
+                val location = info.outputData.getString("location").orEmpty()
+                actions.addView(button("Open") { openCompletedDownload(location, item.name) },
+                    LinearLayout.LayoutParams(0, dp(42), 1f))
+                actions.addView(button("Share") { shareCompletedDownload(location, item.name) },
+                    LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
+            } else if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) {
                 actions.addView(button("Pause") { WorkManager.getInstance(this@JarvisPrismDownloadActivity).cancelUniqueWork(workName(item)) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-            } else if (info?.state != WorkInfo.State.SUCCEEDED) {
+            } else {
                 actions.addView(button(if (info?.state == WorkInfo.State.FAILED) "Retry" else "Resume") { enqueue(item); refreshQueue() }, LinearLayout.LayoutParams(0, dp(42), 1f))
             }
             actions.addView(button("Remove") { removeItem(item) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
             card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
+    }
+
+    private fun completedContentUri(location: String): Uri? =
+        Uri.parse(location).takeIf { it.scheme.equals("content", true) }
+
+    private fun downloadMimeType(name: String): String =
+        android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
+
+    private fun openCompletedDownload(location: String, name: String) {
+        val uri = completedContentUri(location)
+        if (uri == null) {
+            Toast.makeText(this, "This saved file path cannot be opened through Android's document provider.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, downloadMimeType(name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this, "No installed app can open this file type.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun shareCompletedDownload(location: String, name: String) {
+        val uri = completedContentUri(location)
+        if (uri == null) {
+            Toast.makeText(this, "This saved file path cannot be shared through Android's document provider.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = downloadMimeType(name)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newUri(contentResolver, name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Share download"))
     }
 
     private fun removeItem(item: Item) {
