@@ -21,6 +21,14 @@ class PrismDownloadPolicyTest {
         assertFalse(PrismDownloadPolicy.canReuseSegmentCheckpoint(true, 4096L, -1L))
     }
 
+    @Test fun magnetValidationSupportsV1AndV2HashesAndRejectsOversizedLinks() {
+        assertTrue(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"))
+        assertTrue(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btmh:1220abcdef"))
+        assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?dn=missing-info-hash"))
+        assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btih:x#fragment"))
+        assertFalse(PrismDownloadPolicy.isSupportedTorrentUrl("magnet:?xt=urn:btih:" + "a".repeat(5000)))
+    }
+
     @Test fun ftpAndFtpsUrlsRequireHostAndRemotePathWithoutInlineCredentials() {
         assertTrue(PrismDownloadPolicy.isSupportedDownloadUrl("ftp://files.example.com/pub/file.zip"))
         assertTrue(PrismDownloadPolicy.isSupportedDownloadUrl("ftps://files.example.com:990/pub/file.zip"))
