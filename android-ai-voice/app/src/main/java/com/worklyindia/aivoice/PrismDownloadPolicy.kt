@@ -50,8 +50,18 @@ internal object PrismDownloadPolicy {
         if (!uri.scheme.equals("magnet", true)) return false
         return uri.rawQuery.orEmpty().split('&').any {
             if (!it.substringBefore('=').equals("xt", true)) return@any false
-            val hashType = it.substringAfter('=', "").lowercase()
-            hashType.startsWith("urn:btih:") || hashType.startsWith("urn:btmh:")
+            val exactTopic = it.substringAfter('=', "").lowercase()
+            when {
+                exactTopic.startsWith("urn:btih:") -> {
+                    val hash = exactTopic.removePrefix("urn:btih:")
+                    hash.matches(Regex("[a-f0-9]{40}")) || hash.matches(Regex("[a-z2-7]{32}"))
+                }
+                exactTopic.startsWith("urn:btmh:") -> {
+                    val multihash = exactTopic.removePrefix("urn:btmh:")
+                    multihash.matches(Regex("1220[a-f0-9]{64}"))
+                }
+                else -> false
+            }
         }
     }
 
