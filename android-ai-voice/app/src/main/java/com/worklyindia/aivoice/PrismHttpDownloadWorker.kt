@@ -130,7 +130,12 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             checkpoints.delete()
             hlsCheckpoint.delete()
             dashCheckpoint.delete()
-            Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).putLong("completed_at", System.currentTimeMillis()).build())
+            val completedAt = System.currentTimeMillis()
+            runCatching {
+                val completionDb = PrismDownloadDatabase(applicationContext)
+                try { completionDb.markCompleted(id, completedAt) } finally { completionDb.close() }
+            }
+            Result.success(Data.Builder().putString("location", savedLocation).putLong("bytes", finalBytes).putLong("completed_at", completedAt).build())
         } catch (t: Throwable) {
             if (isStopped || generateSequence(t) { it.cause }.any { it is InterruptedException || it is java.io.IOException }) Result.retry()
             else Result.failure(Data.Builder().putString("error", t.message ?: "Download failed.").build())
