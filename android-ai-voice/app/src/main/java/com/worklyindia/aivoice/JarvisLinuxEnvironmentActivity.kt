@@ -124,7 +124,7 @@ class JarvisLinuxEnvironmentActivity : Activity() {
         }
         content.addView(output, match().apply { bottomMargin = dp(10) })
         commandInput = EditText(this).apply {
-            hint = "Enter Linux command"; singleLine = true; setTextColor(ink); setHintTextColor(muted)
+            hint = "Enter Linux command"; setSingleLine(true); setTextColor(ink); setHintTextColor(muted)
             setOnEditorActionListener { _, _, _ -> sendCommand(); true }
         }
         content.addView(commandInput, match())
