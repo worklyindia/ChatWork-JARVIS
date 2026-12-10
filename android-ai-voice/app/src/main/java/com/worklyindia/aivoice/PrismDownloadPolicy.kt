@@ -20,6 +20,67 @@ internal object PrismDownloadPolicy {
         return if (delayMinutes == 0L) 0L else Math.addExact(nowMillis, java.util.concurrent.TimeUnit.MINUTES.toMillis(delayMinutes))
     }
 
+    /** Expands Prism-style numeric and alphabetic URL ranges, bounded to 50 outputs. */
+    fun expandBatchPatterns(lines: List<String>, maxItems: Int = 50): List<String> {
+        require(maxItems in 1..50) { "Batch limit must be between 1 and 50." }
+        val result = mutableListOf<String>()
+        val rangePattern = Regex("""\[(\d+)-(\d+)]|\[([A-Za-z])-([A-Za-z])]""")
+        for (line in lines) {
+            val source = line.trim()
+            if (source.isEmpty()) continue
+            var expanded = listOf(source)
+            while (true) {
+                val sample = expanded.firstOrNull()?.let { rangePattern.find(it) } ?: break
+                val numeric = sample.groupValues[1].isNotEmpty()
+                val count = if (numeric) {
+                    val start = sample.groupValues[1].toLongOrNull()
+                        ?: throw IllegalArgumentException("URL range start is invalid.")
+                    val end = sample.groupValues[2].toLongOrNull()
+                        ?: throw IllegalArgumentException("URL range end is invalid.")
+                    require(end >= start) { "URL ranges must count upward." }
+                    end - start + 1L
+                } else {
+                    val start = sample.groupValues[3][0].code
+                    val end = sample.groupValues[4][0].code
+                    require(end >= start) { "URL letter ranges must count forward." }
+                    (end - start + 1).toLong()
+                }
+                require(count in 1L..maxItems.toLong() &&
+                    result.size.toLong() + expanded.size.toLong() * count <= maxItems.toLong()) {
+                    "URL pattern expands beyond the $maxItems-link batch limit."
+                }
+                val next = mutableListOf<String>()
+                expanded.forEach { current ->
+                    val match = rangePattern.find(current)
+                    if (match == null) {
+                        next += current
+                    } else if (match.groupValues[1].isNotEmpty()) {
+                        val start = match.groupValues[1].toLong()
+                        val end = match.groupValues[2].toLong()
+                        val width = maxOf(match.groupValues[1].length, match.groupValues[2].length)
+                        for (value in start..end) {
+                            next += current.replaceRange(match.range, value.toString().padStart(width, '0'))
+                        }
+                    } else {
+                        val start = match.groupValues[3][0].code
+                        val end = match.groupValues[4][0].code
+                        for (value in start..end) {
+                            next += current.replaceRange(match.range, value.toChar().toString())
+                        }
+                    }
+                }
+                expanded = next
+            }
+            require(result.size + expanded.size <= maxItems) {
+                "URL pattern expands beyond the $maxItems-link batch limit."
+            }
+            result.addAll(expanded)
+        }
+        return result.distinct().also {
+            require(it.size <= maxItems) { "Batch can contain up to $maxItems unique links." }
+        }
+    }
+
     fun segmentRanges(totalBytes: Long, requestedConnections: Int): List<ByteRange> {
         require(totalBytes > 0L) { "Total size must be positive." }
         val count = minOf(requestedConnections.coerceIn(1, 32).toLong(), totalBytes)

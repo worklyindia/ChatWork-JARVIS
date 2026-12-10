@@ -159,7 +159,7 @@ class JarvisPrismDownloadActivity : Activity() {
         autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed files and queue entries after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
         body.addView(autoCleanupInput)
         body.addView(label("Off by default. When enabled, only the exact saved MediaStore/SAF file is deleted after 30 days. Keep in list protects an item; unsupported destinations or failed deletions are retained.", 11, secondary, false))
-        batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
+        batchUrlsInput = field("Batch URLs · one per line · ranges [001-050] · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
         }
@@ -548,17 +548,14 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun addBatchDownloads() {
-        val urls = batchUrlsInput.text.toString().lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .toList()
-        if (urls.isEmpty()) {
-            Toast.makeText(this, "Paste one download URL per line.", Toast.LENGTH_LONG).show()
+        val urls = runCatching {
+            PrismDownloadPolicy.expandBatchPatterns(batchUrlsInput.text.toString().lineSequence().toList())
+        }.getOrElse {
+            Toast.makeText(this, it.message ?: "Invalid batch URL pattern.", Toast.LENGTH_LONG).show()
             return
         }
-        if (urls.size > 50) {
-            Toast.makeText(this, "A batch can contain up to 50 links.", Toast.LENGTH_LONG).show()
+        if (urls.isEmpty()) {
+            Toast.makeText(this, "Paste one URL per line or use a range such as file[001-010].zip.", Toast.LENGTH_LONG).show()
             return
         }
         val connections = connectionsInput.text.toString().toIntOrNull()?.coerceIn(1, 32) ?: 8

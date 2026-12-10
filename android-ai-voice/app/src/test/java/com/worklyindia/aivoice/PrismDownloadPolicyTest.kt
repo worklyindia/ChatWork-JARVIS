@@ -28,6 +28,24 @@ class PrismDownloadPolicyTest {
         assertThrows(IllegalArgumentException::class.java) { PrismDownloadPolicy.scheduledAtFromDelayMinutes(525601L, 0L) }
     }
 
+    @Test fun batchPatternsExpandNumericAlphabeticAndMultipleRangesWithinLimit() {
+        assertEquals(
+            listOf("https://cdn.example/file001.zip", "https://cdn.example/file002.zip", "https://cdn.example/file003.zip"),
+            PrismDownloadPolicy.expandBatchPatterns(listOf("https://cdn.example/file[001-003].zip"))
+        )
+        assertEquals(
+            listOf("https://cdn.example/item1-a", "https://cdn.example/item1-b",
+                "https://cdn.example/item2-a", "https://cdn.example/item2-b"),
+            PrismDownloadPolicy.expandBatchPatterns(listOf("https://cdn.example/item[1-2]-[a-b]"))
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismDownloadPolicy.expandBatchPatterns(listOf("https://cdn.example/[1-51].zip"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PrismDownloadPolicy.expandBatchPatterns(listOf("https://cdn.example/[5-1].zip"))
+        }
+    }
+
     @Test fun onlyAbsoluteHttpAndHttpsUrlsAreAccepted() {
         assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("https://example.com/file.zip"))
         assertTrue(PrismDownloadPolicy.isSupportedHttpUrl("http://127.0.0.1:8080/file"))
