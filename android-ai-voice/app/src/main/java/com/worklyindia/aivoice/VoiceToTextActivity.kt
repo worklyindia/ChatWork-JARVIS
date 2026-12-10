@@ -469,7 +469,7 @@ class VoiceToTextActivity : Activity() {
                         engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
                         engine.transcribeLong(decodedSamples) { chunk, index, total ->
                             if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (index * 100 / total).coerceIn(0, 100); resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · ${index * 100 / total}%" } }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; val percent = (25 + (index * 75 / total)).coerceIn(25, 100); conversionProgress.progress = percent; resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · $percent%" } }
                         }
                     } finally {
                         runCatching { engine?.close() }
