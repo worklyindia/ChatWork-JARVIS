@@ -1265,7 +1265,7 @@ class SpeechDownloadsActivity : Activity() {
             installed -> {
                 status.visibility = View.GONE
                 progress.visibility = View.GONE
-                action.text = "Delete · ${linuxRunner.installedSizeMb()} MB"
+                action.text = "Delete"
                 action.isEnabled = true
                 action.setOnClickListener { confirmDeleteLinuxRuntime() }
             }
