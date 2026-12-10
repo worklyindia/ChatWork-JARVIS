@@ -1015,11 +1015,19 @@ class SpeechDownloadsActivity : Activity() {
     private fun avatarFile(id: String) = File(getExternalFilesDir("avatar_models"), "$id.zip")
 
     private fun addInlineAvatarCatalog(parent: LinearLayout) {
-        parent.addView(label("Choose one human avatar · download one model only",14,secondary,false))
-        parent.addView(label("6 GB RAM device: real-time avatar rendering may be slower. Downloading a model does not itself connect the rendering engine.",12,secondary,false))
-        inlineAvatars.forEach { avatar ->
-            val item = card(parent, avatar.name, "")
-            item.addView(label("${avatar.sizeMb} MB · Offline human avatar",13,secondary,false))
+        inlineAvatars.forEachIndexed { index, avatar ->
+            val item = card(parent, "", "")
+            val infoRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val portrait = AvatarMarkView(this, index)
+            infoRow.addView(portrait, LinearLayout.LayoutParams(dp(64), dp(64)).apply { marginEnd = dp(14) })
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(label(avatar.name, 16, primary, true))
+            details.addView(label("${avatar.sizeMb} MB · Offline avatar", 13, secondary, false))
+            infoRow.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(infoRow)
             val state = label("",12,secondary,false)
             val action = JarvisUiStyle.styleButton(this, Button(this).apply { isAllCaps = false; minHeight = dp(46) })
             avatarStates[avatar.id] = state
@@ -1029,6 +1037,26 @@ class SpeechDownloadsActivity : Activity() {
             action.setOnClickListener { onInlineAvatarAction(avatar) }
         }
         refreshInlineAvatarCards()
+    }
+
+    private inner class AvatarMarkView(context: android.content.Context, private val variant: Int) : View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val colors = intArrayOf(0xFF5479B8.toInt(),0xFF9B6BB0.toInt(),0xFFB77961.toInt(),0xFF4F9A91.toInt(),0xFFB47C9A.toInt(),0xFF7189A8.toInt())
+            val color = colors[variant % colors.size]
+            val radius = minOf(w, h) * 0.48f
+            paint.shader = android.graphics.LinearGradient(0f, 0f, w, h, color, (color and 0x00FFFFFF) or 0xFF263B58.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(w / 2f, h / 2f, radius, paint)
+            paint.shader = null
+            paint.color = 0xFFF7F8FC.toInt()
+            val cx = w / 2f
+            canvas.drawCircle(cx, h * 0.36f, radius * 0.25f, paint)
+            val shoulders = android.graphics.RectF(w * 0.20f, h * 0.56f, w * 0.80f, h * 1.02f)
+            canvas.drawRoundRect(shoulders, radius * 0.34f, radius * 0.34f, paint)
+        }
     }
 
     private fun onInlineAvatarAction(avatar: InlineAvatar) {
