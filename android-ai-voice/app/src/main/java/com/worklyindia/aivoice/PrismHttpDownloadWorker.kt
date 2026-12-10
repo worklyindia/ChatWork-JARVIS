@@ -123,7 +123,13 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val done = Properties()
         if (checkpoint.isFile) runCatching { checkpoint.inputStream().use { done.load(it) } }
         val hasSavedState = checkpoint.isFile && checkpoint.length() > 0L
-        if (hasSavedState && !PrismDownloadPolicy.canResume(
+        if (hasSavedState && !PrismDownloadPolicy.canReuseSegmentCheckpoint(
+                checkpointExists = true, partialLength = part.length(), expectedLength = total
+            )) {
+            // A checkpoint alone is not proof that its preallocated data file survived.
+            part.delete(); checkpoint.delete(); done.clear()
+        }
+        if (hasSavedState && done.isNotEmpty() && !PrismDownloadPolicy.canResume(
                 done.getProperty("validator"), probe.validator,
                 done.getProperty("total")?.toLongOrNull(), total
             )) {
