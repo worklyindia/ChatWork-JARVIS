@@ -56,7 +56,8 @@ class JarvisAgentLoop(
     private val executor: JarvisSkillExecutor,
     private val confirmation: JarvisConfirmationGate,
     private val maxActions: Int = 8,
-    private val traceSink: JarvisAgentTraceSink = JarvisAgentTraceSink.NONE
+    private val traceSink: JarvisAgentTraceSink = JarvisAgentTraceSink.NONE,
+    private val onEvent: (String) -> Unit = {}
 ) {
     init {
         require(maxActions in 1..20) { "Agent loop must be bounded to 1..20 actions." }
@@ -96,6 +97,7 @@ class JarvisAgentLoop(
             runCatching { traceSink.record(JarvisAgentTraceEvent(traceId, kind, skillId, status, System.currentTimeMillis(), durationMs.coerceIn(0L, 3_600_000L))) }
         }
         trace("task_started")
+        runCatching { onEvent("Task started · planning the request") }
         val evidence = mutableListOf<String>()
         val seenKeys = mutableSetOf<String>()
 
@@ -128,6 +130,7 @@ class JarvisAgentLoop(
                     " was already attempted in this task. Do not repeat it. Inspect the existing evidence " +
                     "and choose a different safe recovery or verification action."
                 trace("duplicate_action_blocked", action.skillId, "replan")
+                runCatching { onEvent("Recovery · duplicate ${action.skillId} blocked; replanning without repeating the side effect") }
                 return@repeat
             }
             val skill = registry.find(action.skillId)
@@ -135,6 +138,7 @@ class JarvisAgentLoop(
             if (!executor.hasCapabilities(skill)) {
                 return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Required capability is unavailable.")
             }
+            runCatching { onEvent("Action ready · ${skill.id}") }
             val sensitive = action.risk == JarvisActionRisk.SENSITIVE || action.risk == JarvisActionRisk.IRREVERSIBLE ||
                 skill.requiresConfirmation || skill.risk == JarvisSkillRisk.SENSITIVE || skill.risk == JarvisSkillRisk.IRREVERSIBLE
             if (sensitive && !confirmation.isConfirmed(action)) {
@@ -150,6 +154,7 @@ class JarvisAgentLoop(
             for (attempt in 1..maxAttempts) {
                 try {
                     stoppedReport()?.let { return it }
+                    runCatching { onEvent("Running · ${skill.id}") }
                     val executionStartedAt = System.nanoTime()
                     val candidate = executor.execute(skill, action.input, action.idempotencyKey)
                     trace("action_executed", skill.id, if (candidate.accepted) "accepted" else "rejected",
@@ -191,6 +196,7 @@ class JarvisAgentLoop(
                 val suffix = if (result.sideEffectMayHaveOccurred) " Side effect is uncertain; do not retry blindly." else ""
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, result.detail.take(300) + suffix)
             }
+            runCatching { onEvent("Verifying · ${skill.id}") }
             val verificationStartedAt = System.nanoTime()
             val verified = try {
                 executor.verify(skill, action.input, result)
@@ -202,6 +208,7 @@ class JarvisAgentLoop(
             }
             trace("action_verified", skill.id, "verified", ((System.nanoTime() - verificationStartedAt) / 1_000_000L).coerceAtLeast(0L))
             completed++
+            runCatching { onEvent("Verified · ${skill.id} · $completed action(s) complete") }
             evidence += verified.evidence.take(1_200)
             stoppedReport()?.let { return it }
         }
