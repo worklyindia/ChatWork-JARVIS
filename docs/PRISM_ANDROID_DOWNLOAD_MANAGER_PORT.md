@@ -26,9 +26,9 @@ Expose the manager from the existing AI Model Downloads area and retain ChatWork
 
 ### Additional Prism-inspired modules
 
-- Video extraction: yt-dlp plus a compatible ARM64 ffmpeg build, with explicit content-rights guidance, format/quality selection, subtitles where supported, and clear license notices.
+- Video extraction: yt-dlp plus FFmpeg inside ChatWork's embedded Debian ARM64 runtime; provide a best-quality MP4 action and MP3 audio extraction. Manual format selection, subtitles, cookies and site-specific compatibility remain follow-up work.
 - HLS/DASH: playlist parsing and segment download with strict size/count limits and host-scoped credentials.
-- BitTorrent/magnet: only after a compatible Android build of the selected engine, storage sandboxing, and license/security review.
+- BitTorrent/magnet: aria2 runs inside ChatWork's existing embedded Debian runtime; results are packaged as ZIP archives for Android storage. This is not a native Rust/libtorrent port.
 - Browser capture: Android share-intent and clipboard handoff. Do not claim desktop Chrome/Firefox native-messaging parity; Android browsers do not expose the same desktop host integration.
 
 ## Architecture constraints
@@ -66,13 +66,14 @@ Implemented in the current draft PR:
 - Download queue metadata persisted in SQLite; WorkManager persists work state.
 
 Not yet implemented:
-- yt-dlp/ffmpeg video extraction and quality selection.
+- Video extraction via yt-dlp/FFmpeg in the optional embedded Debian runtime is implemented (best-quality MP4 and MP3); manual quality/format selection, subtitles, cookies and real-site acceptance tests remain pending.
 - DASH SegmentTimeline, multiple Periods/adaptation sets, external audio/video muxing, subtitles, and advanced template tokens.
 - FTP server-specific REST/MDTM compatibility still needs live-server acceptance tests.
 - HLS encryption (AES-128), byte-range segments, live playlists, external audio renditions, and manual quality selection.
-- BitTorrent/magnet engine.
+- Native Android BitTorrent engine parity; current magnet support uses aria2 in the optional embedded Debian runtime and exports ZIP archives.
 - Hugging Face model search, public/private repository file browsing and optional Android Keystore-backed read token are implemented; gated-repository acceptance still requires a live authenticated model test.
 - Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
+- Torrent engine installation/download, video engine installation/download, FTP/FTPS REST/MDTM behavior, authenticated Hugging Face download, and SAF folder behavior still need live acceptance tests.
 - Full acceptance tests and real-device validation.
 
 This is a functional first Android downloader slice, not full Prism feature parity. Keep the PR draft until CI passes and real Android device tests validate large files, interruption/relaunch, range servers, single-stream servers and checksum failures.
