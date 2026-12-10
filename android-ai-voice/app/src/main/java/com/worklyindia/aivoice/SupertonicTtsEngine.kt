@@ -19,8 +19,11 @@ class SupertonicTtsEngine(
         require(language == "hi" || language == "en") { "Supertonic 3 supports Hindi and English here. Gujarati uses the existing Gujarati TTS engine." }
         require(voice in setOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5")) { "Choose one of the 10 Supertonic voices." }
         require(voiceStyleFile.isFile) { "Download the selected Supertonic voice style first." }
-        val style = VoiceStyle.load(voiceStyleFile)
-        val result = engine.synthesize(text, language, style, totalStep = 5, speed = 1.0f)
+        val styleFile = if (voiceStyleFile.nameWithoutExtension == voice) voiceStyleFile
+            else File(voiceStyleFile.parentFile ?: File(modelDirectory, "voice_styles"), "$voice.json")
+        require(styleFile.isFile && styleFile.length() > 0L) { "Supertonic voice style $voice is not downloaded." }
+        val style = VoiceStyle.load(styleFile)
+        val result = engine.synthesize(text, language, style, totalStep = 5, speed = 1.0f, onProgress = onProgress)
         require(result.wav.isNotEmpty()) { "Supertonic generated no audio." }
         output.parentFile?.mkdirs()
         RandomAccessFile(output, "rw").use { wav ->
@@ -46,7 +49,6 @@ class SupertonicTtsEngine(
             }
             wav.fd.sync()
         }
-        onProgress(1, 1)
         return output
     }
 
