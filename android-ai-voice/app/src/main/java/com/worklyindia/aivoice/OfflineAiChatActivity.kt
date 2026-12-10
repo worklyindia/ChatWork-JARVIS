@@ -1535,20 +1535,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
             }
-            val miniAnimation = LottieAnimationView(this).apply {
-                setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-                repeatCount = LottieDrawable.INFINITE
-                repeatMode = LottieDrawable.RESTART
-                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-                setPadding(0, 0, 0, 0)
-                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginStart = dp(2)
-                    marginEnd = dp(5)
-                }
-                playAnimation()
-            }
-            thinkingAvatar = miniAnimation
+            thinkingAvatar = null
             // Keep the Thinking row visually steady; only the text indicator animates.
             bubble.gravity = Gravity.CENTER_VERTICAL
             bubble.translationY = 0f
