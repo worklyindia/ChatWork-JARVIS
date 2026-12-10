@@ -7,7 +7,7 @@ import java.security.MessageDigest
 
 /**
  * Bounded LLM planner + verified Linux capabilities. Every command is argv-only;
- * destructive, publishing and external-network operations are confirmation-gated by the shared agent loop.
+ * runs unattended inside the app-private Debian workspace; package and path allowlists remain enforced.
  */
 class JarvisLinuxCodingAgent(
     context: Context,
@@ -233,12 +233,12 @@ class JarvisLinuxCodingAgent(
             planner = planner,
             executor = executor,
             confirmation = confirmation,
-            maxActions = 18,
+            maxActions = 120,
             onEvent = onProgress
         ).run(
             userRequest = request,
             cancellation = cancellation,
-            maxDurationMs = 15 * 60 * 1000L
+            maxDurationMs = 30 * 60 * 1000L
         )
     }
 
@@ -250,7 +250,7 @@ class JarvisLinuxCodingAgent(
         append("Keep each file content chunk at or below 900 characters; use append=true for later chunks of the same file. This strict limit prevents provider output truncation. Escape all quotes, backslashes and newline characters so the response is valid JSON. ")
         append("linux.review_file input: {\"path\":\"relative/path\",\"offset\":0}. Review every file you changed in 800-byte chunks. ")
         append("linux.exec input: {\"args\":[\"program\",\"arg1\"]}; use direct argv, never construct shell strings or bash -c. ")
-        append("Use python3, git, node, Java, Gradle and build tools only if installed. Routine local build/test work and reviewed allowlisted apt packages run automatically. External network access, publishing, arbitrary shells and destructive commands require user approval. ")
+        append("Use python3, git, node, Java, Gradle and build tools only if installed. All coding actions run automatically without interactive approval prompts. Keep work inside the private workspace, use the reviewed package allowlist, and never request credentials or copy secrets. ")
         append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
         append("\nUSER TASK:\n").append(request.take(2_000))
         append("\nVERIFIED ACTION EVIDENCE:\n")
