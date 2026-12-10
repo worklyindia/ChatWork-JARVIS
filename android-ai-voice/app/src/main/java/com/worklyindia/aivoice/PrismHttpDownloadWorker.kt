@@ -94,16 +94,45 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
             val isHls = manifestPath.endsWith(".m3u8", true) || manifestPath.endsWith(".m3u", true)
             val isDash = manifestPath.endsWith(".mpd", true)
             val finalName = if (isHls) {
-                val extension = downloadHls(url, part, hlsCheckpoint, active, throttle)
+                val extension = try {
+                    downloadHls(url, part, hlsCheckpoint, active, throttle)
+                } catch (failure: Throwable) {
+                    val message = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                    val liveCapture = message.contains("Live HLS playlists cannot be downloaded", true)
+                    val advanced = liveCapture ||
+                        message.contains("HLS discontinuity sequences", true) ||
+                        message.contains("separate audio rendition", true)
+                    if (!advanced) throw failure
+                    hlsCheckpoint.delete()
+                    PrismAdvancedStreamFallback.download(
+                        applicationContext, id, rawUrl, part, { isStopped },
+                        proxyHost, proxyPort, proxyType, liveCapture
+                    )
+                }
                 when {
+                    extension == ".mkv" -> name.substringBeforeLast('.', name) + extension
                     name.substringAfterLast('.', "").equals("m3u8", true) ||
                         name.substringAfterLast('.', "").equals("m3u", true) -> name.substringBeforeLast('.') + extension
                     !name.contains('.') -> name + extension
-                    else -> name
+                    else -> name.substringBeforeLast('.', name) + extension
                 }
             } else if (isDash) {
-                val extension = downloadDash(url, part, dashCheckpoint, active, throttle)
+                val extension = try {
+                    downloadDash(url, part, dashCheckpoint, active, throttle)
+                } catch (failure: Throwable) {
+                    val message = generateSequence(failure) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+                    val advanced = message.contains("multiple periods", true) ||
+                        message.contains("separate audio/video adaptation sets", true) ||
+                        message.contains("video-only", true)
+                    if (!advanced) throw failure
+                    dashCheckpoint.delete()
+                    PrismAdvancedStreamFallback.download(
+                        applicationContext, id, rawUrl, part, { isStopped },
+                        proxyHost, proxyPort, proxyType
+                    )
+                }
                 when {
+                    extension == ".mkv" -> name.substringBeforeLast('.', name) + extension
                     name.substringAfterLast('.', "").equals("mpd", true) -> name.substringBeforeLast('.') + extension
                     !name.contains('.') -> name + extension
                     else -> name
