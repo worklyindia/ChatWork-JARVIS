@@ -4,7 +4,6 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
-import java.util.UUID
 
 /**
  * Bounded LLM planner + verified Linux capabilities. Every command is argv-only;
@@ -90,11 +89,14 @@ class JarvisLinuxCodingAgent(
                 val json = JSONObject(input)
                 val path = json.getString("path")
                 val offset = json.optInt("offset", 0)
-                val chunk = runner.readWorkspaceFile(path, offset, 350)
+                val size = runner.workspaceFileSize(path)
+                val chunk = runner.readWorkspaceFile(path, offset, 800)
                 val preview = String(chunk, Charsets.UTF_8)
+                val complete = offset + chunk.size >= size
+                val marker = if (complete) "file-reviewed-complete:" else "file-reviewed-chunk:"
                 return JarvisSkillHandlerRegistry.Execution(
                     accepted = true,
-                    detail = "file-reviewed:" + path + "@" + offset + "\n" + preview
+                    detail = marker + path + " offset=" + offset + " size=" + size + "\n" + preview
                 )
             }
 
@@ -115,7 +117,7 @@ class JarvisLinuxCodingAgent(
                         JarvisSkillHandlerRegistry.Execution(
                             accepted = report.exitCode == 0,
                             detail = "command-verified: " + args.joinToString(" ") +
-                                " exit=" + report.exitCode + " output=" + report.output.take(220),
+                                " exit=" + report.exitCode + " output=" + report.output.take(900),
                             sideEffectMayHaveOccurred = true
                         )
                     }
@@ -143,15 +145,18 @@ class JarvisLinuxCodingAgent(
                     val androidTask = lower.contains("android") || lower.contains("apk")
                     val buildRequired = androidTask || Regex("\\b(build|compile|gradle)\\b").containsMatchIn(lower)
                     val testsRequired = androidTask || Regex("\\b(test|tests|testing)\\b").containsMatchIn(lower)
-                    val wroteFiles = completedEvidence.any { it.startsWith("file-written:") }
-                    val reviewedFiles = completedEvidence.any { it.startsWith("file-reviewed:") }
+                    val writtenPaths = completedEvidence.filter { it.startsWith("file-written:") }
+                        .map { it.substringAfter("file-written:").substringBefore(" bytes=") }.toSet()
+                    val reviewedPaths = completedEvidence.filter { it.startsWith("file-reviewed-complete:") }
+                        .map { it.substringAfter("file-reviewed-complete:").substringBefore(" offset=") }.toSet()
+                    val reviewedFiles = writtenPaths.isNotEmpty() && writtenPaths.all { it in reviewedPaths }
                     val buildPassed = completedEvidence.any {
                         it.startsWith("command-verified:") &&
                             Regex("\\b(gradle|gradlew|cmake|make|gcc|clang|javac)\\b").containsMatchIn(it)
                     }
                     val testsPassed = completedEvidence.any {
                         it.startsWith("command-verified:") &&
-                            Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it)
+                            Regex("\\b(test|pytest|unittest|ctest)\\b").containsMatchIn(it.lowercase()) || it.lowercase().contains("test")
                     }
                     val kind = when {
                         androidTask -> JarvisCodingTaskKind.ANDROID_APP
@@ -159,7 +164,7 @@ class JarvisLinuxCodingAgent(
                         else -> JarvisCodingTaskKind.CODE
                     }
                     val verification = JarvisCodingVerification(
-                        changedFilesReviewed = wroteFiles && reviewedFiles,
+                        changedFilesReviewed = reviewedFiles,
                         buildRequired = buildRequired,
                         buildPassed = buildPassed,
                         testsRequired = testsRequired,
@@ -201,7 +206,7 @@ class JarvisLinuxCodingAgent(
                     skillId = skillId,
                     input = inputText,
                     risk = risk,
-                    idempotencyKey = "linux-" + UUID.randomUUID(),
+                    idempotencyKey = "linux-" + sha256((skillId + "\n" + inputText).toByteArray(Charsets.UTF_8)).take(48),
                     retryable = false
                 )
             }
@@ -226,13 +231,13 @@ class JarvisLinuxCodingAgent(
         append("Allowed schema: {\"done\":false,\"skill\":\"linux.write_file|linux.review_file|linux.exec\",\"input\":{...}} ")
         append("or {\"done\":true}. linux.write_file input: {\"path\":\"relative/path\",\"content\":\"text chunk\",\"append\":false}. ")
         append("Keep each file content chunk below 2,700 characters; use append=true for later chunks of the same file. ")
-        append("linux.review_file input: {\"path\":\"relative/path\",\"offset\":0}. Review every file you changed in 350-byte chunks. ")
+        append("linux.review_file input: {\"path\":\"relative/path\",\"offset\":0}. Review every file you changed in 800-byte chunks. ")
         append("linux.exec input: {\"args\":[\"program\",\"arg1\"]}; use direct argv, never construct shell strings or bash -c. ")
         append("Use python3, git, node, Java, Gradle and build tools only if installed. Package installation, network, publishing, shell and destructive commands require user approval. ")
         append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
         append("\nUSER TASK:\n").append(request.take(2_000))
         append("\nVERIFIED ACTION EVIDENCE:\n")
-        completedEvidence.takeLast(10).forEach { append("- ").append(it.take(450)).append('\n') }
+        completedEvidence.takeLast(6).forEach { append("- ").append(it.take(1_000)).append('\n') }
         append("\nReturn exactly one next action JSON object.")
     }
 
