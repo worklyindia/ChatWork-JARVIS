@@ -66,7 +66,7 @@ Not yet implemented:
 - yt-dlp/ffmpeg video extraction and quality selection.
 - HLS/DASH playlist and subtitle handling.
 - BitTorrent/magnet engine.
-- Private/gated Hugging Face repositories and secure token storage/authorization (the current resolver supports public repositories only).
+- Hugging Face private/gated repository access is implemented through an optional read token; gated-repository acceptance still requires a live authenticated model test.
 - Desktop browser extension/native messaging parity (Android share handoff is implemented instead).
 - Full acceptance tests and real-device validation.
 
