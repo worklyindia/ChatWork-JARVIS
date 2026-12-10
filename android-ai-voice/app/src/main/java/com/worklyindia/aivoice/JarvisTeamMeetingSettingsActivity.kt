@@ -94,7 +94,11 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             details.addView(label(if (member.id == "host") "HOST · PERMANENT MEMBER" else member.role.uppercase(), 10, muted, true))
             val memberNameLabel = label(TeamMeetingProfiles.displayName(this, member.id, member.defaultName), 16, primary, true)
             details.addView(memberNameLabel)
-            details.addView(label(member.voice, 12, if (member.id == "host") muted else 0xFF397BFF.toInt(), false))
+            val voiceLabel = label(
+                if (member.id == "host") member.voice else TeamMeetingProfiles.voiceFor(this, member.id),
+                12, if (member.id == "host") muted else 0xFF397BFF.toInt(), false
+            )
+            details.addView(voiceLabel)
             top.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
             card.addView(top)
             if (member.id == "host") {
@@ -122,6 +126,37 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                         .onFailure { nameField.error = it.message }
                 }
                 card.addView(saveName, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            }
+            if (member.id != "host") {
+                card.addView(label("VOICE GENDER", 10, muted, true).apply {
+                    setPadding(0, dp(12), 0, dp(4))
+                })
+                val genderRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                val boy = button("♂ Boy voice")
+                val girl = button("♀ Girl voice")
+                fun refreshGenderButtons() {
+                    val selected = TeamMeetingProfiles.gender(this, member.id)
+                    boy.alpha = if (selected == "boy") 1f else 0.55f
+                    girl.alpha = if (selected == "girl") 1f else 0.55f
+                    voiceLabel.text = TeamMeetingProfiles.voiceFor(this, member.id)
+                }
+                boy.setOnClickListener {
+                    runCatching { TeamMeetingProfiles.saveGender(this, member.id, "boy") }
+                        .onSuccess { refreshGenderButtons(); Toast.makeText(this, member.defaultName + " will use a boy-style voice.", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(this, it.message ?: "Could not update voice.", Toast.LENGTH_LONG).show() }
+                }
+                girl.setOnClickListener {
+                    runCatching { TeamMeetingProfiles.saveGender(this, member.id, "girl") }
+                        .onSuccess { refreshGenderButtons(); Toast.makeText(this, member.defaultName + " will use a girl-style voice.", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(this, it.message ?: "Could not update voice.", Toast.LENGTH_LONG).show() }
+                }
+                genderRow.addView(boy, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+                genderRow.addView(girl, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
+                card.addView(genderRow)
+                refreshGenderButtons()
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val upload = button("Upload")
