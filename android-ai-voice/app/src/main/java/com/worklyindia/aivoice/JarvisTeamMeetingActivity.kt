@@ -170,23 +170,27 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
             override fun onAgentReply(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String, reply: String) {
                 main.post {
-                    val line = agent.name + "  ·  " + reply
+                    val displayName = TeamMeetingProfiles.displayName(context, agent.id, agent.name)
+                    val line = displayName + "  ·  " + reply
                     transcript = (transcript + "\n" + line)
                     replies = (replies + line).takeLast(100)
                     currentSpokenReply = reply.take(5000)
                     meetingRoundFinished = false
                     assistantAudioActive = true
                     pauseMeetingMic?.invoke()
-                    if (ttsReady.value) {
+                    if (agent.id != "host" && supertonicSpeaker.isReady && TeamMeetingProfiles.voiceId(agent.id) != null) {
+                        supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech)
+                    } else if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
-                        utteranceAgents[utteranceId] = agent.name
+                        utteranceAgents[utteranceId] = displayName
                         tts.speak(reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     } else speaking = ""
                 }
             }
             override fun onAgentError(agent: JarvisTeamMeetingEngine.Agent, message: String) {
                 main.post {
-                    val line = agent.name + " unavailable: " + message
+                    val displayName = TeamMeetingProfiles.displayName(context, agent.id, agent.name)
+                    val line = displayName + " unavailable: " + message
                     transcript = (transcript + "\n" + line)
                     replies = (replies + line).takeLast(100)
                     speaking = ""
@@ -197,7 +201,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     status = if (meetingStartedAt == null) "READY" else "LIVE"
                     queueMeetingSpeech = false
                     meetingRoundFinished = true
-                    if (utteranceAgents.isEmpty()) {
+                    if (utteranceAgents.isEmpty() && supertonicSpeaker.isIdle) {
                         assistantAudioActive = false
                         resumeMeetingMic?.invoke()
                     }
@@ -223,7 +227,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished && supertonicSpeaker.isIdle) {
                         assistantAudioActive = false
                         resumeMeetingMic?.invoke()
                     }
@@ -262,7 +266,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         })
         onDispose { tts.setOnUtteranceProgressListener(null) }
     }
-    DisposableEffect(engine, tts) { onDispose { engine.close(); tts.stop(); tts.shutdown() } }
+    DisposableEffect(engine, tts, supertonicSpeaker) { onDispose { engine.close(); tts.stop(); tts.shutdown(); supertonicSpeaker.close() } }
 
     fun submitToTeam(message: String) {
         val clean = message.trim()
@@ -276,7 +280,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             else -> clean
         }
         try {
-            if (speaking.isNotBlank()) { engine.stop(); tts.stop(); speaking = ""; queueMeetingSpeech = false }
+            if (speaking.isNotBlank() || !supertonicSpeaker.isIdle) { engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; queueMeetingSpeech = false }
             currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
             transcript = (transcript + "\nYou: " + clean)
@@ -324,6 +328,25 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         RoomPerson(hostDisplayName, "HOST", true, "host"),
         RoomPerson(managerDisplayName, "Team Manager", providers.isNotEmpty(), "manager")
     ) + participants
+    val supertonicSpeaker = remember(context, config.primaryLanguage) {
+        TeamMeetingSupertonicSpeaker(
+            context = context,
+            language = config.primaryLanguage,
+            onSpeaking = { name -> main.post { speaking = name } },
+            onProgress = { name, percent -> main.post { status = "Supertonic · " + name + " · " + percent + "%" } },
+            onQueueDrained = {
+                main.post {
+                    speaking = ""
+                    if (meetingRoundFinished && utteranceAgents.isEmpty()) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
+                }
+            },
+            onError = { message -> main.post { status = "Supertonic voice unavailable · " + message } }
+        )
+    }
+
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -467,7 +490,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
-                        onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
+                        onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
                         modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
                     Text("End", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
@@ -697,7 +720,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 "Meeting Settings" -> { showMore = false; meetingSettingsLauncher.launch(Intent(context, JarvisTeamMeetingSettingsActivity::class.java)) }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
                                 "AI provider status" -> { showMore = false; showPeople = true }
-                                else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
+                                else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text(option, color = MaterialTheme.colorScheme.onSurface) }
                     }
