@@ -138,7 +138,15 @@ class JarvisLinuxCodingAgent(
         val planner = object : JarvisActionPlanner {
             override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
                 val prompt = buildPlannerPrompt(userRequest, completedEvidence)
-                val raw = JarvisApiStore.generateReply(appContext, prompt)
+                val raw = try {
+                    JarvisApiStore.generateReply(appContext, prompt)
+                } catch (firstProviderError: Exception) {
+                    val message = firstProviderError.message.orEmpty().lowercase()
+                    if (!listOf("http 503", "http 502", "http 504", "service unavailable", "bad gateway").any { it in message }) throw firstProviderError
+                    onProgress("Recovery · AI provider is temporarily busy; retrying the planner once")
+                    Thread.sleep(2_500L)
+                    JarvisApiStore.generateReply(appContext, prompt)
+                }
                 val json = try {
                     parseJsonObject(raw)
                 } catch (firstError: Exception) {
