@@ -67,6 +67,8 @@ import com.airbnb.lottie.LottieDrawable
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 
@@ -803,6 +805,78 @@ class OfflineAiChatActivity : ComponentActivity() {
         runOnUiThread { if (!isFinishing) status.text = message }
     }
 
+    private fun isCodingTaskPrompt(prompt: String): Boolean {
+        val text = prompt.lowercase(Locale.ROOT)
+        val hasBuildVerb = Regex("\\b(create|build|develop|make|write|code|implement|generate|बनाओ|बनाना|બનાવો|બનાવ)\\b").containsMatchIn(text)
+        val hasSoftwareTarget = Regex("\\b(app|application|website|web site|web app|software|program|project|android|apk|desktop|frontend|backend|api)\\b").containsMatchIn(text)
+        return (hasBuildVerb && hasSoftwareTarget) ||
+            text.contains("app bana") || text.contains("website bana") ||
+            text.contains("software bana") || text.contains("android app")
+    }
+
+    private fun runCodingTaskInChat(request: String): String {
+        val runner = JarvisLinuxCommandRunner(applicationContext)
+        if (!runner.isDebianInstalled()) {
+            return "Developer Agent ready hai, lekin Debian Linux environment abhi install nahi hai. Download Models → CODING mein Download Linux Environment ek baar install karein. Uske baad isi AI Chat mein task dobara bhejein."
+        }
+        if (JarvisApiStore.entries(applicationContext).isEmpty()) {
+            return "Developer Agent ko planning ke liye configured cloud AI provider chahiye. JARVIS AI API Manager mein provider configure karke dobara try karein."
+        }
+        val report = JarvisLinuxCodingAgent(
+            context = applicationContext,
+            confirmation = object : JarvisConfirmationGate {
+                override fun isConfirmed(action: JarvisPlannedAction): Boolean {
+                    val latch = CountDownLatch(1)
+                    var approved = false
+                    val details = runCatching {
+                        val json = org.json.JSONObject(action.input)
+                        val args = json.optJSONArray("args")
+                        if (args != null) (0 until args.length()).joinToString(" ") { args.optString(it) }
+                        else json.optString("path", action.skillId)
+                    }.getOrDefault(action.skillId)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) {
+                            latch.countDown()
+                        } else {
+                            AlertDialog.Builder(this@OfflineAiChatActivity)
+                                .setTitle("JARVIS needs your approval")
+                                .setMessage("Allow this development action?\\n\\n" + details.take(900) + "\\n\\nThis may install packages, access the network or change project files.")
+                                .setNegativeButton("Deny") { _, _ -> approved = false; latch.countDown() }
+                                .setPositiveButton("Allow once") { _, _ -> approved = true; latch.countDown() }
+                                .setOnCancelListener { latch.countDown() }
+                                .show()
+                        }
+                    }
+                    return try { latch.await(90, TimeUnit.SECONDS) && approved }
+                    catch (_: InterruptedException) { Thread.currentThread().interrupt(); false }
+                }
+            },
+            onProgress = { line ->
+                runOnUiThread {
+                    thinkingBubble?.text = "🛠 Developer Agent\\n" + line.takeLast(900)
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            },
+            onOutput = { line ->
+                runOnUiThread {
+                    thinkingBubble?.text = "🛠 Developer Agent\\n" + line.takeLast(900)
+                    chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+        ).run(request)
+        return buildString {
+            append("Developer Agent · ")
+            append(report.outcome.name)
+            append("\\nVerified actions: ")
+            append(report.completedActions)
+            append("\\n\\n")
+            append(report.detail)
+            if (report.outcome != JarvisAgentOutcome.COMPLETED) {
+                append("\\n\\nTask is not marked complete because the required verification did not pass.")
+            }
+        }
+    }
+
     private fun sendPrompt() {
         val prompt = promptInput.text?.toString()?.trim().orEmpty()
         if (prompt.isEmpty()) {
@@ -893,6 +967,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                 screenContext.startsWith("LIVE SCREEN INSPECTION UNAVAILABLE:") ||
                 screenContext.startsWith("LIVE SCREEN INSPECTION FAILED:")
             val initialAnswer = when {
+                isCodingTaskPrompt(prompt) -> try {
+                    statusOnUiThread("Developer Agent is planning and executing your coding task…")
+                    runCodingTaskInChat(prompt)
+                } catch (error: Throwable) {
+                    "Developer Agent failed: " + (error.message ?: error.javaClass.simpleName)
+                }
                 screenInspectionUnavailable -> screenContext
                 screenContext.isNotBlank() -> try {
                     statusOnUiThread("Analyzing the captured screen on this phone…")
