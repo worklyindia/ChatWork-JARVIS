@@ -138,6 +138,47 @@ class JarvisLinuxCommandRunner(context: Context) {
         return CommandResult.Completed(consume(session, onOutput, cancellation))
     }
 
+    /** Private output directory shared by the Prism video worker and yt-dlp inside Debian. */
+    fun prismVideoDirectory(): File {
+        check(isDebianInstalled()) { "Install the embedded Debian environment first." }
+        val directory = File(rootfsDirectory(), "root/chatwork-workspace/prism-downloads")
+        check(directory.mkdirs() || directory.isDirectory) { "Could not create the private video download folder." }
+        return directory
+    }
+
+    fun installPrismVideoTools(
+        cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER,
+        onOutput: (String) -> Unit = {}
+    ): CommandReport = installPackages(
+        listOf("yt-dlp", "ffmpeg"),
+        approved = true,
+        cancellation = cancellation,
+        onOutput = onOutput
+    )
+
+    fun executePrismVideoCommand(
+        arguments: List<String>,
+        cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER,
+        onOutput: (String) -> Unit = {}
+    ): CommandReport {
+        require(arguments.firstOrNull() in setOf("yt-dlp", "ffmpeg")) {
+            "Only yt-dlp and FFmpeg are allowed through the Prism media adapter."
+        }
+        return when (val result = execute(arguments, approved = true, cancellation = cancellation, onOutput = onOutput)) {
+            is CommandResult.Completed -> result.report
+            is CommandResult.Rejected -> error(result.reason)
+            is CommandResult.NeedsConfirmation -> error(result.reason)
+        }
+    }
+
+    fun arePrismVideoToolsInstalled(): Boolean {
+        if (!isDebianInstalled()) return false
+        return runCatching {
+            executePrismVideoCommand(listOf("yt-dlp", "--version")).exitCode == 0 &&
+                executePrismVideoCommand(listOf("ffmpeg", "-version")).exitCode == 0
+        }.getOrDefault(false)
+    }
+
     fun installPackages(packages: List<String>, approved: Boolean, cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER, onOutput: (String) -> Unit = {}): CommandReport {
         JarvisCodingAgentPolicy.validatePackageInstall(packages)?.let { throw IllegalArgumentException(it) }
         check(approved && JarvisCodingAgentPolicy.packageInstallNeedsConfirmation()) {
