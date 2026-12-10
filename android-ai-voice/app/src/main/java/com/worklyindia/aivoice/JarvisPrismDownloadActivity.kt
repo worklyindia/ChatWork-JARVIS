@@ -91,6 +91,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var autoCleanupInput: CheckBox
     private lateinit var clipboardMonitorInput: CheckBox
     private lateinit var autoStartSharedLinksInput: CheckBox
+    private lateinit var advancedPanel: LinearLayout
     private var activityResumed = false
     private var clipboardListenerRegistered = false
     private var lastClipboardCandidate = ""
@@ -111,6 +112,8 @@ class JarvisPrismDownloadActivity : Activity() {
         scrollContainer.addView(bodyContainer); root.addView(scrollContainer, LinearLayout.LayoutParams(-1, 0, 1f))
         val scroll = scrollContainer
         val body = bodyContainer
+        advancedPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val advancedBody = advancedPanel
         body.addView(label("ADD DOWNLOAD", 12, secondary, true).apply { tag = "prism:download" })
         urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · .torrent / magnet", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face repository ID", InputType.TYPE_CLASS_TEXT)
@@ -131,8 +134,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 updateClipboardMonitoring()
             }
         }
-        body.addView(clipboardMonitorInput)
-        body.addView(label("Foreground-only monitoring: supported links are filled into the URL field for review; downloads never start automatically.", 11, secondary, false))
+        advancedBody.addView(clipboardMonitorInput)
+        advancedBody.addView(label("Foreground-only monitoring: supported links are filled into the URL field for review; downloads never start automatically.", 11, secondary, false))
         autoStartSharedLinksInput = CheckBox(this).apply {
             text = "Automatically start downloads received from other apps"
             textSize = 13f
@@ -142,14 +145,14 @@ class JarvisPrismDownloadActivity : Activity() {
                 prefs.edit().putBoolean("auto_start_shared_links", checked).apply()
             }
         }
-        body.addView(autoStartSharedLinksInput)
-        body.addView(label("When enabled, sharing a supported download URL to ChatWork adds it to the queue and starts it immediately. Turn this off to review shared links first.", 11, secondary, false))
-        body.addView(button("Receive from other apps · How it works") { showReceiveHelp() }, buttonParams())
+        advancedBody.addView(autoStartSharedLinksInput)
+        advancedBody.addView(label("When enabled, sharing a supported download URL to ChatWork adds it to the queue and starts it immediately. Turn this off to review shared links first.", 11, secondary, false))
+        advancedBody.addView(button("Receive from other apps · How it works") { showReceiveHelp() }, buttonParams())
         categoryInput = field("Category · General / Models / Videos / Music", InputType.TYPE_CLASS_TEXT).apply { setText("General") }
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
-        body.addView(categoryInput, fieldParams())
-        body.addView(scheduleDelayInput, fieldParams())
-        body.addView(button("Choose schedule date & time") { chooseScheduleDateTime() }, buttonParams())
+        advancedBody.addView(categoryInput, fieldParams())
+        advancedBody.addView(scheduleDelayInput, fieldParams())
+        advancedBody.addView(button("Choose schedule date & time") { chooseScheduleDateTime() }, buttonParams())
         proxyHostInput = field("Proxy host · optional", InputType.TYPE_CLASS_TEXT).apply {
             setText(prefs.getString("http_proxy_host", "").orEmpty())
             addTextChangedListener(object : android.text.TextWatcher {
@@ -170,8 +173,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) = Unit
             })
         }
-        body.addView(proxyHostInput, fieldParams())
-        body.addView(proxyPortInput, fieldParams())
+        advancedBody.addView(proxyHostInput, fieldParams())
+        advancedBody.addView(proxyPortInput, fieldParams())
         val savedProxyCredentials = runCatching { PrismProxyCredentialVault.read(this) }.getOrNull()
         proxyUsernameInput = field("Proxy username · optional", InputType.TYPE_CLASS_TEXT).apply {
             setText(savedProxyCredentials?.username.orEmpty())
@@ -193,8 +196,8 @@ class JarvisPrismDownloadActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = persistProxyCredentials()
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
-        body.addView(proxyUsernameInput, fieldParams())
-        body.addView(proxyPasswordInput, fieldParams())
+        advancedBody.addView(proxyUsernameInput, fieldParams())
+        advancedBody.addView(proxyPasswordInput, fieldParams())
         proxyTypeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("HTTP proxy", "SOCKS5 proxy"))
@@ -206,28 +209,28 @@ class JarvisPrismDownloadActivity : Activity() {
                 }
             }
         }
-        body.addView(proxyTypeSpinner, fieldParams())
-        body.addView(label("Proxy credentials are encrypted with Android Keystore. Routing is applied only by workers that support the selected proxy protocol; unsupported routes fail clearly.", 11, secondary, false).apply { tag = "prism:proxy" })
+        advancedBody.addView(proxyTypeSpinner, fieldParams())
+        advancedBody.addView(label("Proxy credentials are encrypted with Android Keystore. Routing is applied only by workers that support the selected proxy protocol; unsupported routes fail clearly.", 11, secondary, false).apply { tag = "prism:proxy" })
         autoCleanupInput = CheckBox(this).apply { text = "Auto-delete completed files and queue entries after 30 days"; textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("auto_cleanup_30d", false); setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("auto_cleanup_30d", checked).apply() } }
-        body.addView(autoCleanupInput)
-        body.addView(label("Off by default. When enabled, only the exact saved MediaStore/SAF file is deleted after 30 days. Keep in list protects an item; unsupported destinations or failed deletions are retained.", 11, secondary, false))
+        advancedBody.addView(autoCleanupInput)
+        advancedBody.addView(label("Off by default. When enabled, only the exact saved MediaStore/SAF file is deleted after 30 days. Keep in list protects an item; unsupported destinations or failed deletions are retained.", 11, secondary, false))
         batchUrlsInput = field("Batch URLs · one per line · ranges [001-050] · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
         }
-        body.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(112)).apply { topMargin = dp(6) })
+        advancedBody.addView(batchUrlsInput, LinearLayout.LayoutParams(-1, dp(112)).apply { topMargin = dp(6) })
         batchUrlsInput.tag = "prism:batch"
-        body.addView(button("Add Batch URLs") { addBatchDownloads() }, buttonParams())
+        advancedBody.addView(button("Add Batch URLs") { addBatchDownloads() }, buttonParams())
         siteGrabberInput = field("Site Grabber · same-site crawl · max 10 pages / depth 2", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
-        body.addView(siteGrabberInput, fieldParams())
-        body.addView(button("Grab Download Links") { grabSiteLinks() }, buttonParams())
-        body.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { tag = "prism:ftp"; setPadding(0, dp(12), 0, 0) })
-        body.addView(label("FTP is unencrypted; use FTPS whenever the server supports it.", 11, secondary, false))
-        body.addView(ftpUserInput, fieldParams())
-        body.addView(ftpPasswordInput, fieldParams())
-        body.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
-        body.addView(button("Clear FTP/FTPS Credentials for Host") { clearFtpCredentials() }, buttonParams())
-        body.addView(button("Install Torrent Engine · aria2") { installTorrentEngine() }, buttonParams())
+        advancedBody.addView(siteGrabberInput, fieldParams())
+        advancedBody.addView(button("Grab Download Links") { grabSiteLinks() }, buttonParams())
+        advancedBody.addView(label("FTP / FTPS LOGIN · OPTIONAL", 11, secondary, true).apply { tag = "prism:ftp"; setPadding(0, dp(12), 0, 0) })
+        advancedBody.addView(label("FTP is unencrypted; use FTPS whenever the server supports it.", 11, secondary, false))
+        advancedBody.addView(ftpUserInput, fieldParams())
+        advancedBody.addView(ftpPasswordInput, fieldParams())
+        advancedBody.addView(button("Save FTP/FTPS Credentials Securely") { saveFtpCredentials() }, buttonParams())
+        advancedBody.addView(button("Clear FTP/FTPS Credentials for Host") { clearFtpCredentials() }, buttonParams())
+        advancedBody.addView(button("Install Torrent Engine · aria2") { installTorrentEngine() }, buttonParams())
         torrentFilesInput = field("Torrent file selection · 1,3-5 · blank = all", InputType.TYPE_CLASS_TEXT).apply { tag = "prism:torrent"
             setText(prefs.getString("torrent_file_selection", "").orEmpty())
             addTextChangedListener(simplePreferenceWatcher("torrent_file_selection"))
@@ -237,82 +240,86 @@ class JarvisPrismDownloadActivity : Activity() {
             setText(prefs.getString("torrent_trackers", "").orEmpty())
             addTextChangedListener(simplePreferenceWatcher("torrent_trackers"))
         }
-        body.addView(torrentFilesInput, fieldParams())
-        body.addView(torrentTrackersInput, fieldParams())
+        advancedBody.addView(torrentFilesInput, fieldParams())
+        advancedBody.addView(torrentTrackersInput, fieldParams())
         hfMirrorInput = field("Hugging Face mirror · huggingface.co or hf-mirror.com", InputType.TYPE_CLASS_TEXT).apply {
             setText(prefs.getString("hf_mirror_base", "https://huggingface.co").orEmpty())
             addTextChangedListener(simplePreferenceWatcher("hf_mirror_base"))
         }
-        body.addView(label("HUGGING FACE MODEL · enter owner/repository", 11, secondary, true).apply { tag = "prism:huggingface"; setPadding(0, dp(14), 0, 0) })
-        body.addView(hfRepoInput, fieldParams())
-        body.addView(hfMirrorInput, fieldParams())
-        body.addView(hfTokenInput, fieldParams())
-        body.addView(button("Save Hugging Face Token Securely") { saveHuggingFaceToken() }, buttonParams())
-        body.addView(button("Clear Saved Hugging Face Token") {
+        advancedBody.addView(label("HUGGING FACE MODEL · enter owner/repository", 11, secondary, true).apply { tag = "prism:huggingface"; setPadding(0, dp(14), 0, 0) })
+        advancedBody.addView(hfRepoInput, fieldParams())
+        advancedBody.addView(hfMirrorInput, fieldParams())
+        advancedBody.addView(hfTokenInput, fieldParams())
+        advancedBody.addView(button("Save Hugging Face Token Securely") { saveHuggingFaceToken() }, buttonParams())
+        advancedBody.addView(button("Clear Saved Hugging Face Token") {
             PrismHuggingFaceTokenVault.clear(this)
             hfTokenInput.setText("")
             Toast.makeText(this, "Saved Hugging Face token cleared.", Toast.LENGTH_SHORT).show()
         }, buttonParams())
-        body.addView(button("Search Hugging Face Models") { searchHuggingFaceModels() }, buttonParams())
-        body.addView(button("Browse Hugging Face Model Files") { browseHuggingFaceModels() }, buttonParams())
+        advancedBody.addView(button("Search Hugging Face Models") { searchHuggingFaceModels() }, buttonParams())
+        advancedBody.addView(button("Browse Hugging Face Model Files") { browseHuggingFaceModels() }, buttonParams())
         nameInput = field("File name (optional)", InputType.TYPE_CLASS_TEXT)
         shaInput = field("Final file SHA-256 · optional", InputType.TYPE_CLASS_TEXT)
         connectionsInput = field("Connections: 8 (1–32)", InputType.TYPE_CLASS_NUMBER).apply { setText("8") }
         speedLimitInput = field("Speed limit KB/s · 0 = unlimited", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
-        listOf(nameInput, shaInput, connectionsInput, speedLimitInput).forEach { body.addView(it, fieldParams()) }
+        listOf(nameInput, shaInput, connectionsInput, speedLimitInput).forEach { advancedBody.addView(it, fieldParams()) }
         wifiOnlyInput = CheckBox(this).apply {
             text = "Unmetered network only · turn off to allow mobile data"
             textSize = 13f; setTextColor(primary); isChecked = true
         }
-        body.addView(wifiOnlyInput)
+        advancedBody.addView(wifiOnlyInput)
         destinationLabel = label(destinationDescription(), 12, secondary, false)
-        body.addView(destinationLabel)
-        body.addView(button("Choose Download Folder") { openDestinationPicker() }, buttonParams())
-        body.addView(button("Use Default Downloads Folder") { clearDestination() }, buttonParams())
-        body.addView(button("Start Download") { addDownload("file") }, buttonParams())
-        body.addView(label("VIDEO / AUDIO DOWNLOADS", 11, secondary, true).apply { tag = "prism:video"; setPadding(0, dp(16), 0, 0) })
+        advancedBody.addView(destinationLabel)
+        advancedBody.addView(button("Choose Download Folder") { openDestinationPicker() }, buttonParams())
+        advancedBody.addView(button("Use Default Downloads Folder") { clearDestination() }, buttonParams())
+        // Primary action is kept visible; advanced controls are collapsed below.
+        advancedBody.addView(label("VIDEO / AUDIO DOWNLOADS", 11, secondary, true).apply { tag = "prism:video"; setPadding(0, dp(16), 0, 0) })
         videoToolsStatus = label("Video downloads use yt-dlp and FFmpeg inside ChatWork's Debian environment.", 11, secondary, false)
-        body.addView(videoToolsStatus)
-        body.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
-        body.addView(button("Download Video") { addDownload("video") }, buttonParams())
-        body.addView(button("Download Playlist ZIP") { addDownload("playlist") }, buttonParams())
-        body.addView(button("Download MP3 Audio") { addDownload("audio") }, buttonParams())
-        body.addView(label("Playlist mode packages downloaded media and requested subtitle files into one ZIP.", 11, secondary, false))
-        body.addView(label("VIDEO QUALITY", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
+        advancedBody.addView(videoToolsStatus)
+        advancedBody.addView(button("Install Video Tools · yt-dlp + FFmpeg") { installVideoTools() }, buttonParams())
+        advancedBody.addView(button("Download Video") { addDownload("video") }, buttonParams())
+        advancedBody.addView(button("Download Playlist ZIP") { addDownload("playlist") }, buttonParams())
+        advancedBody.addView(button("Download MP3 Audio") { addDownload("audio") }, buttonParams())
+        advancedBody.addView(label("Playlist mode packages downloaded media and requested subtitle files into one ZIP.", 11, secondary, false))
+        advancedBody.addView(label("VIDEO QUALITY", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
         videoQualitySpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("Best", "8K HDR", "8K (4320p)", "4K (2160p)", "1440p", "1080p", "720p", "480p", "360p"))
         }
-        body.addView(videoQualitySpinner, fieldParams())
+        advancedBody.addView(videoQualitySpinner, fieldParams())
         subtitleCheckBox = CheckBox(this).apply {
             text = "Download and embed subtitles in video"
             textSize = 13f; setTextColor(primary)
         }
-        body.addView(subtitleCheckBox)
+        advancedBody.addView(subtitleCheckBox)
         embedChaptersInput = CheckBox(this).apply {
             text = "Embed chapters in downloaded video"
             textSize = 13f; setTextColor(primary)
             isChecked = prefs.getBoolean("video_embed_chapters", true)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("video_embed_chapters", checked).apply() }
         }
-        body.addView(embedChaptersInput)
+        advancedBody.addView(embedChaptersInput)
         sponsorBlockInput = CheckBox(this).apply {
             text = "Remove SponsorBlock segments when available"
             textSize = 13f; setTextColor(primary)
             isChecked = prefs.getBoolean("video_sponsorblock_remove", true)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("video_sponsorblock_remove", checked).apply() }
         }
-        body.addView(sponsorBlockInput)
-        body.addView(label("8K/HDR depends on the source formats and device storage. SponsorBlock requires supported yt-dlp metadata and an internet connection.", 11, secondary, false))
+        advancedBody.addView(sponsorBlockInput)
+        advancedBody.addView(label("8K/HDR depends on the source formats and device storage. SponsorBlock requires supported yt-dlp metadata and an internet connection.", 11, secondary, false))
         subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
-        body.addView(subtitleLanguagesInput, fieldParams())
+        advancedBody.addView(subtitleLanguagesInput, fieldParams())
+        body.addView(button("Start Download") { addDownload("file") }, buttonParams())
+        body.addView(button("Download Video / Audio") { addDownload("video") }, buttonParams())
+        body.addView(button("More Settings · Advanced") {
+            advancedPanel.visibility = if (advancedPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            (it as? Button)?.text = if (advancedPanel.visibility == View.VISIBLE) "Hide Advanced Settings" else "More Settings · Advanced"
+        }, buttonParams())
+        body.addView(advancedPanel, LinearLayout.LayoutParams(-1, -2))
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
         statisticsLabel = label("Loading download statistics…", 12, secondary, false)
         body.addView(statisticsLabel)
         body.addView(button("Download History") { showDownloadHistory() }, buttonParams())
-        body.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
-        body.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
-        body.addView(label("Local bridge listens only on 127.0.0.1. A Keystore-encrypted bearer token is required; it is off until you enable it.", 11, secondary, false))
         val queueControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         queueControls.addView(button("Start All") { startAllDownloads() }, buttonParams())
         queueControls.addView(button("Pause All") { pauseAllDownloads() }, buttonParams())
@@ -360,8 +367,15 @@ class JarvisPrismDownloadActivity : Activity() {
                     return@setItems
                 }
                 val target = bodyContainer.findViewWithTag<View>(tags[index])
-                if (target != null) scrollContainer.post {
-                    scrollContainer.smoothScrollTo(0, (target.top + target.parent.let { (it as? View)?.top ?: 0 }).coerceAtLeast(0))
+                if (target != null) {
+                    if (target.parent != bodyContainer) advancedPanel.visibility = View.VISIBLE
+                    scrollContainer.post {
+                        val location = IntArray(2)
+                        target.getLocationInWindow(location)
+                        val containerLocation = IntArray(2)
+                        scrollContainer.getLocationInWindow(containerLocation)
+                        scrollContainer.smoothScrollTo(0, (location[1] - containerLocation[1] + scrollContainer.scrollY).coerceAtLeast(0))
+                    }
                 }
             }
             .setNegativeButton("Close", null)
@@ -372,10 +386,9 @@ class JarvisPrismDownloadActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Receive downloads from other apps")
             .setMessage(
-                "In your browser or another app, tap Share and choose ChatWork Download Manager. " +
-                "You can also open a supported HTTP, HTTPS, FTP, FTPS or magnet link with ChatWork. " +
-                "The link is placed in Add Download for review; nothing starts automatically. " +
-                "For copied links, enable clipboard monitoring while this page is open."
+                "In your browser or another app, tap Share and choose ChatWork. Supported links are added to the queue and start automatically when auto-start is enabled. " +
+                "You can also open supported HTTP, HTTPS, FTP, FTPS, torrent or magnet links with ChatWork. " +
+                "For copied links, use Paste from Clipboard. Advanced options are available under More Settings."
             )
             .setPositiveButton("Go to Add Download") { _, _ ->
                 val target = bodyContainer.findViewWithTag<View>("prism:download")
