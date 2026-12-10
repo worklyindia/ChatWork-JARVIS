@@ -239,11 +239,14 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         private val startedAt = System.nanoTime()
         private var transferred = 0L
 
-        @Synchronized
         fun await(bytes: Long) {
             if (bytesPerSecond <= 0L || bytes <= 0L) return
-            transferred += bytes
-            val targetNanos = startedAt + (transferred.toDouble() * 1_000_000_000.0 / bytesPerSecond).toLong()
+            // Reserve a global time slot under the lock, then sleep outside it so
+            // independent segment workers can continue transferring concurrently.
+            val targetNanos = synchronized(this) {
+                transferred += bytes
+                startedAt + (transferred.toDouble() * 1_000_000_000.0 / bytesPerSecond).toLong()
+            }
             while (!isStopped) {
                 val remaining = targetNanos - System.nanoTime()
                 if (remaining <= 0L) return
