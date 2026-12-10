@@ -139,11 +139,14 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
                 for (index in 0 until minOf(peers.length(), 12)) {
                     val peer = peers.optJSONObject(index) ?: continue
                     peerDetails.put(JSONObject()
+                        .put("peerId", peer.optString("peerId").take(24))
                         .put("ip", peer.optString("ip"))
                         .put("port", peer.optString("port"))
                         .put("download", peer.optString("downloadSpeed"))
                         .put("upload", peer.optString("uploadSpeed"))
                         .put("seeder", peer.optString("seeder"))
+                        .put("amChoking", peer.optString("amChoking"))
+                        .put("peerChoking", peer.optString("peerChoking"))
                         .put("bitfield", peer.optString("bitfield").take(64)))
                 }
                 setProgressAsync(Data.Builder()
