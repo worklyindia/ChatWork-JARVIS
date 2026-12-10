@@ -68,6 +68,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var subtitleLanguagesInput: EditText
     private lateinit var categoryInput: EditText
     private lateinit var scheduleDelayInput: EditText
+    private lateinit var proxyHostInput: EditText
+    private lateinit var proxyPortInput: EditText
     private val poll = object : Runnable { override fun run() { refreshQueue(); handler.postDelayed(this, 1500L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +97,11 @@ class JarvisPrismDownloadActivity : Activity() {
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         body.addView(categoryInput, fieldParams())
         body.addView(scheduleDelayInput, fieldParams())
+        proxyHostInput = field("HTTP proxy host · optional", InputType.TYPE_CLASS_TEXT)
+        proxyPortInput = field("HTTP proxy port · optional", InputType.TYPE_CLASS_NUMBER)
+        body.addView(proxyHostInput, fieldParams())
+        body.addView(proxyPortInput, fieldParams())
+        body.addView(label("Proxy applies to HTTP/HTTPS file downloads only. Leave both fields blank for direct connection.", 11, secondary, false))
         batchUrlsInput = field("Batch URLs · one link per line · max 50", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply {
             setSingleLine(false); minLines = 3; maxLines = 5
             gravity = android.view.Gravity.TOP
