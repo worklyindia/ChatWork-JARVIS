@@ -12,7 +12,9 @@ data class JarvisCodingVerification(
     val buildRequired: Boolean,
     val buildPassed: Boolean,
     val testsRequired: Boolean,
-    val testsPassed: Boolean
+    val testsPassed: Boolean,
+    val executionRequired: Boolean = false,
+    val executionPassed: Boolean = false
 )
 
 object JarvisCodingAgentPolicy {
@@ -73,6 +75,7 @@ object JarvisCodingAgentPolicy {
         if (!verification.changedFilesReviewed) return false
         if (verification.buildRequired && !verification.buildPassed) return false
         if (verification.testsRequired && !verification.testsPassed) return false
+        if (verification.executionRequired && !verification.executionPassed) return false
         if (kind == JarvisCodingTaskKind.ANDROID_APP && (!verification.buildRequired || !verification.buildPassed)) return false
         return true
     }
