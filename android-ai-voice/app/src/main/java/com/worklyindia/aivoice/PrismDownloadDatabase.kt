@@ -104,22 +104,6 @@ internal class PrismDownloadDatabase(context: Context) :
         readableDatabase.query("download_completions", arrayOf("completed_at"), "id = ?", arrayOf(id), null, null, null)
             .use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
 
-    fun markCompleted(id: String, completedAtMillis: Long) {
-        val values = ContentValues().apply {
-            put("id", id)
-            put("completed_at", completedAtMillis.coerceAtLeast(1L))
-        }
-        writableDatabase.insertWithOnConflict(
-            "download_completions", null, values, SQLiteDatabase.CONFLICT_REPLACE
-        )
-    }
-
-    fun completedAt(id: String): Long? =
-        readableDatabase.query(
-            "download_completions", arrayOf("completed_at"), "id = ?", arrayOf(id),
-            null, null, null
-        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
-
     fun delete(id: String) {
         writableDatabase.delete("downloads", "id = ?", arrayOf(id))
         writableDatabase.delete("download_completions", "id = ?", arrayOf(id))
@@ -140,7 +124,7 @@ internal class PrismDownloadDatabase(context: Context) :
                     put("connections", record.connections.coerceIn(1, 32))
                     put("speed_limit_kbps", record.speedLimitKbps.coerceIn(0L, 102400L))
                     put("wifi_only", if (record.wifiOnly) 1 else 0)
-                    put("download_type", record.downloadType.takeIf { it in setOf("file", "video", "audio") } ?: "file")
+                    put("download_type", record.downloadType.takeIf { it in setOf("file", "video", "audio", "playlist") } ?: "file")
                     put("video_quality", record.videoQuality.takeIf { it in setOf("best", "2160p", "1440p", "1080p", "720p", "480p", "360p") } ?: "best")
                     put("subtitle_languages", record.subtitleLanguages.takeIf { PrismVideoDownloadPolicy.isValidSubtitleLanguages(it) } ?: "en,hi")
                     put("download_subtitles", if (record.downloadSubtitles) 1 else 0)
