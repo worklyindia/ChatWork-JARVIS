@@ -132,6 +132,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         body.addView(clipboardMonitorInput)
         body.addView(label("Foreground-only monitoring: supported links are filled into the URL field for review; downloads never start automatically.", 11, secondary, false))
+        body.addView(button("Receive from other apps · How it works") { showReceiveHelp() }, buttonParams())
         categoryInput = field("Category · General / Models / Videos / Music", InputType.TYPE_CLASS_TEXT).apply { setText("General") }
         scheduleDelayInput = field("Schedule delay in minutes · 0 = start now", InputType.TYPE_CLASS_NUMBER).apply { setText("0") }
         body.addView(categoryInput, fieldParams())
@@ -335,16 +336,38 @@ class JarvisPrismDownloadActivity : Activity() {
             "FTP / FTPS Login",
             "Torrent Settings",
             "Hugging Face Models",
-            "Proxy & Advanced Settings"
+            "Proxy & Advanced Settings",
+            "Receive from other apps"
         )
-        val tags = arrayOf("prism:download", "prism:video", "prism:queue", "prism:batch", "prism:ftp", "prism:torrent", "prism:huggingface", "prism:proxy")
+        val tags = arrayOf("prism:download", "prism:video", "prism:queue", "prism:batch", "prism:ftp", "prism:torrent", "prism:huggingface", "prism:proxy", "prism:download")
         AlertDialog.Builder(this)
             .setTitle("Download Manager")
             .setItems(entries) { _, index ->
+                if (entries[index] == "Receive from other apps") {
+                    showReceiveHelp()
+                    return@setItems
+                }
                 val target = bodyContainer.findViewWithTag<View>(tags[index])
                 if (target != null) scrollContainer.post {
                     scrollContainer.smoothScrollTo(0, (target.top + target.parent.let { (it as? View)?.top ?: 0 }).coerceAtLeast(0))
                 }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showReceiveHelp() {
+        AlertDialog.Builder(this)
+            .setTitle("Receive downloads from other apps")
+            .setMessage(
+                "In your browser or another app, tap Share and choose ChatWork Download Manager. " +
+                "You can also open a supported HTTP, HTTPS, FTP, FTPS or magnet link with ChatWork. " +
+                "The link is placed in Add Download for review; nothing starts automatically. " +
+                "For copied links, enable clipboard monitoring while this page is open."
+            )
+            .setPositiveButton("Go to Add Download") { _, _ ->
+                val target = bodyContainer.findViewWithTag<View>("prism:download")
+                if (target != null) scrollContainer.post { scrollContainer.smoothScrollTo(0, target.top) }
             }
             .setNegativeButton("Close", null)
             .show()
