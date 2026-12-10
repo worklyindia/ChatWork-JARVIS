@@ -76,6 +76,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var videoToolsStatus: TextView
     private lateinit var videoQualitySpinner: Spinner
     private lateinit var subtitleCheckBox: CheckBox
+    private lateinit var embedChaptersInput: CheckBox
+    private lateinit var sponsorBlockInput: CheckBox
     private lateinit var subtitleLanguagesInput: EditText
     private lateinit var categoryInput: EditText
     private lateinit var scheduleDelayInput: EditText
@@ -234,7 +236,7 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(label("VIDEO QUALITY", 11, secondary, true).apply { setPadding(0, dp(12), 0, 0) })
         videoQualitySpinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Best", "2160p", "1440p", "1080p", "720p", "480p", "360p"))
+                listOf("Best", "8K HDR", "8K (4320p)", "4K (2160p)", "1440p", "1080p", "720p", "480p", "360p"))
         }
         body.addView(videoQualitySpinner, fieldParams())
         subtitleCheckBox = CheckBox(this).apply {
@@ -242,6 +244,21 @@ class JarvisPrismDownloadActivity : Activity() {
             textSize = 13f; setTextColor(primary)
         }
         body.addView(subtitleCheckBox)
+        embedChaptersInput = CheckBox(this).apply {
+            text = "Embed chapters in downloaded video"
+            textSize = 13f; setTextColor(primary)
+            isChecked = prefs.getBoolean("video_embed_chapters", true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("video_embed_chapters", checked).apply() }
+        }
+        body.addView(embedChaptersInput)
+        sponsorBlockInput = CheckBox(this).apply {
+            text = "Remove SponsorBlock segments when available"
+            textSize = 13f; setTextColor(primary)
+            isChecked = prefs.getBoolean("video_sponsorblock_remove", true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("video_sponsorblock_remove", checked).apply() }
+        }
+        body.addView(sponsorBlockInput)
+        body.addView(label("8K/HDR depends on the source formats and device storage. SponsorBlock requires supported yt-dlp metadata and an internet connection.", 11, secondary, false))
         subtitleLanguagesInput = field("Subtitle languages · en,hi", InputType.TYPE_CLASS_TEXT).apply { setText("en,hi") }
         body.addView(subtitleLanguagesInput, fieldParams())
         body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { setPadding(0, dp(22), 0, dp(8)) })
@@ -756,6 +773,8 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putBoolean(PrismVideoDownloadWorker.KEY_AUDIO_ONLY, item.downloadType == "audio")
                 .putBoolean(PrismVideoDownloadWorker.KEY_PLAYLIST_ZIP, item.downloadType == "playlist")
                 .putString(PrismVideoDownloadWorker.KEY_QUALITY, item.videoQuality)
+                .putBoolean(PrismVideoDownloadWorker.KEY_EMBED_CHAPTERS, prefs.getBoolean("video_embed_chapters", true))
+                .putBoolean(PrismVideoDownloadWorker.KEY_SPONSORBLOCK_REMOVE, prefs.getBoolean("video_sponsorblock_remove", true))
                 .putBoolean(PrismVideoDownloadWorker.KEY_DOWNLOAD_SUBTITLES, item.downloadSubtitles)
                 .putString(PrismVideoDownloadWorker.KEY_SUBTITLE_LANGUAGES, item.subtitleLanguages)
                 .putInt(PrismVideoDownloadWorker.KEY_CONNECTIONS, item.connections)
