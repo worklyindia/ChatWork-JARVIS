@@ -161,8 +161,9 @@ class JarvisPrismDownloadActivity : Activity() {
         proxyPasswordInput = field("Proxy password · encrypted on this device", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
             setText(savedProxyCredentials?.password.orEmpty())
         }
-        val persistProxyCredentials = {
+        val persistProxyCredentials: () -> Unit = {
             runCatching { PrismProxyCredentialVault.save(this, proxyUsernameInput.text.toString(), proxyPasswordInput.text.toString()) }
+            Unit
         }
         proxyUsernameInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
