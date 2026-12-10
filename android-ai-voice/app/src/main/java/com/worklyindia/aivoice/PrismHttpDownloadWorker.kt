@@ -23,6 +23,8 @@ import java.nio.file.Files
 import java.nio.file.FileAlreadyExistsException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.Proxy
+import java.net.InetSocketAddress
 import java.security.MessageDigest
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
@@ -37,6 +39,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     private val channelId = "chatwork_prism_downloads"
     private var activeNotificationId = 0
     private var activeNotificationName = "ChatWork download"
+    private var httpProxy: Proxy? = null
 
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
@@ -51,6 +54,17 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val connections = inputData.getInt(KEY_CONNECTIONS, 8).coerceIn(1, 32)
         val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
         if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure()
+        val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
+        val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
+        if (proxyHost.isNotBlank() && proxyPort !in 1..65535) return Result.failure(
+            Data.Builder().putString("error", "HTTP proxy port must be between 1 and 65535.").build()
+        )
+        if (proxyHost.isBlank() && proxyPort != 0) return Result.failure(
+            Data.Builder().putString("error", "Enter both HTTP proxy host and port, or leave both blank.").build()
+        )
+        httpProxy = if (proxyHost.isBlank()) null else runCatching {
+            Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(proxyHost, proxyPort))
+        }.getOrElse { return Result.failure(Data.Builder().putString("error", "Invalid HTTP proxy host.").build()) }
         val url = runCatching { URL(rawUrl) }.getOrNull() ?: return Result.failure()
 
         val root = applicationContext.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
@@ -261,7 +275,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         url: URL,
         active: MutableSet<HttpURLConnection>
     ): Pair<String, URL> {
-        val connection = url.openConnection() as HttpURLConnection
+        val connection = openConnection(url)
         active.add(connection)
         try {
             connection.requestMethod = "GET"
@@ -303,7 +317,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         throttle: TransferThrottle,
         alreadyWritten: Long
     ): Long {
-        val connection = URL(url.toString()).openConnection() as HttpURLConnection
+        val connection = openConnection(URL(url.toString()))
         active.add(connection)
         try {
             connection.requestMethod = "GET"
@@ -356,7 +370,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         var current = initialUrl
         repeat(10) {
             check(!isStopped) { "Download paused." }
-            val connection = current.openConnection() as HttpURLConnection
+            val connection = openConnection(current)
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 20000
             connection.readTimeout = 30000
@@ -383,6 +397,11 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         throw java.io.IOException("Too many download redirects.")
     }
 
+
+    private fun openConnection(url: URL): HttpURLConnection {
+        val connection = if (httpProxy == null) url.openConnection() else url.openConnection(httpProxy)
+        return connection as HttpURLConnection
+    }
 
     private fun probe(url: URL, active: MutableSet<HttpURLConnection>): Probe {
         val c = openPrismConnection(url) {
@@ -706,6 +725,8 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         const val KEY_CONNECTIONS = "download_connections"
         const val KEY_SPEED_LIMIT_KBPS = "download_speed_limit_kbps"
         const val KEY_DESTINATION_TREE_URI = "download_destination_tree_uri"
+        const val KEY_PROXY_HOST = "download_proxy_host"
+        const val KEY_PROXY_PORT = "download_proxy_port"
         private const val MAX_HLS_SEGMENT_BYTES = 2L * 1024L * 1024L * 1024L
         private const val MAX_HLS_TOTAL_BYTES = 16L * 1024L * 1024L * 1024L
     }
