@@ -133,3 +133,18 @@ jobs:
           fi
           echo "Verified Direct manifest retains the user-enabled Accessibility phone-control service: $DIRECT_MANIFEST"
 
+
+  dependency-review:
+    name: Dependency license and vulnerability review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Review dependency changes, licenses and known vulnerabilities
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime
+          allow-licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, Zlib, CC0-1.0, EPL-2.0, LGPL-2.1-only, LGPL-3.0-only
