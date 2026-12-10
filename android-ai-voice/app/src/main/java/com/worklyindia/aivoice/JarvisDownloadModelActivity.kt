@@ -55,13 +55,14 @@ class JarvisDownloadModelActivity : ComponentActivity() {
             setTextColor(0xFF171816.toInt())
             setPadding(0, 0, 0, JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 5))
         })
-        linuxSizeLabel = TextView(this).apply {
+        val linuxSizeLabelView = TextView(this).apply {
             text = "Download size varies by Debian image; exact installed size is measured after setup."
             textSize = 12f
             setTextColor(0xFF62645F.toInt())
             setPadding(0, 0, 0, JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 10))
         }
-        linuxCard.addView(linuxSizeLabel)
+        linuxSizeLabel = linuxSizeLabelView
+        linuxCard.addView(linuxSizeLabelView)
         val linuxActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val linuxDownload = Button(this).apply {
             text = "Download Model"
