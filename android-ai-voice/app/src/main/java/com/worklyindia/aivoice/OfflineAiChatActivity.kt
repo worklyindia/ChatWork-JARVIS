@@ -105,7 +105,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var thinkingAnimator: ValueAnimator? = null
     private var replyTts: TextToSpeech? = null
     private lateinit var promptInput: EditText
-    private lateinit var sendButton: Button
+    private lateinit var sendButton: ChatComposerActionButton
     private lateinit var micButton: Button
     private lateinit var status: TextView
     private lateinit var composerHint: TextView
@@ -328,20 +328,32 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         micButton.visibility = View.GONE
         composerRow.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
-        sendButton = Button(this).apply {
-            text = "↑"
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF050505.toInt() else 0xFF171717.toInt())
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-            }
+        sendButton = ChatComposerActionButton(this).apply {
             isEnabled = true
             contentDescription = "Send message"
+            render(running = false, darkMode = dark)
             setOnClickListener {
-                ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
-                if (aiReplyRunning) stopCurrentAiWork() else sendPrompt()
+                runCatching { ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK) }
+                if (aiReplyRunning) {
+                    runCatching { stopCurrentAiWork() }.onFailure { error ->
+                        runCatching { JarvisErrorReporter.report(this@OfflineAiChatActivity, error, "chat_stop_click") }
+                        aiReplyRunning = false
+                        runCatching { thinkingAnimator?.cancel() }
+                        thinkingAnimator = null
+                        runCatching {
+                            replaceThinking("Stop request failed: ${error.message ?: error.javaClass.simpleName}. The task is not marked complete; check saved task history.")
+                        }
+                        runCatching { refreshSendStopButton() }
+                        runCatching { status.text = "Stop request failed · check task history." }
+                    }
+                } else {
+                    runCatching { sendPrompt() }.onFailure { error ->
+                        runCatching { JarvisErrorReporter.report(this@OfflineAiChatActivity, error, "chat_send_click") }
+                        aiReplyRunning = false
+                        runCatching { refreshSendStopButton() }
+                        runCatching { status.text = "Could not start AI reply: ${error.message ?: error.javaClass.simpleName}" }
+                    }
+                }
             }
         }
         // One physical control occupies the same 54dp slot for both Send and Stop.
@@ -1102,19 +1114,67 @@ class OfflineAiChatActivity : ComponentActivity() {
         chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    /** One fixed 54dp composer action slot; Send and Stop use the same 18dp icon viewport. */
+    private inner class ChatComposerActionButton(context: Context) : View(context) {
+        private val iconPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            strokeWidth = dp(2).toFloat()
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeJoin = android.graphics.Paint.Join.ROUND
+        }
+        private val iconPath = android.graphics.Path()
+        private var running = false
+
+        init {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (dark) 0xFF050505.toInt() else 0xFF171717.toInt())
+            }
+            isClickable = true
+            isFocusable = true
+        }
+
+        fun render(running: Boolean, darkMode: Boolean) {
+            this.running = running
+            (background as? android.graphics.drawable.GradientDrawable)?.setColor(
+                if (running) 0xFFD94B4B.toInt()
+                else if (darkMode) 0xFF050505.toInt() else 0xFF171717.toInt()
+            )
+            contentDescription = if (running) "Stop AI response" else "Send message"
+            invalidate()
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            iconPaint.color = android.graphics.Color.WHITE
+            iconPath.reset()
+            if (running) {
+                iconPaint.style = android.graphics.Paint.Style.FILL
+                val half = dp(7) / 2f
+                canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, dp(1).toFloat(), dp(1).toFloat(), iconPaint)
+            } else {
+                iconPaint.style = android.graphics.Paint.Style.STROKE
+                iconPath.moveTo(cx, cy + dp(7))
+                iconPath.lineTo(cx, cy - dp(7))
+                iconPath.moveTo(cx - dp(6), cy - dp(1))
+                iconPath.lineTo(cx, cy - dp(7))
+                iconPath.lineTo(cx + dp(6), cy - dp(1))
+                iconPath.moveTo(cx - dp(7), cy + dp(7))
+                iconPath.lineTo(cx + dp(7), cy + dp(7))
+                canvas.drawPath(iconPath, iconPaint)
+            }
+        }
+    }
+
     private fun refreshSendStopButton() {
         if (!::sendButton.isInitialized) return
         val running = aiReplyRunning
-        // One 54dp action control changes its icon/action in place; the composer never jumps.
         sendButton.visibility = View.VISIBLE
         sendButton.isEnabled = true
         sendButton.alpha = 1f
-        sendButton.text = if (running) "■" else "↑"
-        sendButton.textSize = 25f
-        sendButton.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(if (running) 0xFFD94B4B.toInt() else if (dark) 0xFF050505.toInt() else 0xFF171717.toInt())
-            shape = android.graphics.drawable.GradientDrawable.OVAL
-        }
+        sendButton.render(running = running, darkMode = dark)
         sendButton.contentDescription = if (running) "Stop AI response" else "Send message"
     }
 
@@ -1130,11 +1190,19 @@ class OfflineAiChatActivity : ComponentActivity() {
         activeReplyThread = null
         thinkingAnimator?.cancel()
         thinkingAnimator = null
+        // The in-memory cancellation token takes effect immediately. Persist the
+        // request asynchronously so Stop never blocks the UI thread on disk I/O.
         runCatching {
             getSharedPreferences(JarvisDeveloperCodingWorker.PREFS, MODE_PRIVATE).edit()
-                .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).commit()
+                .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+        }.onFailure { error ->
+            runCatching { JarvisErrorReporter.report(this, error, "chat_stop_persist") }
+        }
+        runCatching {
             androidx.work.WorkManager.getInstance(applicationContext)
                 .cancelUniqueWork(JarvisDeveloperCodingWorker.UNIQUE_WORK)
+        }.onFailure { error ->
+            runCatching { JarvisErrorReporter.report(this, error, "chat_stop_workmanager") }
         }
         // Replace the live Thinking row immediately. Do not leave a stale
         // "Thinking" / "Stopping…" indicator visible after the user presses Stop.
