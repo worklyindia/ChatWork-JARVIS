@@ -228,13 +228,14 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                     .put("role", "user").put("content", prompt)))
             JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
                 val isGroq = entry.provider.id == "groq"
+                val isGroqGptOss = isGroq && entry.model.startsWith("openai/gpt-oss-", ignoreCase = true)
                 val messages = if (isGroq) {
                     // Groq's reasoning-model guidance recommends putting instructions
                     // in the user message rather than sending a system role.
                     JSONArray().put(JSONObject().put(
                         "role", "user",
-                        "content", "Instructions:\\n" + request.systemDirective +
-                            "\\n\\nTask:\\n" + prompt
+                        "content", "Instructions:\n" + request.systemDirective +
+                            "\n\nTask:\n" + prompt
                     ))
                 } else {
                     JSONArray()
@@ -245,10 +246,16 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                     .put("model", entry.model)
                     .put("messages", messages)
                     .put("temperature", request.temperature)
-                    .put(if (isGroq) "max_completion_tokens" else "max_tokens", request.maxOutputTokens)
+                    .put(
+                        if (isGroq) "max_completion_tokens" else "max_tokens",
+                        if (isGroq) maxOf(request.maxOutputTokens, 1024) else request.maxOutputTokens
+                    )
                     .apply {
-                        // Groq supports suppressing the separate reasoning field.
+                        // Groq supports suppressing the separate reasoning field. GPT-OSS
+                        // also supports low effort, reducing the chance that its reasoning
+                        // consumes the entire completion budget before final text is emitted.
                         if (isGroq) put("include_reasoning", false)
+                        if (isGroqGptOss) put("reasoning_effort", "low")
                     }
             }
         }
