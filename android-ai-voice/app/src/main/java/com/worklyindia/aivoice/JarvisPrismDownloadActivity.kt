@@ -105,7 +105,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@JarvisPrismDownloadActivity.background) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
-        header.addView(TextView(this).apply { text = "Prism Download Manager"; textSize = 18f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(TextView(this).apply { text = "Social Download"; textSize = 18f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(button("More") { showSectionMenu() }, LinearLayout.LayoutParams(dp(84), -2))
         root.addView(header)
         scrollContainer = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, 0, 0, dp(16)) }
@@ -115,7 +115,7 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = bodyContainer
         advancedPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val advancedBody = advancedPanel
-        body.addView(label("ADD DOWNLOAD", 12, secondary, true).apply { tag = "prism:download" })
+        body.addView(label("PASTE LINK TO DOWNLOAD", 12, secondary, true).apply { tag = "prism:download" })
         urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · .torrent / magnet", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face repository ID", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
@@ -328,10 +328,10 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(label("Optional local-only control bridge for JARVIS and CLI tools.", 11, secondary, false))
         advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
-        body.addView(button("Start Download") { startSmartDownload() }, buttonParams())
+        body.addView(button("Search & Download") { startSmartDownload() }, buttonParams())
         body.addView(button("Advanced options") { showSectionMenu() }, buttonParams())
         body.addView(advancedPanel, LinearLayout.LayoutParams(-1, -2))
-        body.addView(label("DOWNLOAD QUEUE", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
+        body.addView(label("YOUR DOWNLOADS", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
         statisticsLabel = label("Loading download statistics…", 12, secondary, false)
         body.addView(statisticsLabel)
         body.addView(button("Download History") { showDownloadHistory() }, buttonParams())
