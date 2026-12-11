@@ -334,21 +334,16 @@ internal fun ChatWorkComposer(
                     }),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    when {
-                        showAiStop -> ChatWorkIcons.Close
-                        emptyComposer -> ChatWorkIcons.AudioLines
-                        else -> ChatWorkIcons.Send
-                    },
-                    when {
-                        showAiStop -> "Stop AI response"
-                        emptyComposer -> "Start AI voice call"
-                        isRecording -> "Stop voice recognition"
-                        else -> "Send message"
-                    },
-                    tint = Color.White,
-                    modifier = Modifier.size(25.dp),
-                )
+                if (showAiStop) {
+                    Text("■", color = Color.White, fontSize = 20.sp, lineHeight = 20.sp)
+                } else {
+                    Icon(
+                        if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
+                        if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recognition" else "Send message",
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
             }
         }
 
