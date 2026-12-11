@@ -1110,8 +1110,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun refreshSendStopButton() {
         if (!::sendButton.isInitialized) return
         val running = aiReplyRunning
-        // Never show Send and Stop together: both controls use the same 54dp
-        // footprint so the composer does not jump when the state changes.
+        // One 54dp action control changes its icon/action in place; the composer never jumps.
         sendButton.visibility = View.VISIBLE
         sendButton.isEnabled = true
         sendButton.alpha = 1f
@@ -1131,6 +1130,9 @@ class OfflineAiChatActivity : ComponentActivity() {
         val stopSignal = activeReplyStopSignal
         stopSignal?.set(true)
         activeCodingStopSignal?.set(true)
+        activeReplyStopSignal = null
+        activeCodingStopSignal = null
+        activeReplyThread = null
         thinkingAnimator?.cancel()
         thinkingAnimator = null
         runCatching {
