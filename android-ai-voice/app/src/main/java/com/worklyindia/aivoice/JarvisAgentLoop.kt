@@ -174,9 +174,16 @@ class JarvisAgentLoop(
                 // Never dispatch a duplicate side effect. Give the planner bounded feedback so it
                 // can choose a different verification/recovery step instead of ending the task
                 // immediately with BLOCKED. Repeated planner loops still terminate at maxActions.
-                evidence += "duplicate-action-blocked: " + action.skillId +
-                    " was already attempted in this task. Do not repeat it. Inspect the existing evidence " +
-                    "and choose a different safe recovery or verification action."
+                val inputFingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(action.input.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                evidence += "duplicate-action-blocked: skill=" + action.skillId +
+                    " idempotencyKey=" + action.idempotencyKey +
+                    " inputSha256=" + inputFingerprint +
+                    " input=" + action.input.take(1_000) +
+                    ". This exact action was already dispatched earlier in this task and MUST NOT be repeated. " +
+                    "Do not return the same skill/input or idempotency key. Choose a different registered READ_ONLY " +
+                    "inspection/verification action first; inspect existing state and only then plan a safe next step."
                 trace("duplicate_action_blocked", action.skillId, "replan")
                 if (consecutiveDuplicateActions >= 2) {
                     return JarvisAgentReport(
