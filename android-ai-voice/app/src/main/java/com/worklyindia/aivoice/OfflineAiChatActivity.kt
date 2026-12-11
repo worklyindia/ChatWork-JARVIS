@@ -939,7 +939,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     workManager.cancelWorkById(requestWork.id)
                     return "Developer Agent start nahi ho paya: Android WorkManager ne 3 minutes mein task start nahi kiya. Task incomplete hai; app ko reopen karke dobara try karein."
                 }
-                if (now - lastProgressAt > 6 * 60_000L) {
+                if (now - lastProgressAt > 10 * 60_000L) {
                     prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
                     workManager.cancelWorkById(requestWork.id)
                     return "Developer Agent automatically stopped: 6 minutes se koi naya progress ya terminal output nahi mila. Last saved steps preserve hain; task complete mark nahi hua."
