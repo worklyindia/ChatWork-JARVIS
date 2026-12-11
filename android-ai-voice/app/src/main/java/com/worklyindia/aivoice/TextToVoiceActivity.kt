@@ -215,8 +215,14 @@ class TextToVoiceActivity : Activity() {
             pack.files.all { file -> File(manager.modelDirectory(pack), file.relativePath).let { it.isFile && it.length() > 0L } }
     }.getOrDefault(false)
 
-    private fun downloadedModels(): List<ModelChoice> = allModels.filter { model ->
-        model.id == "mobiletts" || (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
+    private fun downloadedModels(): List<ModelChoice> {
+        val cfg = JarvisSettingsStore.read(this)
+        if (JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS) != null) return emptyList()
+        val setupModel = if (cfg.ttsEngine == "mobile") "mobiletts" else cfg.ttsModel
+        return allModels.filter { model ->
+            model.id == setupModel && (model.id == "mobiletts" ||
+                (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) })
+        }
     }
 
     private fun refreshDownloadedModels() {
@@ -241,9 +247,19 @@ class TextToVoiceActivity : Activity() {
     private fun updateModel() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        val list = if (key == "mobiletts") languages.getValue("mobiletts") else
-            (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+        val cfg = JarvisSettingsStore.read(this)
+        val list = (if (key == "mobiletts") languages.getValue("mobiletts") else
+            (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) })
+            .filter { cfg.ttsLanguages.isEmpty() || it.code in cfg.ttsLanguages }
         languageSpinner.adapter = adapter(list.map { it.name })
+        val configuredLanguage = list.indexOfFirst { it.code == cfg.primaryLanguage }
+        if (configuredLanguage >= 0) languageSpinner.setSelection(configuredLanguage)
+        modelSpinner.isEnabled = false
+        languageSpinner.isEnabled = false
+        voiceSpinner.isEnabled = false
+        val configuredVoice = if (cfg.voiceGender == "male") 0 else 5
+        if (key == "supertonic" && voiceSpinner.adapter?.count ?: 0 > configuredVoice) voiceSpinner.setSelection(configuredVoice)
+        if (key == "indic" && voiceSpinner.adapter?.count ?: 0 > 1) voiceSpinner.setSelection(if (cfg.voiceGender == "male") 1 else 0)
         if (list.isEmpty()) {
             voiceSpinner.adapter = adapter(emptyList<String>())
             modelStatus.text = "No downloaded language pack for this model."
@@ -299,6 +315,13 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun openSpeechSettings() {
+        val selected = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
+        val cfg = JarvisSettingsStore.read(this)
+        val source = selected?.provider?.label ?: if (cfg.ttsEngine == "mobile") "Mobile TTS · Phone voice" else cfg.ttsModel
+        AlertDialog.Builder(this).setTitle("Text To Voice")
+            .setMessage("Active voice source: " + source + "\nChange the model, API and voice only in JARVIS Setup.")
+            .setPositiveButton("OK", null).show()
+        return
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
         panel.addView(label("MODEL", 11, secondary, true))
         panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
