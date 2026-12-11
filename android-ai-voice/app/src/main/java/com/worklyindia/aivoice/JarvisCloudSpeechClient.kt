@@ -15,7 +15,7 @@ import java.net.URLEncoder
 internal object JarvisCloudSpeechClient {
     private const val TIMEOUT = 45000
 
-    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File) {
+    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File {
         require(text.isNotBlank()) { "Enter text to generate speech." }
         val base = entry.endpoint.trimEnd('/')
         val bytes: ByteArray
@@ -59,6 +59,7 @@ internal object JarvisCloudSpeechClient {
         target.writeBytes(bytes)
         check(target.isFile && target.length() > 44) { "Could not save generated audio." }
         if (target != output) output.delete()
+        return target
     }
 
     fun transcribe(context: Context, entry: JarvisMediaApiStore.Entry, uri: Uri, language: String): String {
