@@ -847,17 +847,21 @@ class JarvisPrismDownloadActivity : Activity() {
                 Toast.makeText(this, "Download page is still preparing. Please try again.", Toast.LENGTH_LONG).show()
                 return
             }
-            liveProgressLabel.text = "Preparing download…"
-            liveProgressBar.isIndeterminate = true
-            liveProgressBar.visibility = View.VISIBLE
+            liveProgressLabel.text = "Checking download…"
+            liveProgressBar.isIndeterminate = false
+            liveProgressBar.progress = 0
+            liveProgressBar.visibility = View.GONE
             when (selectedMediaType) {
                 "video", "audio" -> addDownload(selectedMediaType)
                 else -> addDownload("file")
             }
         } catch (failure: Throwable) {
             liveProgressBar.isIndeterminate = false
+            liveProgressBar.progress = 0
             liveProgressBar.visibility = View.GONE
             liveProgressLabel.text = "Could not start download."
+            prefs.edit().putString("last_download_start_error", failure.stackTraceToString().take(6000))
+                .putLong("last_download_start_error_at", System.currentTimeMillis()).apply()
             Toast.makeText(this, failure.message ?: "Download could not be started. Please try again.", Toast.LENGTH_LONG).show()
         }
     }
