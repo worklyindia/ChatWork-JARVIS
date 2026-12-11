@@ -418,7 +418,17 @@ object JarvisApiStore {
    val body=when(p.format){
     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text","Reply with exactly WORKLY_API_OK"))))).put("generationConfig",JSONObject().put("maxOutputTokens",24))
     "anthropic"->JSONObject().put("model",model.trim()).put("max_tokens",24).put("messages",JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK")))
-    else->JSONObject().put("model",model.trim()).put("messages",JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))).put("max_tokens",24)
+    else-> {
+     val isGroq=providerId=="groq"
+     val messages=if(isGroq) {
+      JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
+     } else {
+      JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
+     }
+     JSONObject().put("model",model.trim()).put("messages",messages)
+      .put(if(isGroq)"max_completion_tokens" else "max_tokens",24)
+      .apply { if(isGroq) put("include_reasoning",false) }
+    }
    }
    if(p.format=="anthropic"){h.setRequestProperty("x-api-key",apiKey.trim());h.setRequestProperty("anthropic-version","2023-06-01")} else if(p.format!="gemini") h.setRequestProperty("Authorization","Bearer "+apiKey.trim())
    h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
