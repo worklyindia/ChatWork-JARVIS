@@ -1,0 +1,146 @@
+package com.worklyindia.aivoice
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.database.Cursor
+import android.net.Uri
+import org.json.JSONObject
+import java.net.URI
+
+/** On-device API request history. Never stores prompts, API keys, auth headers or response bodies. */
+object JarvisApiLogStore {
+    data class Log(
+        val id: Long,
+        val providerId: String,
+        val provider: String,
+        val model: String,
+        val endpoint: String,
+        val method: String,
+        val statusCode: Int,
+        val responseTimeMs: Long,
+        val errorMessage: String?,
+        val createdAt: Long,
+        val responseSizeBytes: Long
+    ) {
+        fun rawJson(): String = JSONObject()
+            .put("id", id)
+            .put("provider_id", providerId)
+            .put("provider", provider)
+            .put("model", model)
+            .put("endpoint", endpoint)
+            .put("method", method)
+            .put("status_code", statusCode)
+            .put("response_time_ms", responseTimeMs)
+            .put("error_message", errorMessage ?: JSONObject.NULL)
+            .put("created_at", createdAt)
+            .put("response_size_bytes", responseSizeBytes)
+            .put("storage", "local_device_only")
+            .toString(2)
+    }
+
+    private class Db(context: Context) : SQLiteOpenHelper(context.applicationContext, "chatwork_api_logs.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE api_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    provider_id TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    endpoint TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    status_code INTEGER NOT NULL,
+                    response_time_ms INTEGER NOT NULL,
+                    error_message TEXT,
+                    created_at INTEGER NOT NULL,
+                    response_size_bytes INTEGER NOT NULL DEFAULT 0
+                )""".trimIndent()
+            )
+            db.execSQL("CREATE INDEX api_logs_created_at_idx ON api_logs(created_at DESC)")
+            db.execSQL("CREATE INDEX api_logs_provider_idx ON api_logs(provider_id, created_at DESC)")
+        }
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+
+    private fun database(context: Context) = Db(context).writableDatabase
+
+    fun record(
+        context: Context,
+        entry: JarvisApiStore.Entry,
+        statusCode: Int,
+        responseTimeMs: Long,
+        errorMessage: String? = null,
+        responseSizeBytes: Long = 0L
+    ) {
+        runCatching {
+            val values = ContentValues().apply {
+                put("provider_id", entry.provider.id)
+                put("provider", entry.provider.label)
+                put("model", entry.model.take(180))
+                put("endpoint", safeEndpoint(entry.endpoint))
+                put("method", "POST")
+                put("status_code", statusCode)
+                put("response_time_ms", responseTimeMs.coerceAtLeast(0L))
+                put("error_message", safeError(errorMessage))
+                put("created_at", System.currentTimeMillis())
+                put("response_size_bytes", responseSizeBytes.coerceAtLeast(0L))
+            }
+            val db = database(context)
+            db.insert("api_logs", null, values)
+            // Keep the local log database bounded on low-storage phones.
+            db.execSQL("DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs ORDER BY created_at DESC, id DESC LIMIT 10000)")
+        }
+    }
+
+    private fun safeEndpoint(value: String): String = runCatching {
+        val uri = URI(value)
+        val path = uri.rawPath.orEmpty()
+            .replace(Regex("(?i)(/accounts/)[^/]+"), "$1{account}")
+            .take(240)
+        (uri.scheme.orEmpty() + "://" + uri.host.orEmpty() + path).take(360)
+    }.getOrDefault("configured-provider-endpoint")
+
+    private fun safeError(value: String?): String? {
+        if (value.isNullOrBlank()) return null
+        return value
+            .replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"), "$1[REDACTED]")
+            .replace(Regex("(?i)(api[_ -]?key|token|authorization)(\\s*[:=]\\s*)[^\\s,;]+"), "$1$2[REDACTED]")
+            .take(260)
+    }
+
+    private fun read(cursor: Cursor): Log = Log(
+        id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
+        providerId = cursor.getString(cursor.getColumnIndexOrThrow("provider_id")),
+        provider = cursor.getString(cursor.getColumnIndexOrThrow("provider")),
+        model = cursor.getString(cursor.getColumnIndexOrThrow("model")),
+        endpoint = cursor.getString(cursor.getColumnIndexOrThrow("endpoint")),
+        method = cursor.getString(cursor.getColumnIndexOrThrow("method")),
+        statusCode = cursor.getInt(cursor.getColumnIndexOrThrow("status_code")),
+        responseTimeMs = cursor.getLong(cursor.getColumnIndexOrThrow("response_time_ms")),
+        errorMessage = cursor.getString(cursor.getColumnIndexOrThrow("error_message")),
+        createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
+        responseSizeBytes = cursor.getLong(cursor.getColumnIndexOrThrow("response_size_bytes"))
+    )
+
+    fun count(context: Context, since: Long): Int {
+        val db = database(context)
+        db.rawQuery("SELECT COUNT(*) FROM api_logs WHERE created_at >= ?", arrayOf(since.toString())).use {
+            return if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
+    fun recent(context: Context, since: Long, limit: Int = 30, offset: Int = 0): List<Log> {
+        val db = database(context)
+        db.rawQuery(
+            "SELECT * FROM api_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+            arrayOf(since.toString(), limit.coerceIn(1, 500).toString(), offset.coerceAtLeast(0).toString())
+        ).use { cursor ->
+            val result = ArrayList<Log>()
+            while (cursor.moveToNext()) result.add(read(cursor))
+            return result
+        }
+    }
+
+    fun all(context: Context, since: Long): List<Log> = recent(context, since, 10000, 0)
+}
