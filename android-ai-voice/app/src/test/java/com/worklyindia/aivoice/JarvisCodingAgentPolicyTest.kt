@@ -4,6 +4,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class JarvisCodingAgentPolicyTest {
+    @Test fun codingIntentRecognizesDirectHinglishSoftwareTasks() {
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Website ka kaam karo"))
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("App ka kaam fix karo"))
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Software ka kaam shuru karo"))
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Please fix the Android app crash"))
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Check and update the website"))
+    }
+
+    @Test fun ordinaryQuestionsAboutSoftwareDoNotStartCodingAgent() {
+        assertFalse(JarvisCodingAgentPolicy.isCodingTaskPrompt("What is software development?"))
+        assertFalse(JarvisCodingAgentPolicy.isCodingTaskPrompt("Which app is best for notes?"))
+        assertFalse(JarvisCodingAgentPolicy.isCodingTaskPrompt("Explain how websites work"))
+    }
+
     @Test fun workspaceRejectsTraversalAndAbsolutePaths() {
         assertNotNull(JarvisCodingAgentPolicy.validateWorkspacePath("../outside"))
         assertNotNull(JarvisCodingAgentPolicy.validateWorkspacePath("/data/local/tmp"))
