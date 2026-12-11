@@ -471,19 +471,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                         onStopMic = { stopComposerVoiceInput() },
                         onCancelMic = { cancelComposerVoiceInput() },
                         isRecording = composeVoiceRecording,
+                        isAiRunning = aiReplyRunning,
+                        onStopAi = { stopCurrentAiWork() },
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
-                    if (aiReplyRunning) {
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
-                                .size(54.dp).background(Color(0xFFD94A43), RoundedCornerShape(50))
-                                .clickable { stopCurrentAiWork() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("■", color = Color.White, fontSize = 20.sp)
-                        }
-                    }
                 }
             }
 
