@@ -853,14 +853,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         runOnUiThread { if (!isFinishing) status.text = message }
     }
 
-    private fun isCodingTaskPrompt(prompt: String): Boolean {
-        val text = prompt.lowercase(Locale.ROOT)
-        val hasBuildVerb = Regex("\\b(create|build|develop|make|write|code|implement|generate|बनाओ|बनाना|બનાવો|બનાવ)\\b").containsMatchIn(text)
-        val hasSoftwareTarget = Regex("\\b(app|application|website|web site|web app|software|program|project|android|apk|desktop|frontend|backend|api)\\b").containsMatchIn(text)
-        return (hasBuildVerb && hasSoftwareTarget) ||
-            text.contains("app bana") || text.contains("website bana") ||
-            text.contains("software bana") || text.contains("android app")
-    }
+    private fun isCodingTaskPrompt(prompt: String): Boolean =
+        JarvisCodingAgentPolicy.isCodingTaskPrompt(prompt)
 
     private fun runCodingTaskInChat(request: String, cancellation: JarvisAgentCancellation): String {
         codingOutputCard = null
