@@ -71,6 +71,8 @@ class VoiceToTextActivity : Activity() {
         models = downloadedModels()
         languages = downloadedLanguages()
         buildUi()
+        modelSpinner.isEnabled = false
+        languageSpinner.isEnabled = false
         refreshModelStatus()
     }
 
@@ -337,6 +339,13 @@ class VoiceToTextActivity : Activity() {
     }
 
     private fun openSpeechSettings() {
+        val selected = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        val cfg = JarvisSettingsStore.read(this)
+        val source = selected?.provider?.label ?: when (cfg.sttEngine) { "shruti" -> "Shruti"; "mobile" -> "Mobile Google Mic"; else -> "AI4Bharat IndicConformer" }
+        AlertDialog.Builder(this).setTitle("Voice To Text")
+            .setMessage("Active recognition source: " + source + "\nChange the model, API and language only in JARVIS Setup.")
+            .setPositiveButton("OK", null).show()
+        return
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
         panel.addView(label("MODEL"))
         panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
@@ -360,15 +369,24 @@ class VoiceToTextActivity : Activity() {
     private fun packFor(model: String, language: String) =
         if (model == "shruti") SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
 
-    private fun downloadedModels(): List<Choice> = allModels.filter { model ->
-        val codes = if (model.value == "shruti") listOf("hi", "gu") else supportedLanguages.map { it.value }
-        codes.any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
+    private fun downloadedModels(): List<Choice> {
+        val cfg = JarvisSettingsStore.read(this)
+        if (JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT) != null) return emptyList()
+        val setupModel = when (cfg.sttEngine) { "shruti" -> "shruti"; "offline" -> "indicconformer"; else -> "" }
+        return allModels.filter { model ->
+            model.value == setupModel && (if (model.value == "shruti") listOf("hi", "gu") else cfg.sttLanguages.ifEmpty { supportedLanguages.map { it.value } })
+                .any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
+        }
     }
 
     private fun downloadedLanguages(): List<Choice> {
         val model = (if (::modelSpinner.isInitialized) models.getOrNull(modelSpinner.selectedItemPosition)?.value else models.firstOrNull()?.value) ?: return emptyList()
+        val cfg = JarvisSettingsStore.read(this)
         val candidates = if (model == "shruti") listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu")) else supportedLanguages
-        return candidates.filter { choice -> isSpeechPackReady(packFor(model, choice.value), model == "shruti") }
+        return candidates.filter { choice ->
+            (cfg.sttLanguages.isEmpty() || choice.value in cfg.sttLanguages) &&
+                isSpeechPackReady(packFor(model, choice.value), model == "shruti")
+        }
     }
 
     private fun selectedLanguage(): Choice? = languages.getOrNull(languageSpinner.selectedItemPosition)
@@ -436,7 +454,7 @@ class VoiceToTextActivity : Activity() {
         if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
-            val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).primaryLanguage
+            val language = JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
             convertButton.text = "Transcribing…"
             conversionProgress.visibility = View.VISIBLE
