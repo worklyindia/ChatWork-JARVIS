@@ -180,7 +180,6 @@ class PrismMcpBridgeService : Service() {
 
     private fun toolDefinitions(): JSONArray = JSONArray().apply {
         put(tool("prism_list_downloads", "List active and queued ChatWork downloads.", JSONObject()))
-        put(tool("prism_download_history", "Read locally stored completed-download history.", JSONObject().put("limit", integerSchema(200, 1, 500))))
         put(tool("prism_add_download", "Queue a supported file, video, MP3, playlist, FTP(S), torrent or magnet download.", JSONObject()
             .put("url", stringSchema()).put("name", stringSchema()).put("category", stringSchema())
             .put("download_type", JSONObject().put("type", "string").put("enum", JSONArray(listOf("file", "video", "audio", "playlist"))))
@@ -206,7 +205,6 @@ class PrismMcpBridgeService : Service() {
     private fun callTool(name: String, args: JSONObject): JSONObject {
         val result = when (name) {
             "prism_list_downloads" -> listDownloads().toString()
-            "prism_download_history" -> downloadHistory(args.optInt("limit", 200).coerceIn(1, 500)).toString()
             "prism_add_download" -> addDownload(args)
             "prism_pause_download" -> pauseDownload(args.getString("id"))
             "prism_resume_download" -> resumeDownload(args.getString("id"))
@@ -230,19 +228,6 @@ class PrismMcpBridgeService : Service() {
                     put(JSONObject().put("id", item.id).put("url", item.url).put("name", item.name)
                         .put("category", item.category).put("type", item.downloadType).put("state", state)
                         .put("created_at", item.createdAt).put("scheduled_at", item.scheduledAt))
-                }
-            }
-        } finally { database.close() }
-    }
-
-    private fun downloadHistory(limit: Int): JSONArray {
-        val database = PrismDownloadDatabase(this)
-        return try {
-            JSONArray().apply {
-                database.loadHistory(limit).forEach { row ->
-                    put(JSONObject().put("id", row.id).put("url", row.url).put("name", row.name)
-                        .put("type", row.downloadType).put("completed_at", row.completedAt)
-                        .put("location", row.location).put("bytes", row.bytes))
                 }
             }
         } finally { database.close() }
