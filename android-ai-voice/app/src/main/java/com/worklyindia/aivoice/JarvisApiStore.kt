@@ -424,7 +424,7 @@ object JarvisApiStore {
  }
  /** Test this exact provider configuration before it is persisted. */
  @Synchronized
- fun testConnection(providerId:String,apiKey:String,model:String,endpoint:String):String {
+ fun testConnection(context:Context,providerId:String,apiKey:String,model:String,endpoint:String):String {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
   require(apiKey.isNotBlank()){"Enter the API key."}
   require(model.isNotBlank()){"Enter the model ID."}
@@ -434,6 +434,8 @@ object JarvisApiStore {
   if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before testing." }
   val target=if(p.format=="gemini") url.trimEnd()+"/"+model.trim()+":generateContent?key="+java.net.URLEncoder.encode(apiKey.trim(),"UTF-8") else url
   val h=(URL(target).openConnection() as java.net.HttpURLConnection)
+  val startedAt=android.os.SystemClock.elapsedRealtime()
+  var responseStatus=-1
   try {
    h.requestMethod="POST";h.connectTimeout=10000;h.readTimeout=20000;h.doOutput=true;h.setRequestProperty("Content-Type","application/json")
    val body=when(p.format){
@@ -453,6 +455,7 @@ object JarvisApiStore {
    if(p.format=="anthropic"){h.setRequestProperty("x-api-key",apiKey.trim());h.setRequestProperty("anthropic-version","2023-06-01")} else if(p.format!="gemini") h.setRequestProperty("Authorization","Bearer "+apiKey.trim())
    h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
    val code=h.responseCode
+   responseStatus=code
    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
    val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
    val cloudflareObject=json.optJSONArray("errors")?.optJSONObject(0)
@@ -470,7 +473,11 @@ check(code in 200..299){"API test failed · HTTP "+code+": "+detail.take(300)}
    val protocol=resolveJarvisProviderProtocol(p.format)
    val reply=extractJarvisProviderText(protocol,json)
    check(reply.isNotBlank()){describeEmptyProviderResponse(protocol,json)}
+   JarvisApiLogStore.record(context,Entry("test_"+providerId,p,apiKey,model.trim(),url),code,android.os.SystemClock.elapsedRealtime()-startedAt,responseSizeBytes=raw.toByteArray(Charsets.UTF_8).size.toLong())
    return "Connection successful · "+p.label+" · "+model.trim()
+  } catch(error:Exception) {
+   JarvisApiLogStore.record(context,Entry("test_"+providerId,p,apiKey,model.trim(),url),responseStatus,android.os.SystemClock.elapsedRealtime()-startedAt,errorMessage=error.message)
+   throw error
   } finally {h.disconnect()}
  }
  fun save(c:Context,providerId:String,key:String,model:String,endpoint:String) {
