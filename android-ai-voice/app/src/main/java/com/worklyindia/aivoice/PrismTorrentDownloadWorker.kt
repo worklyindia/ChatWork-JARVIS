@@ -57,7 +57,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
         var rpcClient: PrismAria2RpcClient? = null
         return try {
             ensureChannel()
-            setForegroundAsync(ForegroundInfo(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
+            setForegroundAsync(PrismDownloadForegroundInfo.dataSync(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
             val mkdir = runner.execute(listOf("mkdir", "-p", workspaceDir), approved = true)
             check(commandSucceeded(mkdir)) { commandError(mkdir, "Could not prepare the torrent workspace.") }
             val speedLimitKbps = inputData.getLong(KEY_SPEED_LIMIT_KBPS, 0L).coerceIn(0L, 102400L)
