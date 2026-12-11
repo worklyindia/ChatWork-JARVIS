@@ -929,10 +929,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                     lastProgressAt = SystemClock.elapsedRealtime()
                 }
                 val now = SystemClock.elapsedRealtime()
-                if (!workerStarted && info?.state in setOf(
-                        androidx.work.WorkInfo.State.ENQUEUED,
-                        androidx.work.WorkInfo.State.BLOCKED
-                    ) && now - taskStartedAt > 180_000L) {
+                val queuedWithoutStart = info?.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                    info?.state == androidx.work.WorkInfo.State.BLOCKED
+                if (!workerStarted && queuedWithoutStart && now - taskStartedAt > 180_000L) {
                     prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
                     workManager.cancelWorkById(requestWork.id)
                     return "Developer Agent start nahi ho paya: Android WorkManager ne 3 minutes mein task start nahi kiya. Task incomplete hai; app ko reopen karke dobara try karein."
