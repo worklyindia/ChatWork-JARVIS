@@ -361,8 +361,8 @@ object JarvisApiStore {
      val taskName=item.optJSONObject("task")?.optString("name").orEmpty()
       .ifBlank{item.optString("task").orEmpty()}
      if(providerId=="cloudflare" && taskName.isNotBlank() &&
-     if(providerId=="gemini" && !supportsGeminiGenerateContent(item)) continue
        !taskName.contains("text generation",true) && !taskName.contains("text-generation",true)) continue
+     if(providerId=="gemini" && !supportsGeminiGenerateContent(item)) continue
      var id=item.optString("id").orEmpty()
       .ifBlank{item.optString("name").orEmpty()}
       .ifBlank{item.optString("model").orEmpty()}
