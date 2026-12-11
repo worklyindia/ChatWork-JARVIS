@@ -1115,7 +1115,7 @@ class JarvisPrismDownloadActivity : Activity() {
             else -> OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
         }
-        WorkManager.getInstance(this).enqueueUniqueWork(workName(item.id), ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
     }
 
     private fun openDestinationPicker() {
