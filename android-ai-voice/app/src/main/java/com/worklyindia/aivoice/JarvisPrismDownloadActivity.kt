@@ -768,12 +768,9 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val platform = PrismPlatformDetector.detect(url)
         val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
-        selectedMediaType = when {
-            path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") || path.endsWith(".wav") || path.endsWith(".ogg") ||
-                path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") ||
-                path.endsWith(".gif") || path.endsWith(".pdf") || path.endsWith(".zip") -> "file"
-            else -> "video"
-        }
+        val isDirectVideo = listOf(".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".m3u8", ".mpd")
+            .any { path.endsWith(it) }
+        selectedMediaType = if (platform != null || isDirectVideo) "video" else "file"
         val detected = when {
             platform != null -> platform.platform
             path.endsWith(".m3u8") -> "HLS video stream"
