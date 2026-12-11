@@ -52,6 +52,81 @@ interface JarvisInferenceEngine {
 }
 
 /**
+ * Extracts user-facing text from supported provider response shapes. Does not expose
+ * hidden reasoning; tool-call-only responses are reported as unsupported rather than
+ * being mislabeled as an invalid API key.
+ */
+internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
+    JarvisProviderProtocol.GEMINI -> {
+        val parts = json.optJSONArray("candidates")?.optJSONObject(0)
+            ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+        (0 until parts.length()).mapNotNull { index ->
+            val part = parts.optJSONObject(index) ?: return@mapNotNull null
+            part.optString("text").takeIf { it.isNotBlank() }
+        }.joinToString("\\n")
+    }
+    JarvisProviderProtocol.ANTHROPIC -> {
+        val blocks = json.optJSONArray("content") ?: JSONArray()
+        (0 until blocks.length()).mapNotNull { index ->
+            val block = blocks.optJSONObject(index) ?: return@mapNotNull null
+            if (block.optString("type") != "text") null
+            else block.optString("text").takeIf { it.isNotBlank() }
+        }.joinToString("\\n")
+    }
+    JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
+        val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return ""
+        val message = choice.optJSONObject("message") ?: return ""
+        when (val content = message.opt("content")) {
+            is String -> content
+            is JSONArray -> (0 until content.length()).mapNotNull { index ->
+                when (val part = content.opt(index)) {
+                    is JSONObject -> part.optString("text").takeIf { it.isNotBlank() }
+                    is String -> part.takeIf { it.isNotBlank() }
+                    else -> null
+                }
+            }.joinToString("\\n")
+            else -> ""
+        }
+    }
+}
+
+/** Actionable, bounded diagnostics without echoing prompts, response bodies or credentials. */
+internal fun describeEmptyProviderResponse(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
+    JarvisProviderProtocol.GEMINI -> {
+        val candidate = json.optJSONArray("candidates")?.optJSONObject(0)
+        val finish = candidate?.optString("finishReason").orEmpty()
+        val block = json.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+        when {
+            block.isNotBlank() -> "Gemini returned no text: prompt blocked ($block). Review the request and safety settings."
+            finish.isNotBlank() -> "Gemini returned no text (finishReason=$finish). Check model output limits or content filtering."
+            else -> "Gemini returned HTTP success but no candidate text. Check the selected model and response payload format."
+        }
+    }
+    JarvisProviderProtocol.ANTHROPIC -> {
+        val stop = json.optString("stop_reason").orEmpty()
+        if (stop.isNotBlank()) "Anthropic returned no text (stop_reason=$stop). The response may contain non-text blocks."
+        else "Anthropic returned HTTP success but no text content blocks."
+    }
+    JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
+        val choice = json.optJSONArray("choices")?.optJSONObject(0)
+        val message = choice?.optJSONObject("message")
+        val finish = choice?.optString("finish_reason").orEmpty()
+        when {
+            choice == null -> "Provider returned HTTP success but no choices. Check the endpoint and model response format."
+            message?.optJSONArray("tool_calls")?.length()?.let { it > 0 } == true ->
+                "Provider returned tool calls without text. This JARVIS request expects a text/JSON reply; disable tool-only output or use a compatible model."
+            message?.optString("refusal").orEmpty().isNotBlank() ->
+                "Provider refused the request: " + message.optString("refusal").take(180)
+            message?.optString("reasoning").orEmpty().isNotBlank() ||
+                message?.optString("reasoning_content").orEmpty().isNotBlank() ->
+                "Provider returned reasoning but no final text. Check the model's reasoning/output configuration."
+            finish.isNotBlank() -> "Provider returned no message text (finish_reason=$finish). Check model compatibility and output-token limits."
+            else -> "Provider returned HTTP success but no usable message.content. Check the selected model and OpenAI-compatible endpoint."
+        }
+    }
+}
+
+/**
  * Native HTTPS adapter for Gemini, Anthropic and OpenAI-compatible endpoints
  * (including Groq and Cloudflare Workers AI). Redirects are disabled to avoid
  * forwarding API credentials to another host.
@@ -114,7 +189,7 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 throw JarvisProviderHttpException(status, "HTTP $status: " + message.take(300), retryAfter)
             }
             val answer = extractText(protocol, json).trim()
-            check(answer.isNotBlank()) { "Provider returned an empty response." }
+            check(answer.isNotBlank()) { describeEmptyProviderResponse(protocol, json) }
             return JarvisInferenceResult(
                 answer,
                 (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
@@ -156,33 +231,8 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
         }
     }
 
-    private fun extractText(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
-        JarvisProviderProtocol.GEMINI -> {
-            val parts = json.optJSONArray("candidates")?.optJSONObject(0)
-                ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
-            (0 until parts.length()).mapNotNull { index ->
-                parts.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }
-            }.joinToString("\n")
-        }
-        JarvisProviderProtocol.ANTHROPIC -> {
-            val blocks = json.optJSONArray("content") ?: JSONArray()
-            (0 until blocks.length()).mapNotNull { index ->
-                blocks.optJSONObject(index)?.takeIf { it.optString("type") == "text" }
-                    ?.optString("text")?.takeIf { it.isNotBlank() }
-            }.joinToString("\n")
-        }
-        JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
-            val content = json.optJSONArray("choices")?.optJSONObject(0)
-                ?.optJSONObject("message")?.opt("content")
-            when (content) {
-                is String -> content
-                is JSONArray -> (0 until content.length()).mapNotNull { index ->
-                    content.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }
-                }.joinToString("\n")
-                else -> ""
-            }
-        }
-    }
+    private fun extractText(protocol: JarvisProviderProtocol, json: JSONObject): String =
+        extractJarvisProviderText(protocol, json)
 
     private fun readBoundedUtf8(input: InputStream): String {
         val output = ByteArrayOutputStream()
