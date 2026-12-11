@@ -88,6 +88,7 @@ class JarvisSetupActivity:Activity(){
   val typingChoice=cfg.typingLanguage.takeIf{it in setOf("hi","gu","en")} ?: if(cfg.primaryLanguage=="gu") "gu" else if(cfg.primaryLanguage=="en") "en" else "hi"
   typingLanguage=spinner(listOf("Hindi letters · हिन्दी" to "hi","Gujarati letters · ગુજરાતી" to "gu","English letters · ABC" to "en"),typingChoice);c.addView(typingLanguage,match())
   c.addView(section("4. Text To Voice"))
+  c.addView(button("Select Cloud TTS API · "+(JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.TTS)?.provider?.label ?: "Offline / not selected")){chooseMediaApi(JarvisMediaApiStore.Category.TTS)},match())
   c.addView(hint("Select a downloaded AI model or Mobile TTS · Phone voice from the model list below."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
@@ -99,13 +100,17 @@ class JarvisSetupActivity:Activity(){
   voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
   c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
+  c.addView(button("Select Cloud STT API · "+(JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.STT)?.provider?.label ?: "Offline / not selected")){chooseMediaApi(JarvisMediaApiStore.Category.STT)},match())
   c.addView(hint("Select AI4Bharat IndicConformer INT8, Shruti Hindi/Gujarati + English, or Mobile Google Mic · Android Speech Recognition from the model list below."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
   c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
   c.addView(button("Download / Manage STT Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
-  c.addView(section("6. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("7. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
+  c.addView(section("6. AI Video Call Avatar"))
+  c.addView(button("Select AI Avatar API · "+(JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.provider?.label ?: "Not selected")){chooseMediaApi(JarvisMediaApiStore.Category.AVATAR)},match())
+  c.addView(button("Manage Avatar APIs"){startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java).putExtra("category","avatar"))},match())
+  c.addView(section("7. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("7. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
   c.addView(section("8. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(section("9. All JARVIS & Chat options"))
   c.addView(hint("All switches save immediately on this phone. API keys remain encrypted locally; API settings are not uploaded to cloud."))
@@ -120,6 +125,23 @@ class JarvisSetupActivity:Activity(){
   c.addView(button("Background / Battery Settings"){AlertDialog.Builder(this).setTitle("Allow JARVIS to keep listening").setMessage("On Realme / Android, open App info → Battery usage and choose Unrestricted / Allow background activity. Also allow Auto-launch if your phone provides it. Keep the JARVIS foreground notification enabled. Android and phone power controls can still stop microphone access; 24-hour uptime must be verified on your device.").setNegativeButton("Cancel",null).setPositiveButton("Open App Info"){_,_->runCatching{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))}}.show()},match())
   c.addView(hint("Settings are stored on this device for the signed-in account. The API key is encrypted with Android Keystore. Selected languages are saved and restored when this page is reopened."))
   setContentView(root);refreshAvailability();settingsReady=true;bindAutoSaveControls()
+ }
+ private fun chooseMediaApi(category:JarvisMediaApiStore.Category){
+  val entries=JarvisMediaApiStore.entries(this,category)
+  if(entries.isEmpty()){
+   Toast.makeText(this,"Add and test a "+category.title+" API first.",Toast.LENGTH_LONG).show()
+   startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java).putExtra("category",category.id))
+   return
+  }
+  val current=JarvisMediaApiStore.selected(this,category)?.id
+  val labels=entries.map{it.provider.label}+"Offline / None"
+  val selected=entries.indexOfFirst{it.id==current}.let{if(it<0)entries.size else it}
+  AlertDialog.Builder(this).setTitle("Select "+category.title).setSingleChoiceItems(labels.toTypedArray(),selected){dialog,which->
+   JarvisMediaApiStore.select(this,category,entries.getOrNull(which)?.id)
+   dialog.dismiss()
+   Toast.makeText(this,entries.getOrNull(which)?.provider?.label?.plus(" selected.")?:"Offline selected.",Toast.LENGTH_SHORT).show()
+   render()
+  }.setNegativeButton("Cancel",null).setNeutralButton("Manage APIs"){_,_->startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java).putExtra("category",category.id))}.show()
  }
  private fun bindAutoSaveControls(){
   val listener=object:android.widget.AdapterView.OnItemSelectedListener{
