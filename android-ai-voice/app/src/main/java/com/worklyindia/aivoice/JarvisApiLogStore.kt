@@ -91,7 +91,7 @@ object JarvisApiLogStore {
             val db = database(context)
             db.insert("api_logs", null, values)
             // Keep the local log database bounded on low-storage phones.
-            db.execSQL("DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs ORDER BY created_at DESC, id DESC LIMIT 10000)")
+            db.execSQL("DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs ORDER BY created_at DESC, id DESC LIMIT 3)")
         }
     }
 
