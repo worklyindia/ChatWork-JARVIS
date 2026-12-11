@@ -125,16 +125,6 @@ class OfflineAiChatActivity : ComponentActivity() {
         override fun toString() = label
     }
 
-    override fun onPause() {
-        persistChatViewport()
-        super.onPause()
-    }
-
-    override fun onStop() {
-        persistChatViewport()
-        super.onStop()
-    }
-
     private fun persistChatViewport() {
         if (!::chatScroll.isInitialized || !::chatMessages.isInitialized) return
         val prefs = getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE)
@@ -2053,15 +2043,13 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        if (::chatScroll.isInitialized) {
-            getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE).edit()
-                .putInt("scroll_y", chatScroll.scrollY.coerceAtLeast(0)).apply()
-        }
+        persistChatViewport()
         chatWorkAppUpdater?.onPause()
         super.onPause()
     }
 
     override fun onStop() {
+        persistChatViewport()
         if (googleVoiceActive) cancelGoogleVoiceInput()
         if (offlineRecording) {
             discardVoiceCapture = true
