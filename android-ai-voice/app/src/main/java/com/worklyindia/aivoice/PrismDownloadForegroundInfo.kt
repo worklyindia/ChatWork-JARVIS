@@ -1,7 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.app.Notification
-import android.app.ServiceInfo
+import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.work.ForegroundInfo
 
