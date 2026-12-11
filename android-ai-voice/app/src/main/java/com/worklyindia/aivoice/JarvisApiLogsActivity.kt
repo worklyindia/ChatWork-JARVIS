@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -137,7 +138,6 @@ class JarvisApiLogsActivity : Activity() {
         rows = emptyList()
         total = 0
         loading = true
-        renderTabs()
         list.removeAllViews()
         countLabel.text = "Loading requests…"
         Thread({
@@ -256,7 +256,7 @@ class JarvisApiLogsActivity : Activity() {
                 gravity = Gravity.TOP
                 setPadding(0, dp(11), 0, dp(11))
             }
-            row.addView(text(label, 12f, muted).apply { width = dp(112) })
+            row.addView(text(label, 12f, muted), LinearLayout.LayoutParams(dp(112), -2))
             row.addView(text(value, 11f, if (label == "error" && log.errorMessage != null) 0xFFE05252.toInt() else ink).apply {
                 typeface = Typeface.MONOSPACE
             }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -279,7 +279,7 @@ class JarvisApiLogsActivity : Activity() {
                 })
             } else {
                 addDetail("id", log.id.toString())
-                addDetail("timestamp", dateFormat.format(Date(log.createdAt)) + " · " + timeFormat.format(Date(log.createdAt)))
+                addDetail("timestamp", dateFormat(log.createdAt) + " · " + timeFormat(log.createdAt))
                 addDetail("service", log.provider)
                 addDetail("action", "chat_completion")
                 addDetail("method", log.method)
