@@ -69,7 +69,7 @@ object JarvisCodingAgentPolicy {
      * Hinglish phrasing, without routing ordinary questions about apps into the coder.
      */
     fun isCodingTaskPrompt(prompt: String): Boolean {
-        val text = prompt.lowercase(java.util.Locale.ROOT).replace(Regex("\s+"), " ").trim()
+        val text = prompt.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ").trim()
         if (text.isBlank()) return false
         val hasTarget = Regex(
             """\b(app|application|website|web\s*site|web\s*app|software|program|project|android|apk|desktop|frontend|backend|api|repo|repository|github|code|bug|error)\b"""
