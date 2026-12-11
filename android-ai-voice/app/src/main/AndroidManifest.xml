@@ -152,6 +152,9 @@
         <activity android:name=".AssistantToolsActivity" android:exported="false" />
         <activity android:name=".JarvisDownloadModelActivity" android:exported="false" />
         <activity
+            android:name=".SocialDownloadActivity"
+            android:exported="false" />
+        <activity
             android:name=".JarvisPrismDownloadActivity"
             android:label="ChatWork Download Manager"
             android:exported="true"
