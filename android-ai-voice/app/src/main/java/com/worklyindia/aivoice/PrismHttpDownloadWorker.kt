@@ -51,6 +51,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        if (!PrismMobileNetworkPolicy.isCellularConnected(applicationContext)) return Result.retry()
         val name = safeName(inputData.getString(KEY_NAME).orEmpty())
         activeNotificationId = id.hashCode()
         activeNotificationName = name
