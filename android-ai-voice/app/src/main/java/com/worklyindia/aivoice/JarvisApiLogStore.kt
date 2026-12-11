@@ -14,13 +14,13 @@ import java.util.Calendar
 internal fun sanitizeJarvisApiLogError(value: String?): String? {
     if (value.isNullOrBlank()) return null
     var safe = value
-    safe = safe.replace(Regex("""(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"""), "$1[REDACTED]")
+    safe = safe.replace(Regex("""(?i)(bearer\s+)[A-Za-z0-9._~+/-]+=*"""), "$1[REDACTED]")
     safe = safe.replace(
-        Regex("""(?i)(x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|token|secret)\\s*[:=]\\s*["']?[^\\s,"']+"""),
+        Regex("""(?i)(x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|token|secret)\s*[:=]\s*["']?[^\s,"']+"""),
         "$1=[REDACTED]"
     )
-    safe = safe.replace(Regex("""(?i)\\b(?:sk-ant-|sk-|gsk_|xai-|hf_|AIza)[A-Za-z0-9_./+-]{12,}"""), "[REDACTED]")
-    safe = safe.replace(Regex("""https?://[^\\s"'<>]+""", RegexOption.IGNORE_CASE)) { match ->
+    safe = safe.replace(Regex("""(?i)\b(?:sk-ant-|sk-|gsk_|xai-|hf_|AIza)[A-Za-z0-9_./+-]{12,}"""), "[REDACTED]")
+    safe = safe.replace(Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)) { match ->
         runCatching {
             val uri = URI(match.value.trimEnd('.', ',', ';', ')', ']'))
             val path = uri.rawPath.orEmpty().replace(Regex("""(?i)(/accounts/)[^/]+"""), "$1{account}")
