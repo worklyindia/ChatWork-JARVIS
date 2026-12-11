@@ -1111,7 +1111,7 @@ class JarvisPrismDownloadActivity : Activity() {
             else -> OneTimeWorkRequestBuilder<PrismHttpDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
         }
-        WorkManager.getInstance(this).enqueueUniqueWork(workName(item), ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(this).enqueueUniqueWork(workName(item.id), ExistingWorkPolicy.REPLACE, request)
     }
 
     private fun openDestinationPicker() {
@@ -1375,7 +1375,7 @@ class JarvisPrismDownloadActivity : Activity() {
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         }.onSuccess {
             val details = "MCP endpoint: http://127.0.0.1:${PrismMcpBridgeService.PORT}/mcp\nCLI endpoint: http://127.0.0.1:${PrismMcpBridgeService.PORT}/cli\n\nBearer token (keep private):\n" + token +
-                "\n\nCLI commands: list | history | add <url> | pause <id> | resume <id> | remove <id> | pause-all | start-all"
+                "\n\nCLI commands: list | add <url> | pause <id> | resume <id> | remove <id> | pause-all | start-all"
             AlertDialog.Builder(this).setTitle("Local JARVIS MCP / CLI")
                 .setMessage(details)
                 .setPositiveButton("Copy token") { _, _ ->
