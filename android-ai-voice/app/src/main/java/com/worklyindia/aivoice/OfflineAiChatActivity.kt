@@ -890,6 +890,9 @@ class OfflineAiChatActivity : ComponentActivity() {
 
         var renderedEventCount = 0
         var renderedTerminal = ""
+        val taskStartedAt = SystemClock.elapsedRealtime()
+        var lastProgressAt = taskStartedAt
+        var workerStarted = false
         val workInfo = workManager.getWorkInfoById(requestWork.id)
         try {
             while (true) {
@@ -902,6 +905,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 } catch (_: java.util.concurrent.TimeoutException) {
                     null
                 }
+                if (info?.state == androidx.work.WorkInfo.State.RUNNING) workerStarted = true
                 val events = prefs.getString(JarvisDeveloperCodingWorker.KEY_EVENTS, "").orEmpty()
                     .lineSequence().filter { it.isNotBlank() }.toList()
                 if (events.size > renderedEventCount) {
@@ -911,6 +915,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                     }
                     renderedEventCount = events.size
+                    lastProgressAt = SystemClock.elapsedRealtime()
                 }
                 val terminal = prefs.getString(JarvisDeveloperCodingWorker.KEY_TERMINAL, "").orEmpty()
                 if (terminal.isNotBlank() && terminal != renderedTerminal) {
@@ -921,6 +926,26 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                     }
                     renderedTerminal = terminal
+                    lastProgressAt = SystemClock.elapsedRealtime()
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (!workerStarted && info?.state in setOf(
+                        androidx.work.WorkInfo.State.ENQUEUED,
+                        androidx.work.WorkInfo.State.BLOCKED
+                    ) && now - taskStartedAt > 180_000L) {
+                    prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+                    workManager.cancelWorkById(requestWork.id)
+                    return "Developer Agent start nahi ho paya: Android WorkManager ne 3 minutes mein task start nahi kiya. Task incomplete hai; app ko reopen karke dobara try karein."
+                }
+                if (now - lastProgressAt > 6 * 60_000L) {
+                    prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+                    workManager.cancelWorkById(requestWork.id)
+                    return "Developer Agent automatically stopped: 6 minutes se koi naya progress ya terminal output nahi mila. Last saved steps preserve hain; task complete mark nahi hua."
+                }
+                if (now - taskStartedAt > 30 * 60_000L) {
+                    prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
+                    workManager.cancelWorkById(requestWork.id)
+                    return "Developer Agent timeout: task 30 minutes ki limit tak pahunch gaya. Saved progress preserve hai; task incomplete hai."
                 }
                 if (info != null && info.state.isFinished) {
                     val report = info.outputData.getString(JarvisDeveloperCodingWorker.KEY_REPORT)
