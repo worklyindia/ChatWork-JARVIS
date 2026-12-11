@@ -1969,7 +1969,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun startThinkingAnimation() {
         thinkingAnimator?.cancel()
         val bubble = thinkingBubble ?: return
-        bubble.text = "✦ Thinking..."
+        bubble.text = SpannableStringBuilder("✦ Thinking...").apply {
+            setSpan(ForegroundColorSpan(accent), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
         bubble.translationY = 0f
         bubble.alpha = 1f
         // Gentle fade only: fixed baseline, no vertical movement or bouncing.
