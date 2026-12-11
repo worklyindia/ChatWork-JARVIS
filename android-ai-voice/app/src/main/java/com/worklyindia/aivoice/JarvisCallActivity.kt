@@ -789,7 +789,9 @@ class JarvisCallActivity : ComponentActivity() {
         val manager = SpeechPackDownloadManager(this)
         val pack = when (model) {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
-            else -> SpeechModelCatalog.itantraVits(language)
+            "supertonic" -> SpeechModelCatalog.supertonic3()
+            "itantra" -> SpeechModelCatalog.itantraVits(language)
+            else -> error("Unsupported selected TTS model: " + model)
         }
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
             "Selected Text To Voice model is not fully downloaded: ${pack.title}. Open JARVIS Setup."
@@ -799,9 +801,24 @@ class JarvisCallActivity : ComponentActivity() {
             "indic" -> IndicTinyTtsEngine.create(this, language).use { engine ->
                 engine.synthesizeToWav(text, output, voice = cfgVoiceGender())
             }
-            else -> SherpaVitsTtsEngine.create(this, pack).use { engine ->
+            "itantra" -> SherpaVitsTtsEngine.create(this, pack).use { engine ->
                 engine.synthesizeToWav(text, output)
             }
+            "supertonic" -> {
+                val voiceId = if (cfgVoiceGender() == "male") "M1" else "F1"
+                val modelDirectory = manager.modelDirectory(pack)
+                check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+                    "Selected Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry."
+                }
+                try {
+                    SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/" + voiceId + ".json")).use { engine ->
+                        engine.synthesizeToWav(text, language, voiceId, output)
+                    }
+                } finally {
+                    JarvisRuntimeArbiter.releaseSpeech()
+                }
+            }
+            else -> error("Unsupported selected TTS model: " + model)
         }
         check(output.isFile && output.length() > 44L) {
             "Selected Text To Voice model generated no playable audio."
