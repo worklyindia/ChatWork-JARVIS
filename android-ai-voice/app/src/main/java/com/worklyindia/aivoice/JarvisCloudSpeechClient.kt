@@ -81,7 +81,48 @@ internal object JarvisCloudSpeechClient {
             }
             out.toByteArray()
         } ?: error("Could not read the selected audio file.")
-        require(audio.isNotEmpty()) { "Selected audio file is empty." }
+        return transcribeBytes(entry, audio, fileName, mime, language)
+    }
+
+    /** Uploads a live 16 kHz mono microphone utterance as a standards-compliant WAV file. */
+    fun transcribePcm16(
+        entry: JarvisMediaApiStore.Entry,
+        samples: FloatArray,
+        language: String,
+        sampleRate: Int = 16000
+    ): String {
+        require(samples.isNotEmpty()) { "No microphone audio was captured." }
+        require(samples.size <= sampleRate * 90) { "Live utterance exceeds the 90-second cloud transcription limit." }
+        val pcm = ByteArray(samples.size * 2)
+        for (i in samples.indices) {
+            val value = (samples[i].coerceIn(-1f, 1f) * if (samples[i] < 0f) 32768f else 32767f).toInt()
+            pcm[i * 2] = (value and 0xff).toByte()
+            pcm[i * 2 + 1] = ((value shr 8) and 0xff).toByte()
+        }
+        val wav = ByteArrayOutputStream(44 + pcm.size).apply {
+            fun writeAscii(value: String) { write(value.toByteArray(Charsets.US_ASCII)) }
+            fun writeIntLe(value: Int) {
+                write(value and 0xff); write((value shr 8) and 0xff)
+                write((value shr 16) and 0xff); write((value shr 24) and 0xff)
+            }
+            fun writeShortLe(value: Int) { write(value and 0xff); write((value shr 8) and 0xff) }
+            writeAscii("RIFF"); writeIntLe(36 + pcm.size); writeAscii("WAVE")
+            writeAscii("fmt "); writeIntLe(16); writeShortLe(1); writeShortLe(1)
+            writeIntLe(sampleRate); writeIntLe(sampleRate * 2); writeShortLe(2); writeShortLe(16)
+            writeAscii("data"); writeIntLe(pcm.size); write(pcm)
+        }.toByteArray()
+        return transcribeBytes(entry, wav, "jarvis-live-mic.wav", "audio/wav", language)
+    }
+
+    private fun transcribeBytes(
+        entry: JarvisMediaApiStore.Entry,
+        audio: ByteArray,
+        fileName: String,
+        mime: String,
+        language: String
+    ): String {
+        require(audio.isNotEmpty()) { "Selected audio is empty." }
+        require(audio.size <= 40 * 1024 * 1024) { "Audio exceeds the 40 MB cloud transcription limit." }
         val base = entry.endpoint.trimEnd('/')
         return when (entry.provider.id) {
             "groq-whisper" -> {
@@ -92,7 +133,7 @@ internal object JarvisCloudSpeechClient {
                 JSONObject(response.toString(Charsets.UTF_8)).optString("text").trim()
             }
             "deepgram-stt" -> {
-                val lang = if (language == "gu") "gu" else language
+                val lang = if (language in setOf("hi", "gu", "en")) language else "en"
                 val url = "$base/v1/listen?model=nova-3&smart_format=true&language=" + URLEncoder.encode(lang, "UTF-8")
                 val response = requestRaw(url, entry.apiKey, "Authorization", "Token ", mime, audio)
                 val root = JSONObject(response.toString(Charsets.UTF_8))
@@ -113,9 +154,8 @@ internal object JarvisCloudSpeechClient {
                 }
                 val response = multipart("$base/speech-to-text", entry.apiKey, "api-subscription-key", "",
                     fields, fileName, mime, audio)
-                JSONObject(response.toString(Charsets.UTF_8)).optString("transcript").ifBlank {
-                    JSONObject(response.toString(Charsets.UTF_8)).optString("text")
-                }.trim()
+                val root = JSONObject(response.toString(Charsets.UTF_8))
+                root.optString("transcript").ifBlank { root.optString("text") }.trim()
             }
             else -> error("Cloud STT adapter is not available for ${entry.provider.label} yet. Choose Groq Whisper, Deepgram, ElevenLabs Scribe or Sarvam Saaras.")
         }.also { check(it.isNotBlank()) { "The provider returned an empty transcript. Check the audio language and API quota." } }
@@ -138,7 +178,7 @@ internal object JarvisCloudSpeechClient {
             connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
             val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                ?.use { it.readBytes() }.orEmpty()
+                ?.use { it.readBytes() } ?: byteArrayOf()
             check(code in 200..299) { "Cloud audio API failed · HTTP $code · " + response.toString(Charsets.UTF_8).take(240) }
             return response
         } finally { connection.disconnect() }
