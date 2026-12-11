@@ -798,7 +798,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val isWebPreview = url.startsWith("http://", true) || url.startsWith("https://", true)
         mediaPreview.visibility = if (isWebPreview) View.VISIBLE else View.GONE
-        if (isWebPreview) mediaPreview.loadUrl(url)
+        if (isWebPreview) runCatching { mediaPreview.loadUrl(url) }.onFailure { Toast.makeText(this, "Preview could not be opened for this link.", Toast.LENGTH_SHORT).show() }
         updateMediaChoiceLabel()
     }
 
@@ -927,16 +927,18 @@ class JarvisPrismDownloadActivity : Activity() {
         val scheduledAt = PrismDownloadPolicy.scheduledAtFromDelayMinutes(delayMinutes)
         val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, false,
             downloadType, videoQuality, subtitleLanguages, includeSubtitles, category, scheduledAt)
-        items.add(0, item); saveItems()
         try {
+            items.add(0, item)
+            saveItems()
             enqueue(item, audioQuality)
             renderQueue()
             liveProgressLabel.text = "Queued · waiting for mobile data"
+            liveProgressBar.isIndeterminate = true
             liveProgressBar.visibility = View.VISIBLE
-            liveProgressBar.progress = 0
         } catch (failure: Throwable) {
-            items.removeAll { it.id == item.id }; saveItems()
-            Toast.makeText(this, failure.message ?: "Could not start download.", Toast.LENGTH_LONG).show()
+            items.removeAll { it.id == item.id }
+            runCatching { saveItems() }
+            Toast.makeText(this, failure.message ?: "Could not start download. Please retry.", Toast.LENGTH_LONG).show()
         }
     }
 
