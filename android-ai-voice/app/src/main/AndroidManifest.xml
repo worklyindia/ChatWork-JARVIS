@@ -134,6 +134,7 @@
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
+        <activity android:name=".JarvisApiLogsActivity" android:exported="false" />
         <activity android:name=".JarvisCallActivity" android:exported="false" />
         <activity android:name=".JarvisAiVisionActivity" android:exported="false" />
         <activity android:name=".SpeechDownloadsActivity" android:exported="false" />
