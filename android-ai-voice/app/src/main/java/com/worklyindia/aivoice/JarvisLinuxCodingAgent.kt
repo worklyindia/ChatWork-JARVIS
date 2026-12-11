@@ -255,7 +255,7 @@ class JarvisLinuxCodingAgent(
         ).run(
             userRequest = request,
             cancellation = cancellation,
-            maxDurationMs = 60 * 60 * 1000L
+            maxDurationMs = 30 * 60 * 1000L
         )
     }
 
