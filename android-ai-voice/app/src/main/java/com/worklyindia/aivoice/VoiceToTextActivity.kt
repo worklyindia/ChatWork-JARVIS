@@ -304,7 +304,7 @@ class VoiceToTextActivity : Activity() {
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
         audioControls.visibility = View.VISIBLE
-        convertButton.isEnabled = models.isNotEmpty() && selectedLanguage() != null
+        convertButton.isEnabled = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT) != null || (models.isNotEmpty() && selectedLanguage() != null)
         status.text = ""
         resultText.setText(""); copyButton.isEnabled = false
     }
@@ -396,6 +396,13 @@ class VoiceToTextActivity : Activity() {
 
     private fun refreshModelStatus() {
         if (!::status.isInitialized || !::convertButton.isInitialized || isFinishing) return
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        if (cloudEntry != null) {
+            status.text = "Cloud transcription ready · ${cloudEntry.provider.label}"
+            convertButton.isEnabled = selectedAudio != null && !recording
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
         val choice = selectedLanguage()
         if (choice == null || models.isEmpty()) {
             status.text = "No downloaded speech model is available. Tap here to open Download Models."
@@ -427,6 +434,43 @@ class VoiceToTextActivity : Activity() {
     private fun convertAudio() {
         val uri = selectedAudio
         if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        if (cloudEntry != null) {
+            val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).primaryLanguage
+            convertButton.isEnabled = false
+            convertButton.text = "Transcribing…"
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            resultText.setText("")
+            copyButton.isEnabled = false
+            status.text = "Cloud transcription · ${cloudEntry.provider.label} · uploading audio…"
+            worker.execute {
+                try {
+                    val transcript = JarvisCloudSpeechClient.transcribe(this, cloudEntry, uri, language)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            resultText.setText(transcript)
+                            resultText.setSelection(resultText.text.length)
+                            copyButton.isEnabled = transcript.isNotBlank()
+                            conversionProgress.visibility = View.GONE
+                            status.text = "Cloud transcription complete · ${transcript.length} characters"
+                            convertButton.text = "Convert Text"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.visibility = View.GONE
+                            status.text = "Cloud STT failed · ${error.message ?: error.javaClass.simpleName}"
+                            convertButton.text = "Try Again"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
         val choice = selectedLanguage()
         if (choice == null || models.isEmpty()) {
             status.text = "No downloaded speech model is available. Tap here to open Download Models."
