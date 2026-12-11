@@ -99,7 +99,7 @@ class PrismHttpDownloadWorker(context: Context, params: WorkerParameters) : Work
         val active = ConcurrentHashMap.newKeySet<HttpURLConnection>()
         return try {
             ensureChannel()
-            setForegroundAsync(ForegroundInfo(activeNotificationId, notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
+            setForegroundAsync(PrismDownloadForegroundInfo.dataSync(activeNotificationId, notification(name, 0, 0))).get(10, TimeUnit.SECONDS)
             val throttle = TransferThrottle(speedLimitKbps * 1024L)
             val manifestPath = rawUrl.substringBefore('?').substringBefore('#')
             val isHls = manifestPath.endsWith(".m3u8", true) || manifestPath.endsWith(".m3u", true)
