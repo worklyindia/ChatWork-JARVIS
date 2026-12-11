@@ -31,6 +31,7 @@ import android.app.AlertDialog
 import android.animation.ValueAnimator
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.Context
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
@@ -861,7 +862,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun isCodingTaskPrompt(prompt: String): Boolean =
         JarvisCodingAgentPolicy.isCodingTaskPrompt(prompt)
 
-    private fun runCodingTaskInChat(request: String, cancellation: JarvisAgentCancellation): String {
+    private fun runCodingTaskInChat(request: String, cancellation: JarvisAgentCancellation, replyGeneration: Long): String {
         codingOutputCard = null
         val runner = JarvisLinuxCommandRunner(applicationContext)
         if (!runner.isDebianInstalled()) {
@@ -1332,7 +1333,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     statusOnUiThread("Developer Agent is planning and executing your coding task…")
                     runCodingTaskInChat(prompt, object : JarvisAgentCancellation {
                         override fun isCancellationRequested(): Boolean = codingStopSignal?.get() == true
-                    })
+                    }, replyGeneration)
                 } catch (error: Throwable) {
                     "Developer Agent failed: " + (error.message ?: error.javaClass.simpleName)
                 }
