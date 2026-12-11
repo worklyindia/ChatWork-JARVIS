@@ -90,4 +90,37 @@ class JarvisProviderInferenceEngineTest {
         assertTrue(describeEmptyProviderResponse(JarvisProviderProtocol.OPENAI_COMPATIBLE, json)
             .contains("no choices"))
     }
+
+    @Test fun nullRefusalFieldIsNotReportedAsLiteralNullRefusal() {
+        val json = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("message", JSONObject()
+                .put("content", JSONObject.NULL)
+                .put("refusal", JSONObject.NULL))
+        ))
+        val diagnostic = describeEmptyProviderResponse(JarvisProviderProtocol.OPENAI_COMPATIBLE, json)
+        assertFalse(diagnostic.contains("Provider refused the request: null"))
+        assertTrue(diagnostic.contains("no usable message.content"))
+    }
+
+    @Test fun actualProviderRefusalIsReported() {
+        val json = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("message", JSONObject()
+                .put("content", JSONObject.NULL)
+                .put("refusal", "Request not allowed"))
+        ))
+        assertTrue(describeEmptyProviderResponse(JarvisProviderProtocol.OPENAI_COMPATIBLE, json)
+            .contains("Request not allowed"))
+    }
+
+    @Test fun reasoningOnlyGroqStyleResponseIsDetectedWithoutLeakingReasoning() {
+        val json = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("message", JSONObject()
+                .put("content", JSONObject.NULL)
+                .put("reasoning", "private reasoning"))
+        ))
+        assertEquals("", extractJarvisProviderText(JarvisProviderProtocol.OPENAI_COMPATIBLE, json))
+        val diagnostic = describeEmptyProviderResponse(JarvisProviderProtocol.OPENAI_COMPATIBLE, json)
+        assertTrue(diagnostic.contains("reasoning but no final text"))
+        assertFalse(diagnostic.contains("private reasoning"))
+    }
 }
