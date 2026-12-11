@@ -108,6 +108,7 @@ class JarvisAgentLoop(
         repeat(maxActions) {
             stoppedReport()?.let { return it }
             val planningStartedAt = System.nanoTime()
+            runCatching { onEvent("Planning · AI is preparing the next verified step") }
             val plannerFuture = java.util.concurrent.FutureTask<JarvisPlannedAction?> {
                 planner.nextAction(userRequest, evidence.toList())
             }
@@ -120,18 +121,25 @@ class JarvisAgentLoop(
                 System.nanoTime() + 90_000_000_000L
             )
             var action: JarvisPlannedAction? = null
+            var lastPlannerHeartbeatAt = System.nanoTime()
             while (true) {
                 stoppedReport()?.let {
                     plannerFuture.cancel(true)
                     return it
                 }
-                if (System.nanoTime() >= plannerDeadline) {
+                val nowNanos = System.nanoTime()
+                if (nowNanos >= plannerDeadline) {
                     plannerFuture.cancel(true)
                     return JarvisAgentReport(
                         JarvisAgentOutcome.TIMED_OUT,
                         completed,
                         "AI planner timed out after 90 seconds. The task is saved as incomplete; retry after checking the provider connection."
                     )
+                }
+                if (nowNanos - lastPlannerHeartbeatAt >= 10_000_000_000L) {
+                    val elapsedSeconds = ((nowNanos - planningStartedAt) / 1_000_000_000L).coerceAtLeast(1L)
+                    runCatching { onEvent("Planning · waiting for AI provider response (${elapsedSeconds}s)") }
+                    lastPlannerHeartbeatAt = nowNanos
                 }
                 try {
                     action = plannerFuture.get(250L, java.util.concurrent.TimeUnit.MILLISECONDS)
