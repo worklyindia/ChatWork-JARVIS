@@ -165,6 +165,7 @@ class JarvisApiManagerActivity:Activity(){
    // The custom-compatible endpoint has no provider-owned catalogue. Keep its
    // configured default visible and let users enter any compatible model ID.
    "huggingface" -> listOf("deepseek-ai/DeepSeek-V4.1-Flash","meta-llama/Llama-3.3-70B-Instruct")
+   "qwen" -> listOf("qwen3.8-flash","qwen3.8-max","qwen3.7-plus")
    "custom" -> listOf("model-name")
    // Keep every catalog provider selectable even if a future provider is added
    // before curated suggestions are available.
