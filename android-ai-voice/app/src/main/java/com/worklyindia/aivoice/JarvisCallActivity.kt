@@ -680,10 +680,11 @@ class JarvisCallActivity : ComponentActivity() {
                                 File(cacheDir, "chatwork_cloud_call_${System.currentTimeMillis()}.wav")
                             )
                         }.getOrElse { cloudError ->
-                            runOnUiThread {
-                                if (!ended.get()) status.text = "${cloudTtsEntry.provider.label} failed · using offline voice"
-                            }
-                            synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
+                            throw IllegalStateException(
+                                "Selected cloud TTS " + cloudTtsEntry.provider.label + " failed: " +
+                                    (cloudError.message ?: cloudError.javaClass.simpleName),
+                                cloudError
+                            )
                         }
                     } else synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
                     val lipSyncTimeline = if (audioFile.extension.equals("wav", ignoreCase = true)) runCatching {
