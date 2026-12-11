@@ -43,6 +43,7 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        if (!PrismMobileNetworkPolicy.isCellularConnected(applicationContext)) return Result.retry()
         val parsed = runCatching { URI(rawUrl) }.getOrNull() ?: return Result.failure()
         val secure = parsed.scheme.equals("ftps", true)
         if (!secure && !parsed.scheme.equals("ftp", true)) return Result.failure()
