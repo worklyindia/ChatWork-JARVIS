@@ -31,6 +31,7 @@ class PrismTorrentDownloadWorker(context: Context, params: WorkerParameters) : W
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID).orEmpty()
         val magnet = inputData.getString(KEY_URL).orEmpty()
+        if (!PrismMobileNetworkPolicy.isCellularConnected(applicationContext)) return Result.retry()
         if (!id.matches(Regex("[A-Za-z0-9-]{1,64}")) || !PrismDownloadPolicy.isSupportedTorrentUrl(magnet)) {
             return Result.failure(Data.Builder().putString("error", "A valid BitTorrent magnet link or .torrent URL is required.").build())
         }
