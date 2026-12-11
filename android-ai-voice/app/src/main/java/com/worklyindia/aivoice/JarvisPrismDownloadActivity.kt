@@ -1175,13 +1175,16 @@ class JarvisPrismDownloadActivity : Activity() {
         if (!::liveProgressLabel.isInitialized) return
         val active = items.firstNotNullOfOrNull { item ->
             val info = states[item.id]
-            if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) item to info else null
+            if (info?.state == WorkInfo.State.RUNNING) item to info else null
+        } ?: items.firstNotNullOfOrNull { item ->
+            val info = states[item.id]
+            if (info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) item to info else null
         }
         if (active == null) {
             val latest = items.firstOrNull()
             val info = latest?.let { states[it.id] }
             when (info?.state) {
-                WorkInfo.State.SUCCEEDED -> { liveProgressLabel.text = "Completed · " + formatBytes(info.outputData.getLong("bytes", 0L)); liveProgressBar.progress = 100; liveProgressBar.visibility = View.VISIBLE }
+                WorkInfo.State.SUCCEEDED -> { liveProgressBar.isIndeterminate = false; liveProgressLabel.text = "Completed · " + formatBytes(info.outputData.getLong("bytes", 0L)); liveProgressBar.progress = 100; liveProgressBar.visibility = View.VISIBLE }
                 WorkInfo.State.FAILED -> { liveProgressLabel.text = "Failed · " + (info.outputData.getString("error") ?: "Tap Retry below."); liveProgressBar.visibility = View.GONE }
                 WorkInfo.State.CANCELLED -> { liveProgressLabel.text = "Paused"; liveProgressBar.visibility = View.GONE }
                 else -> if (latest == null) { liveProgressLabel.text = "Your download progress will appear here."; liveProgressBar.visibility = View.GONE }
