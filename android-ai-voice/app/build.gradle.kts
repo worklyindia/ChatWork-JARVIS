@@ -410,6 +410,7 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(extractPinnedOrtNative)
 }
 dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Declare the app-pinned ONNX Runtime before duix-sdk, which bundles a
     // duplicate native libonnxruntime.so. packaging.pickFirst keeps one copy.
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
