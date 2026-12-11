@@ -85,15 +85,15 @@ $history
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
         // Keep Markdown link labels but discard their destinations.
-        var text = value.replace(Regex("""\\[([^\\]]+)]\\([^)]+\\)"""), "$1")
-        text = text.replace(Regex("""https?://\\S+""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""(?m)^\\s{0,3}#{1,6}\\s*"""), "")
-        text = text.replace(Regex("""(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"""), "")
-        text = text.replace(Regex("""(?m)^\\s*[-_=]{3,}\\s*$"""), " ")
+        var text = value.replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+        text = text.replace(Regex("""https?://\S+""", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("""(?m)^\s{0,3}#{1,6}\s*"""), "")
+        text = text.replace(Regex("""(?m)^\s*(?:[-*+]\s+|>\s?|\d+[.)]\s+)"""), "")
+        text = text.replace(Regex("""(?m)^\s*[-_=]{3,}\s*$"""), " ")
         text = text.replace(Regex("""<[^>]+>"""), " ")
         // Remove Markdown delimiters and bracket punctuation without deleting the words inside.
-        text = text.replace(Regex("""[\\[\\](){}<>]"""), " ")
-        text = text.replace(Regex("""[*_#~|\\\\]"""), " ")
+        text = text.replace(Regex("""[\[\](){}<>]"""), " ")
+        text = text.replace(Regex("""[*_#~|\\]"""), " ")
         text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
 
         // Filter emoji by Unicode code point. This also handles supplementary-plane
@@ -113,5 +113,4 @@ $history
             .replace(Regex("\\s{2,}"), " ")
             .trim()
     }
-}
 }
