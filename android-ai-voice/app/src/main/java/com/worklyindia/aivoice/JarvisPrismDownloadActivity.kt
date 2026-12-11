@@ -565,7 +565,15 @@ class JarvisPrismDownloadActivity : Activity() {
             .firstOrNull { PrismDownloadPolicy.isSupportedDownloadUrl(it) }
         if (candidate != null) {
             urlInput.setText(candidate)
-            if (::autoStartSharedLinksInput.isInitialized && autoStartSharedLinksInput.isChecked) {
+            if (source.getBooleanExtra(EXTRA_SOCIAL_DOWNLOAD, false)) {
+                val requestedType = source.getStringExtra(EXTRA_DOWNLOAD_TYPE).orEmpty().ifBlank { "file" }
+                nameInput.setText(source.getStringExtra(EXTRA_DOWNLOAD_NAME).orEmpty())
+                val requestedQuality = source.getStringExtra(EXTRA_VIDEO_QUALITY).orEmpty()
+                val qualityIndex = (0 until videoQualitySpinner.count).firstOrNull { videoQualitySpinner.getItemAtPosition(it).toString().equals(requestedQuality, ignoreCase = true) } ?: 0
+                videoQualitySpinner.setSelection(qualityIndex)
+                addDownload(requestedType)
+                Toast.makeText(this, "Social media download added to queue.", Toast.LENGTH_LONG).show()
+            } else if (::autoStartSharedLinksInput.isInitialized && autoStartSharedLinksInput.isChecked) {
                 val detectedType = if (PrismPlatformDetector.detect(candidate) != null) "video" else "file"
                 addDownload(detectedType)
                 Toast.makeText(this, if (detectedType == "video") "Platform link detected · video download started." else "Shared link received · download started.", Toast.LENGTH_LONG).show()
@@ -1628,7 +1636,13 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun buttonParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    companion object { private const val REQUEST_DESTINATION = 7301 }
+    companion object {
+        private const val REQUEST_DESTINATION = 7301
+        const val EXTRA_SOCIAL_DOWNLOAD = "social_download"
+        const val EXTRA_DOWNLOAD_TYPE = "social_download_type"
+        const val EXTRA_VIDEO_QUALITY = "social_video_quality"
+        const val EXTRA_DOWNLOAD_NAME = "social_download_name"
+    }
 
 
     override fun onResume() {
