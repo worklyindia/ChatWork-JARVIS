@@ -57,7 +57,8 @@ interface JarvisInferenceEngine {
  * forwarding API credentials to another host.
  */
 object JarvisProviderInferenceEngine : JarvisInferenceEngine {
-    private const val CONNECT_TIMEOUT_MS = 8_000
+    private const val CONNECT_TIMEOUT_MS = 10_000
+    private const val DEFAULT_READ_TIMEOUT_MS = 60_000
     private const val MAX_RESPONSE_BYTES = 1_048_576
 
     override fun generate(
@@ -77,7 +78,7 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = request.readTimeoutMs.coerceIn(5_000, 180_000)
+            readTimeout = request.readTimeoutMs.coerceIn(5_000, 60_000).coerceAtMost(DEFAULT_READ_TIMEOUT_MS)
             doOutput = true
             useCaches = false
             instanceFollowRedirects = false
@@ -156,13 +157,31 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
     }
 
     private fun extractText(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
-        JarvisProviderProtocol.GEMINI -> json.optJSONArray("candidates")?.optJSONObject(0)
-            ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
-            ?.optString("text").orEmpty()
-        JarvisProviderProtocol.ANTHROPIC -> json.optJSONArray("content")?.optJSONObject(0)
-            ?.optString("text").orEmpty()
-        JarvisProviderProtocol.OPENAI_COMPATIBLE -> json.optJSONArray("choices")?.optJSONObject(0)
-            ?.optJSONObject("message")?.optString("content").orEmpty()
+        JarvisProviderProtocol.GEMINI -> {
+            val parts = json.optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+            (0 until parts.length()).mapNotNull { index ->
+                parts.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }
+            }.joinToString("\\n")
+        }
+        JarvisProviderProtocol.ANTHROPIC -> {
+            val blocks = json.optJSONArray("content") ?: JSONArray()
+            (0 until blocks.length()).mapNotNull { index ->
+                blocks.optJSONObject(index)?.takeIf { it.optString("type") == "text" }
+                    ?.optString("text")?.takeIf { it.isNotBlank() }
+            }.joinToString("\\n")
+        }
+        JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
+            val content = json.optJSONArray("choices")?.optJSONObject(0)
+                ?.optJSONObject("message")?.opt("content")
+            when (content) {
+                is String -> content
+                is JSONArray -> (0 until content.length()).mapNotNull { index ->
+                    content.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }
+                }.joinToString("\\n")
+                else -> ""
+            }
+        }
     }
 
     private fun readBoundedUtf8(input: InputStream): String {
