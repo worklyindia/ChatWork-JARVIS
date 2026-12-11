@@ -27,6 +27,8 @@ class SocialDownloadActivity : Activity() {
     private lateinit var details: TextView
     private lateinit var mode: Spinner
     private lateinit var quality: Spinner
+    private lateinit var modeLabel: TextView
+    private lateinit var qualityLabel: TextView
     private var foundUrl = ""
     private var foundType = ""
     private var foundTitle = "download"
@@ -64,12 +66,14 @@ class SocialDownloadActivity : Activity() {
         details = label("", 12, muted, false)
         result.addView(title, lp(-2).apply { topMargin = dp(8) })
         result.addView(details, lp(-2).apply { topMargin = dp(6) })
-        result.addView(label("DOWNLOAD TYPE", 11, muted, true).apply { setPadding(0, dp(18), 0, 0) })
+        modeLabel = label("DOWNLOAD TYPE", 11, muted, true).apply { setPadding(0, dp(18), 0, 0) }
+        result.addView(modeLabel)
         mode = Spinner(this).apply {
             adapter = ArrayAdapter(this@SocialDownloadActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Download Video", "Only Audio"))
         }
         result.addView(mode, lp(50))
-        result.addView(label("VIDEO QUALITY", 11, muted, true).apply { setPadding(0, dp(14), 0, 0) })
+        qualityLabel = label("VIDEO QUALITY", 11, muted, true).apply { setPadding(0, dp(14), 0, 0) }
+        result.addView(qualityLabel)
         quality = Spinner(this).apply {
             adapter = ArrayAdapter(this@SocialDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
                 listOf("Best", "8K (4320p)", "4K (2160p)", "1440p", "1080p", "720p", "480p", "360p"))
@@ -109,7 +113,9 @@ class SocialDownloadActivity : Activity() {
                     foundType = item.first; foundTitle = item.second
                     title.text = item.second; details.text = item.third
                     val video = item.first == "video"
+                    modeLabel.visibility = if (video) View.VISIBLE else View.GONE
                     mode.visibility = if (video) View.VISIBLE else View.GONE
+                    qualityLabel.visibility = if (video) View.VISIBLE else View.GONE
                     quality.visibility = if (video) View.VISIBLE else View.GONE
                     result.visibility = View.VISIBLE
                 }.onFailure {
