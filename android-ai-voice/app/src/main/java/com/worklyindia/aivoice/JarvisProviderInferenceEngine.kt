@@ -184,9 +184,9 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
             val json = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
             if (status !in 200..299) {
                 val cloudflareMessage = json.optJSONArray("errors")
-                    ?.optJSONObject(0)?.optString("message").orEmpty()
-                val providerMessage = json.optJSONObject("error")?.optString("message")
-                    ?.ifBlank { json.optString("message") }.orEmpty()
+                    ?.optJSONObject(0)?.let { jsonScalarString(it, "message") }.orEmpty()
+                val providerMessage = jsonScalarString(json.optJSONObject("error"), "message")
+                    .ifBlank { jsonScalarString(json, "message") }
                 val message = cloudflareMessage.ifBlank { providerMessage }
                     .ifBlank { "Provider request failed." }
                 val retryAfter = connection.getHeaderField("Retry-After")
