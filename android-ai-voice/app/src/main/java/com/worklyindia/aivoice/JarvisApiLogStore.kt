@@ -98,7 +98,7 @@ object JarvisApiLogStore {
     private fun safeEndpoint(value: String): String = runCatching {
         val uri = URI(value)
         val path = uri.rawPath.orEmpty()
-            .replace(Regex("(?i)(/accounts/)[^/]+"), "\\$1{account}")
+            .replace(Regex("(?i)(/accounts/)[^/]+"), "\$1{account}")
             .take(240)
         (uri.scheme.orEmpty() + "://" + uri.host.orEmpty() + path).take(360)
     }.getOrDefault("configured-provider-endpoint")
