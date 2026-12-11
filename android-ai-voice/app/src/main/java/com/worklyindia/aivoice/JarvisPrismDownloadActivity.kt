@@ -1097,7 +1097,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismHttpDownloadWorker.KEY_PROXY_TYPE, prefs.getString("http_proxy_type", "http"))
                 .build()
         }
-        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.METERED).build()
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request = when {
             isVideo -> OneTimeWorkRequestBuilder<PrismVideoDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
