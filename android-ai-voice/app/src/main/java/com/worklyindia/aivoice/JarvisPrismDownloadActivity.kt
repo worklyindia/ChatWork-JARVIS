@@ -61,6 +61,9 @@ class JarvisPrismDownloadActivity : Activity() {
     private var selectedCategory: String = ""
     private lateinit var urlInput: EditText
     private lateinit var platformDetectionLabel: TextView
+    private lateinit var liveProgressLabel: TextView
+    private lateinit var liveProgressBar: ProgressBar
+    private lateinit var audioQualitySpinner: Spinner
     private lateinit var mediaPreview: android.webkit.WebView
     private lateinit var mediaActions: LinearLayout
     private lateinit var mediaChoices: LinearLayout
@@ -110,7 +113,6 @@ class JarvisPrismDownloadActivity : Activity() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
         header.addView(TextView(this).apply { text = "‹"; textSize = 34f; setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
         header.addView(TextView(this).apply { text = "Social Download"; textSize = 18f; setTextColor(primary); setTypeface(typeface, android.graphics.Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(button("More") { showSectionMenu() }, LinearLayout.LayoutParams(dp(84), -2))
         root.addView(header)
         scrollContainer = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false; clipToPadding = false; setPadding(0, 0, 0, dp(16)) }
         bodyContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(40)); clipChildren = false }
@@ -119,8 +121,8 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = bodyContainer
         advancedPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val advancedBody = advancedPanel
-        body.addView(label("ADD LINK", 12, secondary, true).apply { tag = "prism:download" })
-        urlInput = field("Paste video, reel, image, audio or file link", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        body.addView(label("PASTE LINK", 13, secondary, true))
+        urlInput = field("Paste video, reel, image or PDF link", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face repository ID", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -156,7 +158,12 @@ class JarvisPrismDownloadActivity : Activity() {
         mediaChoices.addView(button("Video") { selectedMediaType = "video"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         mediaChoices.addView(button("Audio Only") { selectedMediaType = "audio"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         mediaActions.addView(mediaChoices)
-        mediaActions.addView(button("Download") { startSelectedSocialDownload() }, buttonParams())
+        mediaActions.addView(button("Download Now") { startSelectedSocialDownload() }, buttonParams())
+        liveProgressLabel = label("Your download progress will appear here.", 12, secondary, false)
+        liveProgressLabel.setPadding(dp(4), dp(10), dp(4), dp(4))
+        liveProgressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = View.GONE }
+        mediaActions.addView(liveProgressLabel)
+        mediaActions.addView(liveProgressBar, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(4); bottomMargin = dp(10) })
         body.addView(mediaActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         urlInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -333,6 +340,10 @@ class JarvisPrismDownloadActivity : Activity() {
                 listOf("Best", "8K HDR", "8K (4320p)", "4K (2160p)", "1440p", "1080p", "720p", "480p", "360p"))
         }
         advancedBody.addView(videoQualitySpinner, fieldParams())
+        audioQualitySpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisPrismDownloadActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Best audio", "High audio", "Medium audio", "Low audio"))
+        }
         subtitleCheckBox = CheckBox(this).apply {
             text = "Download and embed subtitles in video"
             textSize = 13f; setTextColor(primary)
@@ -359,12 +370,7 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(label("Optional local-only control bridge for JARVIS and CLI tools.", 11, secondary, false))
         advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
-        body.addView(button("Advanced options") { showSectionMenu() }, buttonParams())
-        body.addView(advancedPanel, LinearLayout.LayoutParams(-1, -2))
-        body.addView(label("YOUR DOWNLOADS", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
-        statisticsLabel = label("Loading download statistics…", 12, secondary, false)
-        body.addView(statisticsLabel)
-        body.addView(button("Download History") { showDownloadHistory() }, buttonParams())
+        body.addView(label("DOWNLOAD PROGRESS", 13, secondary, true).apply { setPadding(0, dp(18), 0, dp(8)) })
         val queueControls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         queueControls.addView(button("Start All") { startAllDownloads() }, buttonParams())
         queueControls.addView(button("Pause All") { pauseAllDownloads() }, buttonParams())
@@ -378,10 +384,8 @@ class JarvisPrismDownloadActivity : Activity() {
         categoryFilter = Spinner(this).apply {
             contentDescription = "Filter downloads by category"
         }
-        body.addView(categoryFilter, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(8) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
-        body.addView(label("Choose a save folder or keep the default Android Downloads/ChatWork location. Range-capable servers use up to 32 connections; downloads can be paused and resumed.", 12, secondary, false).apply { setPadding(0, dp(14), 0, 0) })
         setContentView(root)
         consumeSharedLink(intent)
         scheduleCleanupWorker()
@@ -811,9 +815,23 @@ class JarvisPrismDownloadActivity : Activity() {
             path.isNotBlank() -> "Direct media / file link"
             else -> "Web link"
         }
-        platformDetectionLabel.text = "Platform: " + detected + "\nLink detected · " + selectedMediaType.uppercase(java.util.Locale.ROOT)
+        platformDetectionLabel.text = "Platform: " + detected + "\nPreview ready · " + selectedMediaType.uppercase(java.util.Locale.ROOT)
         mediaActions.visibility = View.VISIBLE
-        mediaChoices.visibility = if (platform != null || selectedMediaType == "video" || selectedMediaType == "audio") View.VISIBLE else View.GONE
+        mediaChoices.visibility = if (selectedMediaType == "video" || selectedMediaType == "audio") View.VISIBLE else View.GONE
+        if (selectedMediaType == "video" || selectedMediaType == "audio") {
+            if (videoQualitySpinner.parent != null) (videoQualitySpinner.parent as? android.view.ViewGroup)?.removeView(videoQualitySpinner)
+            if (audioQualitySpinner.parent != null) (audioQualitySpinner.parent as? android.view.ViewGroup)?.removeView(audioQualitySpinner)
+            val qualityLabel = label("SELECT " + if (selectedMediaType == "video") "VIDEO QUALITY" else "AUDIO QUALITY", 12, secondary, true)
+            mediaActions.removeView(mediaActions.findViewWithTag<View>("social_quality_label"))
+            qualityLabel.tag = "social_quality_label"
+            mediaActions.addView(qualityLabel, mediaActions.indexOfChild(mediaChoices) + 1)
+            val qualitySpinner = if (selectedMediaType == "video") videoQualitySpinner else audioQualitySpinner
+            mediaActions.addView(qualitySpinner, mediaActions.indexOfChild(qualityLabel) + 1)
+        } else {
+            mediaActions.findViewWithTag<View>("social_quality_label")?.let { mediaActions.removeView(it) }
+            (videoQualitySpinner.parent as? android.view.ViewGroup)?.removeView(videoQualitySpinner)
+            (audioQualitySpinner.parent as? android.view.ViewGroup)?.removeView(audioQualitySpinner)
+        }
         val isWebPreview = url.startsWith("http://", true) || url.startsWith("https://", true)
         mediaPreview.visibility = if (isWebPreview) View.VISIBLE else View.GONE
         if (isWebPreview) mediaPreview.loadUrl(url)
@@ -829,6 +847,9 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val current = platformDetectionLabel.text.toString().substringBefore("\n")
         platformDetectionLabel.text = current + "\n" + kind + " · Preview above"
+        if (::liveProgressLabel.isInitialized && liveProgressLabel.text.toString().startsWith("Your download progress")) {
+            liveProgressLabel.text = "Ready · " + kind
+        }
     }
 
     private fun startSelectedSocialDownload() {
@@ -910,6 +931,7 @@ class JarvisPrismDownloadActivity : Activity() {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
         }
         val videoQuality = if (downloadType == "video" || downloadType == "playlist") videoQualitySpinner.selectedItem?.toString()?.lowercase() ?: "best" else "best"
+        val audioQuality = when (audioQualitySpinner.selectedItemPosition) { 1 -> "2"; 2 -> "5"; 3 -> "9"; else -> "0" }
         val includeSubtitles = (downloadType == "video" || downloadType == "playlist") && subtitleCheckBox.isChecked
         val subtitleLanguages = if (includeSubtitles) {
             runCatching { PrismVideoDownloadPolicy.normalizeSubtitleLanguages(subtitleLanguagesInput.text.toString().trim()) }
@@ -925,10 +947,19 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val category = PrismDownloadPolicy.normalizeCategory(categoryInput.text.toString())
         val scheduledAt = PrismDownloadPolicy.scheduledAtFromDelayMinutes(delayMinutes)
-        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, wifiOnlyInput.isChecked,
+        val item = Item(UUID.randomUUID().toString(), url, name, sha, connections, speedLimit, false,
             downloadType, videoQuality, subtitleLanguages, includeSubtitles, category, scheduledAt)
-        items.add(0, item); saveItems(); enqueue(item); renderQueue()
-        urlInput.setText(""); nameInput.setText(""); shaInput.setText("")
+        items.add(0, item); saveItems()
+        try {
+            enqueue(item, audioQuality)
+            renderQueue()
+            liveProgressLabel.text = "Queued · waiting for mobile data"
+            liveProgressBar.visibility = View.VISIBLE
+            liveProgressBar.progress = 0
+        } catch (failure: Throwable) {
+            items.removeAll { it.id == item.id }; saveItems()
+            Toast.makeText(this, failure.message ?: "Could not start download.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun addBatchDownloads() {
@@ -1023,7 +1054,7 @@ class JarvisPrismDownloadActivity : Activity() {
         }
     }
 
-    private fun enqueue(item: Item) {
+    private fun enqueue(item: Item, audioQuality: String = "0") {
         val isTorrent = item.url.startsWith("magnet:", true) ||
             runCatching { Uri.parse(item.url).path.orEmpty().endsWith(".torrent", true) }.getOrDefault(false)
         val isFtp = item.url.startsWith("ftp://", true) || item.url.startsWith("ftps://", true)
@@ -1036,6 +1067,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismVideoDownloadWorker.KEY_NAME, item.name)
                 .putString(PrismVideoDownloadWorker.KEY_SHA256, item.sha)
                 .putBoolean(PrismVideoDownloadWorker.KEY_AUDIO_ONLY, item.downloadType == "audio")
+                .putString(PrismVideoDownloadWorker.KEY_AUDIO_QUALITY, audioQuality)
                 .putBoolean(PrismVideoDownloadWorker.KEY_PLAYLIST_ZIP, item.downloadType == "playlist")
                 .putString(PrismVideoDownloadWorker.KEY_QUALITY, item.videoQuality)
                 .putBoolean(PrismVideoDownloadWorker.KEY_EMBED_CHAPTERS, prefs.getBoolean("video_embed_chapters", true))
@@ -1087,9 +1119,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 .putString(PrismHttpDownloadWorker.KEY_PROXY_TYPE, prefs.getString("http_proxy_type", "http"))
                 .build()
         }
-        val constraints = Constraints.Builder().setRequiredNetworkType(
-            if (item.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
-        ).build()
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.METERED).build()
         val request = when {
             isVideo -> OneTimeWorkRequestBuilder<PrismVideoDownloadWorker>()
                 .setInputData(data).setConstraints(constraints).setInitialDelay((item.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L), TimeUnit.MILLISECONDS).addTag("chatwork_prism_download").build()
@@ -1151,8 +1181,51 @@ class JarvisPrismDownloadActivity : Activity() {
                 val info = runCatching { WorkManager.getInstance(this).getWorkInfosForUniqueWork(workName(item)).get().firstOrNull() }.getOrNull()
                 item.id to info
             }
-            runOnUiThread { renderQueue(states) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                updateLiveProgress(states)
+                renderQueue(states)
+            }
         }
+    }
+
+    private fun updateLiveProgress(states: Map<String, WorkInfo?>) {
+        if (!::liveProgressLabel.isInitialized) return
+        val active = items.firstNotNullOfOrNull { item ->
+            val info = states[item.id]
+            if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) item to info else null
+        }
+        if (active == null) {
+            val latest = items.firstOrNull()
+            val info = latest?.let { states[it.id] }
+            when (info?.state) {
+                WorkInfo.State.SUCCEEDED -> { liveProgressLabel.text = "Completed · " + formatBytes(info.outputData.getLong("bytes", 0L)); liveProgressBar.progress = 100; liveProgressBar.visibility = View.VISIBLE }
+                WorkInfo.State.FAILED -> { liveProgressLabel.text = "Failed · " + (info.outputData.getString("error") ?: "Tap Retry below."); liveProgressBar.visibility = View.GONE }
+                WorkInfo.State.CANCELLED -> { liveProgressLabel.text = "Paused"; liveProgressBar.visibility = View.GONE }
+                else -> if (latest == null) { liveProgressLabel.text = "Your download progress will appear here."; liveProgressBar.visibility = View.GONE }
+            }
+            return
+        }
+        val (item, info) = active
+        if (info == null) return
+        if (info.state != WorkInfo.State.RUNNING) {
+            liveProgressLabel.text = "Waiting for mobile data · " + item.name
+            liveProgressBar.visibility = View.VISIBLE
+            liveProgressBar.isIndeterminate = true
+            return
+        }
+        liveProgressBar.isIndeterminate = false
+        liveProgressBar.visibility = View.VISIBLE
+        val done = info.progress.getLong("downloaded", 0L).coerceAtLeast(0L)
+        val total = info.progress.getLong("total", 0L).coerceAtLeast(0L)
+        val percent = if (total > 0L) (done * 100L / total).toInt().coerceIn(0, 100) else 0
+        liveProgressBar.progress = percent
+        val now = SystemClock.elapsedRealtime()
+        val old = speedSamples[item.id]
+        val speed = if (old != null && now > old.second) ((done - old.first).coerceAtLeast(0L) * 1000L / (now - old.second)).coerceAtLeast(0L) else 0L
+        speedSamples[item.id] = done to now
+        liveProgressLabel.text = if (total > 0L) "Downloading $percent% · ${formatBytes(done)} / ${formatBytes(total)} · ${formatBytes(speed)}/s"
+            else "Downloading · ${formatBytes(done)} · ${formatBytes(speed)}/s"
     }
 
     private fun refreshCategoryFilter() {
@@ -1222,7 +1295,7 @@ class JarvisPrismDownloadActivity : Activity() {
                 else -> item.url
             }, 11, secondary, false))
             if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
-            card.addView(label(if (item.wifiOnly) "Unmetered network only" else "Wi-Fi + mobile data", 11, secondary, false))
+            card.addView(label("Mobile data only · Wi-Fi blocked", 11, secondary, false))
             val state = when (info?.state) {
                 WorkInfo.State.SUCCEEDED -> {
                     val location = info.outputData.getString("location").orEmpty()
@@ -1250,7 +1323,7 @@ class JarvisPrismDownloadActivity : Activity() {
                     } else "Downloading…"
                 }
                 WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Retry the download.")
-                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> if (item.wifiOnly) "Queued · waiting for unmetered Wi-Fi. Turn off “Unmetered network only” to use mobile data." else "Queued · waiting for an available network"
+                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> "Queued · waiting for mobile data (Wi-Fi is blocked)"
                 WorkInfo.State.CANCELLED -> "Paused"
                 null -> "Ready to resume"
             }
