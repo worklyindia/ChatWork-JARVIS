@@ -64,7 +64,6 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var liveProgressLabel: TextView
     private lateinit var liveProgressBar: ProgressBar
     private lateinit var audioQualitySpinner: Spinner
-    private lateinit var mediaPreview: android.webkit.WebView
     private lateinit var mediaActions: LinearLayout
     private lateinit var mediaChoices: LinearLayout
     private lateinit var videoChoiceButton: Button
@@ -137,24 +136,6 @@ class JarvisPrismDownloadActivity : Activity() {
         } }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) })
         platformDetectionLabel = label("Paste a link and tap Search.", 13, secondary, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) }
         body.addView(platformDetectionLabel)
-        mediaPreview = android.webkit.WebView(this).apply {
-            visibility = View.GONE
-            setBackgroundColor(surface)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = true
-            if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-            webViewClient = object : android.webkit.WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
-                    val scheme = request.url.scheme?.lowercase()
-                    return scheme != "http" && scheme != "https"
-                }
-            }
-            webChromeClient = android.webkit.WebChromeClient()
-        }
-        body.addView(mediaPreview, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
         mediaActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         mediaChoices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER }
         videoChoiceButton = button("Video") { selectedMediaType = "video"; updateMediaChoiceLabel() }
@@ -174,7 +155,6 @@ class JarvisPrismDownloadActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (::platformDetectionLabel.isInitialized) {
                     platformDetectionLabel.text = "Tap Search to identify the platform and preview the link."
-                    mediaPreview.visibility = View.GONE
                     mediaActions.visibility = View.GONE
                 }
             }
@@ -782,7 +762,7 @@ class JarvisPrismDownloadActivity : Activity() {
             path.isNotBlank() -> "Direct media / file link"
             else -> "Web link"
         }
-        platformDetectionLabel.text = "Platform: " + detected + "\nPreview ready · " + selectedMediaType.uppercase(java.util.Locale.ROOT)
+        platformDetectionLabel.text = "Platform: " + detected + "\nChoose a format and quality below."
         mediaActions.visibility = View.VISIBLE
         mediaChoices.visibility = if (selectedMediaType == "video" || selectedMediaType == "audio") View.VISIBLE else View.GONE
         if (selectedMediaType == "video" || selectedMediaType == "audio") {
@@ -799,9 +779,6 @@ class JarvisPrismDownloadActivity : Activity() {
             (videoQualitySpinner.parent as? android.view.ViewGroup)?.removeView(videoQualitySpinner)
             (audioQualitySpinner.parent as? android.view.ViewGroup)?.removeView(audioQualitySpinner)
         }
-        val isWebPreview = url.startsWith("http://", true) || url.startsWith("https://", true)
-        mediaPreview.visibility = if (isWebPreview) View.VISIBLE else View.GONE
-        if (isWebPreview) runCatching { mediaPreview.loadUrl(url) }.onFailure { Toast.makeText(this, "Preview could not be opened for this link.", Toast.LENGTH_SHORT).show() }
         updateMediaChoiceLabel()
     }
 
@@ -813,7 +790,7 @@ class JarvisPrismDownloadActivity : Activity() {
             else -> "File selected"
         }
         val current = platformDetectionLabel.text.toString().substringBefore("\n")
-        platformDetectionLabel.text = current + "\n" + kind + " · Preview above"
+        platformDetectionLabel.text = current + "\n" + kind
         if (::videoChoiceButton.isInitialized && ::audioChoiceButton.isInitialized) {
             val selectedTint = if (dark) 0xFF2F9D70.toInt() else 0xFF16865B.toInt()
             val unselectedTint = if (dark) 0xFF34465F.toInt() else 0xFFDEE7F2.toInt()
@@ -970,6 +947,13 @@ class JarvisPrismDownloadActivity : Activity() {
         } catch (failure: Throwable) {
             items.removeAll { it.id == item.id }
             runCatching { saveItems() }
+            prefs.edit()
+                .putString("last_download_start_error", failure.stackTraceToString().take(6000))
+                .putLong("last_download_start_error_at", System.currentTimeMillis())
+                .apply()
+            liveProgressBar.isIndeterminate = false
+            liveProgressBar.visibility = View.GONE
+            liveProgressLabel.text = "Could not queue download · Tap Download to retry."
             Toast.makeText(this, failure.message ?: "Could not start download. Please retry.", Toast.LENGTH_LONG).show()
         }
     }
@@ -1683,7 +1667,6 @@ class JarvisPrismDownloadActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null); executor.shutdownNow()
-        if (::mediaPreview.isInitialized) { mediaPreview.stopLoading(); mediaPreview.destroy() }
         database.close(); super.onDestroy()
     }
 }
