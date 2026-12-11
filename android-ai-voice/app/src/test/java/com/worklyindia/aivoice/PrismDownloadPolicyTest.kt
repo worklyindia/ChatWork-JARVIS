@@ -185,7 +185,7 @@ class PrismDownloadPolicyTest {
 
     @Test fun torrentTrackersAreHttpsHttpOrUdpWithoutCredentials() {
         assertEquals(listOf("https://tracker.example/announce", "udp://tracker.example:80/announce"),
-            PrismDownloadPolicy.normalizeTorrentTrackers("https://tracker.example/announce\\nudp://tracker.example:80/announce"))
+            PrismDownloadPolicy.normalizeTorrentTrackers("https://tracker.example/announce\nudp://tracker.example:80/announce"))
         assertThrows(IllegalArgumentException::class.java) {
             PrismDownloadPolicy.normalizeTorrentTrackers("file:///etc/passwd")
         }
