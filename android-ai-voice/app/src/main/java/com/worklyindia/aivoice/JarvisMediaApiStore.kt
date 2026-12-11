@@ -19,15 +19,14 @@ object JarvisMediaApiStore {
  data class Provider(val id:String,val label:String,val category:Category,val endpoint:String,val testPath:String,val authHeader:String="Authorization",val authPrefix:String="Bearer ")
  data class Entry(val id:String,val provider:Provider,val apiKey:String,val endpoint:String)
  val providers=listOf(
-  Provider("groq-whisper","Groq Whisper",Category.STT,"https://api.groq.com/openai/v1","/models"),
-  Provider("deepgram-stt","Deepgram",Category.STT,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
-  Provider("assemblyai","AssemblyAI",Category.STT,"https://api.assemblyai.com","/v2/transcript","authorization",""),
-  Provider("speechmatics","Speechmatics",Category.STT,"https://asr.api.speechmatics.com","/v2/","Authorization","Bearer "),
-  Provider("cartesia-stt","Cartesia Ink",Category.STT,"https://api.cartesia.ai","/voices","Authorization","Bearer "),
-  Provider("elevenlabs","ElevenLabs",Category.TTS,"https://api.elevenlabs.io","/v1/user","xi-api-key",""),
-  Provider("cartesia-tts","Cartesia Sonic",Category.TTS,"https://api.cartesia.ai","/voices","Authorization","Bearer "),
-  Provider("deepgram-tts","Deepgram Aura",Category.TTS,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
-  Provider("sarvam","Sarvam AI Bulbul",Category.TTS,"https://api.sarvam.ai","/text-to-speech","api-subscription-key",""),
+  Provider("groq-whisper","Groq Whisper · STT",Category.STT,"https://api.groq.com/openai/v1","/models"),
+  Provider("deepgram-stt","Deepgram Nova · STT",Category.STT,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
+  Provider("elevenlabs-stt","ElevenLabs Scribe · STT",Category.STT,"https://api.elevenlabs.io","/v1/user","xi-api-key",""),
+  Provider("sarvam-stt","Sarvam Saaras · STT",Category.STT,"https://api.sarvam.ai","/speech-to-text","api-subscription-key",""),
+  Provider("groq-tts","Groq PlayAI · TTS",Category.TTS,"https://api.groq.com/openai/v1","/models"),
+  Provider("elevenlabs","ElevenLabs Multilingual · TTS",Category.TTS,"https://api.elevenlabs.io","/v1/user","xi-api-key",""),
+  Provider("deepgram-tts","Deepgram Aura · TTS",Category.TTS,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
+  Provider("sarvam","Sarvam Bulbul · TTS",Category.TTS,"https://api.sarvam.ai","/text-to-speech","api-subscription-key",""),
   Provider("tavus","Tavus Conversational Video",Category.AVATAR,"https://tavusapi.com","/v2/replicas","x-api-key",""),
   Provider("heygen","HeyGen LiveAvatar",Category.AVATAR,"https://api.heygen.com","/v2/avatars","X-Api-Key",""),
   Provider("simli","Simli Avatar",Category.AVATAR,"https://api.simli.ai","/v1/face","x-simli-api-key","")
