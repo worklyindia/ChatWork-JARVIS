@@ -10,16 +10,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
 
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
 /** Gemini's catalogue includes non-chat models; JARVIS only lists models supporting generateContent. */
 internal fun supportsGeminiGenerateContent(item: JSONObject): Boolean {
  val methods=item.optJSONArray("supportedGenerationMethods") ?: return false
  return (0 until methods.length()).any { methods.optString(it)=="generateContent" }
 }
-
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 /** Pure, bounded insertion point for the selected local model in the provider fallback chain. */
 internal fun resolveLocalFallbackPosition(providerCount: Int, localSelected: Boolean, requestedPosition: Int): Int? {
