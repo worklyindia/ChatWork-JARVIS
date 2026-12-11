@@ -258,8 +258,8 @@ class TextToVoiceActivity : Activity() {
         languageSpinner.isEnabled = false
         voiceSpinner.isEnabled = false
         val configuredVoice = if (cfg.voiceGender == "male") 0 else 5
-        if (key == "supertonic" && voiceSpinner.adapter?.count ?: 0 > configuredVoice) voiceSpinner.setSelection(configuredVoice)
-        if (key == "indic" && voiceSpinner.adapter?.count ?: 0 > 1) voiceSpinner.setSelection(if (cfg.voiceGender == "male") 1 else 0)
+        if (key == "supertonic" && (voiceSpinner.adapter?.count ?: 0) > configuredVoice) voiceSpinner.setSelection(configuredVoice)
+        if (key == "indic" && (voiceSpinner.adapter?.count ?: 0) > 1) voiceSpinner.setSelection(if (cfg.voiceGender == "male") 1 else 0)
         if (list.isEmpty()) {
             voiceSpinner.adapter = adapter(emptyList<String>())
             modelStatus.text = "No downloaded language pack for this model."
