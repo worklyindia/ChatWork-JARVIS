@@ -748,7 +748,8 @@ class JarvisPrismDownloadActivity : Activity() {
 
     /** Capture uncaught process failures while Social Download is open. */
     private fun installDownloadCrashDiagnostics() {
-        if (prefs.getBoolean("download_crash_handler_installed", false)) return
+        if (downloadCrashHandlerInstalled) return
+        downloadCrashHandlerInstalled = true
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
             runCatching {
@@ -761,7 +762,6 @@ class JarvisPrismDownloadActivity : Activity() {
             if (previous != null) previous.uncaughtException(thread, failure)
             else android.os.Process.killProcess(android.os.Process.myPid())
         }
-        prefs.edit().putBoolean("download_crash_handler_installed", true).apply()
     }
 
     private fun showPreviousDownloadCrashIfPresent() {
