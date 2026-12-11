@@ -340,9 +340,9 @@ object JarvisApiStore {
     val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
     json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
     check(code in 200..299) {
-     val message=json.optJSONObject("error")?.optString("message").orEmpty()
-      .ifBlank{json.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()}
-      .ifBlank{json.optString("message").orEmpty()}
+     val message=jsonScalarString(json.optJSONObject("error"),"message")
+      .ifBlank{json.optJSONArray("errors")?.optJSONObject(0)?.let{jsonScalarString(it,"message")}.orEmpty()}
+      .ifBlank{jsonScalarString(json,"message")}
       .ifBlank{"Provider does not expose this model-list endpoint or the key lacks model-list permission."}
      "Could not load models · HTTP $code: "+message.take(220)
     }
