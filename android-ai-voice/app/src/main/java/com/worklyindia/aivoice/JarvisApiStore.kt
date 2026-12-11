@@ -299,7 +299,8 @@ object JarvisApiStore {
   val target=when(providerId) {
    "gemini" -> configured.substringBefore("?")
    "anthropic" -> configured.substringBeforeLast("/messages").trimEnd('/')+"/models"
-   "cohere" -> configured.substringBefore("/compatibility/").trimEnd('/')+"/v2/models"
+   // Cohere's model catalogue is GET /v1/models (not the chat compatibility route).
+   "cohere" -> configured.substringBefore("/compatibility/").trimEnd('/')+"/v1/models"
    "qwen" -> configured.substringBefore("/compatible-mode/").trimEnd('/')+"/api/v1/models"
    "cloudflare" -> configured.substringBefore("/ai/v1/").trimEnd('/')+"/ai/models/search"
    "xai" -> base.substringBeforeLast("/v1").trimEnd('/')+"/v1/language-models"
