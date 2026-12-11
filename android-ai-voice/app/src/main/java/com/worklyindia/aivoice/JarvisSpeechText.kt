@@ -74,7 +74,7 @@ $history
         val answerWords = answer.trim().split(Regex("\\s+")).count { it.isNotBlank() }
         // A multi-part request should not be accepted as a one-word acknowledgement.
         // Keep short answers valid for genuinely short prompts such as yes/no questions.
-        return promptLetters >= 35 && (answerLetters <= 2 || answerWords <= 2)
+        return promptLetters >= 24 && (answerLetters <= 2 || answerWords <= 2)
     }
 
     fun incompleteReplyFallback(language: String): String = when (language) {
