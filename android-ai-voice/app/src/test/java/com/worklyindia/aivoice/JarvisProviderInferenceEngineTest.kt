@@ -64,7 +64,7 @@ class JarvisProviderInferenceEngineTest {
                 )
             )
         ))
-        assertEquals("First\\nSecond", extractJarvisProviderText(JarvisProviderProtocol.OPENAI_COMPATIBLE, json))
+        assertEquals("First\nSecond", extractJarvisProviderText(JarvisProviderProtocol.OPENAI_COMPATIBLE, json))
     }
 
     @Test fun openAiCompatibleEmptyToolCallResponseExplainsTheActualProblem() {
