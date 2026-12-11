@@ -20,6 +20,10 @@ internal fun resolveLocalFallbackPosition(providerCount: Int, localSelected: Boo
  return if (localSelected) requestedPosition.coerceIn(0, providerCount) else null
 }
 
+/** Caps coding-agent JSON replies to the smallest useful bounded output. */
+internal fun resolveCodingPlannerOutputBudget(requestedTokens:Int):Int =
+ requestedTokens.coerceIn(1,700)
+
 /** Ordered, encrypted JARVIS AI provider credentials. */
 object JarvisApiStore {
  data class Provider(val id:String,val label:String,val endpoint:String,val model:String,val format:String="openai")
@@ -92,7 +96,7 @@ object JarvisApiStore {
   check(prefs(c).edit().putInt("local_fallback_priority",priority.coerceAtLeast(0)).commit()) { "Could not save local fallback priority." }
  }
  @Synchronized
- fun generateReply(c:Context,prompt:String,localModelId:String?=null,forceLocalOnly:Boolean=false):String {
+ fun generateReply(c:Context,prompt:String,localModelId:String?=null,forceLocalOnly:Boolean=false,compactCodingPrompt:Boolean=false):String {
   val savedProviders=entries(c)
   // Strict fallback: the API Manager's saved order is authoritative.
   // Never reorder providers by model tier or historical latency.
@@ -100,11 +104,13 @@ object JarvisApiStore {
   val containsScreenEvidence = JarvisLocalScreenPrompt.containsScreenEvidence(prompt)
   val localOnlyVisualRequest = requiresLocalOnlyInference(brain.taskClass, containsScreenEvidence)
   val providers=savedProviders
-  val maxTokens=brain.maxOutputTokens
-  // Task-specific budgets keep short commands responsive while allowing bounded
-  // reasoning/research/visual tasks more time before provider fallback.
+  // Coding planner turns are machine-readable single-action JSON, not user-facing prose.
+  // Keep the system prompt and output budget small to reduce TPM consumption across long tasks.
+  val maxTokens=if(compactCodingPrompt) resolveCodingPlannerOutputBudget(brain.maxOutputTokens) else brain.maxOutputTokens
   val readTimeoutMs=brain.readTimeoutMs
-  val system=brain.systemDirective
+  val system=if(compactCodingPrompt) {
+   "You are ChatWork JARVIS coding planner. Return exactly one valid JSON object for one next action. Use only the allowed registered skills and the supplied workspace evidence. Never repeat an action already attempted. Inspect uncertain state before changing it. Do not claim completion until required file review, build and tests are verified."
+  } else brain.systemDirective
   val failures=mutableListOf<String>()
   fun tryLocal():String {
    val manager=QwenModelManager(c)
