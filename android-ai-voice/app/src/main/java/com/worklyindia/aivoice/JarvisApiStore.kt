@@ -429,7 +429,7 @@ object JarvisApiStore {
      val isGroq=providerId=="groq"
      val messages=JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
      JSONObject().put("model",model.trim()).put("messages",messages)
-      .put(if(isGroq)"max_completion_tokens" else "max_tokens",if(isGroq)256 else 24)
+      .put(if(usesMaxCompletionTokens(providerId))"max_completion_tokens" else "max_tokens",if(isGroq)256 else 24)
       .apply {
        if(isGroq) put("include_reasoning",false)
        if(isGroq && model.startsWith("openai/gpt-oss-",true)) put("reasoning_effort","low")
