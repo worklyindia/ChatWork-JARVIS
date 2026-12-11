@@ -395,42 +395,6 @@ class JarvisPrismDownloadActivity : Activity() {
         handler.post(poll)
     }
 
-    private fun showSectionMenu() {
-        val entries = arrayOf(
-            "Add Download",
-            "Video / Audio",
-            "Download Queue & History",
-            "Batch URLs & Site Grabber",
-            "FTP / FTPS Login",
-            "Torrent Settings",
-            "Hugging Face Models",
-            "Proxy & Advanced Settings",
-            "Receive from other apps"
-        )
-        val tags = arrayOf("prism:download", "prism:video", "prism:queue", "prism:batch", "prism:ftp", "prism:torrent", "prism:huggingface", "prism:proxy", "prism:download")
-        AlertDialog.Builder(this)
-            .setTitle("Download Manager")
-            .setItems(entries) { _, index ->
-                if (entries[index] == "Receive from other apps") {
-                    showReceiveHelp()
-                    return@setItems
-                }
-                val target = bodyContainer.findViewWithTag<View>(tags[index])
-                if (target != null) {
-                    if (target.parent != bodyContainer) advancedPanel.visibility = View.VISIBLE
-                    scrollContainer.post {
-                        val location = IntArray(2)
-                        target.getLocationInWindow(location)
-                        val containerLocation = IntArray(2)
-                        scrollContainer.getLocationInWindow(containerLocation)
-                        scrollContainer.smoothScrollTo(0, (location[1] - containerLocation[1] + scrollContainer.scrollY).coerceAtLeast(0))
-                    }
-                }
-            }
-            .setNegativeButton("Close", null)
-            .show()
-    }
-
     private fun showReceiveHelp() {
         AlertDialog.Builder(this)
             .setTitle("Receive downloads from other apps")
@@ -847,6 +811,20 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val current = platformDetectionLabel.text.toString().substringBefore("\n")
         platformDetectionLabel.text = current + "\n" + kind + " · Preview above"
+        if (selectedMediaType == "video" || selectedMediaType == "audio") {
+            (videoQualitySpinner.parent as? android.view.ViewGroup)?.removeView(videoQualitySpinner)
+            (audioQualitySpinner.parent as? android.view.ViewGroup)?.removeView(audioQualitySpinner)
+            mediaActions.findViewWithTag<View>("social_quality_label")?.let { mediaActions.removeView(it) }
+            val qualityLabel = label("SELECT " + if (selectedMediaType == "video") "VIDEO QUALITY" else "AUDIO QUALITY", 12, secondary, true)
+            qualityLabel.tag = "social_quality_label"
+            mediaActions.addView(qualityLabel, mediaActions.indexOfChild(mediaChoices) + 1)
+            val qualitySpinner = if (selectedMediaType == "video") videoQualitySpinner else audioQualitySpinner
+            mediaActions.addView(qualitySpinner, mediaActions.indexOfChild(qualityLabel) + 1)
+        } else {
+            mediaActions.findViewWithTag<View>("social_quality_label")?.let { mediaActions.removeView(it) }
+            (videoQualitySpinner.parent as? android.view.ViewGroup)?.removeView(videoQualitySpinner)
+            (audioQualitySpinner.parent as? android.view.ViewGroup)?.removeView(audioQualitySpinner)
+        }
         if (::liveProgressLabel.isInitialized && liveProgressLabel.text.toString().startsWith("Your download progress")) {
             liveProgressLabel.text = "Ready · " + kind
         }
@@ -1415,51 +1393,6 @@ class JarvisPrismDownloadActivity : Activity() {
         }.onFailure {
             Toast.makeText(this, it.message ?: "Could not stop local bridge.", Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun showDownloadHistory() {
-        val history = runCatching { database.loadHistory(500) }.getOrElse {
-            Toast.makeText(this, it.message ?: "Could not load download history.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (history.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("Download History")
-                .setMessage("Completed downloads stay here even after you remove them from the active queue. History is stored locally on this device.")
-                .setPositiveButton("OK", null).show()
-            return
-        }
-        val formatter = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
-        val labels = history.map { row ->
-            val kind = row.downloadType.uppercase(java.util.Locale.ROOT)
-            val size = if (row.bytes > 0L) formatBytes(row.bytes) else "Size unavailable"
-            "$kind · ${row.name}\n$size · ${formatter.format(java.util.Date(row.completedAt))}"
-        }.toTypedArray()
-        val totalBytes = history.sumOf { it.bytes.coerceAtLeast(0L) }
-        val byType = history.groupingBy { it.downloadType.uppercase(java.util.Locale.ROOT) }.eachCount()
-            .entries.sortedBy { it.key }.joinToString(" · ") { it.key + " " + it.value }
-        val latest = formatter.format(java.util.Date(history.first().completedAt))
-        AlertDialog.Builder(this).setTitle("Download History Dashboard · ${history.size}")
-            .setMessage("Stored on this device · Total downloaded: ${formatBytes(totalBytes)}\n${byType.ifBlank { "No type data" }}\nLatest completion: $latest")
-            .setItems(labels) { _, index ->
-                val row = history[index]
-                AlertDialog.Builder(this).setTitle(row.name)
-                    .setMessage("Type: ${row.downloadType}\nSize: ${if (row.bytes > 0L) formatBytes(row.bytes) else "Unknown"}\nCompleted: ${formatter.format(java.util.Date(row.completedAt))}\nSource: ${row.url}\nSaved to: ${row.location}")
-                    .setPositiveButton("Open") { _, _ ->
-                        if (row.location.isNotBlank()) openCompletedDownload(row.location, row.name)
-                        else Toast.makeText(this, "Saved file location is unavailable.", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Close", null).show()
-            }
-            .setNeutralButton("Clear history") { _, _ ->
-                AlertDialog.Builder(this).setTitle("Clear download history?")
-                    .setMessage("This removes history records only. It does not delete downloaded files.")
-                    .setPositiveButton("Clear") { _, _ ->
-                        database.clearHistory()
-                        Toast.makeText(this, "Download history cleared. Saved files were kept.", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("Cancel", null).show()
-            }
-            .setNegativeButton("Close", null).show()
     }
 
     private fun updateStatistics(states: Map<String, WorkInfo?>) {
