@@ -66,7 +66,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         notificationId = id.hashCode()
         return try {
             ensureChannel()
-            setForegroundAsync(ForegroundInfo(notificationId, notification(0L, 0L))).get(10, TimeUnit.SECONDS)
+            setForegroundAsync(PrismDownloadForegroundInfo.dataSync(notificationId, notification(0L, 0L))).get(10, TimeUnit.SECONDS)
             val runner = JarvisLinuxCommandRunner(applicationContext)
             check(runner.isDebianInstalled()) {
                 "Install the embedded Debian environment from Download Models > CODING before using video downloads."
