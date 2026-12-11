@@ -781,7 +781,8 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun searchSocialLink() {
-        val url = urlInput.text.toString().trim()
+        val url = PrismDownloadPolicy.normalizeVideoUrl(urlInput.text.toString())
+        if (urlInput.text.toString() != url) urlInput.setText(url)
         if (!PrismDownloadPolicy.isSupportedDownloadUrl(url)) {
             Toast.makeText(this, "Paste a valid supported video, image, audio or file URL.", Toast.LENGTH_LONG).show()
             return
@@ -907,7 +908,8 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun addDownload(downloadType: String) {
-        val url = urlInput.text.toString().trim()
+        val url = PrismDownloadPolicy.normalizeVideoUrl(urlInput.text.toString())
+        if (urlInput.text.toString() != url) urlInput.setText(url)
         val valid = when {
             url.startsWith("magnet:", true) -> downloadType == "file" && PrismDownloadPolicy.isSupportedTorrentUrl(url)
             downloadType == "file" -> PrismDownloadPolicy.isSupportedDownloadUrl(url)
