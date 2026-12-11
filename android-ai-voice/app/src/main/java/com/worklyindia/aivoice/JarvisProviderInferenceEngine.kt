@@ -93,6 +93,9 @@ internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: J
 }
 
 /** Actionable, bounded diagnostics without echoing prompts, response bodies or credentials. */
+/** JSONObject.optString() turns JSONObject.NULL into the literal string "null"; reject non-string/null values. */
+private fun nonNullJsonText(value: Any?): String = (value as? String).orEmpty().trim()
+
 internal fun describeEmptyProviderResponse(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
     JarvisProviderProtocol.GEMINI -> {
         val candidate = json.optJSONArray("candidates")?.optJSONObject(0)
@@ -117,10 +120,10 @@ internal fun describeEmptyProviderResponse(protocol: JarvisProviderProtocol, jso
             choice == null -> "Provider returned HTTP success but no choices. Check the endpoint and model response format."
             message?.optJSONArray("tool_calls")?.length()?.let { it > 0 } == true ->
                 "Provider returned tool calls without text. This JARVIS request expects a text/JSON reply; disable tool-only output or use a compatible model."
-            message?.optString("refusal").orEmpty().isNotBlank() ->
-                "Provider refused the request: " + message?.optString("refusal").orEmpty().take(180)
-            message?.optString("reasoning").orEmpty().isNotBlank() ||
-                message?.optString("reasoning_content").orEmpty().isNotBlank() ->
+            nonNullJsonText(message?.opt("refusal")).isNotBlank() ->
+                "Provider refused the request: " + nonNullJsonText(message?.opt("refusal")).take(180)
+            nonNullJsonText(message?.opt("reasoning")).isNotBlank() ||
+                nonNullJsonText(message?.opt("reasoning_content")).isNotBlank() ->
                 "Provider returned reasoning but no final text. Check the model's reasoning/output configuration."
             finish.isNotBlank() -> "Provider returned no message text (finish_reason=$finish). Check model compatibility and output-token limits."
             else -> "Provider returned HTTP success but no usable message.content. Check the selected model and OpenAI-compatible endpoint."
@@ -223,22 +226,31 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 .put("system", request.systemDirective)
                 .put("messages", JSONArray().put(JSONObject()
                     .put("role", "user").put("content", prompt)))
-            JarvisProviderProtocol.OPENAI_COMPATIBLE -> JSONObject()
-                .put("model", entry.model)
-                .put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", request.systemDirective))
-                    .put(JSONObject().put("role", "user").put("content", prompt)))
-                .put("temperature", request.temperature)
-                .put(
-                    if (entry.provider.id == "groq") "max_completion_tokens" else "max_tokens",
-                    request.maxOutputTokens
-                )
-                .apply {
-                    // Groq reasoning models can spend the legacy max_tokens budget on
-                    // reasoning and return no user-facing message.content. Ask Groq
-                    // to suppress the separate reasoning field and return final text.
-                    if (entry.provider.id == "groq") put("include_reasoning", false)
+            JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
+                val isGroq = entry.provider.id == "groq"
+                val messages = if (isGroq) {
+                    // Groq's reasoning-model guidance recommends putting instructions
+                    // in the user message rather than sending a system role.
+                    JSONArray().put(JSONObject().put(
+                        "role", "user",
+                        "content", "Instructions:\\n" + request.systemDirective +
+                            "\\n\\nTask:\\n" + prompt
+                    ))
+                } else {
+                    JSONArray()
+                        .put(JSONObject().put("role", "system").put("content", request.systemDirective))
+                        .put(JSONObject().put("role", "user").put("content", prompt))
                 }
+                JSONObject()
+                    .put("model", entry.model)
+                    .put("messages", messages)
+                    .put("temperature", request.temperature)
+                    .put(if (isGroq) "max_completion_tokens" else "max_tokens", request.maxOutputTokens)
+                    .apply {
+                        // Groq supports suppressing the separate reasoning field.
+                        if (isGroq) put("include_reasoning", false)
+                    }
+            }
         }
     }
 
