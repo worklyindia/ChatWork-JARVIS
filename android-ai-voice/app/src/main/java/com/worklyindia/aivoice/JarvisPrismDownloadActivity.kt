@@ -109,6 +109,7 @@ class JarvisPrismDownloadActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installDownloadCrashDiagnostics()
         dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@JarvisPrismDownloadActivity.background) }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10)) }
@@ -154,7 +155,7 @@ class JarvisPrismDownloadActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (::platformDetectionLabel.isInitialized) {
-                    platformDetectionLabel.text = "Tap Search to identify the platform and preview the link."
+                    platformDetectionLabel.text = "Tap Search to identify the platform and available formats."
                     mediaActions.visibility = View.GONE
                 }
             }
@@ -371,6 +372,7 @@ class JarvisPrismDownloadActivity : Activity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
         setContentView(root)
+        showPreviousDownloadCrashIfPresent()
         prefs.edit().putBoolean("clipboard_monitor_foreground", false).apply()
         WorkManager.getInstance(this).cancelUniqueWork("chatwork_prism_completed_cleanup")
         consumeSharedLink(intent)
@@ -743,6 +745,40 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun addDownload() = addDownload("file")
+
+    /** Capture uncaught process failures while Social Download is open. */
+    private fun installDownloadCrashDiagnostics() {
+        if (prefs.getBoolean("download_crash_handler_installed", false)) return
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, failure ->
+            runCatching {
+                getSharedPreferences("chatwork_prism_downloads", MODE_PRIVATE).edit()
+                    .putString("last_process_crash", failure.stackTraceToString().take(12000))
+                    .putString("last_process_crash_thread", thread.name)
+                    .putLong("last_process_crash_at", System.currentTimeMillis())
+                    .commit()
+            }
+            if (previous != null) previous.uncaughtException(thread, failure)
+            else android.os.Process.killProcess(android.os.Process.myPid())
+        }
+        prefs.edit().putBoolean("download_crash_handler_installed", true).apply()
+    }
+
+    private fun showPreviousDownloadCrashIfPresent() {
+        val report = prefs.getString("last_process_crash", null)?.takeIf { it.isNotBlank() } ?: return
+        val timestamp = prefs.getLong("last_process_crash_at", 0L)
+        val date = if (timestamp > 0L) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(timestamp)) else "Unknown time"
+        AlertDialog.Builder(this)
+            .setTitle("Previous app crash captured")
+            .setMessage("A process-level crash was recorded at $date. Copy this report and share it for an exact fix.\n\n" + report.take(5000))
+            .setPositiveButton("Copy report") { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ChatWork crash report", report))
+                Toast.makeText(this, "Crash report copied.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
 
     private fun searchSocialLink() {
         val url = urlInput.text.toString().trim()
