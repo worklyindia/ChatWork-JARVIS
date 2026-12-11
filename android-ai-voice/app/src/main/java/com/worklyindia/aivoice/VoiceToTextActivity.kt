@@ -162,6 +162,64 @@ class VoiceToTextActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             return
         }
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        if (cloudEntry != null) {
+            if (cloudEntry.provider.id != "sarvam-stt") {
+                status.text = "Live WebSocket captions are available for Sarvam Saaras. " +
+                    cloudEntry.provider.label + " remains selected for audio-file transcription; no other API will be used."
+                return
+            }
+            recording = true
+            modelSpinner.isEnabled = false
+            languageSpinner.isEnabled = false
+            convertButton.isEnabled = false
+            resultText.setText("")
+            copyButton.isEnabled = false
+            status.text = "Connecting to selected Sarvam API · live captions…"
+            val language = JarvisSettingsStore.read(this).sttLanguage
+            worker.execute {
+                try {
+                    val finalText = JarvisRealtimeSttClient.transcribe(
+                        this, cloudEntry, language,
+                        shouldContinue = { recording },
+                        onRecorderReady = { activeRecorder = it },
+                        onPartial = { partial ->
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    resultText.setText(partial)
+                                    resultText.setSelection(resultText.text.length)
+                                    status.text = "Live caption · " + partial.length + " characters"
+                                }
+                            }
+                        }
+                    )
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            resultText.setText(finalText)
+                            resultText.setSelection(resultText.text.length)
+                            copyButton.isEnabled = finalText.isNotBlank()
+                            status.text = "Sarvam live transcription complete · " + finalText.length + " characters"
+                        }
+                    }
+                } catch (error: Throwable) {
+                    if (recording) runOnUiThread {
+                        if (!isFinishing && !isDestroyed) status.text = "Live cloud STT failed · " + (error.message ?: error.javaClass.simpleName)
+                    }
+                } finally {
+                    recording = false
+                    activeRecorder = null
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            modelSpinner.isEnabled = false
+                            languageSpinner.isEnabled = false
+                            convertButton.isEnabled = selectedAudio != null
+                            if (resultText.text.isNotBlank()) copyButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
         val choice = selectedLanguage()
         if (choice == null || models.isEmpty()) { status.text = "Choose a downloaded model and language first."; return }
         val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
