@@ -90,9 +90,13 @@ object JarvisApiLogStore {
             }
             val db = database(context)
             db.insert("api_logs", null, values)
-            // Keep the local log database bounded on low-storage phones.
-            db.execSQL("DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs ORDER BY created_at DESC, id DESC LIMIT 3)")
+            prune(db)
         }
+    }
+
+    private fun prune(db: SQLiteDatabase) {
+        // Keep only the newest three records, including when upgrading an older log database.
+        db.execSQL("DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs ORDER BY created_at DESC, id DESC LIMIT 3)")
     }
 
     private fun safeEndpoint(value: String): String = runCatching {
@@ -127,6 +131,7 @@ object JarvisApiLogStore {
 
     fun count(context: Context, since: Long): Int {
         val db = database(context)
+        prune(db)
         db.rawQuery("SELECT COUNT(*) FROM api_logs WHERE created_at >= ?", arrayOf(since.toString())).use {
             return if (it.moveToFirst()) it.getInt(0) else 0
         }
@@ -134,6 +139,7 @@ object JarvisApiLogStore {
 
     fun recent(context: Context, since: Long, limit: Int = 30, offset: Int = 0): List<Log> {
         val db = database(context)
+        prune(db)
         db.rawQuery(
             "SELECT * FROM api_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
             arrayOf(since.toString(), limit.coerceIn(1, 500).toString(), offset.coerceAtLeast(0).toString())
