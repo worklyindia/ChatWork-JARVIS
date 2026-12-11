@@ -512,9 +512,11 @@ class JarvisCallActivity : ComponentActivity() {
         status.text = "Listening automatically · Speak now"
         hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
         executor.execute {
+            var cloudSttWasSelected = false
             try {
                 val queuedBargeIn = pendingBargeInSamples.also { pendingBargeInSamples = null }
                 val cloudSttEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+                cloudSttWasSelected = cloudSttEntry != null
                 val spoken = if (cloudSttEntry != null) {
                     runOnUiThread { status.text = "Cloud listening · ${cloudSttEntry.provider.label}" }
                     val samples = queuedBargeIn ?: captureUntilSilence()
@@ -687,7 +689,9 @@ class JarvisCallActivity : ComponentActivity() {
                         hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
                         val detail = error.message?.replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"), "$1[REDACTED]")?.take(180)
                         status.text = if (detail.isNullOrBlank()) "Voice error · reconnecting…" else "Voice error · $detail"
-                        if (!micMuted) status.postDelayed({ startListening() }, 1800L)
+                        // Do not repeatedly spend cloud STT quota after an authentication,
+                        // billing, network or provider error. The user can unmute/retry.
+                        if (!micMuted && !cloudSttWasSelected) status.postDelayed({ startListening() }, 1800L)
                     }
                 }
             }
