@@ -45,7 +45,7 @@ internal object JarvisCloudSpeechClient {
             "sarvam" -> {
                 val lang = when (language) { "hi" -> "hi-IN"; "gu" -> "gu-IN"; else -> "en-IN" }
                 val body = JSONObject().put("text", text).put("target_language_code", lang)
-                    .put("model", "bulbul:v4-flash").put("speaker", "shubh").toString()
+                    .put("model", "bulbul:v4-flash").put("speaker", "shubh_enhi_ads").toString()
                 val response = requestBytes("$base/text-to-speech", entry.apiKey, "api-subscription-key", "", body)
                 val audio = JSONObject(response.toString(Charsets.UTF_8)).optJSONArray("audios")
                 require(audio != null && audio.length() > 0) { "Sarvam returned no generated audio." }
@@ -101,7 +101,7 @@ internal object JarvisCloudSpeechClient {
             }
             "elevenlabs-stt" -> {
                 val fields = linkedMapOf("model_id" to "scribe_v2")
-                if (language in setOf("hi", "gu", "en")) fields["language_code"] = language
+                if (language in setOf("hi", "gu", "en")) fields["language_code"] = when (language) { "hi" -> "hin"; "gu" -> "guj"; else -> "eng" }
                 val response = multipart("$base/v1/speech-to-text", entry.apiKey, "xi-api-key", "",
                     fields, fileName, mime, audio)
                 JSONObject(response.toString(Charsets.UTF_8)).optString("text").trim()
