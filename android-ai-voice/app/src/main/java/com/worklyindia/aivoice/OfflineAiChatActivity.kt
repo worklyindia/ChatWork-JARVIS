@@ -1333,6 +1333,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             You are JARVIS, the user's configured Android AI assistant. Understand the actual question before answering.
             ${JarvisCompanionProfile.promptContext(this)}
             ${JarvisPersonalIntelligence.conversationGuidance(this)}
+            Choose answer length according to the user's need; do not force short replies. Give complete, detailed answers when the topic needs them, while keeping simple answers concise. Before sending, silently review and edit your draft once for accuracy, clarity, completeness and natural wording. Add a few relevant emojis to visible chat messages when they genuinely help; do not force them into technical code, formal writing or serious topics.
             Give a direct, accurate, useful answer; explain steps when needed; ask one short clarification only when essential.
             Think carefully and privately: identify intent, relevant context, constraints, options, likely outcomes and uncertainty before answering. Do not reveal hidden chain-of-thought; provide a concise conclusion and useful reasoning summary.
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
@@ -1777,7 +1778,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     /** Speaks AI replies with the downloaded iTantra VITS Sherpa-ONNX voice. */
     private fun speakAnswer(value: String) {
         if (!continuousVoiceMode) return
-        val language = selectedLanguage(value)
+        val speechText = JarvisSpeechText.cleanForSpeech(value)
+        if (speechText.isBlank()) return
+        val language = selectedLanguage(speechText)
         val code = when { language.tag.startsWith("hi") -> "hi"; language.tag.startsWith("gu") -> "gu"; else -> "en" }
         val pack = SpeechModelCatalog.itantraVits(code)
         if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
@@ -1790,7 +1793,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             val output = java.io.File(cacheDir, "ai_chat_reply_${System.currentTimeMillis()}.wav")
             var player: MediaPlayer? = null
             try {
-                SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(value, output) }
+                SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
                 val prepared = MediaPlayer().apply {
                     setDataSource(output.absolutePath)
                     prepare()
@@ -1802,7 +1805,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 while (prepared.isPlaying && !isFinishing) Thread.sleep(60L)
                 runCatching { prepared.release() }
                 if (vitsPlayer === prepared) vitsPlayer = null
-                ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, value.length, output.length())
+                ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
                 runOnUiThread {
                     if (!isFinishing) {
                         status.text = "Voice reply finished · ${code.uppercase()}. Microphone is off; tap it when you want to speak again."
@@ -2029,9 +2032,15 @@ class OfflineAiChatActivity : ComponentActivity() {
             replyTts?.stop()
             if (replyTts == null) {
                 replyTts = TextToSpeech(this) { result ->
-                    if (result == TextToSpeech.SUCCESS) replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+                    if (result == TextToSpeech.SUCCESS) {
+                        val speechText = JarvisSpeechText.cleanForSpeech(answer)
+                        if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+                    }
                 }
-            } else replyTts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+            } else {
+                val speechText = JarvisSpeechText.cleanForSpeech(answer)
+                if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+            }
         }
         action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
