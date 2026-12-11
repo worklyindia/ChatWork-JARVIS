@@ -175,7 +175,10 @@ object JarvisSettingsStore {
     "AI provider HTTP $code: $providerError" +
      if (retryAfter != null) " (Retry-After: $retryAfter)" else ""
    }
-   val answer=if(gem)o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty() else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+   val answer=if(gem) {
+    val parts=o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+    (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }.joinToString("\n")
+   } else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
    return answer.trim().also{check(it.isNotBlank()){"Selected AI provider returned an empty reply."}}
   }catch(error:Exception){
    val detail=error.message.orEmpty().lowercase(java.util.Locale.ROOT)
