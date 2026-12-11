@@ -80,6 +80,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     @Volatile private var activeCodingStopSignal: AtomicBoolean? = null
     @Volatile private var activeReplyStopSignal: AtomicBoolean? = null
     @Volatile private var activeReplyThread: Thread? = null
+    @Volatile private var activeReplyGeneration: Long = 0L
     private var composeVoiceRecording by mutableStateOf(false)
     private var voiceTranscriptHandler: ((String) -> Unit)? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -911,7 +912,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                 if (events.size > renderedEventCount) {
                     events.drop(renderedEventCount).forEach { event ->
                         runOnUiThread {
-                            if (!isFinishing && !isDestroyed) addDeveloperAgentEvent(event, persist = false)
+                            if (replyGeneration == activeReplyGeneration && !isFinishing && !isDestroyed) {
+                                addDeveloperAgentEvent(event, persist = false)
+                            }
                         }
                     }
                     renderedEventCount = events.size
@@ -920,7 +923,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 val terminal = prefs.getString(JarvisDeveloperCodingWorker.KEY_TERMINAL, "").orEmpty()
                 if (terminal.isNotBlank() && terminal != renderedTerminal) {
                     runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
+                        if (replyGeneration == activeReplyGeneration && !isFinishing && !isDestroyed) {
                             if (codingOutputCard == null) appendDeveloperTerminalOutput(terminal, persist = false)
                             else codingOutputCard?.text = terminal
                         }
@@ -1122,6 +1125,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun stopCurrentAiWork() {
+        // Invalidate callbacks from the cancelled request so they cannot overwrite
+        // a newer prompt's Thinking/progress state after the user taps Stop.
+        activeReplyGeneration += 1L
         val stopSignal = activeReplyStopSignal
         stopSignal?.set(true)
         activeCodingStopSignal?.set(true)
@@ -1158,6 +1164,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         addMessage(prompt, true)
         val codingTask = isCodingTaskPrompt(prompt)
         val replyStopSignal = AtomicBoolean(false)
+        val replyGeneration = activeReplyGeneration + 1L
+        activeReplyGeneration = replyGeneration
         val codingStopSignal = if (codingTask) replyStopSignal else null
         activeReplyStopSignal = replyStopSignal
         activeCodingStopSignal = codingStopSignal
@@ -1313,6 +1321,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         .edit().remove("active_task_prompt").apply()
                 }
                 runOnUiThread {
+                    if (replyGeneration != activeReplyGeneration) return@runOnUiThread
                     if (codingTask && !isFinishing && !isDestroyed) {
                         addDeveloperAgentEvent("Task stopped · user requested stop; task remains incomplete")
                     }
@@ -1352,6 +1361,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 JarvisPersonalIntelligence.noteAssistantAnswer(this, answer)
             }
             runOnUiThread {
+                if (replyGeneration != activeReplyGeneration) return@runOnUiThread
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:") && chosenFile.isNotBlank()) {
                     val filePrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
                     if (filePrefs.getString("pending_file_context", "").orEmpty().trim() == chosenFile) {
