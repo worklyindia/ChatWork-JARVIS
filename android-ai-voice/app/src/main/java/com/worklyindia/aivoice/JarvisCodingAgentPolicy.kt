@@ -69,19 +69,19 @@ object JarvisCodingAgentPolicy {
      * Hinglish phrasing, without routing ordinary questions about apps into the coder.
      */
     fun isCodingTaskPrompt(prompt: String): Boolean {
-        val text = prompt.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+        val text = prompt.lowercase(java.util.Locale.ROOT).replace(Regex("\s+"), " ").trim()
         if (text.isBlank()) return false
         val hasTarget = Regex(
-            """\\b(app|application|website|web\\s*site|web\\s*app|software|program|project|android|apk|desktop|frontend|backend|api|repo|repository|github|code|bug|error)\\b"""
+            """\b(app|application|website|web\s*site|web\s*app|software|program|project|android|apk|desktop|frontend|backend|api|repo|repository|github|code|bug|error)\b"""
         ).containsMatchIn(text)
         val hasAction = Regex(
-            """\\b(create|build|develop|make|write|code|implement|generate|fix|debug|check|test|update|remove|add|change|repair|verify|run|काम|बनाओ|बनाना|બનાવો|બનાવ)\\b"""
+            """\b(create|build|develop|make|write|code|implement|generate|fix|debug|check|test|update|remove|add|change|repair|verify|run|काम|बनाओ|बनाना|બનાવો|બનાવ)\b"""
         ).containsMatchIn(text)
         val directHinglishWork = Regex(
-            """\\b(app|website|software|project)\\s*(ka|ke|ki)?\\s*(kaam|kam)\\b"""
+            """\b(app|website|software|project)\s*(ka|ke|ki)?\s*(kaam|kam)\b"""
         ).containsMatchIn(text)
         val workVerbWithTarget = hasTarget && Regex(
-            """\\b(kaam|kam)\\s*(kar|karo|kare|karke|shuru|start|fix|check)\\b"""
+            """\b(kaam|kam)\s*(kar|karo|kare|karke|shuru|start|fix|check)\b"""
         ).containsMatchIn(text)
         return directHinglishWork || workVerbWithTarget || (hasTarget && hasAction)
     }
