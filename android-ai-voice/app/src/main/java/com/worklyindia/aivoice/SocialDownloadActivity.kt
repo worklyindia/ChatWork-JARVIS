@@ -47,7 +47,7 @@ class SocialDownloadActivity : Activity() {
         scroll.addView(body); root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(label("Paste a video, reel or file link", 14, ink, true))
         link = EditText(this).apply {
-            hint = "https://…"; textSize = 15f; singleLine = true
+            hint = "https://…"; textSize = 15f; isSingleLine = true
             setTextColor(ink); setHintTextColor(muted)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
             setPadding(dp(14), dp(10), dp(14), dp(10)); background = rounded(surface, 14)
