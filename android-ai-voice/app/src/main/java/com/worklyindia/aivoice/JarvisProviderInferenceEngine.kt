@@ -116,7 +116,7 @@ internal fun describeEmptyProviderResponse(protocol: JarvisProviderProtocol, jso
             message?.optJSONArray("tool_calls")?.length()?.let { it > 0 } == true ->
                 "Provider returned tool calls without text. This JARVIS request expects a text/JSON reply; disable tool-only output or use a compatible model."
             message?.optString("refusal").orEmpty().isNotBlank() ->
-                "Provider refused the request: " + message.optString("refusal").take(180)
+                "Provider refused the request: " + message?.optString("refusal").orEmpty().take(180)
             message?.optString("reasoning").orEmpty().isNotBlank() ||
                 message?.optString("reasoning_content").orEmpty().isNotBlank() ->
                 "Provider returned reasoning but no final text. Check the model's reasoning/output configuration."
