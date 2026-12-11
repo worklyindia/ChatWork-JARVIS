@@ -214,7 +214,7 @@ internal object JarvisCloudSpeechClient {
             }
             val code = connection.responseCode
             val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                ?.use { it.readBytes() }.orEmpty()
+                ?.use { it.readBytes() } ?: byteArrayOf()
             check(code in 200..299) { "Cloud transcription API failed · HTTP $code · " + response.toString(Charsets.UTF_8).take(240) }
             return response
         } finally { connection.disconnect() }
