@@ -67,6 +67,8 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var mediaPreview: android.webkit.WebView
     private lateinit var mediaActions: LinearLayout
     private lateinit var mediaChoices: LinearLayout
+    private lateinit var videoChoiceButton: Button
+    private lateinit var audioChoiceButton: Button
     private var selectedMediaType: String = "video"
     private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
@@ -129,10 +131,10 @@ class JarvisPrismDownloadActivity : Activity() {
         ftpUserInput = field("FTP/FTPS username · optional for anonymous servers", InputType.TYPE_CLASS_TEXT)
         ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val linkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        linkRow.addView(urlInput, LinearLayout.LayoutParams(0, dp(56), 1f))
-        linkRow.addView(button("Search") { searchSocialLink() }, LinearLayout.LayoutParams(dp(104), dp(56)).apply { leftMargin = dp(8) })
-        body.addView(linkRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        body.addView(urlInput, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(10) })
+        body.addView(button("Search") { runCatching { searchSocialLink() }.onFailure {
+            Toast.makeText(this, it.message ?: "Could not inspect this link.", Toast.LENGTH_LONG).show()
+        } }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) })
         platformDetectionLabel = label("Paste a link and tap Search.", 13, secondary, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) }
         body.addView(platformDetectionLabel)
         mediaPreview = android.webkit.WebView(this).apply {
@@ -155,8 +157,10 @@ class JarvisPrismDownloadActivity : Activity() {
         body.addView(mediaPreview, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
         mediaActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         mediaChoices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER }
-        mediaChoices.addView(button("Video") { selectedMediaType = "video"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        mediaChoices.addView(button("Audio Only") { selectedMediaType = "audio"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
+        videoChoiceButton = button("Video") { selectedMediaType = "video"; updateMediaChoiceLabel() }
+        audioChoiceButton = button("Audio") { selectedMediaType = "audio"; updateMediaChoiceLabel() }
+        mediaChoices.addView(videoChoiceButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        mediaChoices.addView(audioChoiceButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         mediaActions.addView(mediaChoices)
         mediaActions.addView(button("Download Now") { startSelectedSocialDownload() }, buttonParams())
         liveProgressLabel = label("Your download progress will appear here.", 12, secondary, false)
@@ -810,6 +814,14 @@ class JarvisPrismDownloadActivity : Activity() {
         }
         val current = platformDetectionLabel.text.toString().substringBefore("\n")
         platformDetectionLabel.text = current + "\n" + kind + " · Preview above"
+        if (::videoChoiceButton.isInitialized && ::audioChoiceButton.isInitialized) {
+            val selectedTint = if (dark) 0xFF2F9D70.toInt() else 0xFF16865B.toInt()
+            val unselectedTint = if (dark) 0xFF34465F.toInt() else 0xFFDEE7F2.toInt()
+            videoChoiceButton.backgroundTintList = android.content.res.ColorStateList.valueOf(if (selectedMediaType == "video") selectedTint else unselectedTint)
+            audioChoiceButton.backgroundTintList = android.content.res.ColorStateList.valueOf(if (selectedMediaType == "audio") selectedTint else unselectedTint)
+            videoChoiceButton.setTextColor(if (selectedMediaType == "video") android.graphics.Color.WHITE else primary)
+            audioChoiceButton.setTextColor(if (selectedMediaType == "audio") android.graphics.Color.WHITE else primary)
+        }
         if (selectedMediaType == "video" || selectedMediaType == "audio") {
             (videoQualitySpinner.parent as? android.view.ViewGroup)?.removeView(videoQualitySpinner)
             (audioQualitySpinner.parent as? android.view.ViewGroup)?.removeView(audioQualitySpinner)
@@ -830,9 +842,23 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun startSelectedSocialDownload() {
-        when (selectedMediaType) {
-            "video", "audio" -> addDownload(selectedMediaType)
-            else -> addDownload("file")
+        try {
+            if (!::urlInput.isInitialized || !::liveProgressLabel.isInitialized || !::liveProgressBar.isInitialized) {
+                Toast.makeText(this, "Download page is still preparing. Please try again.", Toast.LENGTH_LONG).show()
+                return
+            }
+            liveProgressLabel.text = "Preparing download…"
+            liveProgressBar.isIndeterminate = true
+            liveProgressBar.visibility = View.VISIBLE
+            when (selectedMediaType) {
+                "video", "audio" -> addDownload(selectedMediaType)
+                else -> addDownload("file")
+            }
+        } catch (failure: Throwable) {
+            liveProgressBar.isIndeterminate = false
+            liveProgressBar.visibility = View.GONE
+            liveProgressLabel.text = "Could not start download."
+            Toast.makeText(this, failure.message ?: "Download could not be started. Please try again.", Toast.LENGTH_LONG).show()
         }
     }
 
