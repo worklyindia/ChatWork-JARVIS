@@ -311,7 +311,7 @@ class PrismMcpBridgeService : Service() {
             workManager.getWorkInfosForUniqueWork(workName(id)).get(3, TimeUnit.SECONDS).firstOrNull()?.state
         }.getOrNull()
         require(state != androidx.work.WorkInfo.State.RUNNING) {
-            "Pause the download first, then remove its queue record. This prevents a running worker from recreating its history."
+            "Pause the download first, then remove its queue record. This prevents a running worker from recreating its queue record."
         }
         workManager.cancelUniqueWork(workName(id))
         val database = PrismDownloadDatabase(this)
@@ -393,7 +393,6 @@ class PrismMcpBridgeService : Service() {
         val parts = command.split(Regex("\\s+"), limit = 3)
         return when (parts[0].lowercase()) {
             "list" -> listDownloads().toString(2)
-            "history" -> downloadHistory(100).toString(2)
             "add" -> {
                 require(parts.size >= 2) { "Usage: add <url>" }
                 addDownload(JSONObject().put("url", parts[1]))
@@ -403,7 +402,7 @@ class PrismMcpBridgeService : Service() {
             "remove" -> { require(parts.size == 2); removeFromQueue(parts[1]) }
             "pause-all" -> pauseAll()
             "start-all" -> startAll()
-            else -> "Usage: list | history | add <url> | pause <id> | resume <id> | remove <id> | pause-all | start-all"
+            else -> "Usage: list | add <url> | pause <id> | resume <id> | remove <id> | pause-all | start-all"
         }
     }
 
