@@ -139,7 +139,7 @@ class JarvisLinuxCodingAgent(
             override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
                 val prompt = buildPlannerPrompt(userRequest, completedEvidence)
                 val raw = try {
-                    JarvisApiStore.generateReply(appContext, prompt)
+                    JarvisApiStore.generateReply(appContext, prompt, compactCodingPrompt = true)
                 } catch (firstProviderError: Exception) {
                     val message = firstProviderError.message.orEmpty().lowercase()
                     if (!listOf("http 503", "http 502", "http 504", "service unavailable", "bad gateway").any { it in message }) throw firstProviderError
@@ -154,7 +154,7 @@ class JarvisLinuxCodingAgent(
                     // are the most common cause of provider truncation.
                     onProgress("Recovery · planner response was not valid JSON; retrying with a smaller action")
                     val retryPrompt = prompt + "\n\nFORMAT RECOVERY 1: Your previous response was not a valid JSON object. Return exactly one compact JSON object and nothing else. For linux.write_file keep content at or below 500 characters. Escape quotes, backslashes and newlines. Do not use Markdown."
-                    val retryRaw = JarvisApiStore.generateReply(appContext, retryPrompt)
+                    val retryRaw = JarvisApiStore.generateReply(appContext, retryPrompt, compactCodingPrompt = true)
                     try {
                         JarvisPlannerResponseParser.parse(retryRaw)
                     } catch (secondError: Exception) {
@@ -162,7 +162,7 @@ class JarvisLinuxCodingAgent(
                         // parses and passes the same skill/input schema validation.
                         onProgress("Recovery · asking the planner to repair its action format")
                         val repairPrompt = prompt + "\n\nFORMAT RECOVERY 2: Output exactly one valid JSON object. Allowed: {\"done\":true} only if every requested change is verified; otherwise {\"done\":false,\"skill\":\"linux.review_file\",\"input\":{\"path\":\"relative/path\",\"offset\":0}} or another allowed action with an object input. No prose, no Markdown, no arrays."
-                        JarvisPlannerResponseParser.parse(JarvisApiStore.generateReply(appContext, repairPrompt))
+                        JarvisPlannerResponseParser.parse(JarvisApiStore.generateReply(appContext, repairPrompt, compactCodingPrompt = true))
                     }
                 }
                 if (json.optBoolean("done", false)) {
@@ -271,7 +271,8 @@ class JarvisLinuxCodingAgent(
         append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
         append("\nUSER TASK:\n").append(request.take(2_000))
         append("\nVERIFIED ACTION EVIDENCE:\n")
-        evidence.takeLast(6).forEach { append("- ").append(it.take(1_400)).append('\n') }
+        // Only the newest concise evidence is needed for the next atomic planner step.
+        evidence.takeLast(4).forEach { append("- ").append(it.take(700)).append('\n') }
         if (evidence.any { it.startsWith("duplicate-action-blocked:") }) {
             append("\nDUPLICATE RECOVERY MODE: Your previous plan repeated an action already executed. ")
             append("Do NOT repeat its skill, input, file write, command, or idempotency key. ")
