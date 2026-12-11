@@ -211,21 +211,30 @@ class JarvisApiManagerActivity:Activity(){
    if(savedKey.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
    val typed=model.text?.toString().orEmpty()
    refreshModels.isEnabled=false;refreshModels.text="Loading Models…"
+   val requestedProviderId=p.id
    Thread{
-    runCatching{JarvisApiStore.fetchModels(p.id,savedKey,modelEndpoint)}.onSuccess{models->
+    runCatching{JarvisApiStore.fetchModels(requestedProviderId,savedKey,modelEndpoint)}.onSuccess{models->
      runOnUiThread{
       if(!isFinishing){
-       applyModelChoices(models,typed)
        refreshModels.text="↻  Refresh Models"
        refreshModels.isEnabled=true
-       Toast.makeText(this,models.size.toString()+" models loaded.",Toast.LENGTH_SHORT).show()
+       // A slow response from the previous platform must never overwrite the
+       // model list after the user has switched to another provider.
+       val selectedProvider=providers.getOrNull(provider.selectedItemPosition)
+       if(selectedProvider?.id==requestedProviderId){
+        applyModelChoices(models,typed)
+        Toast.makeText(this,models.size.toString()+" models loaded for "+p.label+".",Toast.LENGTH_SHORT).show()
+       }
       }
      }
     }.onFailure{error->
      runOnUiThread{
       if(!isFinishing){
        refreshModels.text="↻  Refresh Models";refreshModels.isEnabled=true
-       Toast.makeText(this,error.message?: "Could not load models. Use Custom Model ID.",Toast.LENGTH_LONG).show()
+       val selectedProvider=providers.getOrNull(provider.selectedItemPosition)
+       if(selectedProvider?.id==requestedProviderId){
+        Toast.makeText(this,error.message?: "Could not load models. Use Custom Model ID.",Toast.LENGTH_LONG).show()
+       }
       }
      }
     }
