@@ -488,21 +488,8 @@ class TextToVoiceActivity : Activity() {
                                 runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" } }
                             })
                         } catch (error: Throwable) {
-                            val reason = generateSequence(error as Throwable?) { it.cause }
-                                .mapNotNull { it.message }
-                                .joinToString(" ")
-                            val budgetBlocked = reason.contains("shared RAM/thermal budget", ignoreCase = true) ||
-                                reason.contains("low memory", ignoreCase = true) ||
-                                reason.contains("thermal", ignoreCase = true)
-                            if (!budgetBlocked) throw error
-                            // Preserve the device safety budget: do not force-load ONNX
-                            // while JARVIS/E5/Qwen/ASR owns the shared inference slot.
-                            // Generate this requested audio with Android's installed TTS engine.
-                            runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = true; modelStatus.text = "Using phone voice · shared AI model is busy…" } }
-                            synthesizeWithSystemVoice(text, language.code, output) { percent ->
-                                runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · phone voice fallback" } }
-                            }
-                            runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = true; modelStatus.text = "Phone voice fallback used · Indic Tiny paused for device safety" } }
+                            throw IllegalStateException("Selected Indic Tiny TTS failed; no alternate voice will be used: " +
+                                (error.message ?: error.javaClass.simpleName), error)
                         }
                     }
                     "itantra" -> {
