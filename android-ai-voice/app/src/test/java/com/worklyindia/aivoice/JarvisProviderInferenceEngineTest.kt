@@ -4,6 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class JarvisProviderInferenceEngineTest {
+    @Test fun codingPlannerOutputBudgetIsCappedWithoutExpandingSmallBudgets() {
+        assertEquals(700, resolveCodingPlannerOutputBudget(1_600))
+        assertEquals(480, resolveCodingPlannerOutputBudget(480))
+        assertEquals(1, resolveCodingPlannerOutputBudget(0))
+    }
+
     @Test fun geminiUsesItsNativeGenerateContentProtocol() {
         assertEquals(JarvisProviderProtocol.GEMINI, resolveJarvisProviderProtocol("gemini"))
     }
