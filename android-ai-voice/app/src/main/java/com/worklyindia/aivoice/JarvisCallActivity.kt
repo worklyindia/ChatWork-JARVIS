@@ -519,9 +519,23 @@ class JarvisCallActivity : ComponentActivity() {
                 cloudSttWasSelected = cloudSttEntry != null
                 val spoken = if (cloudSttEntry != null) {
                     runOnUiThread { status.text = "Cloud listening · ${cloudSttEntry.provider.label}" }
-                    val samples = queuedBargeIn ?: captureUntilSilence()
-                    if (samples.isEmpty()) "" else
-                        JarvisCloudSpeechClient.transcribePcm16(cloudSttEntry, samples, cfg.sttLanguage)
+                    if (queuedBargeIn != null) {
+                        if (queuedBargeIn.isEmpty()) "" else
+                            JarvisCloudSpeechClient.transcribePcm16(cloudSttEntry, queuedBargeIn, cfg.sttLanguage)
+                    } else if (cloudSttEntry.provider.id == "sarvam-stt") {
+                        JarvisRealtimeSttClient.transcribe(this, cloudSttEntry, cfg.sttLanguage) { partial ->
+                            runOnUiThread {
+                                if (!ended.get() && partial.isNotBlank()) {
+                                    transcript.text = "You: $partial"
+                                    showLiveCaption(partial)
+                                }
+                            }
+                        }
+                    } else {
+                        val samples = captureUntilSilence()
+                        if (samples.isEmpty()) "" else
+                            JarvisCloudSpeechClient.transcribePcm16(cloudSttEntry, samples, cfg.sttLanguage)
+                    }
                 } else if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
                     val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
                     try { recognizer.transcribe(queuedBargeIn) } finally { recognizer.close() }
