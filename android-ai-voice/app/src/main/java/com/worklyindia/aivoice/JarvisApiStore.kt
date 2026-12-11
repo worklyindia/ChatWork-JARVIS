@@ -272,67 +272,108 @@ object JarvisApiStore {
   throw IllegalStateException(failureSummary)
  }
  /** Fetch the provider's live model catalogue using the same credentials entered in API Manager. */
+ /** Fetch the live text/chat model catalogue. Provider-specific paths and pagination are used where documented. */
  fun fetchModels(providerId:String,apiKey:String,endpoint:String):List<String> {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
   require(apiKey.isNotBlank()) { "Enter the API key first." }
   val configured=(endpoint.ifBlank{p.endpoint}).trim()
   require(configured.startsWith("https://")) { "Use a valid HTTPS API endpoint." }
+  fun enc(value:String)=java.net.URLEncoder.encode(value,"UTF-8")
+  val base=configured.substringBeforeLast("/chat/completions").trimEnd('/')
   val target=when(providerId) {
-   "gemini" -> configured.substringBefore("?") + "?key=" + java.net.URLEncoder.encode(apiKey.trim(),"UTF-8")
-   "anthropic" -> configured.substringBeforeLast("/messages").trimEnd('/') + "/models"
-   "cloudflare" -> configured.substringBefore("/ai/v1/").trimEnd('/') + "/ai/models/search"
+   "gemini" -> configured.substringBefore("?")
+   "anthropic" -> configured.substringBeforeLast("/messages").trimEnd('/')+"/models"
+   "cloudflare" -> configured.substringBefore("/ai/v1/").trimEnd('/')+"/ai/models/search"
+   "xai" -> base.substringBeforeLast("/v1").trimEnd('/')+"/v1/language-models"
    "custom" -> {
-    val base=configured.substringBeforeLast("/chat/completions").trimEnd('/')
-    if(base==configured.trimEnd('/')) error("Custom provider model discovery needs an endpoint ending in /chat/completions or a compatible /models route.")
+    require(base!=configured.trimEnd('/')) { "Custom provider needs an endpoint ending in /chat/completions for automatic model discovery." }
     "$base/models"
    }
-   else -> {
-    val base=configured.substringBeforeLast("/chat/completions").trimEnd('/')
-    if(base==configured.trimEnd('/')) configured.trimEnd('/') + "/models" else "$base/models"
-   }
+   else -> if(base!=configured.trimEnd('/')) "$base/models" else configured.trimEnd('/')+"/models"
   }
-  val connection=(URL(target).openConnection() as java.net.HttpURLConnection)
-  try {
-   connection.requestMethod="GET";connection.connectTimeout=12000;connection.readTimeout=25000
-   connection.setRequestProperty("Accept","application/json")
-   if(providerId=="gemini") {
-    // Gemini authenticates the list endpoint with the query key.
-   } else if(providerId=="anthropic") {
-    connection.setRequestProperty("x-api-key",apiKey.trim())
-    connection.setRequestProperty("anthropic-version","2023-06-01")
-   } else {
-    connection.setRequestProperty("Authorization","Bearer "+apiKey.trim())
+  val found=linkedSetOf<String>()
+  var cursor=""
+  var page=1
+  var hasMore=true
+  var pageCount=0
+  while(hasMore && pageCount<10 && found.size<1000) {
+   val query=when(providerId) {
+    "gemini" -> "?key="+enc(apiKey.trim())+"&pageSize=100"+(if(cursor.isNotBlank())"&pageToken="+enc(cursor) else "")
+    "anthropic" -> "?limit=100"+(if(cursor.isNotBlank())"&after_id="+enc(cursor) else "")
+    "cloudflare" -> "?task=Text%20Generation&per_page=100&page="+page
+    else -> ""
    }
-   val code=connection.responseCode
-   val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
-   check(code in 200..299) {
-    val error=runCatching{JSONObject(raw)}.getOrNull()
-    val message=error?.optJSONObject("error")?.optString("message").orEmpty()
-     .ifBlank{error?.optString("message").orEmpty()}
-     .ifBlank{"Provider does not expose a compatible model-list endpoint."}
-    "Could not load models · HTTP $code: "+message.take(220)
+   val connection=(URL(target+query).openConnection() as java.net.HttpURLConnection).apply {
+    requestMethod="GET";connectTimeout=12000;readTimeout=25000;useCaches=false;instanceFollowRedirects=false
+    setRequestProperty("Accept","application/json")
    }
-   val json=JSONObject(raw)
-   val arrays=listOfNotNull(json.optJSONArray("data"),json.optJSONArray("models"),json.optJSONArray("result"))
-   val found=linkedSetOf<String>()
+   val json:JSONObject
+   try {
+    if(providerId=="anthropic") {
+     connection.setRequestProperty("x-api-key",apiKey.trim())
+     connection.setRequestProperty("anthropic-version","2023-06-01")
+    } else if(providerId!="gemini") {
+     connection.setRequestProperty("Authorization","Bearer "+apiKey.trim())
+    }
+    val code=connection.responseCode
+    val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+    json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
+    check(code in 200..299) {
+     val message=json.optJSONObject("error")?.optString("message").orEmpty()
+      .ifBlank{json.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()}
+      .ifBlank{json.optString("message").orEmpty()}
+      .ifBlank{"Provider does not expose this model-list endpoint or the key lacks model-list permission."}
+     "Could not load models · HTTP $code: "+message.take(220)
+    }
+   } finally { connection.disconnect() }
+   val arrays=mutableListOf<JSONArray>()
+   when(providerId) {
+    "gemini" -> json.optJSONArray("models")?.let{arrays.add(it)}
+    "cloudflare" -> json.optJSONArray("result")?.let{arrays.add(it)}
+    else -> {
+     json.optJSONArray("data")?.let{arrays.add(it)}
+     json.optJSONArray("models")?.let{arrays.add(it)}
+     json.optJSONObject("result")?.optJSONArray("data")?.let{arrays.add(it)}
+     json.optJSONObject("result")?.optJSONArray("models")?.let{arrays.add(it)}
+    }
+   }
+   var currentPageCount=0
    arrays.forEach { array ->
+    currentPageCount=maxOf(currentPageCount,array.length())
     for(i in 0 until array.length()) {
-     val item=array.optJSONObject(i)
-     val id=item?.optString("id").orEmpty().ifBlank{item?.optString("name").orEmpty()}
+     val item=array.optJSONObject(i) ?: continue
+     val taskName=item.optJSONObject("task")?.optString("name").orEmpty()
+      .ifBlank{item.optString("task").orEmpty()}
+     if(providerId=="cloudflare" && taskName.isNotBlank() &&
+       !taskName.contains("text generation",true) && !taskName.contains("text-generation",true)) continue
+     var id=item.optString("id").orEmpty()
+      .ifBlank{item.optString("name").orEmpty()}
+      .ifBlank{item.optString("model").orEmpty()}
+      .ifBlank{item.optString("model_name").orEmpty()}
+     if(providerId=="gemini") id=id.removePrefix("models/")
      if(id.isNotBlank() && id!="null") found.add(id)
     }
    }
-   // Some APIs wrap model lists in a result object.
-   val result=json.optJSONObject("result")
-   val nested=result?.optJSONArray("data") ?: result?.optJSONArray("models")
-   if(nested!=null) for(i in 0 until nested.length()) {
-    val item=nested.optJSONObject(i)
-    val id=item?.optString("id").orEmpty().ifBlank{item?.optString("name").orEmpty()}
-    if(id.isNotBlank() && id!="null") found.add(id)
+   pageCount++
+   when(providerId) {
+    "gemini" -> {
+     cursor=json.optString("nextPageToken").orEmpty()
+     hasMore=cursor.isNotBlank()
+    }
+    "anthropic" -> {
+     hasMore=json.optBoolean("has_more",false)
+     cursor=if(hasMore) arrays.firstOrNull()?.let{a->a.optJSONObject(a.length()-1)?.optString("id").orEmpty()}.orEmpty() else ""
+     if(hasMore && cursor.isBlank()) hasMore=false
+    }
+    "cloudflare" -> {
+     page++
+     hasMore=currentPageCount>=100
+    }
+    else -> hasMore=false
    }
-   check(found.isNotEmpty()) { "Provider connected, but its model-list response was empty or used an unsupported format. Enter a Custom Model ID." }
-   return found.sorted()
-  } finally { connection.disconnect() }
+  }
+  check(found.isNotEmpty()) { "Provider connected, but no chat models were returned. Check model-list permissions or enter a Custom Model ID." }
+  return found.sorted()
  }
  /** Test this exact provider configuration before it is persisted. */
  @Synchronized
