@@ -1249,172 +1249,73 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun renderQueue(states: Map<String, WorkInfo?> = emptyMap()) {
         if (!::list.isInitialized) return
         list.removeAllViews()
-        val visibleItems = items.filter { selectedCategory.isBlank() || it.category == selectedCategory }
-        if (visibleItems.isEmpty()) {
-            list.addView(label(if (items.isEmpty()) "No downloads yet." else "No downloads in this category.", 14, secondary, false))
+        if (items.isEmpty()) {
+            list.addView(label("No downloads yet. Paste a link above and tap Search.", 14, secondary, false))
             return
         }
-        updateStatistics(states)
-        visibleItems.forEach { item ->
-            val info = states[item.id]
+        items.forEach { item ->
+            val info = states[item.id] ?: runCatching {
+                WorkManager.getInstance(this).getWorkInfosForUniqueWork(workName(item)).get(2, TimeUnit.SECONDS).firstOrNull()
+            }.getOrNull()
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12))
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(surface); cornerRadius = dp(16).toFloat()
+                    setColor(surface)
+                    cornerRadius = dp(16).toFloat()
                     setStroke(dp(1), if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
                 }
             }
-            val selectItem = CheckBox(this).apply {
-                text = "Select download"
-                textSize = 11f
-                setTextColor(secondary)
-                isChecked = item.id in selectedDownloadIds
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) selectedDownloadIds.add(item.id) else selectedDownloadIds.remove(item.id)
-                    updateSelectionControls()
-                }
-            }
-            card.addView(selectItem)
             card.addView(label(item.name, 15, primary, true))
-            card.addView(label("Category · " + item.category, 11, secondary, false))
-            card.addView(button("Move to Category") {
-                val editor = EditText(this).apply { setText(item.category); hint = "Category name"; setSingleLine(true) }
-                AlertDialog.Builder(this).setTitle("Move download")
-                    .setView(editor)
-                    .setPositiveButton("Save") { _, _ ->
-                        val next = PrismDownloadPolicy.normalizeCategory(editor.text.toString())
-                        val index = items.indexOfFirst { it.id == item.id }
-                        if (index >= 0) { items[index] = items[index].copy(category = next); saveItems(); renderQueue() }
-                    }.setNegativeButton("Cancel", null).show()
-            }, LinearLayout.LayoutParams(-1, dp(40)))
-            if (item.scheduledAt > System.currentTimeMillis()) card.addView(label("Scheduled · " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.scheduledAt)), 11, secondary, false))
-            card.addView(label(when (item.downloadType) {
-                "video" -> "Video · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
-                "playlist" -> "Playlist ZIP · " + item.videoQuality + (if (item.downloadSubtitles) " · subtitles" else "") + " · " + item.url
-                "audio" -> "MP3 audio · " + item.url
-                else -> item.url
-            }, 11, secondary, false))
-            if (item.speedLimitKbps > 0L) card.addView(label("Speed cap · " + formatBytes(item.speedLimitKbps * 1024L) + "/s", 11, secondary, false))
-            card.addView(label("Mobile data only · Wi-Fi blocked", 11, secondary, false))
-            val state = when (info?.state) {
-                WorkInfo.State.SUCCEEDED -> {
-                    val location = info.outputData.getString("location").orEmpty()
-                    if (!completedLocationExists(location)) {
-                        "Completed file missing · Download again"
-                    } else {
-                        val where = if (location.startsWith("content://media/")) "Android Downloads/ChatWork"
-                            else if (location.startsWith("content://")) "selected folder"
-                            else "ChatWork storage"
-                        "Completed · " + (info.outputData.getLong("bytes", 0L) / 1048576L) + " MB · " + where
-                    }
-                }
+            val status = when (info?.state) {
                 WorkInfo.State.RUNNING -> {
                     val total = info.progress.getLong("total", 0L)
                     val done = info.progress.getLong("downloaded", 0L)
-                    val now = SystemClock.elapsedRealtime()
-                    val previous = speedSamples[item.id]
-                    val speed = if (previous != null && now > previous.second)
-                        ((done - previous.first).coerceAtLeast(0L) * 1000L / (now - previous.second)).coerceAtLeast(0L) else 0L
-                    speedSamples[item.id] = done to now
-                    if (total > 0L) {
-                        val percent = done * 100L / total
-                        val eta = if (speed > 0L && total > done) formatDuration((total - done) / speed) else "—"
-                        "Downloading · " + percent + "% · " + formatBytes(speed) + "/s · ETA " + eta
-                    } else "Downloading…"
+                    if (total > 0L) "Downloading · ${(done * 100L / total).coerceIn(0L, 100L)}% · ${formatBytes(done)} / ${formatBytes(total)}"
+                    else "Downloading · ${formatBytes(done)}"
                 }
-                WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Retry the download.")
-                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> "Queued · waiting for mobile data (Wi-Fi is blocked)"
+                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> "Waiting for mobile data · Wi-Fi is blocked"
+                WorkInfo.State.SUCCEEDED -> "Download completed"
+                WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Tap Retry.")
                 WorkInfo.State.CANCELLED -> "Paused"
-                null -> "Ready to resume"
+                null -> "Preparing download…"
             }
-            card.addView(label(state, 12, secondary, false))
-            val isTorrentItem = item.url.startsWith("magnet:", true) ||
-                Uri.parse(item.url).path.orEmpty().endsWith(".torrent", true)
-            if (isTorrentItem && info?.state == WorkInfo.State.RUNNING) {
-                val peers = info.progress.getLong("torrent_peers", -1L)
-                val seeders = info.progress.getLong("torrent_seeders", -1L)
-                val down = info.progress.getLong("torrent_download_speed", 0L)
-                val up = info.progress.getLong("torrent_upload_speed", 0L)
-                val telemetry = buildList {
-                    if (peers >= 0L) add("Peers $peers")
-                    if (seeders >= 0L) add("Seeders $seeders")
-                    if (down > 0L) add("DL ${formatBytes(down)}/s")
-                    if (up > 0L) add("UL ${formatBytes(up)}/s")
-                }
-                if (telemetry.isNotEmpty()) card.addView(label("Torrent · " + telemetry.joinToString(" · "), 11, secondary, false))
-                val pieceMap = info.progress.getString("torrent_piece_bitfield").orEmpty()
-                if (pieceMap.isNotBlank()) {
-                    card.addView(label("Piece map · first 2,048 pieces", 10, secondary, false))
-                    val pieceMapView = PrismTorrentPieceMapView(this).apply {
-                        setPieceBitfield(pieceMap, dark)
-                    }
-                    card.addView(pieceMapView, LinearLayout.LayoutParams(-1, dp(58)).apply {
-                        topMargin = dp(4)
-                        bottomMargin = dp(4)
-                    })
-                }
-                val peerJson = info.progress.getString("torrent_peer_details").orEmpty()
-                val peerSummary = runCatching {
-                    val array = org.json.JSONArray(peerJson)
-                    (0 until minOf(array.length(), 4)).mapNotNull { index ->
-                        val peer = array.optJSONObject(index) ?: return@mapNotNull null
-                        val address = peer.optString("ip") + ":" + peer.optString("port")
-                        val downRate = peer.optString("download").toLongOrNull() ?: 0L
-                        val upRate = peer.optString("upload").toLongOrNull() ?: 0L
-                        val seederLabel = if (peer.optString("seeder").equals("true", true)) " · seeder" else ""
-                        val peerId = peer.optString("peerId").take(10)
-                        val choke = " · choke " + peer.optString("amChoking") + "/" + peer.optString("peerChoking")
-                        val peerMap = peer.optString("bitfield").take(12)
-                        address + " · " + peerId + seederLabel + choke + " ↓" + formatBytes(downRate) + "/s ↑" +
-                            formatBytes(upRate) + "/s" + if (peerMap.isNotBlank()) " · pieces $peerMap" else ""
-                    }
-                }.getOrDefault(emptyList())
-                if (peerSummary.isNotEmpty()) {
-                    card.addView(label("Peers · " + peerSummary.joinToString("  |  "), 10, secondary, false))
-                }
-            }
-            if (info?.state == WorkInfo.State.SUCCEEDED) {
-                val keep = CheckBox(this).apply {
-                    text = "Keep in list"
-                    textSize = 12f
-                    setTextColor(primary)
-                    isChecked = item.keepInList
-                    setOnCheckedChangeListener { _, checked ->
-                        val index = items.indexOfFirst { it.id == item.id }
-                        if (index >= 0) {
-                            items[index] = items[index].copy(keepInList = checked)
-                            saveItems()
-                            renderQueue(states)
-                        }
-                    }
-                }
-                card.addView(keep)
-            }
+            card.addView(label(status, 12, secondary, false).apply { setPadding(0, dp(5), 0, dp(5)) })
             if (info?.state == WorkInfo.State.RUNNING) {
-                val p = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                 val total = info.progress.getLong("total", 0L)
-                p.max = 100; p.progress = if (total > 0) (info.progress.getLong("downloaded", 0L) * 100L / total).toInt().coerceIn(0, 100) else 0
-                card.addView(p, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(6) })
+                val done = info.progress.getLong("downloaded", 0L)
+                bar.max = 100
+                bar.progress = if (total > 0L) (done * 100L / total).toInt().coerceIn(0, 100) else 0
+                card.addView(bar, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4); bottomMargin = dp(8) })
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            if (info?.state == WorkInfo.State.SUCCEEDED) {
-                val location = info.outputData.getString("location").orEmpty()
-                if (completedLocationExists(location)) {
-                    actions.addView(button("Open") { openCompletedDownload(location, item.name) },
-                        LinearLayout.LayoutParams(0, dp(42), 1f))
-                    actions.addView(button("Share") { shareCompletedDownload(location, item.name) },
-                        LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(6) })
-                } else {
-                    actions.addView(button("Download Again") { downloadAgain(item) },
-                        LinearLayout.LayoutParams(0, dp(42), 2f))
+            when (info?.state) {
+                WorkInfo.State.SUCCEEDED -> {
+                    val location = info.outputData.getString("location").orEmpty()
+                    if (completedLocationExists(location)) {
+                        actions.addView(button("Open") { openCompletedDownload(location, item.name) },
+                            LinearLayout.LayoutParams(0, dp(42), 1f))
+                        actions.addView(button("Share") { shareCompletedDownload(location, item.name) },
+                            LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
+                    } else {
+                        actions.addView(button("Download Again") { downloadAgain(item) },
+                            LinearLayout.LayoutParams(0, dp(42), 1f))
+                    }
                 }
-            } else if (info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED) {
-                actions.addView(button("Pause") { WorkManager.getInstance(this@JarvisPrismDownloadActivity).cancelUniqueWork(workName(item)) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-            } else {
-                actions.addView(button(if (info?.state == WorkInfo.State.FAILED) "Retry" else "Resume") { enqueue(item); refreshQueue() }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                WorkInfo.State.RUNNING, WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
+                    actions.addView(button("Pause") {
+                        WorkManager.getInstance(this@JarvisPrismDownloadActivity).cancelUniqueWork(workName(item))
+                        refreshQueue()
+                    }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                else -> actions.addView(button(if (info?.state == WorkInfo.State.FAILED) "Retry" else "Resume") {
+                    enqueue(item)
+                    refreshQueue()
+                }, LinearLayout.LayoutParams(0, dp(42), 1f))
             }
-            actions.addView(button("Remove") { removeItem(item) }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
-            card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            actions.addView(button("Remove") { removeItem(item) },
+                LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
+            card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
     }
