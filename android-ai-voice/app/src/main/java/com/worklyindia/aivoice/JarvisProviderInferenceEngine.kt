@@ -162,14 +162,14 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
             (0 until parts.length()).mapNotNull { index ->
                 parts.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }
-            }.joinToString("\\n")
+            }.joinToString("\n")
         }
         JarvisProviderProtocol.ANTHROPIC -> {
             val blocks = json.optJSONArray("content") ?: JSONArray()
             (0 until blocks.length()).mapNotNull { index ->
                 blocks.optJSONObject(index)?.takeIf { it.optString("type") == "text" }
                     ?.optString("text")?.takeIf { it.isNotBlank() }
-            }.joinToString("\\n")
+            }.joinToString("\n")
         }
         JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
             val content = json.optJSONArray("choices")?.optJSONObject(0)
@@ -178,7 +178,7 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 is String -> content
                 is JSONArray -> (0 until content.length()).mapNotNull { index ->
                     content.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }
-                }.joinToString("\\n")
+                }.joinToString("\n")
                 else -> ""
             }
         }
