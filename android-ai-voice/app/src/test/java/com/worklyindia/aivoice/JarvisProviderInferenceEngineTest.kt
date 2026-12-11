@@ -54,4 +54,40 @@ class JarvisProviderInferenceEngineTest {
             requiresLocalOnlyInference(JarvisAdvancedCorePolicy.TaskClass.CONVERSATION, false)
         )
     }
+
+    @Test fun openAiCompatibleParserReadsTextPartArrays() {
+        val json = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("finish_reason", "stop").put("message",
+                JSONObject().put("content", JSONArray()
+                    .put(JSONObject().put("type", "text").put("text", "First"))
+                    .put(JSONObject().put("type", "text").put("text", "Second"))
+                )
+            )
+        ))
+        assertEquals("First\\nSecond", extractJarvisProviderText(JarvisProviderProtocol.OPENAI_COMPATIBLE, json))
+    }
+
+    @Test fun openAiCompatibleEmptyToolCallResponseExplainsTheActualProblem() {
+        val json = JSONObject().put("choices", JSONArray().put(
+            JSONObject().put("finish_reason", "tool_calls").put("message",
+                JSONObject().put("content", JSONObject.NULL)
+                    .put("tool_calls", JSONArray().put(JSONObject().put("id", "call_1")))
+            )
+        ))
+        assertEquals("", extractJarvisProviderText(JarvisProviderProtocol.OPENAI_COMPATIBLE, json))
+        assertTrue(describeEmptyProviderResponse(JarvisProviderProtocol.OPENAI_COMPATIBLE, json)
+            .contains("tool calls without text"))
+    }
+
+    @Test fun geminiSafetyBlockIsNotReportedAsGenericEmptyResponse() {
+        val json = JSONObject().put("promptFeedback", JSONObject().put("blockReason", "SAFETY"))
+        assertTrue(describeEmptyProviderResponse(JarvisProviderProtocol.GEMINI, json)
+            .contains("prompt blocked (SAFETY)"))
+    }
+
+    @Test fun missingOpenAiChoicesProducesEndpointDiagnostic() {
+        val json = JSONObject().put("choices", JSONArray())
+        assertTrue(describeEmptyProviderResponse(JarvisProviderProtocol.OPENAI_COMPATIBLE, json)
+            .contains("no choices"))
+    }
 }
