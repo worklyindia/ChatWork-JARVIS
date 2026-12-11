@@ -1,9 +1,19 @@
 package com.worklyindia.aivoice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class JarvisProviderInferenceEngineTest {
+    @Test fun geminiModelPickerOnlyAcceptsGenerateContentModels() {
+        assertTrue(supportsGeminiGenerateContent(JSONObject().put("supportedGenerationMethods", JSONArray().put("generateContent").put("countTokens"))))
+        assertFalse(supportsGeminiGenerateContent(JSONObject().put("supportedGenerationMethods", JSONArray().put("embedContent"))))
+        assertFalse(supportsGeminiGenerateContent(JSONObject()))
+    }
+
     @Test fun codingPlannerOutputBudgetIsCappedWithoutExpandingSmallBudgets() {
         assertEquals(700, resolveCodingPlannerOutputBudget(1_600))
         assertEquals(480, resolveCodingPlannerOutputBudget(480))
