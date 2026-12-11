@@ -353,6 +353,48 @@ class TextToVoiceActivity : Activity() {
     private fun convert() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
+        if (cloudEntry != null) {
+            val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
+            val language = if (selectedModel == "mobiletts") {
+                languages.getValue("mobiletts").getOrNull(languageSpinner.selectedItemPosition)?.code
+            } else {
+                selectedModel?.let { key -> (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+                    .getOrNull(languageSpinner.selectedItemPosition)?.code }
+            } ?: JarvisSettingsStore.read(this).primaryLanguage
+            convertButton.isEnabled = false
+            convertButton.text = "Generating…"
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            modelStatus.visibility = View.VISIBLE
+            modelStatus.text = "Cloud voice · ${cloudEntry.provider.label} · connecting…"
+            executor.execute {
+                try {
+                    val requested = File(cacheDir, "cloud_voice_${System.currentTimeMillis()}.wav")
+                    val generated = JarvisCloudSpeechClient.synthesize(this, cloudEntry, text, language, requested)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            currentOutput = generated
+                            resultActions.visibility = View.VISIBLE
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Cloud voice ready · ${cloudEntry.provider.label} · ${generated.length() / 1024} KB"
+                            convertButton.text = "Convert To Voice"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Cloud TTS failed · ${error.message ?: error.javaClass.simpleName}"
+                            convertButton.text = "Convert To Voice"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
         val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
         if (model == "mobiletts") {
             val mobileLanguages = languages.getValue("mobiletts")
