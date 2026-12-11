@@ -8,6 +8,8 @@ class JarvisCodingAgentPolicyTest {
         assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Website ka kaam karo"))
         assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("App ka kaam fix karo"))
         assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Software ka kaam shuru karo"))
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Website bana do"))
+        assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("App ka kaam fix karo"))
         assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Please fix the Android app crash"))
         assertTrue(JarvisCodingAgentPolicy.isCodingTaskPrompt("Check and update the website"))
     }
