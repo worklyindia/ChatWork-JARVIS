@@ -170,18 +170,22 @@ class JarvisApiManagerActivity:Activity(){
    else -> JarvisApiStore.catalog.firstOrNull { it.id == providerId }
     ?.let { listOf(it.model) }.orEmpty()
   }
-  fun updateModelChoices(providerId:String,selectedModel:String){
-   val choices=modelChoices(providerId)
+  var activeModelChoices:List<String> = emptyList()
+  fun applyModelChoices(choices:List<String>,selectedModel:String){
+   activeModelChoices=choices
    val labels=choices+"Custom model ID…"
    modelPicker.adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,labels)
    val index=choices.indexOf(selectedModel)
    modelPicker.setSelection(if(index>=0)index else choices.size)
    model.setText(selectedModel)
   }
+  fun updateModelChoices(providerId:String,selectedModel:String){
+   applyModelChoices(modelChoices(providerId),selectedModel)
+  }
   modelPicker.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
-    val choices=modelChoices(providers.getOrNull(provider.selectedItemPosition)?.id.orEmpty())
+    val choices=activeModelChoices
     if(position in choices.indices) model.setText(choices[position])
     else if(position==choices.size && model.text.isNullOrBlank()) model.setText("")
    }
@@ -191,11 +195,45 @@ class JarvisApiManagerActivity:Activity(){
   val accountId=EditText(this).apply{hint="Enter Cloudflare Account ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD}
   val key=EditText(this).apply{hint=if(existingId==null)"API token / key" else "New API token (leave blank to keep saved token)";setSingleLine(true);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setTextColor(ink);setHintTextColor(muted)}
   val eye=Button(this).apply{text="Show API key";isAllCaps=false;setOnClickListener{val visible=key.inputType==(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD);key.inputType=if(visible)InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;text=if(visible)"Hide API key" else "Show API key";key.setSelection(key.text.length)}}
+  val refreshModels=Button(this).apply{text="↻  Refresh Models";isAllCaps=false}
+  refreshModels.setOnClickListener{
+   val p=providers.getOrNull(provider.selectedItemPosition) ?: return@setOnClickListener
+   val savedKey=key.text?.toString().orEmpty().trim().ifBlank {
+    JarvisApiStore.entries(this).firstOrNull{it.provider.id==p.id}?.apiKey.orEmpty()
+   }
+   val modelEndpoint=if(p.id=="cloudflare"){
+    val id=accountId.text?.toString().orEmpty().trim()
+    if(id.isBlank()){Toast.makeText(this,"Enter your Cloudflare Account ID first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    "https://api.cloudflare.com/client/v4/accounts/"+id+"/ai/v1/chat/completions"
+   } else endpoint.text.toString().trim().ifBlank{p.endpoint}
+   if(savedKey.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+   val typed=model.text?.toString().orEmpty()
+   refreshModels.isEnabled=false;refreshModels.text="Loading Models…"
+   Thread{
+    runCatching{JarvisApiStore.fetchModels(p.id,savedKey,modelEndpoint)}.onSuccess{models->
+     runOnUiThread{
+      if(!isFinishing){
+       applyModelChoices(models,typed)
+       refreshModels.text="↻  Refresh Models"
+       refreshModels.isEnabled=true
+       Toast.makeText(this,models.size.toString()+" models loaded.",Toast.LENGTH_SHORT).show()
+      }
+     }
+    }.onFailure{error->
+     runOnUiThread{
+      if(!isFinishing){
+       refreshModels.text="↻  Refresh Models";refreshModels.isEnabled=true
+       Toast.makeText(this,error.message?: "Could not load models. Use Custom Model ID.",Toast.LENGTH_LONG).show()
+      }
+     }
+    }
+   }.start()
+  }
   val localHint=TextView(this).apply{textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(6))}
   val localDownload=Button(this).apply{text="＋ Download Models";isAllCaps=false;visibility=View.GONE}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(provider)
   box.addView(TextView(this).apply{text="Select Model";setTextColor(ink);setPadding(0,dp(8),0,dp(2))})
-  box.addView(modelPicker);box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key);box.addView(eye)
+  box.addView(modelPicker);box.addView(refreshModels);box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key);box.addView(eye)
   box.addView(localHint);box.addView(localDownload)
   fun showMode(){
    val isLocal=provider.selectedItemPosition>=providers.size
