@@ -1326,7 +1326,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             val answer = if (JarvisSpeechText.isSuspiciouslyShortReply(prompt, initialAnswer)) {
                 statusOnUiThread("The AI reply looks incomplete. Retrying once…")
                 val retryPrompt = requestContextPrompt +
-                    "\n\nIMPORTANT RESPONSE CHECK: Your previous attempt returned only a one/two-character fragment. Answer the user's complete request in the required language and script. Return a complete, natural response; do not return a single letter or partial token."
+                    "\n\nIMPORTANT RESPONSE CHECK: Your previous attempt returned only a one/two-word stub or a partial fragment. Answer the user's complete request in the required language and script. Return a complete, natural response; do not return a single letter or partial token."
                 val retried = runCatching {
                     JarvisSettingsStore.generateReply(this, retryPrompt, JarvisSettingsStore.read(this)).trim()
                 }.getOrDefault("")
