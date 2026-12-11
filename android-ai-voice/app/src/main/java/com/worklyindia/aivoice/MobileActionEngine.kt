@@ -2167,8 +2167,6 @@ ${afterScreen.take(4500)}
                     .putExtra("open_test_ai_connection", true)
             "model_downloads", "ai_settings", "speech_models", "voice_models" ->
                 Intent(context, SpeechDownloadsActivity::class.java)
-            "prism_downloads", "download_manager", "prism_download_manager", "downloads" ->
-                Intent(context, JarvisPrismDownloadActivity::class.java)
             "add_memory", "save_memory" ->
                 Intent(context, AssistantToolsActivity::class.java)
                     .putExtra("open_add_memory", true)
