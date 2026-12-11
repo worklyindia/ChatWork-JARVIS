@@ -1154,7 +1154,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             iconPath.reset()
             if (running) {
                 iconPaint.style = android.graphics.Paint.Style.FILL
-                val half = dp(7) / 2f
+                val half = dp(7).toFloat()
                 canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, dp(1).toFloat(), dp(1).toFloat(), iconPaint)
             } else {
                 iconPaint.style = android.graphics.Paint.Style.STROKE
