@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PrismVideoDownloadPolicyTest {
+    @Test fun removesCopyPasteWhitespaceFromSocialVideoUrls() {
+        assertEquals(
+            "https://www.instagram.com/reel/DgxKpbOhniy/?hvrq=MTlseWx5ZzI0ZmM1OA==",
+            PrismDownloadPolicy.normalizeVideoUrl("  https://www.instagram.com/reel /DgxKpbOhniy/?hvrq=MTlseWx5ZzI0ZmM1OA==  ")
+        )
+        assertEquals(
+            "https://youtu.be/mAeuytWrcEk?si=XrSY7qpk_9rBV93K",
+            PrismDownloadPolicy.normalizeVideoUrl("https://youtu.be/mAeuytWrcEk?si= XrSY7qpk_9rBV93K")
+        )
+    }
+
     @Test fun mapsQualityChoicesToBoundedYtDlpFormatSelectors() {
         assertEquals("bestvideo*+bestaudio/best", PrismVideoDownloadPolicy.formatSelector("best"))
         assertEquals("bv*[height<=4320]+ba/b[height<=4320]", PrismVideoDownloadPolicy.formatSelector("4320p"))
