@@ -158,6 +158,48 @@ class JarvisAgentLoopCancellationTest {
         assertEquals(listOf(0, 1, 2, 3), observedEvidence)
     }
 
+
+    @Test
+    fun duplicateActionFeedbackIncludesExactActionAndAllowsDifferentRecoveryStep() {
+        val duplicate = action()
+        val recovery = duplicate.copy(
+            input = "Inspect current YouTube state",
+            idempotencyKey = "inspect-youtube-state"
+        )
+        var plannerCalls = 0
+        val observedEvidence = mutableListOf<String>()
+        val executor = Executor()
+        val loop = JarvisAgentLoop(
+            registry(),
+            object : JarvisActionPlanner {
+                override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                    plannerCalls++
+                    observedEvidence.addAll(completedEvidence)
+                    return when (plannerCalls) {
+                        1 -> duplicate
+                        2 -> duplicate
+                        3 -> recovery
+                        else -> null
+                    }
+                }
+            },
+            executor,
+            object : JarvisConfirmationGate { override fun isConfirmed(action: JarvisPlannedAction) = false },
+            maxActions = 4
+        )
+
+        val report = loop.run("Open YouTube and verify it")
+
+        assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
+        assertEquals(2, executor.executions)
+        assertEquals(2, executor.verifications)
+        assertTrue(observedEvidence.any {
+            it.contains("duplicate-action-blocked:") &&
+                it.contains("idempotencyKey=open-youtube-1") &&
+                it.contains("input=Open YouTube")
+        })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun deadlineCannotExceedOneHour() {
         JarvisAgentLoop(
