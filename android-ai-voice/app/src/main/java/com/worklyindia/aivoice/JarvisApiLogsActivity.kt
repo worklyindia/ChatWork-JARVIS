@@ -2,43 +2,32 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.app.Dialog
-import android.content.Intent
-import android.graphics.Paint
-import android.graphics.pdf.PdfDocument
-import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.content.res.ColorStateList
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** Workly India Developer API Logs-inspired viewer for ChatWork's local provider request history. */
 class JarvisApiLogsActivity : Activity() {
-    private enum class Period(val label: String, val days: Int) { TODAY("Today", 0), SEVEN("7 Day", 6), THIRTY("30 Day", 29) }
-    private var period = Period.TODAY
     private var rows = emptyList<JarvisApiLogStore.Log>()
     private var total = 0
     private var loading = false
     private var offset = 0
     private lateinit var list: LinearLayout
     private lateinit var countLabel: TextView
-    private lateinit var usageLabel: TextView
-    private lateinit var loadMoreButton: Button
-    private lateinit var tabs: LinearLayout
-    private val pageSize = 30
+    private lateinit var subtitleLabel: TextView
+    private val pageSize = 3
     private val dark get() = ChatWorkTheme.isDark(this)
     private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
     private val surface get() = if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
@@ -46,8 +35,8 @@ class JarvisApiLogsActivity : Activity() {
     private val muted get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
     private val line get() = if (dark) 0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt()
     private val accent = 0xFFE4572E.toInt()
-    private val dateFormat = SimpleDateFormat("d MMM yyyy", Locale("en", "IN"))
-    private val timeFormat = SimpleDateFormat("h:mm:ss a", Locale("en", "IN"))
+    private fun dateFormat(value: Long = System.currentTimeMillis()) = java.text.SimpleDateFormat("d MMM yyyy", Locale("en", "IN")).format(Date(value))
+    private fun timeFormat(value: Long) = java.text.SimpleDateFormat("h:mm:ss a", Locale("en", "IN")).format(Date(value))
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun since(): Long {
@@ -56,7 +45,6 @@ class JarvisApiLogsActivity : Activity() {
         calendar.set(java.util.Calendar.MINUTE, 0)
         calendar.set(java.util.Calendar.SECOND, 0)
         calendar.set(java.util.Calendar.MILLISECOND, 0)
-        calendar.add(java.util.Calendar.DAY_OF_YEAR, -period.days)
         return calendar.timeInMillis
     }
 
@@ -102,13 +90,8 @@ class JarvisApiLogsActivity : Activity() {
         header.addView(outlinedButton("‹") { finish() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         header.addView(text("API Logs", 20f, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(outlinedButton("↓") { exportPdf() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(7) })
         header.addView(outlinedButton("↻") { refresh() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
-        root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
-
-        tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        root.addView(tabs, LinearLayout.LayoutParams(-1, dp(49)))
         root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
 
         val scroll = ScrollView(this).apply {
@@ -123,35 +106,24 @@ class JarvisApiLogsActivity : Activity() {
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val usage = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(surface, line, 10)
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(18), dp(2), dp(13))
         }
-        usage.addView(text("Usage", 12f, ink, true), LinearLayout.LayoutParams(0, -2, 1f))
-        usageLabel = text("0 API calls recorded · stored on this phone", 11f, muted)
-        usage.addView(usageLabel)
-        content.addView(usage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-
-        val countRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), dp(17), dp(2), dp(13))
+        section.addView(text("ChatWork API Logs · Today", 17f, ink, true))
+        subtitleLabel = text("Generated ${dateFormat()} · Loading requests…", 11f, muted).apply {
+            setPadding(0, dp(6), 0, 0)
         }
-        countLabel = text("Loading requests…", 13f, muted, true)
-        countRow.addView(countLabel, LinearLayout.LayoutParams(0, -2, 1f))
-        countRow.addView(text("●", 12f, accent))
-        content.addView(countRow)
+        section.addView(subtitleLabel)
+        countLabel = text("Loading requests…", 12f, muted, true).apply {
+            setPadding(0, dp(10), 0, 0)
+        }
+        section.addView(countLabel)
+        content.addView(section)
         content.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(list)
-        loadMoreButton = Button(this).apply {
-            text = "Load more"
-            isAllCaps = false
-            setOnClickListener { loadMore() }
-        }
-        content.addView(loadMoreButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         setContentView(root)
-        renderTabs()
     }
 
     private fun rounded(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
@@ -160,27 +132,7 @@ class JarvisApiLogsActivity : Activity() {
         cornerRadius = dp(radius).toFloat()
     }
 
-    private fun renderTabs() {
-        tabs.removeAllViews()
-        Period.values().forEach { item ->
-            val selected = item == period
-            val tab = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setOnClickListener { if (period != item) { period = item; refresh() } }
-            }
-            tab.addView(text(item.label, 14f, if (selected) accent else muted, true).apply {
-                gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(-1, 0, 1f))
-            tab.addView(View(this).apply {
-                setBackgroundColor(if (selected) accent else bg)
-            }, LinearLayout.LayoutParams(-1, dp(2)))
-            tabs.addView(tab, LinearLayout.LayoutParams(0, -1, 1f))
-        }
-    }
-
     private fun refresh() {
-        period = period
         offset = 0
         rows = emptyList()
         total = 0
@@ -188,7 +140,6 @@ class JarvisApiLogsActivity : Activity() {
         renderTabs()
         list.removeAllViews()
         countLabel.text = "Loading requests…"
-        loadMoreButton.visibility = View.GONE
         Thread({
             val count = JarvisApiLogStore.count(this, since())
             val data = JarvisApiLogStore.recent(this, since(), pageSize, 0)
@@ -203,34 +154,17 @@ class JarvisApiLogsActivity : Activity() {
         }, "ChatWork-api-logs").start()
     }
 
-    private fun loadMore() {
-        if (loading || offset >= total) return
-        loading = true
-        loadMoreButton.isEnabled = false
-        loadMoreButton.text = "Loading…"
-        Thread({
-            val data = JarvisApiLogStore.recent(this, since(), pageSize, offset)
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
-                rows = rows + data
-                offset += data.size
-                loading = false
-                renderRows()
-            }
-        }, "ChatWork-api-logs-more").start()
-    }
-
     private fun renderRows() {
         list.removeAllViews()
-        countLabel.text = "$total " + if (total == 1) "request" else "requests"
-        usageLabel.text = "$total API calls recorded · stored on this phone"
+        countLabel.text = "$total latest " + if (total == 1) "request" else "requests"
+        subtitleLabel.text = "Generated ${dateFormat()} · $total ${if (total == 1) "request" else "requests"} stored locally"
         if (rows.isEmpty()) {
             val empty = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(20), dp(55), dp(20), dp(55))
                 addView(text("◷", 34f, muted))
-                addView(text("No API requests in this period", 15f, ink, true).apply { setPadding(0, dp(12), 0, 0) })
+                addView(text("No API requests today", 15f, ink, true).apply { setPadding(0, dp(12), 0, 0) })
                 addView(text("Requests made through saved AI APIs will appear here.", 12f, muted).apply { setPadding(0, dp(6), 0, 0) })
             }
             list.addView(empty)
@@ -262,15 +196,12 @@ class JarvisApiLogsActivity : Activity() {
                 item.addView(top)
                 item.addView(text(log.provider + " · " + log.model, 11f, muted).apply { setPadding(0, dp(7), 0, 0) })
                 if (!log.errorMessage.isNullOrBlank()) item.addView(text(log.errorMessage, 11f, 0xFFE05252.toInt()).apply { setPadding(0, dp(6), 0, 0); maxLines = 3 })
-                item.addView(text(dateFormat.format(Date(log.createdAt)) + " · " + timeFormat.format(Date(log.createdAt)) + "     ◷ " + log.responseTimeMs + " ms",
+                item.addView(text(dateFormat(log.createdAt) + " · " + timeFormat(log.createdAt) + "     ◷ " + log.responseTimeMs + " ms",
                     10f, muted).apply { setPadding(0, dp(8), 0, 0) })
                 list.addView(item)
                 list.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
             }
         }
-        loadMoreButton.visibility = if (offset < total) View.VISIBLE else View.GONE
-        loadMoreButton.isEnabled = true
-        loadMoreButton.text = "Load more"
     }
 
     private fun statusColor(status: Int): Int = when {
@@ -385,71 +316,4 @@ class JarvisApiLogsActivity : Activity() {
         clipboard.setPrimaryClip(ClipData.newPlainText("ChatWork API log", value))
     }
 
-    private fun exportPdf() {
-        val data = JarvisApiLogStore.all(this, since())
-        if (data.isEmpty()) {
-            Toast.makeText(this, "No API logs to export for this period.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/pdf"
-            putExtra(Intent.EXTRA_TITLE, "ChatWork-API-Logs-${period.label.replace(" ", "-")}.pdf")
-        }
-        pendingPdf = data
-        startActivityForResult(intent, REQUEST_EXPORT_PDF)
-    }
-
-    @Deprecated("Uses the system document picker to save the generated PDF.")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_EXPORT_PDF || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        val logs = pendingPdf
-        Thread({
-            val result = runCatching { writePdf(uri, logs) }
-            runOnUiThread {
-                result.onSuccess { Toast.makeText(this, "API Logs PDF saved.", Toast.LENGTH_SHORT).show() }
-                    .onFailure { Toast.makeText(this, "Couldn't export API logs: ${it.message ?: "unknown error"}", Toast.LENGTH_LONG).show() }
-            }
-        }, "ChatWork-api-logs-pdf").start()
-    }
-
-    private var pendingPdf: List<JarvisApiLogStore.Log> = emptyList()
-
-    private fun writePdf(uri: Uri, logs: List<JarvisApiLogStore.Log>) {
-        val document = PdfDocument()
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f; typeface = Typeface.DEFAULT_BOLD; color = android.graphics.Color.BLACK }
-        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = android.graphics.Color.DKGRAY }
-        val pageWidth = 595
-        val pageHeight = 842
-        val pageSize = 22
-        logs.chunked(pageSize).forEachIndexed { index, group ->
-            val page = document.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, index + 1).create())
-            val canvas = page.canvas
-            canvas.drawText("ChatWork · API Logs · ${period.label}", 32f, 42f, titlePaint)
-            canvas.drawText("Generated ${dateFormat.format(Date())} · ${logs.size} requests · stored locally", 32f, 60f, bodyPaint)
-            var y = 88f
-            group.forEach { log ->
-                val status = if (log.statusCode < 0) "ERR" else log.statusCode.toString()
-                canvas.drawText("${log.provider} · ${log.model.take(42)} · ${log.method} · $status", 32f, y, bodyPaint)
-                y += 14f
-                canvas.drawText(log.endpoint.take(92), 42f, y, bodyPaint)
-                y += 13f
-                canvas.drawText("${dateFormat.format(Date(log.createdAt))} ${timeFormat.format(Date(log.createdAt))} · ${log.responseTimeMs} ms", 42f, y, bodyPaint)
-                y += 13f
-                if (!log.errorMessage.isNullOrBlank()) {
-                    canvas.drawText(("Error: " + log.errorMessage).take(96), 42f, y, bodyPaint)
-                    y += 13f
-                }
-                y += 7f
-            }
-            document.finishPage(page)
-        }
-        contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
-            ?: error("Could not open the selected PDF destination.")
-        document.close()
-    }
-
-    companion object { private const val REQUEST_EXPORT_PDF = 7314 }
 }
