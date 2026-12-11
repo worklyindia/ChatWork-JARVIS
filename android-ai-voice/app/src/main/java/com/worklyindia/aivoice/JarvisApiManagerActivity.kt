@@ -164,6 +164,7 @@ class JarvisApiManagerActivity:Activity(){
    "vercel" -> listOf("openai/gpt-4o-mini","anthropic/claude-sonnet-4","google/gemini-2.5-flash")
    // The custom-compatible endpoint has no provider-owned catalogue. Keep its
    // configured default visible and let users enter any compatible model ID.
+   "huggingface" -> listOf("deepseek-ai/DeepSeek-V4.1-Flash","meta-llama/Llama-3.3-70B-Instruct")
    "custom" -> listOf("model-name")
    // Keep every catalog provider selectable even if a future provider is added
    // before curated suggestions are available.
