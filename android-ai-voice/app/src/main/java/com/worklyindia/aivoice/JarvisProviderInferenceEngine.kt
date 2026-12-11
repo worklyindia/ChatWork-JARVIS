@@ -63,7 +63,7 @@ internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: J
         (0 until parts.length()).mapNotNull { index ->
             val part = parts.optJSONObject(index) ?: return@mapNotNull null
             part.optString("text").takeIf { it.isNotBlank() }
-        }.joinToString("\\n")
+        }.joinToString("\n")
     }
     JarvisProviderProtocol.ANTHROPIC -> {
         val blocks = json.optJSONArray("content") ?: JSONArray()
@@ -71,7 +71,7 @@ internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: J
             val block = blocks.optJSONObject(index) ?: return@mapNotNull null
             if (block.optString("type") != "text") null
             else block.optString("text").takeIf { it.isNotBlank() }
-        }.joinToString("\\n")
+        }.joinToString("\n")
     }
     JarvisProviderProtocol.OPENAI_COMPATIBLE -> {
         val choice = json.optJSONArray("choices")?.optJSONObject(0) ?: return ""
@@ -84,7 +84,7 @@ internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: J
                     is String -> part.takeIf { it.isNotBlank() }
                     else -> null
                 }
-            }.joinToString("\\n")
+            }.joinToString("\n")
             else -> ""
         }
     }
