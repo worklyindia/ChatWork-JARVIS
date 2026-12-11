@@ -383,13 +383,13 @@ object JarvisApiStore {
      if(hasMore && cursor.isBlank()) hasMore=false
     }
     "cohere" -> {
+     cursor=json.optString("next_page_token").orEmpty()
+     hasMore=cursor.isNotBlank()
+    }
     "qwen" -> {
      val total=json.optJSONObject("output")?.optInt("total",0) ?: 0
      page++
      hasMore=(page-1)*100<total
-    }
-     cursor=json.optString("next_page_token").orEmpty()
-     hasMore=cursor.isNotBlank()
     }
     "cloudflare" -> {
      page++
