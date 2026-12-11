@@ -21,7 +21,14 @@ internal object JarvisRealtimeSttClient {
     private const val RATE = 16000
     private const val FRAME_SAMPLES = 1600
 
-    fun transcribe(context: Context, entry: JarvisMediaApiStore.Entry, language: String, onPartial: (String) -> Unit): String {
+    fun transcribe(
+        context: Context,
+        entry: JarvisMediaApiStore.Entry,
+        language: String,
+        shouldContinue: () -> Boolean = { true },
+        onRecorderReady: (AudioRecord?) -> Unit = {},
+        onPartial: (String) -> Unit
+    ): String {
         require(entry.provider.id == "sarvam-stt") { "Realtime captions require Sarvam Saaras selected in JARVIS Setup." }
         val lang = when (language) { "hi" -> "hi-IN"; "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "auto" }
         val url = entry.endpoint.trimEnd('/') + "/speech-to-text-realtime/ws?model=saaras%3Av4&language_code=" +
@@ -63,9 +70,11 @@ internal object JarvisRealtimeSttClient {
             check(opened.await(20, TimeUnit.SECONDS)) { "Timed out connecting to Sarvam realtime STT." }
             failure.get()?.let { throw it }
             recorder.startRecording()
+            onRecorderReady(recorder)
             val start = android.os.SystemClock.elapsedRealtime()
-            while (completed.count > 0L && !Thread.currentThread().isInterrupted) {
+            while (completed.count > 0L && shouldContinue() && !Thread.currentThread().isInterrupted) {
                 val count = recorder.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
+                if (!shouldContinue()) break
                 check(count >= 0) { "Microphone read failed: " + count }
                 if (count == 0) continue
                 val pcm = ByteArray(count * 2)
@@ -79,6 +88,7 @@ internal object JarvisRealtimeSttClient {
             failure.get()?.let { throw it }
             return transcript.get().also { check(it.isNotBlank()) { "No speech was detected. Please try again." } }
         } finally {
+            onRecorderReady(null)
             runCatching { recorder.stop() }; recorder.release()
             socket.close(1000, "utterance complete")
             client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll()
