@@ -228,6 +228,7 @@ object JarvisApiStore {
    } else {
     prefs(c).edit().remove("cooldown_daily_"+entry.provider.id).apply()
    }
+   val attemptStartedAt = android.os.SystemClock.elapsedRealtime()
    try {
     val result = inferenceEngine.generate(
      entry,
@@ -239,10 +240,23 @@ object JarvisApiStore {
       readTimeoutMs = readTimeoutMs
      )
     )
+    JarvisApiLogStore.record(
+     c, entry, 200,
+     android.os.SystemClock.elapsedRealtime() - attemptStartedAt,
+     responseSizeBytes = result.text.toByteArray(Charsets.UTF_8).size.toLong()
+    )
     rememberLatency(c,entry.provider.id,result.elapsedMs)
     rememberLastUsed(c, entry.provider.id, entry.model)
     return result.text
    }catch(error:Exception){
+    val failureText = error.message.orEmpty()
+    val httpStatus = (error as? JarvisProviderHttpException)?.statusCode
+     ?: if (failureText.contains("returned", true) || failureText.contains("no usable", true) || failureText.contains("refused", true)) 200 else -1
+    JarvisApiLogStore.record(
+     c, entry, httpStatus,
+     android.os.SystemClock.elapsedRealtime() - attemptStartedAt,
+     errorMessage = failureText
+    )
     val detail=error.message.orEmpty()
     val lower=detail.lowercase(java.util.Locale.ROOT)
     val cooldownMs=when {
