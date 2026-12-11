@@ -78,6 +78,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("1. AI APIs"))
   c.addView(hint("Add multiple cloud AI platforms and arrange their fallback priority. Or choose an on-device local AI model (Qwen or Gemma 4 E2B) in AI API Manager after downloading it on this phone. No API key or Cloudflare is needed; run Test Model before relying on experimental models."))
   c.addView(button("Manage AI APIs & Local Model"){startActivity(Intent(this,JarvisApiManagerActivity::class.java))},match())
+  c.addView(button("Manage STT · TTS · AI Avatar APIs"){startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java))},match())
   c.addView(hint("API keys are encrypted on this device. Existing Groq or Gemini credentials are migrated into the new API list automatically."))
   c.addView(section("2. AI Converter Language"))
   c.addView(hint("Choose the language JARVIS AI uses to understand, compose its own replies, and speak voice responses. This does not control the letters used when typing into apps."))
