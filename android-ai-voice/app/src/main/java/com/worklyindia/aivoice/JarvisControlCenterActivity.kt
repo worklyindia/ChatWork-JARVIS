@@ -72,7 +72,6 @@ class JarvisControlCenterActivity : Activity() {
         card("10 · Personal Digital Twin", "Personal learning ${if (personalLearning) "enabled" else "disabled"}", "Learns coarse usage patterns and explicit preferences; raw transcripts, contacts and passwords are not stored by this learning module.", "Personal learning controls", AssistantToolsActivity::class.java)
         card("11 · Background Supervisor", if (supervisor) "Supervisor enabled" else "Supervisor disabled", "A periodic worker can pause stale task journals and notify you; Android battery policies may delay background work.", "Background task controls", AssistantToolsActivity::class.java)
         card("12 · Research & Knowledge Agent", "${providers.size} AI provider(s) configured · local document retrieval available", "Freshness requests use the research route when available. Verify citations and current source access for each research task.", "Research and AI setup", JarvisApiManagerActivity::class.java)
-        card("13 · Download Manager", "Prism-inspired downloads inside ChatWork", "Manage HTTP/FTP, supported HLS/DASH, torrent, video/audio, batch links, scheduled jobs, history and links shared from other apps.", "Open Download Manager", JarvisPrismDownloadActivity::class.java)
 
         root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Home Assistant settings"
