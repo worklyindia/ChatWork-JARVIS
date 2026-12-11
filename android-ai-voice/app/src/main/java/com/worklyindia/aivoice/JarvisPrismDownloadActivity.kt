@@ -1254,9 +1254,7 @@ class JarvisPrismDownloadActivity : Activity() {
             return
         }
         items.forEach { item ->
-            val info = states[item.id] ?: runCatching {
-                WorkManager.getInstance(this).getWorkInfosForUniqueWork(workName(item)).get(2, TimeUnit.SECONDS).firstOrNull()
-            }.getOrNull()
+            val info = states[item.id]
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
