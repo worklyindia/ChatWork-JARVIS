@@ -78,6 +78,10 @@ class JarvisLinuxCommandRunner(context: Context) {
         check(Build.VERSION.SDK_INT >= 28) {
             "Embedded Linux requires Android 9 or later. ChatWork itself still supports Android 8.0."
         }
+        // Some PRoot builds retain a legacy bind target at files/cache; create it before launch.
+        check(File(app.filesDir, "cache").mkdirs() || File(app.filesDir, "cache").isDirectory) {
+            "Cannot create PRoot compatibility cache directory."
+        }
         val prefix = host.prefixDir
         listOf("tmp", "etc/pr", "var/lib/pr/installed-rootfs", "var/lib/pr/containers", "var/lib/pr/dlcache", "bin")
             .forEach { File(prefix, it).apply { check(mkdirs() || isDirectory) { "Cannot create Linux runtime directory: " + path } } }
