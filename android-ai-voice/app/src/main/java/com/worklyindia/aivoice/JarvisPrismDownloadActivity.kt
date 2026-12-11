@@ -387,8 +387,9 @@ class JarvisPrismDownloadActivity : Activity() {
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(list)
         setContentView(root)
+        prefs.edit().putBoolean("clipboard_monitor_foreground", false).apply()
+        WorkManager.getInstance(this).cancelUniqueWork("chatwork_prism_completed_cleanup")
         consumeSharedLink(intent)
-        scheduleCleanupWorker()
         loadItems()
         refreshCategoryFilter()
         renderQueue()
