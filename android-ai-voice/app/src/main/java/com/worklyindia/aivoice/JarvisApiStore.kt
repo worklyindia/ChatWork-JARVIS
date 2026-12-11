@@ -15,6 +15,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Safe JSON scalar reader: JSONObject.NULL must never become the misleading text "null". */
+internal fun jsonScalarString(json: JSONObject?, key: String): String {
+ val value=json?.opt(key) ?: return ""
+ return if(value==JSONObject.NULL) "" else value.toString().trim()
+}
+
 /** Gemini's catalogue includes non-chat models; JARVIS only lists models supporting generateContent. */
 internal fun supportsGeminiGenerateContent(item: JSONObject): Boolean {
  val methods=item.optJSONArray("supportedGenerationMethods") ?: return false
@@ -422,8 +428,11 @@ object JarvisApiStore {
      val isGroq=providerId=="groq"
      val messages=JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
      JSONObject().put("model",model.trim()).put("messages",messages)
-      .put(if(isGroq)"max_completion_tokens" else "max_tokens",24)
-      .apply { if(isGroq) put("include_reasoning",false) }
+      .put(if(isGroq)"max_completion_tokens" else "max_tokens",if(isGroq)256 else 24)
+      .apply {
+       if(isGroq) put("include_reasoning",false)
+       if(isGroq && model.startsWith("openai/gpt-oss-",true)) put("reasoning_effort","low")
+      }
     }
    }
    if(p.format=="anthropic"){h.setRequestProperty("x-api-key",apiKey.trim());h.setRequestProperty("anthropic-version","2023-06-01")} else if(p.format!="gemini") h.setRequestProperty("Authorization","Bearer "+apiKey.trim())
@@ -431,9 +440,11 @@ object JarvisApiStore {
    val code=h.responseCode
    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
    val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
-   val cloudflareError = json.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()
-val cloudflareCode = json.optJSONArray("errors")?.optJSONObject(0)?.optString("code").orEmpty()
-val providerError = json.optJSONObject("error")?.optString("message").orEmpty().ifBlank { json.optString("message").orEmpty() }
+   val cloudflareObject=json.optJSONArray("errors")?.optJSONObject(0)
+   val cloudflareError=jsonScalarString(cloudflareObject,"message")
+   val cloudflareCode=jsonScalarString(cloudflareObject,"code")
+   val providerError=jsonScalarString(json.optJSONObject("error"),"message")
+    .ifBlank { jsonScalarString(json,"message") }
 val detail = if(providerId=="cloudflare") {
     cloudflareError.ifBlank { providerError }.ifBlank { "Cloudflare rejected the request." } +
      (if(cloudflareCode.isNotBlank()) " (Cloudflare code $cloudflareCode)" else "")
