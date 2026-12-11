@@ -135,7 +135,7 @@ class SocialDownloadActivity : Activity() {
         connection.setRequestProperty("Range", "bytes=0-65535")
         try {
             val code = connection.responseCode
-            if (code !in 200..299) error("Link returned HTTP " + code + ". Check that it is public and accessible.")
+            // Social platforms frequently block generic WebView-like inspection requests.\n            // Keep recognized platform URLs eligible for yt-dlp resolution; the extractor\n            // will report access/login/availability errors when the user starts the job.\n            if (code !in 200..299 && platform == null) error("Link returned HTTP " + code + ". Check that it is public and accessible.")
             val mime = connection.contentType.orEmpty().substringBefore(';').lowercase(Locale.ROOT)
             val path = URL(connection.url.toString()).path
             val ext = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -149,7 +149,7 @@ class SocialDownloadActivity : Activity() {
             }
             var pageTitle: String? = null
             if (mime.contains("html") || platform != null) {
-                val bytes = runCatching { connection.inputStream.use { it.readNBytes(65536) } }.getOrDefault(byteArrayOf())
+                val bytes = if (code in 200..299) runCatching { connection.inputStream.use { it.readNBytes(65536) } }.getOrDefault(byteArrayOf()) else byteArrayOf()
                 val html = String(bytes, Charsets.UTF_8)
                 pageTitle = Regex("(?is)<meta[^>]+property=[\\\"']og:title[\\\"'][^>]+content=[\\\"']([^\\\"']+)").find(html)?.groupValues?.get(1)
                     ?: Regex("(?is)<title[^>]*>(.*?)</title>").find(html)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")
