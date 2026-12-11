@@ -932,6 +932,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                     lastProgressAt = SystemClock.elapsedRealtime()
                 }
                 val now = SystemClock.elapsedRealtime()
+                if (info != null && info.state.isFinished) {
+                    val report = info.outputData.getString(JarvisDeveloperCodingWorker.KEY_REPORT)
+                        ?: prefs.getString(JarvisDeveloperCodingWorker.KEY_RESULT, null)
+                    return report ?: "Developer Agent stopped without a final report. Saved progress is preserved; task is not marked complete."
+                }
                 val queuedWithoutStart = info?.state == androidx.work.WorkInfo.State.ENQUEUED ||
                     info?.state == androidx.work.WorkInfo.State.BLOCKED
                 if (!workerStarted && queuedWithoutStart && now - taskStartedAt > 180_000L) {
@@ -948,11 +953,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                     prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
                     workManager.cancelWorkById(requestWork.id)
                     return "Developer Agent timeout: task 30 minutes ki limit tak pahunch gaya. Saved progress preserve hai; task incomplete hai."
-                }
-                if (info != null && info.state.isFinished) {
-                    val report = info.outputData.getString(JarvisDeveloperCodingWorker.KEY_REPORT)
-                        ?: prefs.getString(JarvisDeveloperCodingWorker.KEY_RESULT, null)
-                    return report ?: "Developer Agent stopped without a final report. Saved progress is preserved; task is not marked complete."
                 }
                 if (Thread.currentThread().isInterrupted) {
                     prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
