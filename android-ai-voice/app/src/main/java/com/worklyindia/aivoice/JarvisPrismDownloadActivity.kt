@@ -1612,10 +1612,14 @@ class JarvisPrismDownloadActivity : Activity() {
         maxLines = 6; ellipsize = null; includeFontPadding = true; setLineSpacing(dp(2).toFloat(), 1f)
     }
     private fun button(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(56)
+        this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(52)
         minLines = 1; maxLines = 3; setSingleLine(false); includeFontPadding = true
-        gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(12), dp(14), dp(12))
+        gravity = android.view.Gravity.CENTER; setPadding(dp(14), dp(10), dp(14), dp(10))
         setHorizontallyScrolling(false); ellipsize = null
+        backgroundTintList = android.content.res.ColorStateList.valueOf(
+            if (dark) 0xFF3978D4.toInt() else 0xFF1769C2.toInt()
+        )
+        setTextColor(android.graphics.Color.WHITE)
         setOnClickListener { action() }
     }
     private fun buttonParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(2) }
