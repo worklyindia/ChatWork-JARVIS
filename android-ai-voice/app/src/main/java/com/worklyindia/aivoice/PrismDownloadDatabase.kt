@@ -76,9 +76,6 @@ internal class PrismDownloadDatabase(context: Context) :
         } else if (oldVersion < 8) {
             db.execSQL("ALTER TABLE download_completions ADD COLUMN location TEXT NOT NULL DEFAULT ''")
         }
-        if (oldVersion < 9) {
-            db.execSQL("CREATE TABLE download_history (id TEXT PRIMARY KEY NOT NULL, url TEXT NOT NULL, name TEXT NOT NULL, download_type TEXT NOT NULL DEFAULT 'file', completed_at INTEGER NOT NULL, location TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0)")
-        }
         if (oldVersion < 10) {
             db.execSQL("DROP TABLE IF EXISTS download_history")
         }
@@ -125,9 +122,6 @@ internal class PrismDownloadDatabase(context: Context) :
     }
 
     fun markCompleted(id: String, completedAtMillis: Long, location: String, bytes: Long = 0L) {
-        val row = readableDatabase.query("downloads", arrayOf("url", "name", "download_type"), "id = ?", arrayOf(id), null, null, null).use { cursor ->
-            if (cursor.moveToFirst()) Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2)) else Triple("", id, "file")
-        }
         val values = ContentValues().apply {
             put("id", id)
             put("completed_at", completedAtMillis.coerceAtLeast(1L))
