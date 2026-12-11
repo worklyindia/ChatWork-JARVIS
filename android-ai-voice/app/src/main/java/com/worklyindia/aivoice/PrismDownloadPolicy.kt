@@ -153,7 +153,11 @@ internal object PrismDownloadPolicy {
             return !uri.host.isNullOrBlank() && uri.path.orEmpty().endsWith(".torrent", true)
         }
         if (!uri.scheme.equals("magnet", true)) return false
-        return uri.rawQuery.orEmpty().split('&').any {
+        // Magnet URIs are opaque to java.net.URI; read their query from the raw scheme-specific part.
+        val schemeSpecific = uri.rawSchemeSpecificPart.orEmpty()
+        if (!schemeSpecific.startsWith("?") || schemeSpecific.contains('#')) return false
+        val query = schemeSpecific.substringAfter('?', "")
+        return query.split('&').any {
             if (!it.substringBefore('=').equals("xt", true)) return@any false
             val exactTopic = it.substringAfter('=', "").lowercase()
             when {
