@@ -63,7 +63,9 @@ object JarvisApiLogStore {
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     }
 
-    private fun database(context: Context) = Db(context).writableDatabase
+    @Volatile private var helper: Db? = null
+    @Synchronized private fun database(context: Context): SQLiteDatabase =
+        (helper ?: Db(context).also { helper = it }).writableDatabase
 
     fun record(
         context: Context,
