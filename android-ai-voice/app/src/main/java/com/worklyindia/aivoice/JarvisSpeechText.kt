@@ -84,22 +84,34 @@ $history
     }
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
-        var text = value
-        // Keep the readable label of Markdown links; never speak their URL or syntax.
-        text = text.replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
-        text = text.replace(Regex("""(?m)^\s{0,3}#{1,6}\s*"""), "")
-        text = text.replace(Regex("""(?m)^\s*(?:[-*+]\s+|>\s?|\d+[.)]\s+)"""), "")
-        text = text.replace(Regex("""(?m)^\s*[-_=]{3,}\s*$"""), " ")
-        text = text.replace(Regex("""https?://\S+""", RegexOption.IGNORE_CASE), " ")
+        // Keep Markdown link labels but discard their destinations.
+        var text = value.replace(Regex("""\\[([^\\]]+)]\\([^)]+\\)"""), "$1")
+        text = text.replace(Regex("""https?://\\S+""", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("""(?m)^\\s{0,3}#{1,6}\\s*"""), "")
+        text = text.replace(Regex("""(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"""), "")
+        text = text.replace(Regex("""(?m)^\\s*[-_=]{3,}\\s*$"""), " ")
         text = text.replace(Regex("""<[^>]+>"""), " ")
-        // Keep the words inside brackets, but remove punctuation used only for formatting.
-        text = text.replace(Regex("""[\[\](){}<>]"""), " ")
-        text = text.replace(Regex("""[*_#\x60~|\\]"""), " ")
+        // Remove Markdown delimiters and bracket punctuation without deleting the words inside.
+        text = text.replace(Regex("""[\\[\\](){}<>]"""), " ")
+        text = text.replace(Regex("""[*_#~|\\\\]"""), " ")
         text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
-        text = text.replace(Regex("""[\p{So}\p{Sk}]"""), " ")
-        text = text.replace(Regex("[\\u200D\\uFE0E\\uFE0F]"), "")
-        text = text.replace(Regex("[\\r\\n\\t]+"), " ")
-        text = text.replace(Regex("\\s{2,}"), " ").trim()
-        return text
+
+        // Filter emoji by Unicode code point. This also handles supplementary-plane
+        // emoji reliably and avoids leaving half of a surrogate pair in TTS text.
+        val clean = StringBuilder()
+        text.codePoints().forEach { cp ->
+            val isEmoji = cp in 0x1F000..0x1FAFF ||
+                cp in 0x2600..0x27BF ||
+                cp in 0x1F1E6..0x1F1FF ||
+                cp == 0x200D || cp == 0xFE0E || cp == 0xFE0F ||
+                cp in 0x1F3FB..0x1F3FF || cp == 0x20E3
+            if (!isEmoji) clean.appendCodePoint(cp)
+            else clean.append(' ')
+        }
+        return clean.toString()
+            .replace(Regex("[\\r\\n\\t]+"), " ")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
     }
+}
 }
