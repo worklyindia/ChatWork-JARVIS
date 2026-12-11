@@ -135,7 +135,9 @@ class SocialDownloadActivity : Activity() {
         connection.setRequestProperty("Range", "bytes=0-65535")
         try {
             val code = connection.responseCode
-            // Social platforms frequently block generic WebView-like inspection requests.\n            // Keep recognized platform URLs eligible for yt-dlp resolution; the extractor\n            // will report access/login/availability errors when the user starts the job.\n            if (code !in 200..299 && platform == null) error("Link returned HTTP " + code + ". Check that it is public and accessible.")
+            // Social platforms frequently block generic WebView-like inspection requests.
+            // Keep recognized platform URLs eligible for yt-dlp resolution; the extractor
+            // will report access/login/availability errors when the user starts the job.\n            if (code !in 200..299 && platform == null) error("Link returned HTTP " + code + ". Check that it is public and accessible.")
             val mime = connection.contentType.orEmpty().substringBefore(';').lowercase(Locale.ROOT)
             val path = URL(connection.url.toString()).path
             val ext = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
