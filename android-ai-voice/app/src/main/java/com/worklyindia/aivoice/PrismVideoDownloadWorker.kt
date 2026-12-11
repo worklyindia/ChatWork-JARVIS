@@ -34,8 +34,11 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        // Remove accidental pasted whitespace (for example, after ?si= in YouTube share links).
+        // Valid URL spaces must be percent-encoded as %20.
+        val normalizedUrl = rawUrl.trim().replace(Regex("\\s+"), "")
         if (!PrismMobileNetworkPolicy.isCellularConnected(applicationContext)) return Result.retry()
-        if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure(
+        if (!PrismDownloadPolicy.isSupportedHttpUrl(normalizedUrl)) return Result.failure(
             Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
         )
         val audioOnly = inputData.getBoolean(KEY_AUDIO_ONLY, false)
@@ -119,7 +122,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                     )
                 }
             }
-            args += rawUrl
+            args += normalizedUrl
             val progressBuffer = StringBuilder()
             val startedAt = SystemClock.elapsedRealtime()
             val report = runner.executePrismVideoCommand(
