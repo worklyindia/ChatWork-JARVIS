@@ -61,6 +61,9 @@ class JarvisPrismDownloadActivity : Activity() {
     private var selectedCategory: String = ""
     private lateinit var urlInput: EditText
     private lateinit var platformDetectionLabel: TextView
+    private lateinit var mediaPreview: android.webkit.WebView
+    private lateinit var mediaActions: LinearLayout
+    private var selectedMediaType: String = "video"
     private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
     private lateinit var hfTokenInput: EditText
@@ -115,29 +118,49 @@ class JarvisPrismDownloadActivity : Activity() {
         val body = bodyContainer
         advancedPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         val advancedBody = advancedPanel
-        body.addView(label("PASTE LINK TO DOWNLOAD", 12, secondary, true).apply { tag = "prism:download" })
-        urlInput = field("HTTP(S) · FTP(S) · HLS .m3u8 · DASH .mpd · .torrent / magnet", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        body.addView(label("ADD LINK", 12, secondary, true).apply { tag = "prism:download" })
+        urlInput = field("Paste video, reel, image, audio or file link", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         hfRepoInput = field("Hugging Face repository ID", InputType.TYPE_CLASS_TEXT)
         hfTokenInput = field("Hugging Face read token · optional, encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         ftpUserInput = field("FTP/FTPS username · optional for anonymous servers", InputType.TYPE_CLASS_TEXT)
         ftpPasswordInput = field("FTP/FTPS password · encrypted on device",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        body.addView(urlInput, fieldParams())
-        body.addView(label("Paste a link here, then tap Start Download. Or use Share in another app and choose ChatWork.", 12, secondary, false).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) })
-        body.addView(button("Receive from other apps · How it works") { showReceiveHelp() }, buttonParams())
-        platformDetectionLabel = label("", 12, secondary, true).apply { setPadding(dp(4), dp(6), dp(4), dp(2)) }
+        val linkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        linkRow.addView(urlInput, LinearLayout.LayoutParams(0, dp(56), 1f))
+        linkRow.addView(button("Search") { searchSocialLink() }, LinearLayout.LayoutParams(dp(104), dp(56)).apply { leftMargin = dp(8) })
+        body.addView(linkRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        platformDetectionLabel = label("Paste a link and tap Search.", 13, secondary, true).apply { setPadding(dp(4), dp(12), dp(4), dp(8)) }
         body.addView(platformDetectionLabel)
+        mediaPreview = android.webkit.WebView(this).apply {
+            visibility = View.GONE
+            setBackgroundColor(surface)
+            settings.javaScriptEnabled = false
+            settings.domStorageEnabled = false
+            settings.mediaPlaybackRequiresUserGesture = true
+            if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+        }
+        body.addView(mediaPreview, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
+        mediaActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val mediaChoices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER }
+        mediaChoices.addView(button("Video") { selectedMediaType = "video"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        mediaChoices.addView(button("Audio Only") { selectedMediaType = "audio"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
+        mediaActions.addView(mediaChoices)
+        mediaActions.addView(button("Download") { startSelectedSocialDownload() }, buttonParams())
+        body.addView(mediaActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         urlInput.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                platformDetectionLabel.text = PrismPlatformDetector.describe(s?.toString().orEmpty())
-                platformDetectionLabel.visibility = if (platformDetectionLabel.text.isBlank()) View.GONE else View.VISIBLE
+                if (::platformDetectionLabel.isInitialized) {
+                    platformDetectionLabel.text = "Tap Search to identify the platform and preview the link."
+                    mediaPreview.visibility = View.GONE
+                    mediaActions.visibility = View.GONE
+                }
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
-        platformDetectionLabel.visibility = View.GONE
-        body.addView(button("Paste link from clipboard") { pasteClipboardLink() }, buttonParams())
         clipboardMonitorInput = CheckBox(this).apply {
             text = "Monitor clipboard while Download Manager is open"
             textSize = 13f
@@ -328,7 +351,6 @@ class JarvisPrismDownloadActivity : Activity() {
         advancedBody.addView(label("Optional local-only control bridge for JARVIS and CLI tools.", 11, secondary, false))
         advancedBody.addView(button("Enable Local JARVIS MCP / CLI") { startLocalMcpBridge() }, buttonParams())
         advancedBody.addView(button("Stop Local MCP / CLI Bridge") { stopLocalMcpBridge() }, buttonParams())
-        body.addView(button("Search & Download") { startSmartDownload() }, buttonParams())
         body.addView(button("Advanced options") { showSectionMenu() }, buttonParams())
         body.addView(advancedPanel, LinearLayout.LayoutParams(-1, -2))
         body.addView(label("YOUR DOWNLOADS", 12, secondary, true).apply { tag = "prism:queue"; setPadding(0, dp(22), 0, dp(8)) })
@@ -760,6 +782,51 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     private fun addDownload() = addDownload("file")
+
+    private fun searchSocialLink() {
+        val url = urlInput.text.toString().trim()
+        if (!PrismDownloadPolicy.isSupportedDownloadUrl(url)) {
+            Toast.makeText(this, "Paste a valid supported video, image, audio or file URL.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val platform = PrismPlatformDetector.detect(url)
+        val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
+        selectedMediaType = when {
+            path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") || path.endsWith(".wav") || path.endsWith(".ogg") -> "audio"
+            path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") || path.endsWith(".gif") || path.endsWith(".pdf") || path.endsWith(".zip") -> "file"
+            else -> "video"
+        }
+        val detected = when {
+            platform != null -> platform.platform
+            path.endsWith(".m3u8") -> "HLS video stream"
+            path.endsWith(".mpd") -> "DASH video stream"
+            path.isNotBlank() -> "Direct media / file link"
+            else -> "Web link"
+        }
+        platformDetectionLabel.text = "Platform: " + detected + "\nLink detected · " + selectedMediaType.uppercase(java.util.Locale.ROOT)
+        mediaActions.visibility = if (platform != null || selectedMediaType == "video" || selectedMediaType == "audio") View.VISIBLE else View.GONE
+        mediaPreview.visibility = View.VISIBLE
+        mediaPreview.loadUrl(url)
+        updateMediaChoiceLabel()
+    }
+
+    private fun updateMediaChoiceLabel() {
+        if (!::platformDetectionLabel.isInitialized) return
+        val kind = when (selectedMediaType) {
+            "video" -> "Video selected"
+            "audio" -> "Audio only selected"
+            else -> "File selected"
+        }
+        val current = platformDetectionLabel.text.toString().substringBefore("\n")
+        platformDetectionLabel.text = current + "\n" + kind + " · Preview above"
+    }
+
+    private fun startSelectedSocialDownload() {
+        when (selectedMediaType) {
+            "video", "audio" -> addDownload(selectedMediaType)
+            else -> addDownload("file")
+        }
+    }
 
     private fun startSmartDownload() {
         val url = urlInput.text.toString().trim()
