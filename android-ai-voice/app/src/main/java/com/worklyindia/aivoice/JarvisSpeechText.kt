@@ -86,17 +86,17 @@ $history
     fun cleanForSpeech(value: String): String {
         var text = value
         // Keep the readable label of Markdown links; never speak their URL or syntax.
-        text = text.replace(Regex("""\\[([^\\]]+)]\\([^)]+\\)"""), "$1")
-        text = text.replace(Regex("""(?m)^\\s{0,3}#{1,6}\\s*"""), "")
-        text = text.replace(Regex("""(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"""), "")
-        text = text.replace(Regex("""(?m)^\\s*[-_=]{3,}\\s*$"""), " ")
-        text = text.replace(Regex("""https?://\\S+""", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+        text = text.replace(Regex("""(?m)^\s{0,3}#{1,6}\s*"""), "")
+        text = text.replace(Regex("""(?m)^\s*(?:[-*+]\s+|>\s?|\d+[.)]\s+)"""), "")
+        text = text.replace(Regex("""(?m)^\s*[-_=]{3,}\s*$"""), " ")
+        text = text.replace(Regex("""https?://\S+""", RegexOption.IGNORE_CASE), " ")
         text = text.replace(Regex("""<[^>]+>"""), " ")
         // Keep the words inside brackets, but remove punctuation used only for formatting.
-        text = text.replace(Regex("""[\\[\\](){}<>]"""), " ")
-        text = text.replace(Regex("""[*_#`~|\\\\]"""), " ")
+        text = text.replace(Regex("""[\[\](){}<>]"""), " ")
+        text = text.replace(Regex("""[*_#\x60~|\\]"""), " ")
         text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
-        text = text.replace(Regex("""[\\p{So}\\p{Sk}]"""), " ")
+        text = text.replace(Regex("""[\p{So}\p{Sk}]"""), " ")
         text = text.replace(Regex("[\\u200D\\uFE0E\\uFE0F]"), "")
         text = text.replace(Regex("[\\r\\n\\t]+"), " ")
         text = text.replace(Regex("\\s{2,}"), " ").trim()
