@@ -24,6 +24,8 @@ internal fun resolveLocalFallbackPosition(providerCount: Int, localSelected: Boo
 internal fun resolveCodingPlannerOutputBudget(requestedTokens:Int):Int =
  requestedTokens.coerceIn(1,700)
 
+class JarvisProviderCooldownException(val waitMs: Long, val dailyQuota: Boolean, message: String) : IllegalStateException(message)
+
 /** Ordered, encrypted JARVIS AI provider credentials. */
 object JarvisApiStore {
  data class Provider(val id:String,val label:String,val endpoint:String,val model:String,val format:String="openai")
@@ -112,6 +114,8 @@ object JarvisApiStore {
    "You are ChatWork JARVIS coding planner. Return exactly one valid JSON object for one next action. Use only the allowed registered skills and the supplied workspace evidence. Never repeat an action already attempted. Inspect uncertain state before changing it. Do not claim completion until required file review, build and tests are verified."
   } else brain.systemDirective
   val failures=mutableListOf<String>()
+  var earliestTemporaryWaitMs=Long.MAX_VALUE
+  var dailyQuotaDetected=false
   fun tryLocal():String {
    val manager=QwenModelManager(c)
    val model=manager.models.firstOrNull { it.id==localModelId }
@@ -201,8 +205,13 @@ object JarvisApiStore {
    val now=System.currentTimeMillis()
    val cooldownUntil=prefs(c).getLong("cooldown_"+entry.provider.id,0L)
    if(cooldownUntil>now) {
+    val remaining=cooldownUntil-now
+    val daily=prefs(c).getBoolean("cooldown_daily_"+entry.provider.id,false)
+    if(daily) dailyQuotaDetected=true else earliestTemporaryWaitMs=minOf(earliestTemporaryWaitMs,remaining)
     failures.add(entry.provider.label+": temporarily paused after a provider limit/error")
     continue
+   } else {
+    prefs(c).edit().remove("cooldown_daily_"+entry.provider.id).apply()
    }
    try {
     val result = inferenceEngine.generate(
@@ -236,8 +245,13 @@ object JarvisApiStore {
     }
     val retryAfterSeconds=(error as? JarvisProviderHttpException)?.retryAfterSeconds
     val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
-    if(effectiveCooldown>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
-     System.currentTimeMillis()+effectiveCooldown).apply()
+    if(effectiveCooldown>0L) {
+     val dailyQuota = "per day" in lower || "daily" in lower || "requests per day" in lower ||
+      "daily quota" in lower || "quota exceeded" in lower
+     prefs(c).edit().putLong("cooldown_"+entry.provider.id,System.currentTimeMillis()+effectiveCooldown)
+      .putBoolean("cooldown_daily_"+entry.provider.id,dailyQuota).apply()
+     if(dailyQuota) dailyQuotaDetected=true else earliestTemporaryWaitMs=minOf(earliestTemporaryWaitMs,effectiveCooldown)
+    }
     failures.add(entry.provider.label+": "+detail.take(180))
    }
   }
@@ -249,7 +263,13 @@ object JarvisApiStore {
   val quotaHelp=if(quotaHit) {
    "\nQuota guidance: provider quota/rate limit reached. JARVIS has paused the limited provider; do not keep pressing Retry. Check the provider project's model-specific RPM, TPM and daily usage, then wait for its reset or use another configured provider."
   } else ""
-  throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n")+quotaHelp)
+  val failureSummary="All fallback options failed. Attempts:\n"+failures.joinToString("\n")+quotaHelp
+  if(dailyQuotaDetected) throw JarvisProviderCooldownException(0L,true,
+   "Daily provider quota exceeded. JARVIS stopped this request instead of waiting for a long reset. Use another provider or retry after the provider's daily quota resets.")
+  if(earliestTemporaryWaitMs!=Long.MAX_VALUE && earliestTemporaryWaitMs>0L) {
+   throw JarvisProviderCooldownException(earliestTemporaryWaitMs,false,failureSummary)
+  }
+  throw IllegalStateException(failureSummary)
  }
  /** Test this exact provider configuration before it is persisted. */
  @Synchronized
