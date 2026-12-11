@@ -54,6 +54,10 @@ object JarvisMediaApiStore {
   val p=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
   require(secret.isNotBlank()){"Enter the API key."}
   val base=baseEndpoint.trim().trimEnd('/');require(base.startsWith("https://")){"Endpoint must use HTTPS."}
+  if(providerId=="sarvam-stt") {
+   testMultipart(base+"/speech-to-text",secret,"api-subscription-key","",mapOf("model" to "saaras:v4","mode" to "transcribe","language_code" to "en-IN"),"chatwork-test.wav","audio/wav",testWav())
+   return p.label+" real STT endpoint verified"
+  }
   if(providerId=="sarvam") {
    val body=JSONObject().put("text","ChatWork API connection test").put("target_language_code","en-IN").put("model","bulbul:v4-flash").put("speaker","shubh_enhi_ads").toString()
    val connection=(URL(base+"/text-to-speech").openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=25000;doOutput=true;setRequestProperty("api-subscription-key",secret.trim());setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","application/json")}
@@ -63,5 +67,27 @@ object JarvisMediaApiStore {
   }
   val connection=(URL(base+p.testPath).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=10000;readTimeout=18000;setRequestProperty("Accept","application/json");setRequestProperty(p.authHeader,p.authPrefix+secret.trim())}
   try { val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){p.label+" API test failed · HTTP "+code+" · "+raw.take(180)};return p.label+" API connected" } finally { connection.disconnect() }
+ }
+ private fun testMultipart(url:String,key:String,header:String,prefix:String,fields:Map<String,String>,name:String,mime:String,audio:ByteArray) {
+  val boundary="ChatWorkTest"+System.nanoTime()
+  val connection=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=25000;doOutput=true;setRequestProperty(header,prefix+key.trim());setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);setRequestProperty("Accept","application/json")}
+  try {
+   connection.outputStream.use{out->
+    fields.forEach{(field,value)->out.write(("--"+boundary+"\r\n").toByteArray());out.write(("Content-Disposition: form-data; name=\""+field+"\"\r\n\r\n").toByteArray());out.write(value.toByteArray());out.write("\r\n".toByteArray())}
+    out.write(("--"+boundary+"\r\n").toByteArray());out.write(("Content-Disposition: form-data; name=\"file\"; filename=\""+name+"\"\r\n").toByteArray());out.write(("Content-Type: "+mime+"\r\n\r\n").toByteArray());out.write(audio);out.write(("\r\n--"+boundary+"--\r\n").toByteArray())
+   }
+   val code=connection.responseCode
+   val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+   check(code in 200..299){"Sarvam STT test failed · HTTP "+code+" · "+raw.take(180)}
+  } finally {connection.disconnect()}
+ }
+ private fun testWav():ByteArray {
+  val out=java.io.ByteArrayOutputStream()
+  fun ascii(value:String){out.write(value.toByteArray(Charsets.US_ASCII))}
+  fun le(value:Int,count:Int){repeat(count){out.write((value ushr (it*8)) and 255)}}
+  val dataSize=1600
+  ascii("RIFF");le(36+dataSize,4);ascii("WAVE");ascii("fmt ");le(16,4);le(1,2);le(1,2);le(16000,4);le(32000,4);le(2,2);le(16,2);ascii("data");le(dataSize,4)
+  repeat(dataSize){out.write(0)}
+  return out.toByteArray()
  }
 }
