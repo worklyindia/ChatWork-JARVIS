@@ -769,8 +769,9 @@ class JarvisPrismDownloadActivity : Activity() {
         val platform = PrismPlatformDetector.detect(url)
         val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
         selectedMediaType = when {
-            path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") || path.endsWith(".wav") || path.endsWith(".ogg") -> "audio"
-            path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") || path.endsWith(".gif") || path.endsWith(".pdf") || path.endsWith(".zip") -> "file"
+            path.endsWith(".mp3") || path.endsWith(".m4a") || path.endsWith(".aac") || path.endsWith(".wav") || path.endsWith(".ogg") ||
+                path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") ||
+                path.endsWith(".gif") || path.endsWith(".pdf") || path.endsWith(".zip") -> "file"
             else -> "video"
         }
         val detected = when {
@@ -909,7 +910,10 @@ class JarvisPrismDownloadActivity : Activity() {
         if (speedLimit < 0L || speedLimit > 102400L) {
             Toast.makeText(this, "Speed limit must be between 0 and 102400 KB/s.", Toast.LENGTH_LONG).show(); return
         }
-        val videoQuality = if (downloadType == "video" || downloadType == "playlist") videoQualitySpinner.selectedItem?.toString()?.lowercase() ?: "best" else "best"
+        val selectedVideoQuality = videoQualitySpinner.selectedItem?.toString()?.lowercase() ?: "best"
+        val videoQuality = if (downloadType == "video" || downloadType == "playlist") {
+            if (selectedVideoQuality == "4k (2160p)") "2160p" else selectedVideoQuality
+        } else "best"
         val audioQuality = when (audioQualitySpinner.selectedItemPosition) { 1 -> "2"; 2 -> "5"; 3 -> "9"; else -> "0" }
         val includeSubtitles = (downloadType == "video" || downloadType == "playlist") && subtitleCheckBox.isChecked
         val subtitleLanguages = if (includeSubtitles) {
