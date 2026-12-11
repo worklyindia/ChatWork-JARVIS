@@ -1109,7 +1109,6 @@ class OfflineAiChatActivity : ComponentActivity() {
         val running = aiReplyRunning
         // Never show Send and Stop together: both controls use the same 54dp
         // footprint so the composer does not jump when the state changes.
-        sendButton.visibility = if (running) View.GONE else View.VISIBLE
         sendButton.visibility = View.VISIBLE
         sendButton.isEnabled = true
         sendButton.alpha = 1f
