@@ -162,7 +162,13 @@ class JarvisApiManagerActivity:Activity(){
    "perplexity" -> listOf("sonar","sonar-pro")
    "cohere" -> listOf("command-r7b-12-2024","command-r-plus")
    "vercel" -> listOf("openai/gpt-4o-mini","anthropic/claude-sonnet-4","google/gemini-2.5-flash")
-   else -> emptyList()
+   // The custom-compatible endpoint has no provider-owned catalogue. Keep its
+   // configured default visible and let users enter any compatible model ID.
+   "custom" -> listOf("model-name")
+   // Keep every catalog provider selectable even if a future provider is added
+   // before curated suggestions are available.
+   else -> JarvisApiStore.catalog.firstOrNull { it.id == providerId }
+    ?.let { listOf(it.model) }.orEmpty()
   }
   fun updateModelChoices(providerId:String,selectedModel:String){
    val choices=modelChoices(providerId)
