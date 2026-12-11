@@ -247,9 +247,9 @@ object JarvisApiStore {
     "too many requests" in value || "rate limit" in value
   }
   val quotaHelp=if(quotaHit) {
-   "\\nQuota guidance: provider quota/rate limit reached. JARVIS has paused the limited provider; do not keep pressing Retry. Check the provider project's model-specific RPM, TPM and daily usage, then wait for its reset or use another configured provider."
+   "\nQuota guidance: provider quota/rate limit reached. JARVIS has paused the limited provider; do not keep pressing Retry. Check the provider project's model-specific RPM, TPM and daily usage, then wait for its reset or use another configured provider."
   } else ""
-  throw IllegalStateException("All fallback options failed. Attempts:\\n"+failures.joinToString("\\n")+quotaHelp)
+  throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n")+quotaHelp)
  }
  /** Test this exact provider configuration before it is persisted. */
  @Synchronized
