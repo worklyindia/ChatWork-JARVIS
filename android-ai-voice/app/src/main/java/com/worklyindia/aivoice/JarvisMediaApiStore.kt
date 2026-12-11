@@ -28,8 +28,8 @@ object JarvisMediaApiStore {
   Provider("deepgram-tts","Deepgram Aura · TTS",Category.TTS,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
   Provider("sarvam","Sarvam Bulbul · TTS",Category.TTS,"https://api.sarvam.ai","/text-to-speech","api-subscription-key",""),
   Provider("tavus","Tavus Conversational Video",Category.AVATAR,"https://tavusapi.com","/v2/replicas","x-api-key",""),
-  Provider("heygen","HeyGen LiveAvatar",Category.AVATAR,"https://api.heygen.com","/v2/avatars","X-Api-Key",""),
-  Provider("simli","Simli Avatar",Category.AVATAR,"https://api.simli.ai","/v1/face","x-simli-api-key","")
+  Provider("heygen","HeyGen LiveAvatar",Category.AVATAR,"https://api.liveavatar.com","/v1/avatars","X-API-KEY",""),
+  Provider("simli","Simli Avatar",Category.AVATAR,"https://api.simli.ai","/compose/ice","x-simli-api-key","")
  )
  private const val PREF="chatwork_jarvis_media_apis"
  private const val ALIAS="chatwork_jarvis_media_api_key_v1"
@@ -54,6 +54,13 @@ object JarvisMediaApiStore {
   val p=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
   require(secret.isNotBlank()){"Enter the API key."}
   val base=baseEndpoint.trim().trimEnd('/');require(base.startsWith("https://")){"Endpoint must use HTTPS."}
+  if(providerId=="sarvam") {
+   val body=JSONObject().put("text","ChatWork API connection test").put("target_language_code","en-IN").put("model","bulbul:v4-flash").put("speaker","shubh_enhi_ads").toString()
+   val connection=(URL(base+"/text-to-speech").openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=25000;doOutput=true;setRequestProperty("api-subscription-key",secret.trim());setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","application/json")}
+   try { connection.outputStream.use{it.write(body.toByteArray())};val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){"Sarvam TTS test failed · HTTP "+code+" · "+raw.take(180)};check(JSONObject(raw).optJSONArray("audios")?.length()?.let{it>0}==true){"Sarvam returned no audio."} }
+   finally { connection.disconnect() }
+   return p.label+" real TTS endpoint verified"
+  }
   val connection=(URL(base+p.testPath).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=10000;readTimeout=18000;setRequestProperty("Accept","application/json");setRequestProperty(p.authHeader,p.authPrefix+secret.trim())}
   try { val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){p.label+" API test failed · HTTP "+code+" · "+raw.take(180)};return p.label+" API connected" } finally { connection.disconnect() }
  }
