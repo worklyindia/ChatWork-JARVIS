@@ -143,7 +143,43 @@ class JarvisApiManagerActivity:Activity(){
    setSelection(if(existingId==null && localIndex>=0)providers.size+localIndex else providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))
    isEnabled=existingId==null
   }
-  val model=EditText(this).apply{hint="Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  val model=EditText(this).apply{hint="Enter custom model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  val modelPicker=Spinner(this)
+  fun modelChoices(providerId:String):List<String> = when(providerId){
+   "xai" -> listOf("grok-3-mini","grok-3","grok-4")
+   "groq" -> listOf("openai/gpt-oss-20b","openai/gpt-oss-120b","llama-3.3-70b-versatile","llama-3.1-8b-instant","qwen/qwen3-32b")
+   "gemini" -> listOf("gemini-2.5-flash","gemini-2.5-pro","gemini-2.0-flash")
+   "openai" -> listOf("gpt-4o-mini","gpt-4.1-mini","gpt-4.1","o4-mini")
+   "anthropic" -> listOf("claude-sonnet-4-5","claude-haiku-4-5","claude-opus-4-1")
+   "cloudflare" -> listOf("@cf/zai-org/glm-4.7-flash","@cf/meta/llama-3.3-70b-instruct-fp8-fast","@cf/meta/llama-3.1-8b-instruct")
+   "openrouter" -> listOf("openai/gpt-4o-mini","anthropic/claude-sonnet-4","google/gemini-2.5-flash")
+   "deepseek" -> listOf("deepseek-chat","deepseek-reasoner")
+   "mistral" -> listOf("mistral-small-latest","mistral-large-latest","codestral-latest")
+   "together" -> listOf("meta-llama/Llama-3.3-70B-Instruct-Turbo","Qwen/Qwen3-235B-A22B-Instruct-2507")
+   "fireworks" -> listOf("accounts/fireworks/models/llama-v3p3-70b-instruct")
+   "cerebras" -> listOf("llama-3.3-70b","gpt-oss-120b")
+   "sambanova" -> listOf("Meta-Llama-3.3-70B-Instruct")
+   "perplexity" -> listOf("sonar","sonar-pro")
+   "cohere" -> listOf("command-r7b-12-2024","command-r-plus")
+   "vercel" -> listOf("openai/gpt-4o-mini","anthropic/claude-sonnet-4","google/gemini-2.5-flash")
+   else -> emptyList()
+  }
+  fun updateModelChoices(providerId:String,selectedModel:String){
+   val choices=modelChoices(providerId)
+   val labels=choices+"Custom model ID…"
+   modelPicker.adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,labels)
+   val index=choices.indexOf(selectedModel)
+   modelPicker.setSelection(if(index>=0)index else choices.size)
+   model.setText(selectedModel)
+  }
+  modelPicker.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+    val choices=modelChoices(providers.getOrNull(provider.selectedItemPosition)?.id.orEmpty())
+    if(position in choices.indices) model.setText(choices[position])
+    else if(position==choices.size && model.text.isNullOrBlank()) model.setText("")
+   }
+  }
   val endpoint=EditText(this).apply{hint="API endpoint (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
   val accountIdLabel=TextView(this).apply{text="Cloudflare Account ID";setTextColor(ink);textSize=14f}
   val accountId=EditText(this).apply{hint="Enter Cloudflare Account ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD}
@@ -152,12 +188,13 @@ class JarvisApiManagerActivity:Activity(){
   val localHint=TextView(this).apply{textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(6))}
   val localDownload=Button(this).apply{text="＋ Download Models";isAllCaps=false;visibility=View.GONE}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(provider)
-  box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key);box.addView(eye)
+  box.addView(TextView(this).apply{text="Select Model";setTextColor(ink);setPadding(0,dp(8),0,dp(2))})
+  box.addView(modelPicker);box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key);box.addView(eye)
   box.addView(localHint);box.addView(localDownload)
   fun showMode(){
    val isLocal=provider.selectedItemPosition>=providers.size
    val isCloudflare=provider.selectedItemPosition<providers.size && providers[provider.selectedItemPosition].id=="cloudflare"
-   listOf(model,key,eye).forEach{it.visibility=if(isLocal)View.GONE else View.VISIBLE}
+   listOf(model,modelPicker,key,eye).forEach{it.visibility=if(isLocal)View.GONE else View.VISIBLE}
    endpoint.visibility=if(isLocal||isCloudflare)View.GONE else View.VISIBLE
    accountIdLabel.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    accountId.visibility=if(isCloudflare)View.VISIBLE else View.GONE
@@ -178,7 +215,7 @@ class JarvisApiManagerActivity:Activity(){
     else -> (chosen?.title?: "Choose a local model")+" · Download on mobile data, then run Test Model. Experimental Gemma needs sufficient free RAM and storage."
    }
   }
-  fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
+  fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];updateModelChoices(p.id,p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
   localDownload.setOnClickListener{
    val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size) ?: return@setOnClickListener
    when(qwenManager.snapshot(chosen).state){
@@ -194,7 +231,7 @@ class JarvisApiManagerActivity:Activity(){
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(position<providers.size&&existingId==null)updateDefaults();showMode()}
   }
   val initial=providers.firstOrNull{it.id==existingId}?:providers.first()
-  model.setText(modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
+  updateModelChoices(initial.id,modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
   if(existingId=="cloudflare"){
    val savedAccount=endpointValue.orEmpty().substringAfter("/accounts/","").substringBefore("/").takeIf{it.isNotBlank()&&it!="YOUR_ACCOUNT_ID"}.orEmpty()
    accountId.setText(savedAccount)
