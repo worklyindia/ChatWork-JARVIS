@@ -27,6 +27,10 @@ internal fun resolveJarvisProviderProtocol(format: String): JarvisProviderProtoc
         else -> JarvisProviderProtocol.OPENAI_COMPATIBLE
     }
 
+/** Providers/models whose current chat APIs use the modern completion-token field. */
+internal fun usesMaxCompletionTokens(providerId: String): Boolean =
+    providerId in setOf("openai", "groq", "cloudflare")
+
 /** Visual/screen tasks must never cross the device boundary to a cloud provider. */
 internal fun requiresLocalOnlyInference(
     taskClass: JarvisAdvancedCorePolicy.TaskClass,
@@ -248,7 +252,7 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                     .put("messages", messages)
                     .put("temperature", request.temperature)
                     .put(
-                        if (isGroq) "max_completion_tokens" else "max_tokens",
+                        if (usesMaxCompletionTokens(entry.provider.id)) "max_completion_tokens" else "max_tokens",
                         if (isGroq) maxOf(request.maxOutputTokens, 1024) else request.maxOutputTokens
                     )
                     .apply {
