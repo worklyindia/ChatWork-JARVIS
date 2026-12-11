@@ -33,4 +33,9 @@ class JarvisChatResponseReliabilityTest {
         assertFalse(JarvisSpeechText.isSuspiciouslyShortReply("What is 2 + 2?", "Four"))
         assertFalse(JarvisSpeechText.isSuspiciouslyShortReply(prompt, "I found the issue and fixed the timeout handling."))
     }
+    @Test
+    fun adaptiveReplyBudgetsAllowLongAnswers() {
+        assertTrue(JarvisAdvancedCorePolicy.brainDecision("Hi").maxOutputTokens >= 2_000)
+        assertTrue(JarvisAdvancedCorePolicy.brainDecision("Please explain this in detail and analyze the architecture").maxOutputTokens >= 3_000)
+    }
 }
