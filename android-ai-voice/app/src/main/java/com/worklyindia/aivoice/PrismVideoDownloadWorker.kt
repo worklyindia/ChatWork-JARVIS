@@ -34,6 +34,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
     override fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
+        if (!PrismMobileNetworkPolicy.isCellularConnected(applicationContext)) return Result.retry()
         if (!PrismDownloadPolicy.isSupportedHttpUrl(rawUrl)) return Result.failure(
             Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
         )
@@ -41,6 +42,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         val playlistZip = inputData.getBoolean(KEY_PLAYLIST_ZIP, false)
         if (audioOnly && playlistZip) return Result.failure(Data.Builder().putString("error", "Playlist ZIP is not available for MP3-only mode.").build())
         val quality = inputData.getString(KEY_QUALITY).orEmpty().ifBlank { "best" }
+        val audioQuality = inputData.getString(KEY_AUDIO_QUALITY).orEmpty().takeIf { it in setOf("0", "2", "5", "9") } ?: "0"
         val downloadSubtitles = inputData.getBoolean(KEY_DOWNLOAD_SUBTITLES, false) && !audioOnly
         val embedChapters = inputData.getBoolean(KEY_EMBED_CHAPTERS, true) && !audioOnly
         val removeSponsorBlock = inputData.getBoolean(KEY_SPONSORBLOCK_REMOVE, true) && !audioOnly
@@ -105,7 +107,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             } else require(proxyPort == 0) { "Enter both proxy host and port, or clear both." }
             if (speedLimitKbps > 0L) args += listOf("--limit-rate", "${speedLimitKbps}K")
             if (audioOnly) {
-                args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0")
+                args += listOf("--format", "bestaudio/best", "--extract-audio", "--audio-format", "mp3", "--audio-quality", audioQuality)
             } else {
                 args += listOf("--format", formatSelector, "--merge-output-format", "mp4")
                 if (embedChapters) args += "--embed-chapters"
@@ -333,6 +335,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         const val KEY_NAME = "video_download_name"
         const val KEY_SHA256 = "video_download_sha256"
         const val KEY_AUDIO_ONLY = "video_download_audio_only"
+        const val KEY_AUDIO_QUALITY = "video_download_audio_quality"
         const val KEY_QUALITY = "video_download_quality"
         const val KEY_EMBED_CHAPTERS = "video_download_embed_chapters"
         const val KEY_SPONSORBLOCK_REMOVE = "video_download_sponsorblock_remove"
