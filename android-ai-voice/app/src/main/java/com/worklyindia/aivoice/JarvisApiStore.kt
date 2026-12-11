@@ -410,8 +410,7 @@ object JarvisApiStore {
   val url=(endpoint.ifBlank{p.endpoint}).trim()
   require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
   if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) { "Replace YOUR_ACCOUNT_ID in the endpoint with your Cloudflare Account ID before testing." }
-  if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before saving." }
-  if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) {  if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before testing." }
+  if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before testing." }
   val target=if(p.format=="gemini") url.trimEnd()+"/"+model.trim()+":generateContent?key="+java.net.URLEncoder.encode(apiKey.trim(),"UTF-8") else url
   val h=(URL(target).openConnection() as java.net.HttpURLConnection)
   try {
@@ -451,6 +450,7 @@ check(code in 200..299){"API test failed · HTTP "+code+": "+detail.take(300)}
   require(model.isNotBlank()){"Enter the model ID."}
   val url=(endpoint.ifBlank{p.endpoint}).trim()
   require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
+  if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before saving." }
   if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) {
    "Replace YOUR_ACCOUNT_ID in the endpoint with your Cloudflare Account ID before saving."
   }
