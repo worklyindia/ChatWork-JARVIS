@@ -13,6 +13,11 @@ class PrismVideoDownloadPolicyTest {
             "https://youtu.be/mAeuytWrcEk?si=XrSY7qpk_9rBV93K",
             PrismDownloadPolicy.normalizeVideoUrl("https://youtu.be/mAeuytWrcEk?si= XrSY7qpk_9rBV93K")
         )
+        assertTrue(
+            PrismDownloadPolicy.isSupportedHttpUrl(
+                PrismDownloadPolicy.normalizeVideoUrl("https://www.instagram.com/reel /DgxKpbOhniy/")
+            )
+        )
     }
 
     @Test fun mapsQualityChoicesToBoundedYtDlpFormatSelectors() {
