@@ -138,15 +138,14 @@ class JarvisLinuxCodingAgent(
         val planner = object : JarvisActionPlanner {
             override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
                 val prompt = buildPlannerPrompt(userRequest, completedEvidence)
-                val raw = try {
-                    JarvisApiStore.generateReply(appContext, prompt, compactCodingPrompt = true)
-                } catch (firstProviderError: Exception) {
-                    val message = firstProviderError.message.orEmpty().lowercase()
-                    if (!listOf("http 503", "http 502", "http 504", "service unavailable", "bad gateway").any { it in message }) throw firstProviderError
-                    onProgress("Recovery · AI provider is temporarily busy; retrying the planner once")
-                    Thread.sleep(2_500L)
-                    JarvisApiStore.generateReply(appContext, prompt)
-                }
+                // generateReply already tries every configured provider in order.
+                // Do not replay the entire fallback chain after it has failed: that
+                // multiplies calls and can worsen quota exhaustion across all providers.
+                val raw = JarvisApiStore.generateReply(
+                    appContext,
+                    prompt,
+                    compactCodingPrompt = true
+                )
                 val json = try {
                     JarvisPlannerResponseParser.parse(raw)
                 } catch (firstError: Exception) {
@@ -155,15 +154,7 @@ class JarvisLinuxCodingAgent(
                     onProgress("Recovery · planner response was not valid JSON; retrying with a smaller action")
                     val retryPrompt = prompt + "\n\nFORMAT RECOVERY 1: Your previous response was not a valid JSON object. Return exactly one compact JSON object and nothing else. For linux.write_file keep content at or below 500 characters. Escape quotes, backslashes and newlines. Do not use Markdown."
                     val retryRaw = JarvisApiStore.generateReply(appContext, retryPrompt, compactCodingPrompt = true)
-                    try {
-                        JarvisPlannerResponseParser.parse(retryRaw)
-                    } catch (secondError: Exception) {
-                        // Final bounded format repair. No action is executed unless the response
-                        // parses and passes the same skill/input schema validation.
-                        onProgress("Recovery · asking the planner to repair its action format")
-                        val repairPrompt = prompt + "\n\nFORMAT RECOVERY 2: Output exactly one valid JSON object. Allowed: {\"done\":true} only if every requested change is verified; otherwise {\"done\":false,\"skill\":\"linux.review_file\",\"input\":{\"path\":\"relative/path\",\"offset\":0}} or another allowed action with an object input. No prose, no Markdown, no arrays."
-                        JarvisPlannerResponseParser.parse(JarvisApiStore.generateReply(appContext, repairPrompt, compactCodingPrompt = true))
-                    }
+                    JarvisPlannerResponseParser.parse(retryRaw)
                 }
                 if (json.optBoolean("done", false)) {
                     val lower = userRequest.lowercase()
