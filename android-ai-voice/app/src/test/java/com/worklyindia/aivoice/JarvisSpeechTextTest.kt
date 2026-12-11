@@ -34,7 +34,7 @@ class JarvisSpeechTextTest {
     @Test fun voicePlaybackRemovesListAndHeadingMarkers() {
         assertEquals(
             "Overview First step Second step",
-            JarvisSpeechText.cleanForSpeech("# Overview\\n- First step\\n2. Second step")
+            JarvisSpeechText.cleanForSpeech("# Overview\n- First step\n2. Second step")
         )
     }
 
