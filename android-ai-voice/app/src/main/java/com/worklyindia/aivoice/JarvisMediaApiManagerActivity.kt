@@ -25,7 +25,7 @@ class JarvisMediaApiManagerActivity:Activity() {
  private val muted get()=if(dark)0xFF9BA3AF.toInt() else 0xFF62666D.toInt()
  private val surface get()=if(dark)0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);category=JarvisMediaApiStore.Category.values().firstOrNull{it.id==intent.getStringExtra("category")}?:JarvisMediaApiStore.Category.STT;ChatWorkTheme.applyWindow(this);render()}
  private fun render(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(if(dark)0xFF0E1013.toInt() else 0xFFF2F2EF.toInt())}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(8),dp(16),dp(8))}
