@@ -10,6 +10,26 @@ import org.json.JSONObject
 import java.net.URI
 import java.util.Calendar
 
+/** Redacts credentials and query-bearing URLs before provider errors are persisted locally. */
+internal fun sanitizeJarvisApiLogError(value: String?): String? {
+    if (value.isNullOrBlank()) return null
+    var safe = value
+    safe = safe.replace(Regex("""(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"""), "$1[REDACTED]")
+    safe = safe.replace(
+        Regex("""(?i)(x-api-key|api[_ -]?key|access[_ -]?token|refresh[_ -]?token|authorization|token|secret)\\s*[:=]\\s*["']?[^\\s,"']+"""),
+        "$1=[REDACTED]"
+    )
+    safe = safe.replace(Regex("""(?i)\\b(?:sk-ant-|sk-|gsk_|xai-|hf_|AIza)[A-Za-z0-9_./+-]{12,}"""), "[REDACTED]")
+    safe = safe.replace(Regex("""https?://[^\\s"'<>]+""", RegexOption.IGNORE_CASE)) { match ->
+        runCatching {
+            val uri = URI(match.value.trimEnd('.', ',', ';', ')', ']'))
+            val path = uri.rawPath.orEmpty().replace(Regex("""(?i)(/accounts/)[^/]+"""), "$1{account}")
+            (uri.scheme.orEmpty() + "://" + uri.host.orEmpty() + path).take(240)
+        }.getOrDefault("[URL REDACTED]")
+    }
+    return safe.take(260)
+}
+
 /** On-device API request history. Never stores prompts, API keys, auth headers or response bodies. */
 object JarvisApiLogStore {
     data class Log(
@@ -118,13 +138,7 @@ object JarvisApiLogStore {
         (uri.scheme.orEmpty() + "://" + uri.host.orEmpty() + path).take(360)
     }.getOrDefault("configured-provider-endpoint")
 
-    private fun safeError(value: String?): String? {
-        if (value.isNullOrBlank()) return null
-        return value
-            .replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"), "\$1[REDACTED]")
-            .replace(Regex("(?i)(api[_ -]?key|token|authorization)(\\s*[:=]\\s*)[^\\s,;]+"), "\$1\$2[REDACTED]")
-            .take(260)
-    }
+    private fun safeError(value: String?): String? = sanitizeJarvisApiLogError(value)
 
     private fun read(cursor: Cursor): Log = Log(
         id = cursor.getLong(cursor.getColumnIndexOrThrow("id")),
