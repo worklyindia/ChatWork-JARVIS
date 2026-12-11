@@ -123,4 +123,11 @@ class JarvisProviderInferenceEngineTest {
         assertTrue(diagnostic.contains("reasoning but no final text"))
         assertFalse(diagnostic.contains("private reasoning"))
     }
+
+    @Test fun jsonNullFieldsStayEmptyInsteadOfBecomingTheWordNull() {
+        val json=JSONObject().put("message",JSONObject.NULL).put("code",429)
+        assertEquals("",jsonScalarString(json,"message"))
+        assertEquals("429",jsonScalarString(json,"code"))
+        assertEquals("",jsonScalarString(json,"missing"))
+    }
 }
