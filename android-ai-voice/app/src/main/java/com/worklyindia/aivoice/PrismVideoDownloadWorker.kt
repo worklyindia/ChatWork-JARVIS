@@ -90,7 +90,8 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
                 "--concurrent-fragments", connections.toString(),
                 "--socket-timeout", "30",
                 "--retries", "10",
-                "--fragment-retries", "10"
+                "--fragment-retries", "10",
+                "--extractor-retries", "3"
             )
             val proxyHost = inputData.getString(KEY_PROXY_HOST).orEmpty().trim()
             val proxyPort = inputData.getInt(KEY_PROXY_PORT, 0)
@@ -143,7 +144,9 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             }
             check(!isStopped) { "Video download paused." }
             check(report.exitCode == 0) {
-                "yt-dlp/FFmpeg failed (exit ${report.exitCode}). " + report.output.takeLast(2500)
+                val diagnostic = report.output.takeLast(2500)
+                "yt-dlp/FFmpeg failed (exit ${report.exitCode}). " +
+                    PrismDownloadPolicy.videoDownloadFailureHint(diagnostic) + "\\n" + diagnostic
             }
             val candidates = directory.listFiles().orEmpty().filter { file ->
                 file.isFile && !Files.isSymbolicLink(file.toPath()) &&
