@@ -1143,7 +1143,11 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         // Replace the live Thinking row immediately. Do not leave a stale
         // "Thinking" / "Stopping…" indicator visible after the user presses Stop.
-        replaceThinking("Task stopped. Saved and verified progress is preserved; unfinished work is not marked complete.")
+        val stoppedMessage = "Task stopped. Saved and verified progress is preserved; unfinished work is not marked complete."
+        runCatching { replaceThinking(stoppedMessage) }.onFailure { error ->
+            JarvisErrorReporter.report(this, error, "chat_stop_render")
+            runCatching { addMessage(stoppedMessage, fromUser = false, showAssistantActions = false) }
+        }
         aiReplyRunning = false
         refreshSendStopButton()
         status.text = "Stopped · saved progress preserved."
