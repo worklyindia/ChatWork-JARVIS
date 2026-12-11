@@ -229,7 +229,16 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                     .put(JSONObject().put("role", "system").put("content", request.systemDirective))
                     .put(JSONObject().put("role", "user").put("content", prompt)))
                 .put("temperature", request.temperature)
-                .put("max_tokens", request.maxOutputTokens)
+                .put(
+                    if (entry.provider.id == "groq") "max_completion_tokens" else "max_tokens",
+                    request.maxOutputTokens
+                )
+                .apply {
+                    // Groq reasoning models can spend the legacy max_tokens budget on
+                    // reasoning and return no user-facing message.content. Ask Groq
+                    // to suppress the separate reasoning field and return final text.
+                    if (entry.provider.id == "groq") put("include_reasoning", false)
+                }
         }
     }
 
