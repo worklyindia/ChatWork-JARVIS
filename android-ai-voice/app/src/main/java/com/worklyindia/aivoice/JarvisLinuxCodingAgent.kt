@@ -271,7 +271,15 @@ class JarvisLinuxCodingAgent(
         append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
         append("\nUSER TASK:\n").append(request.take(2_000))
         append("\nVERIFIED ACTION EVIDENCE:\n")
-        evidence.takeLast(6).forEach { append("- ").append(it.take(1_000)).append('\n') }
+        evidence.takeLast(6).forEach { append("- ").append(it.take(1_400)).append('\n') }
+        if (evidence.any { it.startsWith("duplicate-action-blocked:") }) {
+            append("\nDUPLICATE RECOVERY MODE: Your previous plan repeated an action already executed. ")
+            append("Do NOT repeat its skill, input, file write, command, or idempotency key. ")
+            append("First choose linux.review_file to inspect the affected existing file/workspace state (use a valid relative path and offset), ")
+            append("or another distinct read-only inspection action if more appropriate. ")
+            append("Only after inspection may you create a genuinely different corrective action. ")
+            append("Never rewrite or rerun an already completed operation merely to satisfy the plan.\n")
+        }
         append("\nReturn exactly one next action JSON object.")
     }
 
