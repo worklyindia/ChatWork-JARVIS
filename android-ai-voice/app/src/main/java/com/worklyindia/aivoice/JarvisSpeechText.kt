@@ -84,33 +84,26 @@ $history
     }
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
-        // Keep Markdown link labels but discard their destinations.
-        var text = value.replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
-        text = text.replace(Regex("""https?://\S+""", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("""(?m)^\s{0,3}#{1,6}\s*"""), "")
-        text = text.replace(Regex("""(?m)^\s*(?:[-*+]\s+|>\s?|\d+[.)]\s+)"""), "")
-        text = text.replace(Regex("""(?m)^\s*[-_=]{3,}\s*$"""), " ")
-        text = text.replace(Regex("""<[^>]+>"""), " ")
-        // Remove Markdown delimiters and bracket punctuation without deleting the words inside.
-        text = text.replace(Regex("""[\[\](){}<>]"""), " ")
-        text = text.replace(Regex("""[*_#~|\\]"""), " ")
+        // Keep readable link labels; discard URL destinations before removing punctuation.
+        var text = value.replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
+        text = text.replace(Regex("https?://\\\\S+", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("(?m)^\\\\s{0,3}#{1,6}\\\\s*"), "")
+        text = text.replace(Regex("(?m)^\\\\s*(?:[-*+]\\\\s+|>\\\\s?|\\\\d+[.)]\\\\s+)"), "")
+        text = text.replace(Regex("(?m)^\\\\s*[-_=]{3,}\\\\s*$"), " ")
+        text = text.replace(Regex("<[^>]+>"), " ")
+        text = text.replace(Regex("[\\\\[\\\\](){}<>]"), " ")
+        text = text.replace(Regex("[*_#~|\\\\\\\\]"), " ")
         text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
-
-        // Filter emoji by Unicode code point. This also handles supplementary-plane
-        // emoji reliably and avoids leaving half of a surrogate pair in TTS text.
         val clean = StringBuilder()
         text.codePoints().forEach { cp ->
-            val isEmoji = cp in 0x1F000..0x1FAFF ||
-                cp in 0x2600..0x27BF ||
-                cp in 0x1F1E6..0x1F1FF ||
-                cp == 0x200D || cp == 0xFE0E || cp == 0xFE0F ||
-                cp in 0x1F3FB..0x1F3FF || cp == 0x20E3
-            if (!isEmoji) clean.appendCodePoint(cp)
-            else clean.append(' ')
+            val emoji = cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF ||
+                cp in 0x1F1E6..0x1F1FF || cp == 0x200D || cp == 0xFE0E ||
+                cp == 0xFE0F || cp in 0x1F3FB..0x1F3FF || cp == 0x20E3
+            if (emoji) clean.append(' ') else clean.appendCodePoint(cp)
         }
         return clean.toString()
-            .replace(Regex("[\\r\\n\\t]+"), " ")
-            .replace(Regex("\\s{2,}"), " ")
+            .replace(Regex("[\\\\r\\\\n\\\\t]+"), " ")
+            .replace(Regex("\\\\s{2,}"), " ")
             .trim()
     }
 }
