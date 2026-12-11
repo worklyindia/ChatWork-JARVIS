@@ -420,11 +420,7 @@ object JarvisApiStore {
     "anthropic"->JSONObject().put("model",model.trim()).put("max_tokens",24).put("messages",JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK")))
     else-> {
      val isGroq=providerId=="groq"
-     val messages=if(isGroq) {
-      JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
-     } else {
-      JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
-     }
+     val messages=JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))
      JSONObject().put("model",model.trim()).put("messages",messages)
       .put(if(isGroq)"max_completion_tokens" else "max_tokens",24)
       .apply { if(isGroq) put("include_reasoning",false) }
