@@ -235,11 +235,15 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 val isGroqGptOss = isGroq && entry.model.startsWith("openai/gpt-oss-", ignoreCase = true)
                 val messages = if (isGroq) {
                     // Groq's reasoning-model guidance recommends putting instructions
-                    // in the user message rather than sending a system role.
+                    // in the user message rather than sending a system role. GPT-OSS
+                    // must return ordinary assistant text; JARVIS has no tool schema here.
+                    val groqInstructions = request.systemDirective + if (isGroqGptOss) {
+                        "\n\nReturn a normal user-facing answer in assistant content only. Do not call, invent, simulate or emit any tool/function call."
+                    } else ""
                     JSONArray().put(
                         JSONObject()
                             .put("role", "user")
-                            .put("content", "Instructions:\n" + request.systemDirective +
+                            .put("content", "Instructions:\n" + groqInstructions +
                                 "\n\nTask:\n" + prompt)
                     )
                 } else {
@@ -253,14 +257,23 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                     .put("temperature", request.temperature)
                     .put(
                         if (usesMaxCompletionTokens(entry.provider.id)) "max_completion_tokens" else "max_tokens",
-                        if (isGroq) maxOf(request.maxOutputTokens, 1024) else request.maxOutputTokens
+                        when {
+                            isGroqGptOss -> 4096
+                            isGroq -> maxOf(request.maxOutputTokens, 1024)
+                            entry.provider.id == "cloudflare" && entry.model.contains("glm-4.7-flash", ignoreCase = true) -> 4096
+                            else -> request.maxOutputTokens
+                        }
                     )
                     .apply {
-                        // Groq supports suppressing the separate reasoning field. GPT-OSS
-                        // also supports low effort, reducing the chance that its reasoning
-                        // consumes the entire completion budget before final text is emitted.
+                        // Groq GPT-OSS can attempt unsupported tool calls despite an
+                        // ordinary chat request. Explicitly disallow tools and reduce
+                        // sampling variance so it returns final assistant text.
                         if (isGroq) put("include_reasoning", false)
-                        if (isGroqGptOss) put("reasoning_effort", "low")
+                        if (isGroqGptOss) {
+                            put("reasoning_effort", "low")
+                            put("tool_choice", "none")
+                            put("temperature", 0.0)
+                        }
                     }
             }
         }
