@@ -142,6 +142,9 @@ internal object PrismDownloadPolicy {
         return trackers
     }
 
+    /** Removes invisible whitespace introduced by copy/paste in social URLs. */
+    fun normalizeVideoUrl(value: String): String = value.trim().replace(Regex("\\\\s+"), "")
+
     fun isSupportedDownloadUrl(value: String): Boolean =
         isSupportedHttpUrl(value) || isSupportedFtpUrl(value) || isSupportedTorrentUrl(value)
 
