@@ -63,6 +63,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private lateinit var platformDetectionLabel: TextView
     private lateinit var mediaPreview: android.webkit.WebView
     private lateinit var mediaActions: LinearLayout
+    private lateinit var mediaChoices: LinearLayout
     private var selectedMediaType: String = "video"
     private lateinit var batchUrlsInput: EditText
     private lateinit var hfRepoInput: EditText
@@ -135,16 +136,23 @@ class JarvisPrismDownloadActivity : Activity() {
         mediaPreview = android.webkit.WebView(this).apply {
             visibility = View.GONE
             setBackgroundColor(surface)
-            settings.javaScriptEnabled = false
-            settings.domStorageEnabled = false
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = true
             if (android.os.Build.VERSION.SDK_INT >= 26) settings.safeBrowsingEnabled = true
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
+            webViewClient = object : android.webkit.WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    val scheme = request.url.scheme?.lowercase()
+                    return scheme != "http" && scheme != "https"
+                }
+            }
+            webChromeClient = android.webkit.WebChromeClient()
         }
         body.addView(mediaPreview, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(10) })
         mediaActions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        val mediaChoices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER }
+        mediaChoices = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER }
         mediaChoices.addView(button("Video") { selectedMediaType = "video"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         mediaChoices.addView(button("Audio Only") { selectedMediaType = "audio"; updateMediaChoiceLabel() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { leftMargin = dp(8) })
         mediaActions.addView(mediaChoices)
@@ -804,9 +812,11 @@ class JarvisPrismDownloadActivity : Activity() {
             else -> "Web link"
         }
         platformDetectionLabel.text = "Platform: " + detected + "\nLink detected · " + selectedMediaType.uppercase(java.util.Locale.ROOT)
-        mediaActions.visibility = if (platform != null || selectedMediaType == "video" || selectedMediaType == "audio") View.VISIBLE else View.GONE
-        mediaPreview.visibility = View.VISIBLE
-        mediaPreview.loadUrl(url)
+        mediaActions.visibility = View.VISIBLE
+        mediaChoices.visibility = if (platform != null || selectedMediaType == "video" || selectedMediaType == "audio") View.VISIBLE else View.GONE
+        val isWebPreview = url.startsWith("http://", true) || url.startsWith("https://", true)
+        mediaPreview.visibility = if (isWebPreview) View.VISIBLE else View.GONE
+        if (isWebPreview) mediaPreview.loadUrl(url)
         updateMediaChoiceLabel()
     }
 
@@ -1726,6 +1736,8 @@ class JarvisPrismDownloadActivity : Activity() {
     }
 
     override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null); executor.shutdownNow(); database.close(); super.onDestroy()
+        handler.removeCallbacksAndMessages(null); executor.shutdownNow()
+        if (::mediaPreview.isInitialized) { mediaPreview.stopLoading(); mediaPreview.destroy() }
+        database.close(); super.onDestroy()
     }
 }
