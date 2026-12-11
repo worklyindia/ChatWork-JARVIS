@@ -435,12 +435,9 @@ val detail = if(providerId=="cloudflare") {
     providerError.ifBlank { "Provider rejected the request." }
    }
 check(code in 200..299){"API test failed · HTTP "+code+": "+detail.take(300)}
-   val reply=when(p.format){
-    "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
-    "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
-    else->json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
-   }
-   check(reply.isNotBlank()){"API connected but returned no usable response. Check the model ID and permissions."}
+   val protocol=resolveJarvisProviderProtocol(p.format)
+   val reply=extractJarvisProviderText(protocol,json)
+   check(reply.isNotBlank()){describeEmptyProviderResponse(protocol,json)}
    return "Connection successful · "+p.label+" · "+model.trim()
   } finally {h.disconnect()}
  }
