@@ -9,6 +9,13 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
+
+/** Gemini's catalogue includes non-chat models; JARVIS only lists models supporting generateContent. */
+internal fun supportsGeminiGenerateContent(item: JSONObject): Boolean {
+ val methods=item.optJSONArray("supportedGenerationMethods") ?: return false
+ return (0 until methods.length()).any { methods.optString(it)=="generateContent" }
+}
+
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -47,6 +54,7 @@ object JarvisApiStore {
   Provider("sambanova","SambaNova","https://api.sambanova.ai/v1/chat/completions","Meta-Llama-3.3-70B-Instruct"),
   Provider("perplexity","Perplexity","https://api.perplexity.ai/chat/completions","sonar"),
   Provider("cohere","Cohere","https://api.cohere.com/compatibility/v1/chat/completions","command-r7b-12-2024"),
+  Provider("huggingface","Hugging Face Inference","https://router.huggingface.co/v1/chat/completions","deepseek-ai/DeepSeek-V4.1-Flash"),
   Provider("custom","Custom OpenAI-compatible","https://example.com/v1/chat/completions","model-name")
  )
  private val inferenceEngine: JarvisInferenceEngine = JarvisProviderInferenceEngine
@@ -283,6 +291,7 @@ object JarvisApiStore {
   val target=when(providerId) {
    "gemini" -> configured.substringBefore("?")
    "anthropic" -> configured.substringBeforeLast("/messages").trimEnd('/')+"/models"
+   "cohere" -> configured.substringBefore("/compatibility/").trimEnd('/')+"/v2/models"
    "cloudflare" -> configured.substringBefore("/ai/v1/").trimEnd('/')+"/ai/models/search"
    "xai" -> base.substringBeforeLast("/v1").trimEnd('/')+"/v1/language-models"
    "custom" -> {
@@ -300,6 +309,7 @@ object JarvisApiStore {
    val query=when(providerId) {
     "gemini" -> "?key="+enc(apiKey.trim())+"&pageSize=100"+(if(cursor.isNotBlank())"&pageToken="+enc(cursor) else "")
     "anthropic" -> "?limit=100"+(if(cursor.isNotBlank())"&after_id="+enc(cursor) else "")
+    "cohere" -> "?page_size=100&endpoint=chat"+(if(cursor.isNotBlank())"&page_token="+enc(cursor) else "")
     "cloudflare" -> "?task=Text%20Generation&per_page=100&page="+page
     else -> ""
    }
@@ -329,6 +339,7 @@ object JarvisApiStore {
    val arrays=mutableListOf<JSONArray>()
    when(providerId) {
     "gemini" -> json.optJSONArray("models")?.let{arrays.add(it)}
+    "cohere" -> json.optJSONArray("models")?.let{arrays.add(it)}
     "cloudflare" -> json.optJSONArray("result")?.let{arrays.add(it)}
     else -> {
      json.optJSONArray("data")?.let{arrays.add(it)}
@@ -345,6 +356,7 @@ object JarvisApiStore {
      val taskName=item.optJSONObject("task")?.optString("name").orEmpty()
       .ifBlank{item.optString("task").orEmpty()}
      if(providerId=="cloudflare" && taskName.isNotBlank() &&
+     if(providerId=="gemini" && !supportsGeminiGenerateContent(item)) continue
        !taskName.contains("text generation",true) && !taskName.contains("text-generation",true)) continue
      var id=item.optString("id").orEmpty()
       .ifBlank{item.optString("name").orEmpty()}
@@ -364,6 +376,10 @@ object JarvisApiStore {
      hasMore=json.optBoolean("has_more",false)
      cursor=if(hasMore) arrays.firstOrNull()?.let{a->a.optJSONObject(a.length()-1)?.optString("id").orEmpty()}.orEmpty() else ""
      if(hasMore && cursor.isBlank()) hasMore=false
+    }
+    "cohere" -> {
+     cursor=json.optString("next_page_token").orEmpty()
+     hasMore=cursor.isNotBlank()
     }
     "cloudflare" -> {
      page++
