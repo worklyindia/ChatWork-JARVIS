@@ -105,7 +105,6 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var replyTts: TextToSpeech? = null
     private lateinit var promptInput: EditText
     private lateinit var sendButton: Button
-    private lateinit var stopButton: Button
     private lateinit var micButton: Button
     private lateinit var status: TextView
     private lateinit var composerHint: TextView
@@ -344,24 +343,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                 if (aiReplyRunning) stopCurrentAiWork() else sendPrompt()
             }
         }
+        // One physical control occupies the same 54dp slot for both Send and Stop.
+        // This avoids duplicate click targets and state races during cancellation.
         composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
-        stopButton = Button(this).apply {
-            text = "■"
-            textSize = 19f
-            isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFD94B4B.toInt())
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-            }
-            contentDescription = "Stop AI response"
-            visibility = View.GONE
-            setOnClickListener {
-                ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.BUTTON_CLICK)
-                stopCurrentAiWork()
-            }
-        }
-        composerRow.addView(stopButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
         composer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
         composerHint = TextView(this).apply {
             text = "JARVIS · Connected to your saved AI setup"
@@ -422,7 +406,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
-                        ChatWorkDrawerRow("Social Download", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisPrismDownloadActivity::class.java)) }
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
                         ChatWorkDrawerRow("Attach a photo", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openPhotoPicker() }
@@ -1037,7 +1020,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             setPadding(0, dp(2), dp(9), 0)
         }, LinearLayout.LayoutParams(dp(20), -2))
         row.addView(TextView(this).apply {
-            text = value
+            text = displayText
             textSize = 13f
             setTextColor(primaryText)
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -1109,13 +1092,16 @@ class OfflineAiChatActivity : ComponentActivity() {
         // Never show Send and Stop together: both controls use the same 54dp
         // footprint so the composer does not jump when the state changes.
         sendButton.visibility = if (running) View.GONE else View.VISIBLE
-        stopButton.visibility = if (running) View.VISIBLE else View.GONE
+        sendButton.visibility = View.VISIBLE
         sendButton.isEnabled = true
-        stopButton.isEnabled = true
         sendButton.alpha = 1f
-        stopButton.alpha = 1f
-        sendButton.text = "↑"
-        sendButton.contentDescription = "Send message"
+        sendButton.text = if (running) "■" else "↑"
+        sendButton.textSize = 25f
+        sendButton.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(if (running) 0xFFD94B4B.toInt() else if (dark) 0xFF050505.toInt() else 0xFF171717.toInt())
+            shape = android.graphics.drawable.GradientDrawable.OVAL
+        }
+        sendButton.contentDescription = if (running) "Stop AI response" else "Send message"
     }
 
     private fun stopCurrentAiWork() {
@@ -1124,7 +1110,6 @@ class OfflineAiChatActivity : ComponentActivity() {
         activeCodingStopSignal?.set(true)
         thinkingAnimator?.cancel()
         thinkingAnimator = null
-        activeReplyThread?.interrupt()
         runCatching {
             getSharedPreferences(JarvisDeveloperCodingWorker.PREFS, MODE_PRIVATE).edit()
                 .putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).commit()
@@ -1728,7 +1713,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         val bubble = TextView(this).apply {
             text = if (fromUser) value else formatAssistantMarkdown(value)
             val isThinkingLabel = !fromUser && value == "Thinking"
-            textSize = if (isThinkingLabel) 18f else 15f
+            // Match the live developer-progress text size so Thinking does not dominate the timeline.
+            textSize = if (isThinkingLabel) 13f else 15f
             typeface = android.graphics.Typeface.create(
                 if (isThinkingLabel) "sans-serif-medium" else "sans-serif",
                 if (isThinkingLabel) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL
@@ -1954,7 +1940,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun startThinkingAnimation() {
         thinkingAnimator?.cancel()
         val bubble = thinkingBubble ?: return
-        bubble.text = "Thinking..."
+        bubble.text = "✦ Thinking..."
         bubble.translationY = 0f
         bubble.alpha = 1f
         // Gentle fade only: fixed baseline, no vertical movement or bouncing.
