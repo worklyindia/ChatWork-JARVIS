@@ -75,7 +75,7 @@ object JarvisCodingAgentPolicy {
             """\b(app|application|website|web\s*site|web\s*app|software|program|project|android|apk|desktop|frontend|backend|api|repo|repository|github|code|bug|error)\b"""
         ).containsMatchIn(text)
         val hasAction = Regex(
-            """\b(create|build|develop|make|write|code|implement|generate|fix|debug|check|test|update|remove|add|change|repair|verify|run|काम|बनाओ|बनाना|બનાવો|બનાવ)\b"""
+            """\b(create|build|develop|make|write|code|implement|generate|fix|debug|check|test|update|remove|add|change|repair|verify|run|bana|banao|banado|banaye|kar|karo|kare|karna|shuru|काम|बनाओ|बनाना|બનાવો|બનાવ)\b"""
         ).containsMatchIn(text)
         val directHinglishWork = Regex(
             """\b(app|website|software|project)\s*(ka|ke|ki)?\s*(kaam|kam)\b"""
