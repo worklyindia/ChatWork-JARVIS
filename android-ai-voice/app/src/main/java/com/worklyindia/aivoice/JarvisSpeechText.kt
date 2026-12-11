@@ -86,9 +86,9 @@ $history
     fun cleanForSpeech(value: String): String {
         // Keep readable link labels; discard URL destinations before removing punctuation.
         var text = value.replace(Regex("\\[([^]]+)]\\([^)]+\\)"), "$1")
-        text = text.replace(Regex("https?://\\\\S+", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("(?m)^\\\\s{0,3}#{1,6}\\\\s*"), "")
-        text = text.replace(Regex("(?m)^\\\\s*(?:[-*+]\\\\s+|>\\\\s?|\\\\d+[.)]\\\\s+)"), "")
+        text = text.replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\\\s*"), "")
+        text = text.replace(Regex("(?m)^\\s*(?:[-*+]\\s+|>\\\\s?|\\d+[.)]\\\\s+)"), "")
         text = text.replace(Regex("(?m)^\\\\s*[-_=]{3,}\\\\s*$"), " ")
         text = text.replace(Regex("<[^>]+>"), " ")
         text = text.replace(Regex("[\\\\[\\\\](){}<>]"), " ")
@@ -102,8 +102,8 @@ $history
             if (emoji) clean.append(' ') else clean.appendCodePoint(cp)
         }
         return clean.toString()
-            .replace(Regex("[\\\\r\\\\n\\\\t]+"), " ")
-            .replace(Regex("\\\\s{2,}"), " ")
+            .replace(Regex("[\\r\\n\\t]+"), " ")
+            .replace(Regex("\\s{2,}"), " ")
             .trim()
     }
 }
