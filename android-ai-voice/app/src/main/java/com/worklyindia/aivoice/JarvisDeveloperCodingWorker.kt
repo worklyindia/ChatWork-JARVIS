@@ -33,6 +33,8 @@ class JarvisDeveloperCodingWorker(
                 .putBoolean(KEY_RUNNING, true)
                 .putBoolean(KEY_STOP_REQUESTED, false)
                 .remove(KEY_RESULT)
+                .remove(KEY_EVENTS)
+                .remove(KEY_TERMINAL)
                 .apply()
             val report = JarvisLinuxCodingAgent(
                 context = applicationContext,
