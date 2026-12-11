@@ -271,6 +271,69 @@ object JarvisApiStore {
   }
   throw IllegalStateException(failureSummary)
  }
+ /** Fetch the provider's live model catalogue using the same credentials entered in API Manager. */
+ fun fetchModels(providerId:String,apiKey:String,endpoint:String):List<String> {
+  val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
+  require(apiKey.isNotBlank()) { "Enter the API key first." }
+  val configured=(endpoint.ifBlank{p.endpoint}).trim()
+  require(configured.startsWith("https://")) { "Use a valid HTTPS API endpoint." }
+  val target=when(providerId) {
+   "gemini" -> configured.substringBefore("?") + "?key=" + java.net.URLEncoder.encode(apiKey.trim(),"UTF-8")
+   "anthropic" -> configured.substringBeforeLast("/messages").trimEnd('/') + "/models"
+   "cloudflare" -> configured.substringBefore("/ai/v1/").trimEnd('/') + "/ai/models/search"
+   "custom" -> {
+    val base=configured.substringBeforeLast("/chat/completions").trimEnd('/')
+    if(base==configured.trimEnd('/')) error("Custom provider model discovery needs an endpoint ending in /chat/completions or a compatible /models route.")
+    "$base/models"
+   }
+   else -> {
+    val base=configured.substringBeforeLast("/chat/completions").trimEnd('/')
+    if(base==configured.trimEnd('/')) configured.trimEnd('/') + "/models" else "$base/models"
+   }
+  }
+  val connection=(URL(target).openConnection() as java.net.HttpURLConnection)
+  try {
+   connection.requestMethod="GET";connection.connectTimeout=12000;connection.readTimeout=25000
+   connection.setRequestProperty("Accept","application/json")
+   if(providerId=="gemini") {
+    // Gemini authenticates the list endpoint with the query key.
+   } else if(providerId=="anthropic") {
+    connection.setRequestProperty("x-api-key",apiKey.trim())
+    connection.setRequestProperty("anthropic-version","2023-06-01")
+   } else {
+    connection.setRequestProperty("Authorization","Bearer "+apiKey.trim())
+   }
+   val code=connection.responseCode
+   val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+   check(code in 200..299) {
+    val error=runCatching{JSONObject(raw)}.getOrNull()
+    val message=error?.optJSONObject("error")?.optString("message").orEmpty()
+     .ifBlank{error?.optString("message").orEmpty()}
+     .ifBlank{"Provider does not expose a compatible model-list endpoint."}
+    "Could not load models · HTTP $code: "+message.take(220)
+   }
+   val json=JSONObject(raw)
+   val arrays=listOfNotNull(json.optJSONArray("data"),json.optJSONArray("models"),json.optJSONArray("result"))
+   val found=linkedSetOf<String>()
+   arrays.forEach { array ->
+    for(i in 0 until array.length()) {
+     val item=array.optJSONObject(i)
+     val id=item?.optString("id").orEmpty().ifBlank{item?.optString("name").orEmpty()}
+     if(id.isNotBlank() && id!="null") found.add(id)
+    }
+   }
+   // Some APIs wrap model lists in a result object.
+   val result=json.optJSONObject("result")
+   val nested=result?.optJSONArray("data") ?: result?.optJSONArray("models")
+   if(nested!=null) for(i in 0 until nested.length()) {
+    val item=nested.optJSONObject(i)
+    val id=item?.optString("id").orEmpty().ifBlank{item?.optString("name").orEmpty()}
+    if(id.isNotBlank() && id!="null") found.add(id)
+   }
+   check(found.isNotEmpty()) { "Provider connected, but its model-list response was empty or used an unsupported format. Enter a Custom Model ID." }
+   return found.sorted()
+  } finally { connection.disconnect() }
+ }
  /** Test this exact provider configuration before it is persisted. */
  @Synchronized
  fun testConnection(providerId:String,apiKey:String,model:String,endpoint:String):String {
