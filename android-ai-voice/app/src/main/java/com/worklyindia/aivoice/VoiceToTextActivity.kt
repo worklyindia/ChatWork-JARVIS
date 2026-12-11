@@ -220,8 +220,30 @@ class VoiceToTextActivity : Activity() {
             }
             return
         }
+        val setupConfig = JarvisSettingsStore.read(this)
+        if (setupConfig.sttEngine == "mobile") {
+            recording = true
+            resultText.setText("")
+            copyButton.isEnabled = false
+            status.text = "Opening Android Google speech recognition…"
+            worker.execute {
+                try {
+                    val recognized = MobileSpeechBridge.recognize(this, setupConfig.sttLanguage)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            resultText.setText(recognized)
+                            copyButton.isEnabled = recognized.isNotBlank()
+                            status.text = if (recognized.isBlank()) "No speech recognized." else "Mobile transcription complete."
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Mobile STT failed · " + (error.message ?: error.javaClass.simpleName) }
+                } finally { recording = false }
+            }
+            return
+        }
         val choice = selectedLanguage()
-        if (choice == null || models.isEmpty()) { status.text = "Choose a downloaded model and language first."; return }
+        if (choice == null || models.isEmpty()) { status.text = "Choose a downloaded model in JARVIS Setup first."; return }
         val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
         val pack = if (isShruti) SpeechModelCatalog.shruti(choice.value) else SpeechModelCatalog.indicConformer(choice.value)
         val ready = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
@@ -462,7 +484,11 @@ class VoiceToTextActivity : Activity() {
         languages = available
         languageSpinner.adapter = adapter(languages)
         val selectedIndex = languages.indexOfFirst { it.value == previous }
-        if (languages.isNotEmpty()) languageSpinner.setSelection(if (selectedIndex >= 0) selectedIndex else 0)
+        if (languages.isNotEmpty()) {
+            val setupLanguage = JarvisSettingsStore.read(this).sttLanguage
+            val configuredIndex = languages.indexOfFirst { it.value == setupLanguage }
+            languageSpinner.setSelection(if (selectedIndex >= 0) selectedIndex else configuredIndex.coerceAtLeast(0))
+        }
         if (models.isEmpty() || languages.isEmpty()) {
             status.text = "No downloaded speech model or language is available. Tap here to open Download Models."
             convertButton.isEnabled = false
