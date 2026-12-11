@@ -146,7 +146,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             check(report.exitCode == 0) {
                 val diagnostic = report.output.takeLast(2500)
                 "yt-dlp/FFmpeg failed (exit ${report.exitCode}). " +
-                    PrismDownloadPolicy.videoDownloadFailureHint(diagnostic) + "\\n" + diagnostic
+                    PrismDownloadPolicy.videoDownloadFailureHint(diagnostic) + "\n" + diagnostic
             }
             val candidates = directory.listFiles().orEmpty().filter { file ->
                 file.isFile && !Files.isSymbolicLink(file.toPath()) &&
