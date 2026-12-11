@@ -637,8 +637,9 @@ class TextToVoiceActivity : Activity() {
         val file=currentOutput ?: return
         try {
             val values=ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME,"ChatWork_TTS_${System.currentTimeMillis()}.wav")
-                put(MediaStore.MediaColumns.MIME_TYPE,"audio/wav")
+                val extension = file.extension.ifBlank { "wav" }
+                put(MediaStore.MediaColumns.DISPLAY_NAME,"ChatWork_TTS_${System.currentTimeMillis()}.$extension")
+                put(MediaStore.MediaColumns.MIME_TYPE, if (extension.equals("mp3", true)) "audio/mpeg" else "audio/wav")
                 if(android.os.Build.VERSION.SDK_INT>=29) put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ChatWork")
             }
             val resolver=contentResolver
