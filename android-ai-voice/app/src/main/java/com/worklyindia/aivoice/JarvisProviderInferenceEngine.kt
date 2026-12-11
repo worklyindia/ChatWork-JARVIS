@@ -56,7 +56,8 @@ interface JarvisInferenceEngine {
  * hidden reasoning; tool-call-only responses are reported as unsupported rather than
  * being mislabeled as an invalid API key.
  */
-internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
+internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: JSONObject): String {
+    return when (protocol) {
     JarvisProviderProtocol.GEMINI -> {
         val parts = json.optJSONArray("candidates")?.optJSONObject(0)
             ?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
@@ -87,6 +88,7 @@ internal fun extractJarvisProviderText(protocol: JarvisProviderProtocol, json: J
             }.joinToString("\n")
             else -> ""
         }
+    }
     }
 }
 
