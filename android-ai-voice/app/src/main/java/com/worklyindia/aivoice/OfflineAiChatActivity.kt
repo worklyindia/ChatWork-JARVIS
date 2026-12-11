@@ -886,15 +886,18 @@ class OfflineAiChatActivity : ComponentActivity() {
         val taskStartedAt = SystemClock.elapsedRealtime()
         var lastProgressAt = taskStartedAt
         var workerStarted = false
-        val workInfo = workManager.getWorkInfoById(requestWork.id)
         try {
             while (true) {
                 if (cancellation.isCancellationRequested()) {
                     prefs.edit().putBoolean(JarvisDeveloperCodingWorker.KEY_STOP_REQUESTED, true).apply()
                     workManager.cancelWorkById(requestWork.id)
                 }
+                // Fetch a fresh WorkInfo snapshot on every poll. A single ListenableFuture
+                // only represents the first state and would stay ENQUEUED forever here,
+                // making the UI miss RUNNING/SUCCEEDED/FAILED transitions.
                 val info = try {
-                    workInfo.get(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    workManager.getWorkInfoById(requestWork.id)
+                        .get(400L, java.util.concurrent.TimeUnit.MILLISECONDS)
                 } catch (_: java.util.concurrent.TimeoutException) {
                     null
                 }
