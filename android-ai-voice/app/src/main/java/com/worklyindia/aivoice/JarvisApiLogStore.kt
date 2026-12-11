@@ -8,6 +8,7 @@ import android.database.Cursor
 import android.net.Uri
 import org.json.JSONObject
 import java.net.URI
+import java.util.Calendar
 
 /** On-device API request history. Never stores prompts, API keys, auth headers or response bodies. */
 object JarvisApiLogStore {
@@ -95,8 +96,18 @@ object JarvisApiLogStore {
     }
 
     private fun prune(db: SQLiteDatabase) {
-        // Keep only the newest three records, including when upgrading an older log database.
-        db.execSQL("DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs ORDER BY created_at DESC, id DESC LIMIT 3)")
+        // At each read/write, remove every previous-day record and retain only today's newest three.
+        val startOfToday = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        db.delete("api_logs", "created_at < ?", arrayOf(startOfToday.toString()))
+        db.execSQL(
+            "DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 3)",
+            arrayOf(startOfToday)
+        )
     }
 
     private fun safeEndpoint(value: String): String = runCatching {
