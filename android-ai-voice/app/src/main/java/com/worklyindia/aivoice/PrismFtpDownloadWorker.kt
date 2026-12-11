@@ -108,7 +108,7 @@ class PrismFtpDownloadWorker(context: Context, params: WorkerParameters) : Worke
         }
         return try {
             ensureChannel()
-            setForegroundAsync(ForegroundInfo(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
+            setForegroundAsync(PrismDownloadForegroundInfo.dataSync(notificationId, notification(name, 0L, 0L))).get(10, TimeUnit.SECONDS)
             ftp.connectTimeout = 20000
             ftp.defaultTimeout = 20000
             ftp.setIpAddressFromPasvResponse(false)
