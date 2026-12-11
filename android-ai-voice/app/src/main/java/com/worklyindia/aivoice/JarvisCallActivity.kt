@@ -514,7 +514,13 @@ class JarvisCallActivity : ComponentActivity() {
         executor.execute {
             try {
                 val queuedBargeIn = pendingBargeInSamples.also { pendingBargeInSamples = null }
-                val spoken = if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
+                val cloudSttEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+                val spoken = if (cloudSttEntry != null) {
+                    runOnUiThread { status.text = "Cloud listening · ${cloudSttEntry.provider.label}" }
+                    val samples = queuedBargeIn ?: captureUntilSilence()
+                    if (samples.isEmpty()) "" else
+                        JarvisCloudSpeechClient.transcribePcm16(cloudSttEntry, samples, cfg.sttLanguage)
+                } else if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
                     val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
                     try { recognizer.transcribe(queuedBargeIn) } finally { recognizer.close() }
                 } else if (cfg.sttEngine == "mobile") {
@@ -603,7 +609,8 @@ class JarvisCallActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (cfg.ttsEngine == "mobile") {
+                val cloudTtsEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
+                if (cloudTtsEntry == null && cfg.ttsEngine == "mobile") {
                     startBargeInMonitoring()
                     MobileSpeechBridge.speak(
                         this, cleanAnswer, responseLanguage, assistantEmotion,
@@ -650,10 +657,22 @@ class JarvisCallActivity : ComponentActivity() {
                         }
                     }
                 } else {
-                    val audioFile = synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
-                    val lipSyncTimeline = runCatching {
+                    val audioFile = if (cloudTtsEntry != null) {
+                        runCatching {
+                            JarvisCloudSpeechClient.synthesize(
+                                this, cloudTtsEntry, cleanAnswer, responseLanguage,
+                                File(cacheDir, "chatwork_cloud_call_${System.currentTimeMillis()}.wav")
+                            )
+                        }.getOrElse { cloudError ->
+                            runOnUiThread {
+                                if (!ended.get()) status.text = "${cloudTtsEntry.provider.label} failed · using offline voice"
+                            }
+                            synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
+                        }
+                    } else synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
+                    val lipSyncTimeline = if (audioFile.extension.equals("wav", ignoreCase = true)) runCatching {
                         JarvisSpeechTimeline.fromWav(cleanAnswer, audioFile)
-                    }.getOrNull()
+                    }.getOrNull() else null
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) playReply(audioFile, lipSyncTimeline, assistantEmotion)
@@ -666,7 +685,9 @@ class JarvisCallActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!ended.get()) {
                         hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
-                        status.text = "Voice reconnecting…"
+                        val detail = error.message?.replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"), "$1[REDACTED]")?.take(180)
+                        status.text = if (detail.isNullOrBlank()) "Voice error · reconnecting…" else "Voice error · $detail"
+                        if (!micMuted) status.postDelayed({ startListening() }, 1800L)
                     }
                 }
             }
