@@ -279,7 +279,8 @@ class JarvisPrismDownloadActivity : Activity() {
         listOf(nameInput, shaInput, connectionsInput, speedLimitInput).forEach { advancedBody.addView(it, fieldParams()) }
         wifiOnlyInput = CheckBox(this).apply {
             text = "Unmetered network only · turn off to allow mobile data"
-            textSize = 13f; setTextColor(primary); isChecked = true
+            textSize = 13f; setTextColor(primary); isChecked = prefs.getBoolean("wifi_only", false)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("wifi_only", checked).apply() }
         }
         advancedBody.addView(wifiOnlyInput)
         destinationLabel = label(destinationDescription(), 12, secondary, false)
@@ -1172,7 +1173,7 @@ class JarvisPrismDownloadActivity : Activity() {
                     } else "Downloading…"
                 }
                 WorkInfo.State.FAILED -> "Failed · " + (info.outputData.getString("error") ?: "Retry the download.")
-                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> "Queued · waiting for network"
+                WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> if (item.wifiOnly) "Queued · waiting for unmetered Wi-Fi. Turn off “Unmetered network only” to use mobile data." else "Queued · waiting for an available network"
                 WorkInfo.State.CANCELLED -> "Paused"
                 null -> "Ready to resume"
             }
