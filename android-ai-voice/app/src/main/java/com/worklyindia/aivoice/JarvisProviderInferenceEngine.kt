@@ -232,11 +232,12 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 val messages = if (isGroq) {
                     // Groq's reasoning-model guidance recommends putting instructions
                     // in the user message rather than sending a system role.
-                    JSONArray().put(JSONObject().put(
-                        "role", "user",
-                        "content", "Instructions:\n" + request.systemDirective +
-                            "\n\nTask:\n" + prompt
-                    ))
+                    JSONArray().put(
+                        JSONObject()
+                            .put("role", "user")
+                            .put("content", "Instructions:\n" + request.systemDirective +
+                                "\n\nTask:\n" + prompt)
+                    )
                 } else {
                     JSONArray()
                         .put(JSONObject().put("role", "system").put("content", request.systemDirective))
