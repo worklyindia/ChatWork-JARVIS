@@ -1681,6 +1681,7 @@ class JarvisPrismDownloadActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        @Volatile private var downloadCrashHandlerInstalled = false
         private const val REQUEST_DESTINATION = 7301
         const val EXTRA_SOCIAL_DOWNLOAD = "social_download"
         const val EXTRA_DOWNLOAD_TYPE = "social_download_type"
