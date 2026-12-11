@@ -319,7 +319,7 @@ class JarvisApiManagerActivity:Activity(){
    val saveButton=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
    saveButton.isEnabled=false;saveButton.text="Testing API…"
    Thread { runCatching {
-    val result=JarvisApiStore.testConnection(p.id,secret,model.text.toString(),resolvedEndpoint)
+    val result=JarvisApiStore.testConnection(this@JarvisApiManagerActivity,p.id,secret,model.text.toString(),resolvedEndpoint)
     JarvisApiStore.save(this,p.id,secret,model.text.toString(),resolvedEndpoint)
     result
    }.onSuccess { result ->
