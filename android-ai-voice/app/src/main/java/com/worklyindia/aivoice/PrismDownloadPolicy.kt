@@ -145,6 +145,22 @@ internal object PrismDownloadPolicy {
     /** Removes invisible whitespace introduced by copy/paste in social URLs. */
     fun normalizeVideoUrl(value: String): String = value.trim().replace(Regex("\\s+"), "")
 
+    /** Converts common extractor failures into actionable, non-misleading guidance. */
+    fun videoDownloadFailureHint(output: String): String {
+        val lower = output.lowercase()
+        return when {
+            listOf("login required", "login to confirm", "checkpoint_required", "challenge_required", "private account", "private video").any { it in lower } ->
+                "This post appears to require an authorized login or is private/restricted. Public-link extraction cannot access it."
+            listOf("429", "too many requests", "rate limit", "rate-limited").any { it in lower } ->
+                "The platform is rate-limiting requests. Wait before retrying; repeated attempts may extend the restriction."
+            listOf("ffmpeg not found", "ffmpeg is not installed", "ffmpeg executable").any { it in lower } ->
+                "FFmpeg is missing or unavailable in the Debian runtime. Reinstall Video Tools and retry."
+            listOf("unsupported url", "no suitable extractor", "unsupported webpage").any { it in lower } ->
+                "This URL is not currently supported by the installed yt-dlp extractor. Update Video Tools and retry."
+            else -> "The platform or network rejected extraction. The diagnostic output below contains the available cause."
+        }
+    }
+
     fun isSupportedDownloadUrl(value: String): Boolean =
         isSupportedHttpUrl(value) || isSupportedFtpUrl(value) || isSupportedTorrentUrl(value)
 
