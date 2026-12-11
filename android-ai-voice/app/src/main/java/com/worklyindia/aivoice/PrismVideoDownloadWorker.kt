@@ -36,7 +36,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
         val rawUrl = inputData.getString(KEY_URL) ?: return Result.failure()
         // Remove accidental pasted whitespace (for example, after ?si= in YouTube share links).
         // Valid URL spaces must be percent-encoded as %20.
-        val normalizedUrl = rawUrl.trim().replace(Regex("\\s+"), "")
+        val normalizedUrl = PrismDownloadPolicy.normalizeVideoUrl(rawUrl)
         if (!PrismMobileNetworkPolicy.isCellularConnected(applicationContext)) return Result.retry()
         if (!PrismDownloadPolicy.isSupportedHttpUrl(normalizedUrl)) return Result.failure(
             Data.Builder().putString("error", "Video downloads require an absolute HTTP or HTTPS page URL.").build()
@@ -83,7 +83,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             val outputPrefix = "$id-$outputStem"
             val outputTemplate = if (playlistZip) "/root/chatwork-workspace/prism-downloads/$outputPrefix-%(playlist_index)03d-%(title)s.%(ext)s" else "/root/chatwork-workspace/prism-downloads/$outputPrefix.%(ext)s"
             val args = mutableListOf(
-                "yt-dlp", if (playlistZip) "--yes-playlist" else "--no-playlist", "--newline", "--no-warnings", "--no-colors", "--no-overwrites",
+                "yt-dlp", if (playlistZip) "--yes-playlist" else "--no-playlist", "--newline", "--no-colors", "--no-overwrites",
                 "--progress-template",
                 "download:__CW_PRISM__%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes_estimate)s",
                 "--output", outputTemplate,
@@ -143,7 +143,7 @@ class PrismVideoDownloadWorker(context: Context, params: WorkerParameters) : Wor
             }
             check(!isStopped) { "Video download paused." }
             check(report.exitCode == 0) {
-                "yt-dlp/FFmpeg failed (exit ${report.exitCode}). " + report.output.takeLast(700)
+                "yt-dlp/FFmpeg failed (exit ${report.exitCode}). " + report.output.takeLast(2500)
             }
             val candidates = directory.listFiles().orEmpty().filter { file ->
                 file.isFile && !Files.isSymbolicLink(file.toPath()) &&
