@@ -45,11 +45,11 @@ object JarvisAdvancedCorePolicy {
         val executionDiscipline = "For every multi-step request, first create an internal plan with ordered atomic steps, each mapped to a registered skill/handler and its required capabilities. Choose the least-privileged available tool that can complete each step, using fresh device/app state and relevant user-approved local memory as context. Preflight the plan for missing capabilities, permissions, ambiguous targets and risk before dispatch. Reuse permissions already granted and do not prompt repeatedly; request only a genuinely missing Android/system permission when required, and never bypass a denied or OS-controlled permission. After each step, independently verify the resulting state before planning the next step. If a step fails, stop dependent steps, inspect fresh state and evidence, classify whether a side effect may already have occurred, then build a bounded recovery plan using another registered and permitted handler only when safe and consistent with the user's exact goal. Retry only explicitly retryable read-only actions with no possible side effect; never blindly repeat sends, purchases, deletes, installs, or other uncertain external effects. Ask one focused question only when ambiguity, a missing permission, or required safety approval cannot be resolved from available evidence. Require confirmation for sensitive or irreversible actions. Report completion only when every required step has independent verification; otherwise report exact partial progress and the blocker.";
         val directiveWithPersona = "$companionStyle $emotionalStyle $contextFirstLearning $executionDiscipline $directive"
         return when (taskClass) {
-            TaskClass.CONVERSATION -> BrainDecision(taskClass, 480, 14_000, 0.5, directiveWithPersona)
-            TaskClass.REASONING -> BrainDecision(taskClass, 1_600, 40_000, 0.25, directiveWithPersona)
-            TaskClass.RESEARCH -> BrainDecision(taskClass, 1_400, 40_000, 0.2, directiveWithPersona)
-            TaskClass.DEVICE_ACTION -> BrainDecision(taskClass, 900, 20_000, 0.15, directiveWithPersona)
-            TaskClass.VISUAL_ANALYSIS -> BrainDecision(taskClass, 1_200, 25_000, 0.2, directiveWithPersona)
+            TaskClass.CONVERSATION -> BrainDecision(taskClass, 480, 60_000, 0.5, directiveWithPersona)
+            TaskClass.REASONING -> BrainDecision(taskClass, 1_600, 60_000, 0.25, directiveWithPersona)
+            TaskClass.RESEARCH -> BrainDecision(taskClass, 1_400, 60_000, 0.2, directiveWithPersona)
+            TaskClass.DEVICE_ACTION -> BrainDecision(taskClass, 900, 60_000, 0.15, directiveWithPersona)
+            TaskClass.VISUAL_ANALYSIS -> BrainDecision(taskClass, 1_200, 60_000, 0.2, directiveWithPersona)
         }
     }
 
