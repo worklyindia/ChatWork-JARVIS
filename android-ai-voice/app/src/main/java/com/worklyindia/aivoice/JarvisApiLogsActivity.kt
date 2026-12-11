@@ -164,15 +164,17 @@ class JarvisApiLogsActivity : Activity() {
         tabs.removeAllViews()
         Period.values().forEach { item ->
             val selected = item == period
-            val tab = text(item.label, 14f, if (selected) accent else muted, true).apply {
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(bg)
-                    setStroke(0, bg)
-                    setStroke(dp(2), if (selected) accent else bg)
-                }
                 setOnClickListener { if (period != item) { period = item; refresh() } }
             }
+            tab.addView(text(item.label, 14f, if (selected) accent else muted, true).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(-1, 0, 1f))
+            tab.addView(View(this).apply {
+                setBackgroundColor(if (selected) accent else bg)
+            }, LinearLayout.LayoutParams(-1, dp(2)))
             tabs.addView(tab, LinearLayout.LayoutParams(0, -1, 1f))
         }
     }
