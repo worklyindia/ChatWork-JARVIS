@@ -55,6 +55,7 @@ object JarvisApiStore {
   Provider("perplexity","Perplexity","https://api.perplexity.ai/chat/completions","sonar"),
   Provider("cohere","Cohere","https://api.cohere.com/compatibility/v1/chat/completions","command-r7b-12-2024"),
   Provider("huggingface","Hugging Face Inference","https://router.huggingface.co/v1/chat/completions","deepseek-ai/DeepSeek-V4.1-Flash"),
+  Provider("qwen","Alibaba Cloud Model Studio (Qwen)","https://YOUR_WORKSPACE_ID.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions","qwen3.8-flash"),
   Provider("custom","Custom OpenAI-compatible","https://example.com/v1/chat/completions","model-name")
  )
  private val inferenceEngine: JarvisInferenceEngine = JarvisProviderInferenceEngine
@@ -286,12 +287,14 @@ object JarvisApiStore {
   require(apiKey.isNotBlank()) { "Enter the API key first." }
   val configured=(endpoint.ifBlank{p.endpoint}).trim()
   require(configured.startsWith("https://")) { "Use a valid HTTPS API endpoint." }
+  if(providerId=="qwen") require(!configured.contains("YOUR_WORKSPACE_ID",true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID in the endpoint." }
   fun enc(value:String)=java.net.URLEncoder.encode(value,"UTF-8")
   val base=configured.substringBeforeLast("/chat/completions").trimEnd('/')
   val target=when(providerId) {
    "gemini" -> configured.substringBefore("?")
    "anthropic" -> configured.substringBeforeLast("/messages").trimEnd('/')+"/models"
    "cohere" -> configured.substringBefore("/compatibility/").trimEnd('/')+"/v2/models"
+   "qwen" -> configured.substringBefore("/compatible-mode/").trimEnd('/')+"/api/v1/models"
    "cloudflare" -> configured.substringBefore("/ai/v1/").trimEnd('/')+"/ai/models/search"
    "xai" -> base.substringBeforeLast("/v1").trimEnd('/')+"/v1/language-models"
    "custom" -> {
@@ -310,6 +313,7 @@ object JarvisApiStore {
     "gemini" -> "?key="+enc(apiKey.trim())+"&pageSize=100"+(if(cursor.isNotBlank())"&pageToken="+enc(cursor) else "")
     "anthropic" -> "?limit=100"+(if(cursor.isNotBlank())"&after_id="+enc(cursor) else "")
     "cohere" -> "?page_size=100&endpoint=chat"+(if(cursor.isNotBlank())"&page_token="+enc(cursor) else "")
+    "qwen" -> "?page_no="+page+"&page_size=100&capabilities=TG"
     "cloudflare" -> "?task=Text%20Generation&per_page=100&page="+page
     else -> ""
    }
@@ -340,6 +344,7 @@ object JarvisApiStore {
    when(providerId) {
     "gemini" -> json.optJSONArray("models")?.let{arrays.add(it)}
     "cohere" -> json.optJSONArray("models")?.let{arrays.add(it)}
+    "qwen" -> json.optJSONObject("output")?.optJSONArray("models")?.let{arrays.add(it)}
     "cloudflare" -> json.optJSONArray("result")?.let{arrays.add(it)}
     else -> {
      json.optJSONArray("data")?.let{arrays.add(it)}
@@ -378,6 +383,11 @@ object JarvisApiStore {
      if(hasMore && cursor.isBlank()) hasMore=false
     }
     "cohere" -> {
+    "qwen" -> {
+     val total=json.optJSONObject("output")?.optInt("total",0) ?: 0
+     page++
+     hasMore=(page-1)*100<total
+    }
      cursor=json.optString("next_page_token").orEmpty()
      hasMore=cursor.isNotBlank()
     }
@@ -400,6 +410,8 @@ object JarvisApiStore {
   val url=(endpoint.ifBlank{p.endpoint}).trim()
   require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
   if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) { "Replace YOUR_ACCOUNT_ID in the endpoint with your Cloudflare Account ID before testing." }
+  if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before saving." }
+  if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) {  if(providerId=="qwen") require(!url.contains("YOUR_WORKSPACE_ID",ignoreCase=true)) { "Replace YOUR_WORKSPACE_ID with your Alibaba Cloud Model Studio workspace ID before testing." }
   val target=if(p.format=="gemini") url.trimEnd()+"/"+model.trim()+":generateContent?key="+java.net.URLEncoder.encode(apiKey.trim(),"UTF-8") else url
   val h=(URL(target).openConnection() as java.net.HttpURLConnection)
   try {
