@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var voiceSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -429,6 +429,31 @@ class JarvisSetupActivity:Activity(){
  private fun isActive()=JarvisSettingsStore.read(this).active||WakeWordAssistantService.isRunning
  override fun onRequestPermissionsResult(code:Int,p:Array<out String>,r:IntArray){super.onRequestPermissionsResult(code,p,r);if(code==8101||code==8102){if(r.isNotEmpty()&&r.all{it==PackageManager.PERMISSION_GRANTED})activate()else status.text="Microphone and notification permissions are required."}}
  private fun spinner(items:List<Pair<String,String>>,selected:String)=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,items.map{it.first});setSelection(items.indexOfFirst{it.second==selected}.coerceAtLeast(0))}
+ private fun selectionCard(title:String,detail:TextView,action:()->Unit):View{
+  val card=LinearLayout(this).apply{
+   orientation=1
+   setPadding(dp(14),dp(12),dp(14),dp(12))
+   background=android.graphics.drawable.GradientDrawable().apply{
+    setColor(surface)
+    setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisSetupActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
+    cornerRadius=dp(15).toFloat()
+   }
+   isClickable=true;isFocusable=true;setOnClickListener{action()}
+  }
+  val heading=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+  heading.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f))
+  heading.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(muted);gravity=Gravity.CENTER})
+  card.addView(heading)
+  detail.setPadding(0,dp(5),0,0)
+  card.addView(detail)
+  return card
+ }
+ private fun selectedVoiceLabel():String{
+  val api=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.TTS)
+  if(api!=null)return api.resourceName.ifBlank{api.provider.label+" voice"}
+  return getSharedPreferences("jarvis_voice_selection",MODE_PRIVATE).getString("tts_voice",null)
+   ?: if(selectedTtsModel=="supertonic")"F1 · Female (default)" else "Default voice"
+ }
  private fun section(v:String)=TextView(this).apply{text=v;textSize=17f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD;setPadding(0,dp(18),0,dp(8))}
  private fun hint(v:String)=TextView(this).apply{text=v;textSize=14f;setTextColor(muted);setPadding(0,dp(4),0,dp(8))}
  private fun button(v:String,click:()->Unit)=JarvisUiStyle.styleButton(this, Button(this).apply{text=v;setOnClickListener{click()}}).also { it.layoutParams = JarvisUiStyle.buttonParams(this) }
