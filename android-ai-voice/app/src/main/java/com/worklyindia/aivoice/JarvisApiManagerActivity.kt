@@ -71,7 +71,7 @@ class JarvisApiManagerActivity:Activity(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
   val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(16),dp(8))}
   header.addView(TextView(this).apply{text="‹";textSize=30f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Back";setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(40),dp(44)))
-  header.addView(TextView(this).apply{text="AI API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(44),1f))
+  header.addView(TextView(this).apply{text="API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(44),1f))
   header.addView(TextView(this).apply{
    text="＋";textSize=22f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Add API"
    background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(12).toFloat()}
@@ -88,8 +88,8 @@ class JarvisApiManagerActivity:Activity(){
     setStroke(dp(1),if(active)0xFF64758A.toInt() else if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF303640.toInt() else 0xFFE1E4E8.toInt())
     cornerRadius=dp(13).toFloat()
    };setOnClickListener{if(selectedCategory!=item){selectedCategory=item;render()}}}
-   val glyph=when(item){"AI"->"✦";"STT"->"◖";"TTS"->"♫";else->"◉"}
-   tile.addView(TextView(this).apply{text=glyph;textSize=19f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);background=GradientDrawable().apply{setColor(if(active)0xFF526174.toInt() else surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(32),dp(32)))
+   val glyph=when(item){"AI"->"✦";"STT"->"STT";"TTS"->"♫";else->"◉"}
+   tile.addView(TextView(this).apply{text=glyph;textSize=if(item=="STT")10f else 19f;typeface=if(item=="STT")android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);background=GradientDrawable().apply{setColor(if(active)0xFF526174.toInt() else surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(32),dp(32)))
    tile.addView(TextView(this).apply{text=item;textSize=11f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);setPadding(0,dp(4),0,0)})
    tabs.addView(tile,LinearLayout.LayoutParams(0,dp(70),1f).apply{marginEnd=dp(5)})
   }
@@ -120,16 +120,13 @@ class JarvisApiManagerActivity:Activity(){
       cornerRadius=dp(17).toFloat()
      }
     }
-    val providerHeader=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-    val providerGlyph=when(category){JarvisMediaApiStore.Category.STT->"◖";JarvisMediaApiStore.Category.TTS->"♫";else->"◉"}
-    providerHeader.addView(TextView(this).apply{text=providerGlyph;textSize=20f;gravity=Gravity.CENTER;setTextColor(ink);background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(40),dp(40)).apply{marginEnd=dp(10)})
-    providerHeader.addView(TextView(this).apply{
-     text=(index+1).toString()+". "+entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "")
-     textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD
-    },LinearLayout.LayoutParams(0,-2,1f))
-    card.addView(providerHeader)
     card.addView(TextView(this).apply{
-     text="API key: ••••••••••••\\n"+entry.endpoint
+     text=(index+1).toString()+". "+entry.provider.label
+     textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD
+    })
+    card.addView(TextView(this).apply{
+     text=(if(selected?.id==entry.id)"Selected API" else "Tap card to select")+
+       "\\nAPI key: ••••••••••••\\n"+entry.endpoint
      textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))
     })
     card.isClickable=true
@@ -138,11 +135,12 @@ class JarvisApiManagerActivity:Activity(){
      JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entry.id)
      refreshList()
     }
-    val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.END}
-    fun iconAction(glyph:String,description:String,run:()->Unit){
+    val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
+    fun iconAction(glyph:String,description:String,enabled:Boolean=true,run:()->Unit){
      val v=TextView(this@JarvisApiManagerActivity).apply{
       text=glyph;textSize=19f;gravity=Gravity.CENTER;setTextColor(ink)
-      contentDescription=description;minHeight=dp(44);minWidth=dp(44)
+      contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f
+      minHeight=dp(44);minWidth=dp(44)
       background=GradientDrawable().apply{
        setColor(surface)
        setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
@@ -150,12 +148,17 @@ class JarvisApiManagerActivity:Activity(){
       }
       setOnClickListener{run()}
      }
-     actions.addView(v,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginStart=dp(8)})
+     actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(5);marginEnd=dp(5)})
     }
+    iconAction("↑","Move up",index>0){JarvisMediaApiStore.move(this@JarvisApiManagerActivity,category,entry.id,-1);refreshList()}
+    iconAction("↓","Move down",index<entries.lastIndex){JarvisMediaApiStore.move(this@JarvisApiManagerActivity,category,entry.id,1);refreshList()}
     iconAction("✎","Edit API"){showSpeechApiDialog(category,entry)}
-    iconAction(if(selected?.id==entry.id)"✓" else "○",if(selected?.id==entry.id)"Selected API" else "Select API"){
-     JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entry.id)
-     refreshList()
+    iconAction("×","Remove API"){
+     AlertDialog.Builder(this@JarvisApiManagerActivity).setTitle("Remove "+entry.provider.label+"?")
+      .setMessage("This removes the saved API key from this phone.")
+      .setNegativeButton("Cancel",null)
+      .setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisApiManagerActivity,entry.id);refreshList()}
+      .show()
     }
     card.addView(actions)
     list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
