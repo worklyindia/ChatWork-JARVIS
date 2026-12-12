@@ -33,22 +33,28 @@ internal object JarvisMediaResourceCatalog {
             "elevenlabs" -> {
                 val all=mutableListOf<Resource>()
                 var token:String?=null
-                repeat(20){
+                var page=0
+                var more=true
+                while(page<20&&more){
                     val suffix=token?.let{"&next_page_token="+java.net.URLEncoder.encode(it,"UTF-8")}.orEmpty()
                     val root=getJson("$base/v2/voices?page_size=100"+suffix,entry.apiKey,"xi-api-key","")
                     all+=root.optJSONArray("voices").toResources("voice_id","name")
                     token=root.optString("next_page_token").takeIf{it.isNotBlank()&&it!="null"}
-                    if(token==null||root.optBoolean("has_more").not())return@repeat
+                    more=token!=null&&root.optBoolean("has_more")
+                    page++
                 }
                 all
             }
             "tavus" -> {
                 val all=mutableListOf<Resource>()
-                repeat(20){page->
-                    val root=getJson("$base/v2/replicas?limit=100&page="+(page+1),entry.apiKey,"x-api-key","")
+                var page=1
+                var more=true
+                while(page<=20&&more){
+                    val root=getJson("$base/v2/replicas?limit=100&page="+page,entry.apiKey,"x-api-key","")
                     val batch=(root.optJSONArray("data") ?: root.optJSONArray("replicas")).toResources("replica_id","replica_name")
                     all+=batch
-                    if(batch.size<100)return@repeat
+                    more=batch.size>=100
+                    page++
                 }
                 all
             }
