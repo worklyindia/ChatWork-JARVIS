@@ -168,7 +168,7 @@ class AvatarModelDownloadsActivity : Activity() {
         when(queryStatus(id)){
             DownloadManager.STATUS_SUCCESSFUL->{
                 if(a!=null && isAvatarDownloaded(avatarId)){
-                    Toast.makeText(this,a.name+" downloaded. It is now available in JARVIS Setup."",Toast.LENGTH_LONG).show()
+                    Toast.makeText(this,a.name+" downloaded. It is now available in JARVIS Setup.",Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this,"Download finished but avatar file is missing or incomplete. Please retry.",Toast.LENGTH_LONG).show()
                 }
