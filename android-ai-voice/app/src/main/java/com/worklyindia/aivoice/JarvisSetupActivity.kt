@@ -96,14 +96,14 @@ class JarvisSetupActivity:Activity(){
 
   c.addView(section("Text To Voice"))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
-  ttsSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
+  ttsSummary=TextView(this).apply{setTextColor(muted);textSize=13f;setPadding(0,dp(5),0,0)}
   c.addView(selectionCard("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
   voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(3),0,0)}
   c.addView(selectionCard("Select Voice",voiceSummary){chooseTtsVoice()},match())
 
   c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
-  sttSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
+  sttSummary=TextView(this).apply{setTextColor(muted);textSize=13f;setPadding(0,dp(5),0,0)}
   c.addView(selectionCard("Select Recognition Languages",sttSummary){chooseLanguages(true)},match())
 
   c.addView(section("Avatar · Video Call"))
