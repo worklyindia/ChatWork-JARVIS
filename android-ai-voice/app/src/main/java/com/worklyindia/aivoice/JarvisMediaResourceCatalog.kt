@@ -19,7 +19,7 @@ internal object JarvisMediaResourceCatalog {
 
     /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
     fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
-        "elevenlabs", "tavus", "heygen", "groq-tts", "groq-whisper", "sarvam", "sarvam-stt"
+        "elevenlabs", "tavus", "heygen", "groq-tts", "groq-whisper", "sarvam-stt"
     )
 
     fun modeLabel(providerId:String):String =
@@ -75,9 +75,10 @@ internal object JarvisMediaResourceCatalog {
         check(prefs(c).edit().putString(key(providerId,category),a.toString()).commit()){"Could not save selected resources."}
     }
 
-    fun mergeSelected(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
-        val merged=(selected(c,providerId,category)+resources).distinctBy{it.id}
-        saveSelected(c,providerId,category,merged)
+    fun mergeFetched(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
+        // Refresh replaces the provider-fetched selection but preserves every manual item.
+        val manual=selected(c,providerId,category).filter{it.detail=="Manual"}
+        saveSelected(c,providerId,category,manual+resources)
     }
 
     fun selected(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
