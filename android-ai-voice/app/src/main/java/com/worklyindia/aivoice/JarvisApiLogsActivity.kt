@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -90,6 +91,7 @@ class JarvisApiLogsActivity : Activity() {
         header.addView(outlinedButton("‹") { finish() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         header.addView(text("API Logs", 20f, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(outlinedButton("↓") { downloadCompleteReport() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
         root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
 
@@ -300,6 +302,46 @@ class JarvisApiLogsActivity : Activity() {
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
+
+    private fun downloadCompleteReport() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/csv"
+            putExtra(Intent.EXTRA_TITLE, "ChatWork-API-Logs-" + java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) + ".csv")
+        }
+        runCatching { startActivityForResult(intent, 902) }
+            .onFailure { Toast.makeText(this, "Could not open report download: " + (it.message ?: "unknown error"), Toast.LENGTH_LONG).show() }
+    }
+
+    @Deprecated("Legacy document picker callback for report export")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 902 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        Thread({
+            try {
+                val allRows = JarvisApiLogStore.all(this, since())
+                fun csv(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+                val report = buildString {
+                    appendLine("id,provider,model,endpoint,method,status,response_time_ms,error,created_at,response_size_bytes")
+                    allRows.forEach { log ->
+                        appendLine(listOf(
+                            log.id.toString(), csv(log.provider), csv(log.model), csv(log.endpoint), csv(log.method),
+                            log.statusCode.toString(), log.responseTimeMs.toString(), csv(log.errorMessage.orEmpty()),
+                            csv(java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(log.createdAt))),
+                            log.responseSizeBytes.toString()
+                        ).joinToString(","))
+                    }
+                }
+                contentResolver.openOutputStream(uri, "w")?.use { it.write(report.toByteArray(Charsets.UTF_8)) }
+                    ?: error("Could not write the selected file.")
+                runOnUiThread { Toast.makeText(this, "Complete API log report saved · " + allRows.size + " requests", Toast.LENGTH_LONG).show() }
+            } catch (error: Exception) {
+                runOnUiThread { Toast.makeText(this, "Report download failed: " + (error.message ?: error.javaClass.simpleName), Toast.LENGTH_LONG).show() }
+            }
+        }, "ChatWork-api-log-export").start()
     }
 
     private fun copy(value: String) {
