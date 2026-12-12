@@ -1,0 +1,129 @@
+package com.worklyindia.aivoice
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Account-scoped resource catalogue for provider voices, speech models and avatars.
+ * Only resources explicitly selected by the user are persisted as active choices.
+ */
+internal object JarvisMediaResourceCatalog {
+    data class Resource(val id:String,val name:String,val detail:String="")
+
+    private const val PREF="chatwork_jarvis_media_resources_v1"
+    private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
+    private fun key(providerId:String,category:JarvisMediaApiStore.Category)="${category.id}_${providerId}"
+
+    /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
+    fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
+        "elevenlabs", "tavus", "heygen", "groq-tts", "groq-whisper", "sarvam", "sarvam-stt"
+    )
+
+    fun modeLabel(providerId:String):String =
+        if(supportsAutomatic(providerId)) "Automatic Fetch + Manual Add" else "Manual Add only"
+
+    fun fetch(entry:JarvisMediaApiStore.Entry):List<Resource> {
+        val id=entry.provider.id
+        val category=entry.provider.category
+        val base=entry.endpoint.trimEnd('/')
+        val fetched=when(id) {
+            "elevenlabs" -> {
+                val root=getJson("$base/v2/voices?page_size=100",entry.apiKey,"xi-api-key","")
+                root.optJSONArray("voices").toResources("voice_id","name")
+            }
+            "tavus" -> {
+                val root=getJson("$base/v2/replicas?limit=100&page=1",entry.apiKey,"x-api-key","")
+                (root.optJSONArray("data") ?: root.optJSONArray("replicas")).toResources("replica_id","replica_name")
+            }
+            "heygen" -> {
+                val root=getJson("$base/v1/avatars",entry.apiKey,"X-API-KEY","")
+                val list=root.optJSONArray("avatars") ?: root.optJSONObject("data")?.optJSONArray("avatars")
+                    ?: root.optJSONArray("data")
+                list.toResources("avatar_id","avatar_name")
+            }
+            "groq-tts" -> listOf(
+                Resource("autumn","Autumn","English · Female"),
+                Resource("diana","Diana","English · Female"),
+                Resource("hannah","Hannah","English · Female"),
+                Resource("austin","Austin","English · Male"),
+                Resource("daniel","Daniel","English · Male"),
+                Resource("troy","Troy","English · Male")
+            )
+            "groq-whisper" -> {
+                val root=getJson("$base/models",entry.apiKey,"Authorization","Bearer ")
+                root.optJSONArray("data").toResources("id","id").filter{it.id.contains("whisper",true)}
+            }
+            "sarvam" -> listOf(Resource("shubh_enhi_ads","Shubh · English/Hindi","Bulbul speaker preset"))
+            "sarvam-stt" -> listOf(Resource("saaras:v4","Saaras v4","Speech recognition · 23 languages"))
+            else -> error("Automatic Fetch is not available for this provider. Use Manual Add.")
+        }
+        return fetched.distinctBy{it.id}.also { check(it.isNotEmpty()){"Provider returned no selectable resources."} }
+    }
+
+    fun saveSelected(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
+        val a=JSONArray()
+        resources.distinctBy{it.id}.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("detail",it.detail))}
+        check(prefs(c).edit().putString(key(providerId,category),a.toString()).commit()){"Could not save selected resources."}
+    }
+
+    fun selected(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
+        runCatching {
+            val a=JSONArray(prefs(c).getString(key(providerId,category),"[]") ?: "[]")
+            (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->
+                val id=o.optString("id").trim()
+                if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"))
+            }}
+        }.getOrDefault(emptyList())
+
+    fun addManual(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String,name:String) {
+        val cleanId=id.trim()
+        require(cleanId.isNotBlank()){"Enter a resource ID."}
+        val all=selected(c,providerId,category).filterNot{it.id==cleanId}
+        saveSelected(c,providerId,category,all+Resource(cleanId,name.trim().ifBlank{cleanId},"Manual"))
+    }
+
+    fun remove(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String) {
+        saveSelected(c,providerId,category,selected(c,providerId,category).filterNot{it.id==id})
+    }
+
+    fun selectDefault(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String?) {
+        val valid=selected(c,providerId,category)
+        require(id==null||valid.any{it.id==id}){"Choose a saved resource."}
+        prefs(c).edit().apply{
+            val k="default_${key(providerId,category)}"
+            if(id==null)remove(k) else putString(k,id)
+        }.commit()
+    }
+
+    fun default(c:Context,providerId:String,category:JarvisMediaApiStore.Category):Resource? {
+        val id=prefs(c).getString("default_${key(providerId,category)}",null) ?: return null
+        return selected(c,providerId,category).firstOrNull{it.id==id}
+    }
+
+    private fun getJson(url:String,secret:String,header:String,prefix:String):JSONObject {
+        val connection=(URL(url).openConnection() as HttpURLConnection).apply{
+            requestMethod="GET";connectTimeout=12000;readTimeout=20000
+            setRequestProperty("Accept","application/json")
+            setRequestProperty(header,prefix+secret.trim())
+        }
+        try{
+            val code=connection.responseCode
+            val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use{it.readText()}.orEmpty()
+            check(code in 200..299){"Resource fetch failed · HTTP $code · "+raw.take(180)}
+            return JSONObject(raw)
+        }finally{connection.disconnect()}
+    }
+
+    private fun JSONArray?.toResources(idField:String,nameField:String):List<Resource> {
+        val array=this ?: return emptyList()
+        return (0 until array.length()).mapNotNull{i->
+            val o=array.optJSONObject(i) ?: return@mapNotNull null
+            val id=o.optString(idField).trim()
+            if(id.isBlank()) null else Resource(id,o.optString(nameField).ifBlank{id})
+        }
+    }
+}
