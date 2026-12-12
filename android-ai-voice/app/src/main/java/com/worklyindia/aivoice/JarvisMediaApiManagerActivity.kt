@@ -69,6 +69,12 @@ class JarvisMediaApiManagerActivity:Activity() {
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val platform=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisMediaApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,providers.map{it.label});isEnabled=existing==null;if(existing!=null)setSelection(providers.indexOf(existing))}
   val endpoint=EditText(this).apply{hint="API base URL (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(endpointValue?:existing?.endpoint?:providers.first().endpoint);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+  platform.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+    if(existing==null){val selected=providers.getOrNull(position)?:return;endpoint.setText(selected.endpoint)}
+   }
+  }
   val key=EditText(this).apply{hint=if(existing==null)"API key / token" else "New API key (blank keeps current)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform);box.addView(TextView(this).apply{text="API base URL";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(endpoint);box.addView(TextView(this).apply{text="API key";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(key)
   val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add API" else "Edit API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
