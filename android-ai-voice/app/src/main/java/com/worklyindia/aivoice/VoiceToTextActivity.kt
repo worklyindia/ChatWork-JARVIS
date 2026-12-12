@@ -164,6 +164,7 @@ class VoiceToTextActivity : Activity() {
             setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
         }
         content.addView(resultText, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(12) })
+        attachImeAwareScroll(scroll, resultText)
         copyButton = Button(this).apply { text = "Copy Text"; isAllCaps = false; isEnabled = false; setOnClickListener { copyResult() } }
         content.addView(JarvisUiStyle.styleButton(this, copyButton), LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(2) })
         setContentView(page)
@@ -461,10 +462,11 @@ class VoiceToTextActivity : Activity() {
         val model = (if (::modelSpinner.isInitialized) models.getOrNull(modelSpinner.selectedItemPosition)?.value else models.firstOrNull()?.value) ?: return emptyList()
         val cfg = JarvisSettingsStore.read(this)
         val candidates = if (model == "shruti") listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu")) else supportedLanguages
-        return candidates.filter { choice ->
+        val filtered = candidates.filter { choice ->
             (cfg.sttLanguages.isEmpty() || choice.value in cfg.sttLanguages) &&
                 (model.startsWith("api:") || isSpeechPackReady(packFor(model, choice.value), model == "shruti"))
         }
+        return filtered.ifEmpty { if (model.startsWith("api:")) candidates else emptyList() }
     }
 
     private fun selectedLanguage(): Choice? = languages.getOrNull(languageSpinner.selectedItemPosition)
@@ -500,7 +502,7 @@ class VoiceToTextActivity : Activity() {
         if (!::status.isInitialized || !::convertButton.isInitialized || isFinishing) return
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
-            status.text = "Cloud transcription ready · ${cloudEntry.provider.label}"
+            status.text = "Choose an audio file to convert it to text."
             convertButton.isEnabled = selectedAudio != null && !recording
             JarvisUiStyle.styleButton(this, convertButton)
             return
@@ -538,14 +540,14 @@ class VoiceToTextActivity : Activity() {
         if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
-            val language = JarvisSettingsStore.read(this).sttLanguage
+            val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
             convertButton.text = "Transcribing…"
             conversionProgress.visibility = View.VISIBLE
             conversionProgress.isIndeterminate = true
             resultText.setText("")
             copyButton.isEnabled = false
-            status.text = "Cloud transcription · ${cloudEntry.provider.label} · uploading audio…"
+            status.text = "Transcribing audio…"
             worker.execute {
                 try {
                     val transcript = JarvisCloudSpeechClient.transcribe(this, cloudEntry, uri, language)
@@ -555,7 +557,7 @@ class VoiceToTextActivity : Activity() {
                             resultText.setSelection(resultText.text.length)
                             copyButton.isEnabled = transcript.isNotBlank()
                             conversionProgress.visibility = View.GONE
-                            status.text = "Cloud transcription complete · ${transcript.length} characters"
+                            status.text = "Transcription complete · ${transcript.length} characters"
                             convertButton.text = "Convert Text"
                             convertButton.isEnabled = true
                         }
@@ -706,11 +708,25 @@ class VoiceToTextActivity : Activity() {
     /** Keep the focused editor above the IME while allowing the page to scroll. */
     private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
         if (!editor.isShown || !editor.hasFocus()) return
-        val rect = android.graphics.Rect(0, 0, editor.width, editor.height)
-        scroll.offsetDescendantRectToMyCoords(editor, rect)
-        val visibleBottom = scroll.scrollY + scroll.height - dp(20)
-        val target = if (rect.bottom > visibleBottom) rect.bottom - scroll.height + dp(28) else rect.top - dp(12)
-        if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
+        val frame = android.graphics.Rect()
+        window.decorView.getWindowVisibleDisplayFrame(frame)
+        val rect = android.graphics.Rect()
+        editor.getGlobalVisibleRect(rect)
+        val bottom = frame.bottom - dp(18)
+        if (rect.bottom > bottom) scroll.smoothScrollBy(0, rect.bottom - bottom)
+    }
+
+    private fun attachImeAwareScroll(scroll: ScrollView, editor: View) {
+        scroll.clipToPadding = false
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!editor.hasFocus() || isFinishing || isDestroyed) return@addOnGlobalLayoutListener
+            val frame = android.graphics.Rect()
+            window.decorView.getWindowVisibleDisplayFrame(frame)
+            val imeHeight = (resources.displayMetrics.heightPixels - frame.bottom).coerceAtLeast(0)
+            val extra = if (imeHeight > dp(120)) imeHeight + dp(24) else dp(24)
+            if (scroll.paddingBottom != extra) scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, extra)
+            scroll.post { if (editor.hasFocus()) scrollFocusedEditor(scroll, editor) }
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
