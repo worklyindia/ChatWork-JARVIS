@@ -22,20 +22,22 @@ internal object JarvisCloudSpeechClient {
         val extension: String
         when (entry.provider.id) {
             "groq-tts" -> {
-                val body = JSONObject().put("model", "playai-tts")
-                    .put("voice", "Fritz-PlayAI").put("input", text)
+                val voice = entry.resourceId.ifBlank { error("Select a saved Groq Orpheus voice in JARVIS Setup.") }
+                val model = if (voice in setOf("fahad","sultan","lulwa","noura","abdullah","aisha")) "canopylabs/orpheus-arabic-saudi" else "canopylabs/orpheus-v1-english"
+                require(text.length <= 200) { "Groq Orpheus supports up to 200 characters per request." }
+                val body = JSONObject().put("model", model).put("voice", voice).put("input", text)
                     .put("response_format", "wav").toString()
                 bytes = requestBytes("$base/audio/speech", entry.apiKey, "Authorization", "Bearer ", body)
                 extension = "wav"
             }
             "deepgram-tts" -> {
-                val model = if (language == "hi" || language == "gu") "aura-2-thalia-en" else "aura-2-thalia-en"
+                val model = entry.resourceId.ifBlank { error("Select a saved Deepgram Aura voice/model in JARVIS Setup.") }
                 val body = JSONObject().put("text", text).toString()
                 bytes = requestBytes("$base/v1/speak?model=$model", entry.apiKey, "Authorization", "Token ", body)
                 extension = "wav"
             }
             "elevenlabs" -> {
-                val voiceId = "EXAVITQu4vr4xnSDxMaL"
+                val voiceId = entry.resourceId.ifBlank { error("Select a saved ElevenLabs voice in JARVIS Setup.") }
                 val body = JSONObject().put("text", text).put("model_id", "eleven_multilingual_v2")
                     .put("voice_settings", JSONObject().put("stability", 0.48).put("similarity_boost", 0.78)).toString()
                 bytes = requestBytes("$base/v1/text-to-speech/$voiceId?output_format=mp3_44100_128",
@@ -126,7 +128,7 @@ internal object JarvisCloudSpeechClient {
         val base = entry.endpoint.trimEnd('/')
         return when (entry.provider.id) {
             "groq-whisper" -> {
-                val fields = linkedMapOf("model" to "whisper-large-v3-turbo", "response_format" to "json")
+                val fields = linkedMapOf("model" to entry.resourceId.ifBlank { "whisper-large-v3-turbo" }, "response_format" to "json")
                 if (language in setOf("hi", "gu", "en")) fields["language"] = language
                 val response = multipart("$base/audio/transcriptions", entry.apiKey, "Authorization", "Bearer ",
                     fields, fileName, mime, audio)
@@ -134,21 +136,21 @@ internal object JarvisCloudSpeechClient {
             }
             "deepgram-stt" -> {
                 val lang = if (language in setOf("hi", "gu", "en")) language else "en"
-                val url = "$base/v1/listen?model=nova-3&smart_format=true&language=" + URLEncoder.encode(lang, "UTF-8")
+                val url = "$base/v1/listen?model="+URLEncoder.encode(entry.resourceId.ifBlank { "nova-3" }, "UTF-8")+"&smart_format=true&language=" + URLEncoder.encode(lang, "UTF-8")
                 val response = requestRaw(url, entry.apiKey, "Authorization", "Token ", mime, audio)
                 val root = JSONObject(response.toString(Charsets.UTF_8))
                 root.optJSONObject("results")?.optJSONArray("channels")?.optJSONObject(0)
                     ?.optJSONArray("alternatives")?.optJSONObject(0)?.optString("transcript").orEmpty().trim()
             }
             "elevenlabs-stt" -> {
-                val fields = linkedMapOf("model_id" to "scribe_v2")
+                val fields = linkedMapOf("model_id" to entry.resourceId.ifBlank { "scribe_v2" })
                 if (language in setOf("hi", "gu", "en")) fields["language_code"] = when (language) { "hi" -> "hin"; "gu" -> "guj"; else -> "eng" }
                 val response = multipart("$base/v1/speech-to-text", entry.apiKey, "xi-api-key", "",
                     fields, fileName, mime, audio)
                 JSONObject(response.toString(Charsets.UTF_8)).optString("text").trim()
             }
             "sarvam-stt" -> {
-                val fields = linkedMapOf("model" to "saaras:v4", "mode" to "transcribe")
+                val fields = linkedMapOf("model" to entry.resourceId.ifBlank { "saaras:v4" }, "mode" to "transcribe")
                 if (language in setOf("hi", "gu", "en")) fields["language_code"] = when (language) {
                     "hi" -> "hi-IN"; "gu" -> "gu-IN"; else -> "en-IN"
                 }
