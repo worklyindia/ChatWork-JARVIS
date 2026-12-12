@@ -18,9 +18,7 @@ internal object JarvisMediaResourceCatalog {
     private fun key(providerId:String,category:JarvisMediaApiStore.Category)="${category.id}_${providerId}"
 
     /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
-    fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
-        "elevenlabs", "tavus", "heygen", "simli", "groq-tts", "groq-whisper", "sarvam-stt"
-    )
+    fun supportsAutomatic(providerId:String):Boolean = JarvisMediaApiStore.providers.any{it.id==providerId}
 
     fun modeLabel(providerId:String):String =
         if(supportsAutomatic(providerId)) "Automatic Fetch + Manual Add" else "Manual Add only"
@@ -84,7 +82,25 @@ internal object JarvisMediaResourceCatalog {
                 val root=getJson("$base/models",entry.apiKey,"Authorization","Bearer ")
                 root.optJSONArray("data").toResources("id","id").filter{it.id.contains("whisper",true)}
             }
-            "sarvam" -> listOf(Resource("shubh_enhi_ads","Shubh · English/Hindi","Bulbul speaker preset"))
+            "deepgram-stt", "deepgram-tts" -> {
+                val root=getJson("$base/v1/models",entry.apiKey,"Authorization","Token ")
+                val array=if(id=="deepgram-stt")root.optJSONArray("stt") else root.optJSONArray("tts")
+                val field=if(id=="deepgram-stt")"canonical_name" else "canonical_name"
+                array.toResources(field,field).ifEmpty {
+                    val fallback=if(id=="deepgram-stt") listOf("nova-3","nova-2") else listOf("aura-2-thalia-en","aura-2-asteria-en")
+                    fallback.map{Resource(it,it,"Provider-supported model catalogue")}
+                }
+            }
+            "elevenlabs-stt" -> listOf(
+                Resource("scribe_v2","Scribe v2","Speech recognition"),
+                Resource("scribe_v2_realtime","Scribe v2 Realtime","Live speech recognition")
+            )
+            "sarvam" -> listOf(
+                Resource("shubh_enhi_ads","Shubh · English/Hindi","Bulbul v4 speaker"),
+                Resource("simran_en_customer","Simran · English","Bulbul v4 speaker"),
+                Resource("anushka","Anushka","Bulbul v3 speaker"),
+                Resource("abhilash","Abhilash","Bulbul v3 speaker")
+            )
             "sarvam-stt" -> listOf(Resource("saaras:v4","Saaras v4","Speech recognition · 23 languages"))
             else -> error("Automatic Fetch is not available for this provider. Use Manual Add.")
         }
