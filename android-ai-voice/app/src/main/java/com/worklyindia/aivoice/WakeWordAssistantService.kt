@@ -95,7 +95,12 @@ class WakeWordAssistantService : Service() {
         // used by the sticky-service recreation path before launching the worker.
         if (intent != null) JarvisSettingsStore.setActive(this, true)
         stopRequested = false
-        continuousConversation = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CONTINUOUS_MODE, false)
+        // Every explicit activation starts in Wake Word mode. Continuous mode is
+        // opt-in from the ongoing notification after JARVIS is already active.
+        continuousConversation = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_CONTINUOUS_MODE, false)
+            .apply()
         if (!running.compareAndSet(false, true)) return START_STICKY
         JarvisCrashBreadcrumbs.recordStage(this, "service_started")
         isRunning = true
@@ -1055,14 +1060,14 @@ class WakeWordAssistantService : Service() {
             else Notification.Builder(this)
         return builder
              .setSmallIcon(R.drawable.ic_stat_phone)
-            .setContentTitle("ChatWork · JARVIS")
+            .setContentTitle("JARVIS Active")
             .setContentText(message)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_lock_idle_alarm, if (continuousConversation) "Wake Word" else "Wake Word · On", wakeModeIntent).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_btn_speak_now, if (continuousConversation) "Wake Word" else "Wake Word · On", wakeModeIntent).build())
             .addAction(Notification.Action.Builder(android.R.drawable.ic_media_play, if (continuousConversation) "Continue · On" else "Continue", continueModeIntent).build())
             .build()
     }
