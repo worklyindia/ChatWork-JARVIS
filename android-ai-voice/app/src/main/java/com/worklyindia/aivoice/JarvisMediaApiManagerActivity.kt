@@ -43,9 +43,9 @@ class JarvisMediaApiManagerActivity:Activity() {
   val entries=JarvisMediaApiStore.entries(this,category)
   content.addView(TextView(this).apply{text=category.title;textSize=19f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
   content.addView(TextView(this).apply{text=when(category){
-   JarvisMediaApiStore.Category.STT->"Speech recognition providers. Test & Save checks the provider credential endpoint; only Sarvam runs a sample transcription during this check. Other providers still need a real audio test."
-   JarvisMediaApiStore.Category.TTS->"Voice generation providers. Test & Save checks the provider credential endpoint; only Sarvam currently generates a sample audio response during this check. Other providers still need a real speech test."
-   JarvisMediaApiStore.Category.AVATAR->"Avatar providers. Test & Save checks credentials/resource access only. It does not start a live video session; provider-specific session and WebRTC integration is not yet connected."
+   JarvisMediaApiStore.Category.STT->"Add an API key to verify a real transcription request and automatically fetch supported speech models."
+   JarvisMediaApiStore.Category.TTS->"Add an API key to generate a real test audio response and automatically fetch supported voices/models."
+   JarvisMediaApiStore.Category.AVATAR->"Add an API key to verify access and automatically fetch available avatars. Live video session is checked when you start a call."
   };textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(12))})
   val add=Button(this).apply{text="＋  Add "+when(category){JarvisMediaApiStore.Category.STT->"STT API";JarvisMediaApiStore.Category.TTS->"TTS API";else->"Avatar API"};isAllCaps=false;setOnClickListener{showAddDialog()}}
   content.addView(add,LinearLayout.LayoutParams(-1,dp(48)))
@@ -77,13 +77,27 @@ class JarvisMediaApiManagerActivity:Activity() {
   }
   val key=EditText(this).apply{hint=if(existing==null)"API key / token" else "New API key (blank keeps current)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform);box.addView(TextView(this).apply{text="API base URL";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(endpoint);box.addView(TextView(this).apply{text="API key";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(key)
-  val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add API" else "Edit API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
+  val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add API" else "Edit API").setView(box).setNegativeButton("Cancel",null).setPositiveButton(if(existing==null)"Add API" else "Update API",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val p=providers.getOrNull(platform.selectedItemPosition)?:return@setOnClickListener
    val secret=key.text.toString().trim().ifBlank{JarvisMediaApiStore.entries(this,category).firstOrNull{it.provider.id==p.id}?.apiKey.orEmpty()}
    if(secret.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
-   val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE);button.isEnabled=false;button.text="Testing…"
-   Thread{runCatching{val result=JarvisMediaApiStore.test(p.id,secret,endpoint.text.toString());JarvisMediaApiStore.save(this,p.id,secret,endpoint.text.toString());result}.onSuccess{message->runOnUiThread{if(!isFinishing){JarvisMediaApiStore.select(this,category,p.id);dialog.dismiss();renderContent();Toast.makeText(this,message+" · Saved securely.",Toast.LENGTH_LONG).show()}}}.onFailure{error->runOnUiThread{button.isEnabled=true;button.text="Test & Save";Toast.makeText(this,error.message?: "API test failed; nothing was saved.",Toast.LENGTH_LONG).show()}}}.start()
+   val button=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+   val originalLabel=if(existing==null)"Add API" else "Update API"
+   button.isEnabled=false;button.text="Verifying & fetching…"
+   val base=endpoint.text.toString().trim()
+   Thread{
+    runCatching{
+     val message=JarvisMediaApiStore.test(p.id,secret,base)
+     val pending=JarvisMediaApiStore.Entry(p.id,p,secret,base.trimEnd('/'))
+     val resources=JarvisMediaResourceCatalog.fetch(pending)
+     JarvisMediaResourceCatalog.saveSelected(this,p.id,category,resources)
+     JarvisMediaApiStore.save(this,p.id,secret,base)
+     JarvisMediaApiStore.select(this,category,p.id)
+     message+" · "+resources.size+" resources fetched"
+    }.onSuccess{message->runOnUiThread{if(!isFinishing){dialog.dismiss();renderContent();Toast.makeText(this,message+" · Saved securely on this phone.",Toast.LENGTH_LONG).show()}}}
+     .onFailure{error->runOnUiThread{button.isEnabled=true;button.text=originalLabel;Toast.makeText(this,error.message?: "API verification or automatic fetch failed. Nothing was saved.",Toast.LENGTH_LONG).show()}}
+   }.start()
   }}
   dialog.show()
  }
