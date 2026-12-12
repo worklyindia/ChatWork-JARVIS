@@ -175,6 +175,7 @@ class TextToVoiceActivity : Activity() {
             setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
         }
         content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
+        attachImeAwareScroll(scroll, textInput)
         val speakTextButton=Button(this).apply {
             text="Speak Text"
             isAllCaps=false
@@ -268,17 +269,17 @@ class TextToVoiceActivity : Activity() {
                 val selectedVoice = voices.getOrNull(voiceSpinner.selectedItemPosition)
                 JarvisMediaResourceCatalog.selectDefault(this, entry?.provider?.id.orEmpty(), JarvisMediaApiStore.Category.TTS, selectedVoice?.id)
             }
-            modelStatus.text = if (entry == null) "Selected cloud TTS API is unavailable." else "Cloud TTS · " + entry.provider.label
-            modelStatus.visibility = View.VISIBLE
+            modelStatus.text = ""
+            modelStatus.visibility = View.GONE
             modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = true
             convertButton.isEnabled = entry != null && voices.isNotEmpty()
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
         JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, null)
-        val list = (if (key == "mobiletts") languages.getValue("mobiletts") else
-            (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) })
-            .filter { cfg.ttsLanguages.isEmpty() || it.code in cfg.ttsLanguages }
+        val availableLanguages = if (key == "mobiletts") languages.getValue("mobiletts") else
+            (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+        val list = availableLanguages.ifEmpty { languages[key] ?: emptyList() }
         languageSpinner.adapter = adapter(list.map { it.name })
         val configuredLanguage = list.indexOfFirst { it.code == cfg.primaryLanguage }
         if (configuredLanguage >= 0) languageSpinner.setSelection(configuredLanguage)
@@ -289,8 +290,9 @@ class TextToVoiceActivity : Activity() {
         if (key == "supertonic" && (voiceSpinner.adapter?.count ?: 0) > configuredVoice) voiceSpinner.setSelection(configuredVoice)
         if (key == "indic" && (voiceSpinner.adapter?.count ?: 0) > 1) voiceSpinner.setSelection(if (cfg.voiceGender == "male") 1 else 0)
         if (list.isEmpty()) {
-            voiceSpinner.adapter = adapter(emptyList<String>())
-            modelStatus.text = "No downloaded language pack for this model."
+            languageSpinner.adapter = adapter(listOf("Language unavailable"))
+            voiceSpinner.adapter = adapter(listOf("Voice unavailable"))
+            modelStatus.text = "No language is configured for this model."
             convertButton.isEnabled = false
             JarvisUiStyle.styleButton(this, convertButton)
             return
@@ -305,7 +307,12 @@ class TextToVoiceActivity : Activity() {
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
         val langs = if (key == "mobiletts") languages.getValue("mobiletts") else
             (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
-        if (langs.isEmpty()) return
+                .ifEmpty { languages[key] ?: emptyList() }
+        if (langs.isEmpty()) {
+            languageSpinner.adapter = adapter(listOf("Language unavailable"))
+            voiceSpinner.adapter = adapter(listOf("Voice unavailable"))
+            return
+        }
         val language = langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
         val voices = when (key) {
             "indic" -> listOf("Female", "Male")
@@ -680,11 +687,25 @@ class TextToVoiceActivity : Activity() {
     /** Keep the focused editor above the IME while allowing the page to scroll. */
     private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
         if (!editor.isShown || !editor.hasFocus()) return
-        val rect = android.graphics.Rect(0, 0, editor.width, editor.height)
-        scroll.offsetDescendantRectToMyCoords(editor, rect)
-        val visibleBottom = scroll.scrollY + scroll.height - dp(20)
-        val target = if (rect.bottom > visibleBottom) rect.bottom - scroll.height + dp(28) else rect.top - dp(12)
-        if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
+        val frame = android.graphics.Rect()
+        window.decorView.getWindowVisibleDisplayFrame(frame)
+        val rect = android.graphics.Rect()
+        editor.getGlobalVisibleRect(rect)
+        val bottom = frame.bottom - dp(18)
+        if (rect.bottom > bottom) scroll.smoothScrollBy(0, rect.bottom - bottom)
+    }
+
+    private fun attachImeAwareScroll(scroll: ScrollView, editor: View) {
+        scroll.clipToPadding = false
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!editor.hasFocus() || isFinishing || isDestroyed) return@addOnGlobalLayoutListener
+            val frame = android.graphics.Rect()
+            window.decorView.getWindowVisibleDisplayFrame(frame)
+            val imeHeight = (resources.displayMetrics.heightPixels - frame.bottom).coerceAtLeast(0)
+            val extra = if (imeHeight > dp(120)) imeHeight + dp(24) else dp(24)
+            if (scroll.paddingBottom != extra) scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, extra)
+            scroll.post { if (editor.hasFocus()) scrollFocusedEditor(scroll, editor) }
+        }
     }
 
     private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
