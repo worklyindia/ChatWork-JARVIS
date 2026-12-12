@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarButton:Button;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -110,7 +110,7 @@ class JarvisSetupActivity:Activity(){
 
   c.addView(section("Avatar · Video Call"))
   c.addView(button("Select Avatar API"){chooseMediaApi(JarvisMediaApiStore.Category.AVATAR)},match())
-  c.addView(button("Select Downloaded Female Avatar"){chooseLocalAvatar()},match())
+  avatarButton=button(avatarButtonLabel()){chooseLocalAvatar()};c.addView(avatarButton,match())
 
   c.addView(section("Typing Letters (Mobile/PC)"))
   val typingChoice=cfg.typingLanguage.takeIf{it in setOf("hi","gu","en")}
@@ -188,6 +188,13 @@ class JarvisSetupActivity:Activity(){
    .show()
  }
 
+ private fun avatarButtonLabel():String{
+  val id=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
+  val names=mapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
+  val name=names[id]
+  val file=if(id.isBlank())null else java.io.File(getExternalFilesDir("avatar_models"),id+".zip")
+  return if(name!=null&&file?.isFile==true&&file.length()>10_000L) "Avatar · $name" else "Select Downloaded Female Avatar"
+ }
  private fun chooseLocalAvatar(){
   data class LocalAvatar(val id:String,val name:String)
   val catalog=listOf(
@@ -213,6 +220,7 @@ class JarvisSetupActivity:Activity(){
     val avatar=ready[which]
     prefs.edit().putString("active_id",avatar.id).apply()
     dialog.dismiss()
+    avatarButton.text=avatarButtonLabel()
     Toast.makeText(this,avatar.name+" selected for JARVIS.",Toast.LENGTH_SHORT).show()
    }
    .setNegativeButton("Cancel",null).show()
