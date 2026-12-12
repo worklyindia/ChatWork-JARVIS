@@ -135,10 +135,6 @@ internal object JarvisCloudSpeechClient {
         language: String,
         sampleRate: Int
     ): String {
-        samples: FloatArray,
-        language: String,
-        sampleRate: Int = 16000
-    ): String {
         require(samples.isNotEmpty()) { "No microphone audio was captured." }
         val maxSeconds = if (entry.provider.id == "sarvam-stt") 30 else 90
         require(samples.size <= sampleRate * maxSeconds) {
