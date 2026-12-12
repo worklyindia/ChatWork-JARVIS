@@ -65,3 +65,132 @@ Only resources the user checks and saves appear in the saved-resource list. Refr
 - [ ] Avatar ID is passed to the eventual live-session creation flow.
 - [ ] Android test variants and both APK builds pass.
 - [ ] Physical Android device test completed.
+
+
+---
+
+## Full provider API integration audit (2026-12-12)
+
+This section records the source-level audit of every provider currently registered in
+`JarvisApiStore.catalog` and `JarvisMediaApiStore.providers`. "Code path present"
+does not mean a real account call or a physical-device session has passed.
+
+### AI providers
+
+All AI providers below are routed through the native HTTPS client. Gemini and Anthropic
+use native protocols; the other providers use the OpenAI Chat Completions wire format.
+Except for Gemini, requests use `Authorization: Bearer <key>`; Anthropic uses
+`x-api-key` plus `anthropic-version: 2023-06-01`. Gemini passes its key as the
+`key` query parameter. All requests are POST JSON to the configured endpoint.
+
+| Provider | Current chat endpoint | Request protocol | Model discovery in code |
+|---|---|---|---|
+| OpenAI | `https://api.openai.com/v1/chat/completions` | OpenAI-compatible | `GET /v1/models` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` | Gemini generateContent | Native `GET /v1beta/models`, filtered to generateContent |
+| Anthropic | `https://api.anthropic.com/v1/messages` | Anthropic Messages | `GET /v1/models`, cursor pagination |
+| Groq | `https://api.groq.com/openai/v1/chat/completions` | OpenAI-compatible; Groq-specific message/token handling | `GET /openai/v1/models` |
+| Cloudflare Workers AI | `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions` | OpenAI-compatible | Workers AI model search endpoint |
+| OpenRouter | `https://openrouter.ai/api/v1/chat/completions` | OpenAI-compatible | `GET /api/v1/models` |
+| Vercel AI Gateway | `https://ai-gateway.vercel.sh/v1/chat/completions` | OpenAI-compatible | `GET /v1/models` |
+| DeepSeek | `https://api.deepseek.com/chat/completions` | OpenAI-compatible | `GET /models` |
+| Mistral | `https://api.mistral.ai/v1/chat/completions` | OpenAI-compatible | `GET /v1/models` |
+| xAI | `https://api.x.ai/v1/chat/completions` | OpenAI-compatible | `GET /v1/language-models` |
+| Together AI | `https://api.together.ai/v1/chat/completions` | OpenAI-compatible | `GET /v1/models` |
+| Fireworks AI | `https://api.fireworks.ai/inference/v1/chat/completions` | OpenAI-compatible | `GET /inference/v1/models` |
+| Cerebras | `https://api.cerebras.ai/v1/chat/completions` | OpenAI-compatible | `GET /v1/models` |
+| SambaNova | `https://api.sambanova.ai/v1/chat/completions` | OpenAI-compatible | `GET /v1/models` |
+| Perplexity | `https://api.perplexity.ai/chat/completions` | OpenAI-compatible | `GET /models` |
+| Cohere | `https://api.cohere.com/compatibility/v1/chat/completions` | OpenAI-compatible compatibility API | Native `GET /v1/models?endpoint=chat` |
+| Hugging Face Inference | `https://router.huggingface.co/v1/chat/completions` | OpenAI-compatible router | Router model-list behavior requires account/endpoint verification; curated IDs and manual model ID remain available |
+| Alibaba Model Studio (Qwen) | Workspace/region-specific `/compatible-mode/v1/chat/completions` | OpenAI-compatible | Current app attempts a workspace `/api/v1/models` request; treat this discovery path as unverified and use a model ID confirmed in the Model Studio console if it fails |
+| Custom OpenAI-compatible | User-supplied HTTPS `/chat/completions` endpoint | OpenAI-compatible | Optional `/models`; depends on the custom server |
+
+**Important request compatibility correction made in this audit:** Cloudflare Workers AI's
+documented OpenAI-compatible Chat Completions example uses `max_tokens`. The shared
+client previously sent `max_completion_tokens` to Cloudflare. The mapping now sends
+`max_tokens` for Cloudflare, while retaining `max_completion_tokens` for OpenAI and
+Groq. A unit test was updated to prevent regression.
+
+The model list is not the same as a guaranteed usable model list: providers can hide
+models by plan, region, project permission, or deprecation. The app must keep the
+manual model-ID entry available and should surface the provider's exact HTTP error when
+refresh fails.
+
+### TTS providers
+
+| Provider | Request | Authentication | Selected resource passed by ChatWork | Output |
+|---|---|---|---|---|
+| Groq Orpheus | POST `/openai/v1/audio/speech` | Bearer | Voice ID; model family selected from English/Arabic voice | WAV |
+| ElevenLabs | POST `/v1/text-to-speech/{voice_id}` | `xi-api-key` | Saved voice ID; multilingual model | MP3 |
+| Deepgram Aura | POST `/v1/speak?model={model_id}` | `Authorization: Token` | Saved Aura model/voice ID | WAV |
+| Sarvam Bulbul | POST `/text-to-speech` | `api-subscription-key` | Saved speaker ID and language code | Base64 audio decoded to WAV |
+
+Groq Orpheus is intentionally restricted to English and Arabic and 200 characters per
+request in the current adapter. It must not be presented as Hindi/Gujarati capable.
+Sarvam is the current Indian-language TTS path in this cloud adapter.
+
+### STT providers
+
+| Provider | Request | Authentication | Selected resource passed by ChatWork | Runtime mode |
+|---|---|---|---|---|
+| Groq Whisper | Multipart POST `/audio/transcriptions` | Bearer | Whisper model ID | Uploaded audio and captured utterance |
+| Deepgram Nova | POST raw audio `/v1/listen?model=...` | `Authorization: Token` | Nova model ID | Uploaded audio and captured utterance |
+| ElevenLabs Scribe | Multipart POST `/v1/speech-to-text` | `xi-api-key` | Scribe model ID | Uploaded audio and captured utterance |
+| Sarvam Saaras | Multipart POST `/speech-to-text` | `api-subscription-key` | Saaras model ID | Uploaded audio; separate WebSocket realtime adapter |
+
+Realtime streaming currently has a provider-specific implementation for Sarvam Saaras.
+The other three providers use bounded utterance upload in this client; they are not
+continuous streaming WebSocket adapters here.
+
+### Avatar providers
+
+| Provider | Credential/resource endpoint | Resource discovery | Live-session state in this repository |
+|---|---|---|---|
+| Tavus | `https://tavusapi.com`; API key in `x-api-key` | GET `/v2/replicas` | Replica list can be fetched/stored; create conversation, WebRTC join, event loop, and end-session flow are not implemented/verified by this resource-selection feature |
+| HeyGen LiveAvatar | `https://api.liveavatar.com`; `X-API-KEY` | GET `/v1/avatars` | Avatar list can be fetched/stored; session token, start, WebRTC/LiveKit audio/video, keep-alive, and stop lifecycle are not implemented/verified here |
+| Simli | `https://api.simli.ai`; `x-simli-api-key` | GET `/faces` | Face list can be fetched/stored; create token, ICE negotiation, WebRTC media, and end-session flow are not implemented/verified here |
+
+**Avatar is not end-to-end complete.** A saved API key and selected avatar/replica/face ID
+are not a live video-call integration. Do not show "Connected" or "Live" until the
+provider-specific session lifecycle has successfully started and media is flowing.
+Avatar credentials should ultimately be exchanged by a trusted backend for short-lived
+session credentials where the provider supports that pattern; long-lived provider
+secrets must not be embedded in a distributable app or sent to a browser/WebView.
+
+### Verification status and remaining acceptance tests
+
+| Area | Source review | Automated test | Real API/device test |
+|---|---|---|---|
+| AI request protocol and response parsing | Reviewed; Cloudflare token-field issue corrected | Existing JVM tests plus new regression assertion | Requires each provider's key, enabled model, and quota |
+| AI model discovery | Provider-specific branches reviewed; Qwen/HF discovery still needs live verification | No complete endpoint contract test suite yet | Requires keys and provider permissions |
+| TTS | Four provider request adapters present | No full binary-audio contract test suite yet | Requires keys, enabled voice IDs, and language playback |
+| STT | Four provider request adapters present; Sarvam realtime separate | No full provider multipart/WebSocket contract suite yet | Requires keys and microphone/audio fixtures on device |
+| Avatar | Resource catalogue only | No live-session lifecycle test | Not complete; each vendor session and WebRTC flow must be implemented and tested |
+| Android build | Pending CI result | CI must pass both product flavors | Install and test on a physical Android device |
+
+### Official documentation references used for the protocol review
+
+- OpenAI: https://platform.openai.com/docs/api-reference/chat
+- Gemini: https://ai.google.dev/api/generate-content
+- Anthropic Messages and Models: https://platform.claude.com/docs/en/api/messages and https://platform.claude.com/docs/en/api/models/list
+- Groq: https://console.groq.com/docs/api-reference and https://console.groq.com/docs/text-to-speech
+- Cloudflare Workers AI Chat Completions: https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/
+- OpenRouter: https://openrouter.ai/docs/api-reference/overview
+- Vercel AI Gateway: https://vercel.com/docs/ai-gateway
+- DeepSeek: https://api-docs.deepseek.com/
+- Mistral: https://docs.mistral.ai/api/
+- xAI: https://docs.x.ai/
+- Together AI: https://docs.together.ai/
+- Fireworks: https://docs.fireworks.ai/
+- Cerebras: https://inference-docs.cerebras.ai/
+- SambaNova: https://docs.sambanova.ai/
+- Perplexity: https://docs.perplexity.ai/
+- Cohere Models API: https://docs.cohere.com/v2/reference/list-models
+- Hugging Face Inference Providers: https://huggingface.co/docs/inference-providers/
+- Alibaba Model Studio endpoint by region: https://www.alibabacloud.com/help/en/model-studio/base-url
+- ElevenLabs authentication, TTS, and STT: https://elevenlabs.io/docs/api-reference/authentication, https://elevenlabs.io/docs/api-reference/text-to-speech/convert, https://elevenlabs.io/docs/api-reference/speech-to-text/convert
+- Deepgram TTS: https://developers.deepgram.com/reference/text-to-speech/speak-request
+- Sarvam quickstart: https://docs.sarvam.ai/api/getting-started/quickstart
+- Tavus conversations: https://docs.tavus.io/api-reference/conversations/create-conversation
+- HeyGen LiveAvatar: https://docs.liveavatar.com/
+- Simli: https://docs.simli.com/api-reference/faces
