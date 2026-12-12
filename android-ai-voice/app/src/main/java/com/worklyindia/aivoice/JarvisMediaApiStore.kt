@@ -29,7 +29,7 @@ object JarvisMediaApiStore {
   Provider("sarvam","Sarvam Bulbul · TTS",Category.TTS,"https://api.sarvam.ai","/text-to-speech","api-subscription-key",""),
   Provider("tavus","Tavus Conversational Video",Category.AVATAR,"https://tavusapi.com","/v2/replicas","x-api-key",""),
   Provider("heygen","HeyGen LiveAvatar",Category.AVATAR,"https://api.liveavatar.com","/v1/avatars","X-API-KEY",""),
-  Provider("simli","Simli Avatar",Category.AVATAR,"https://api.simli.ai","/compose/ice","x-simli-api-key","")
+  Provider("simli","Simli Avatar",Category.AVATAR,"https://api.simli.ai","/faces","x-simli-api-key","")
  )
  private const val PREF="chatwork_jarvis_media_apis"
  private const val ALIAS="chatwork_jarvis_media_api_key_v1"
@@ -54,7 +54,7 @@ object JarvisMediaApiStore {
   check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not save API credentials."}
  }
  fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
- /** Validate credentials with the provider's authenticated account/model endpoint. */
+ /** Validate credentials against each provider's authenticated API/resource endpoint. STT smoke test sends valid 2-second PCM audio; it does not measure recognition accuracy. */
  fun test(providerId:String,secret:String,baseEndpoint:String):String {
   val p=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
   require(secret.isNotBlank()){"Enter the API key."}
@@ -91,12 +91,19 @@ object JarvisMediaApiStore {
   } finally {connection.disconnect()}
  }
  private fun testWav():ByteArray {
-  val out=java.io.ByteArrayOutputStream()
+  // Two seconds of valid 16 kHz mono PCM. The previous 50 ms silent clip
+  // was too short and could be rejected as empty/invalid audio.
+  val sampleRate=16000
+  val sampleCount=sampleRate*2
+  val dataSize=sampleCount*2
+  val out=java.io.ByteArrayOutputStream(44+dataSize)
   fun ascii(value:String){out.write(value.toByteArray(Charsets.US_ASCII))}
   fun le(value:Int,count:Int){repeat(count){out.write((value ushr (it*8)) and 255)}}
-  val dataSize=1600
-  ascii("RIFF");le(36+dataSize,4);ascii("WAVE");ascii("fmt ");le(16,4);le(1,2);le(1,2);le(16000,4);le(32000,4);le(2,2);le(16,2);ascii("data");le(dataSize,4)
-  repeat(dataSize){out.write(0)}
+  ascii("RIFF");le(36+dataSize,4);ascii("WAVE");ascii("fmt ");le(16,4);le(1,2);le(1,2);le(sampleRate,4);le(sampleRate*2,4);le(2,2);le(16,2);ascii("data");le(dataSize,4)
+  repeat(sampleCount){index->
+   val sample=(kotlin.math.sin(2.0*kotlin.math.PI*440.0*index/sampleRate)*2500.0).toInt()
+   out.write(sample and 255);out.write((sample shr 8) and 255)
+  }
   return out.toByteArray()
  }
 }
