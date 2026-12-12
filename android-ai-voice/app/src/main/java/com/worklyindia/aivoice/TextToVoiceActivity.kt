@@ -315,21 +315,8 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun openSpeechSettings() {
-        val selected = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
-        val cfg = JarvisSettingsStore.read(this)
-        val source = selected?.provider?.label ?: if (cfg.ttsEngine == "mobile") "Mobile TTS · Phone voice" else cfg.ttsModel
-        AlertDialog.Builder(this).setTitle("Text To Voice")
-            .setMessage("Active voice source: " + source + "\nChange the model, API and voice only in JARVIS Setup.")
-            .setPositiveButton("OK", null).show()
-        return
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
-        panel.addView(label("MODEL", 11, secondary, true))
-        panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        panel.addView(label("LANGUAGE", 11, secondary, true))
-        panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        panel.addView(label("VOICE", 11, secondary, true))
-        panel.addView(voiceSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        AlertDialog.Builder(this).setTitle("Text To Voice Settings").setView(panel).setPositiveButton("Done", null).create().also { dialog -> dialog.setOnDismissListener { panel.removeAllViews() }; dialog.show() }
+        startActivity(Intent(this, JarvisMediaApiManagerActivity::class.java)
+            .putExtra("category", "tts"))
     }
 
     private fun startSpeechInput() {
