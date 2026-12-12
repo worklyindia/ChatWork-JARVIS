@@ -228,7 +228,7 @@ class JarvisSetupActivity:Activity(){
  private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
  private fun ttsLanguagesForModel()=ttsCatalog
  private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
-  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}}
+  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}}
   private fun availableTts()=ttsLanguagesForModel().filter{isTtsPackReady(selectedTtsModel,it.code)}
  private fun refreshAvailability(){
   if(!::status.isInitialized)return
