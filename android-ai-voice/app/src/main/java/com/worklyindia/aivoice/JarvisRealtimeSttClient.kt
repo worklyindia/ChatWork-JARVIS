@@ -29,6 +29,27 @@ internal object JarvisRealtimeSttClient {
         onRecorderReady: (AudioRecord?) -> Unit = {},
         onPartial: (String) -> Unit
     ): String {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return try {
+            val result = transcribeInternal(context, entry, language, shouldContinue, onRecorderReady, onPartial)
+            JarvisApiLogStore.record(context, entry, 200, android.os.SystemClock.elapsedRealtime() - started,
+                responseSizeBytes = result.toByteArray(Charsets.UTF_8).size.toLong())
+            result
+        } catch (error: Throwable) {
+            val status = Regex("HTTP\\s+(\\d{3})").find(error.message.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
+            JarvisApiLogStore.record(context, entry, status, android.os.SystemClock.elapsedRealtime() - started, errorMessage = error.message)
+            throw error
+        }
+    }
+
+    private fun transcribeInternal(
+        context: Context,
+        entry: JarvisMediaApiStore.Entry,
+        language: String,
+        shouldContinue: () -> Boolean,
+        onRecorderReady: (AudioRecord?) -> Unit,
+        onPartial: (String) -> Unit
+    ): String {
         require(entry.provider.id == "sarvam-stt") { "Realtime captions require Sarvam Saaras selected in JARVIS Setup." }
         val lang = when (language) { "hi" -> "hi-IN"; "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "auto" }
         val url = entry.endpoint.trimEnd('/') + "/speech-to-text-realtime/ws?model=saaras%3Av4&language_code=" +
