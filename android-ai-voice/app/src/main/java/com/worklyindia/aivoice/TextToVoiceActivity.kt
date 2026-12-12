@@ -136,11 +136,6 @@ class TextToVoiceActivity : Activity() {
             setTextColor(primary)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(TextView(this).apply {
-            text = "⚙"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(primary)
-            contentDescription = "Speech settings"; isClickable = true
-            setOnClickListener { startActivity(Intent(this@TextToVoiceActivity, JarvisSetupActivity::class.java)) }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         val scroll=ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
@@ -152,6 +147,12 @@ class TextToVoiceActivity : Activity() {
         voiceSpinner = Spinner(this)
         modelSpinner.onItemSelectedListener = selectionListener { updateModel() }
         languageSpinner.onItemSelectedListener = selectionListener { updateLanguage() }
+        content.addView(label("MODEL SELECT",12,secondary,true))
+        content.addView(modelSpinner, fieldParams())
+        content.addView(label("LANGUAGE SELECT",12,secondary,true))
+        content.addView(languageSpinner, fieldParams())
+        content.addView(label("VOICE SELECT",12,secondary,true))
+        content.addView(voiceSpinner, fieldParams())
         modelStatus = label("Checking downloaded models…", 12, secondary, false)
         modelStatus.isClickable = true
         modelStatus.setOnClickListener { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
@@ -217,7 +218,8 @@ class TextToVoiceActivity : Activity() {
 
     private fun downloadedModels(): List<ModelChoice> {
         val cfg = JarvisSettingsStore.read(this)
-        if (JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS) != null) return emptyList()
+        val selectedCloud = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
+        if (selectedCloud != null) return listOf(ModelChoice(selectedCloud.provider.label + " · API", "api:" + selectedCloud.id))
         val setupModel = if (cfg.ttsEngine == "mobile") "mobiletts" else cfg.ttsModel
         return allModels.filter { model ->
             model.id == setupModel && (model.id == "mobiletts" ||
@@ -248,15 +250,30 @@ class TextToVoiceActivity : Activity() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
         val cfg = JarvisSettingsStore.read(this)
+        if (key.startsWith("api:")) {
+            val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == key.removePrefix("api:") }
+            val languageChoices = languages.getValue("mobiletts")
+            languageSpinner.adapter = adapter(languageChoices.map { it.name })
+            val languageIndex = languageChoices.indexOfFirst { it.code == cfg.primaryLanguage }
+            if (languageIndex >= 0) languageSpinner.setSelection(languageIndex)
+            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
+            voiceSpinner.adapter = adapter(voices.map { it.name + " · " + it.id })
+            modelStatus.text = if (entry == null) "Selected cloud TTS API is unavailable." else "Cloud TTS · " + entry.provider.label
+            modelStatus.visibility = View.VISIBLE
+            modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = true
+            convertButton.isEnabled = entry != null && voices.isNotEmpty()
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
         val list = (if (key == "mobiletts") languages.getValue("mobiletts") else
             (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) })
             .filter { cfg.ttsLanguages.isEmpty() || it.code in cfg.ttsLanguages }
         languageSpinner.adapter = adapter(list.map { it.name })
         val configuredLanguage = list.indexOfFirst { it.code == cfg.primaryLanguage }
         if (configuredLanguage >= 0) languageSpinner.setSelection(configuredLanguage)
-        modelSpinner.isEnabled = false
-        languageSpinner.isEnabled = false
-        voiceSpinner.isEnabled = false
+        modelSpinner.isEnabled = true
+        languageSpinner.isEnabled = true
+        voiceSpinner.isEnabled = true
         val configuredVoice = if (cfg.voiceGender == "male") 0 else 5
         if (key == "supertonic" && (voiceSpinner.adapter?.count ?: 0) > configuredVoice) voiceSpinner.setSelection(configuredVoice)
         if (key == "indic" && (voiceSpinner.adapter?.count ?: 0) > 1) voiceSpinner.setSelection(if (cfg.voiceGender == "male") 1 else 0)
