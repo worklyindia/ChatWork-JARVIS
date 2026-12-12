@@ -69,6 +69,11 @@ internal object JarvisMediaResourceCatalog {
         check(prefs(c).edit().putString(key(providerId,category),a.toString()).commit()){"Could not save selected resources."}
     }
 
+    fun mergeSelected(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
+        val merged=(selected(c,providerId,category)+resources).distinctBy{it.id}
+        saveSelected(c,providerId,category,merged)
+    }
+
     fun selected(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
         runCatching {
             val a=JSONArray(prefs(c).getString(key(providerId,category),"[]") ?: "[]")
