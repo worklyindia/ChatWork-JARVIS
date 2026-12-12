@@ -29,7 +29,7 @@ internal fun resolveJarvisProviderProtocol(format: String): JarvisProviderProtoc
 
 /** Providers/models whose current chat APIs use the modern completion-token field. */
 internal fun usesMaxCompletionTokens(providerId: String): Boolean =
-    providerId in setOf("openai", "groq", "cloudflare")
+    providerId in setOf("openai", "groq")
 
 /** Visual/screen tasks must never cross the device boundary to a cloud provider. */
 internal fun requiresLocalOnlyInference(
