@@ -213,43 +213,6 @@ class JarvisSetupActivity:Activity(){
    }
   }
  }
- private fun avatarButtonLabel():String{
-  val id=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
-  val names=mapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
-  val name=names[id]
-  val file=if(id.isBlank())null else java.io.File(getExternalFilesDir("avatar_models"),id+".zip")
-  return if(name!=null&&file?.isFile==true&&file.length()>10_000L) "Avatar · $name" else "Select Downloaded Female Avatar"
- }
- private fun chooseLocalAvatar(){
-  data class LocalAvatar(val id:String,val name:String)
-  val catalog=listOf(
-   LocalAvatar("yiyao","Yi Yao"),LocalAvatar("sophie","Sophie"),LocalAvatar("murongxiao","Mu Rong Xiao"),
-   LocalAvatar("coldflame","Cold Flame"),LocalAvatar("amelia","Amelia"),LocalAvatar("zhaoya","Zhao Ya"),
-   LocalAvatar("xinyan","Xin Yan"),LocalAvatar("xiaoxuan","Xiao Xuan"),LocalAvatar("siyao","Si Yao"),
-   LocalAvatar("shiya","Shi Ya"),LocalAvatar("dearsister","Dear Sister")
-  )
-  val prefs=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE)
-  val ready=catalog.filter{a->val f=java.io.File(getExternalFilesDir("avatar_models"),a.id+".zip");f.isFile&&f.length()>10_000L}
-  if(ready.isEmpty()){
-   android.app.AlertDialog.Builder(this).setTitle("No downloaded avatars")
-    .setMessage("Download a female offline avatar first. It will appear here automatically.")
-    .setNegativeButton("Cancel",null)
-    .setPositiveButton("Download Models"){_,_->startActivity(Intent(this,SpeechDownloadsActivity::class.java))}
-    .show()
-   return
-  }
-  val selected=prefs.getString("active_id","").orEmpty()
-  val checked=ready.indexOfFirst{it.id==selected}
-  android.app.AlertDialog.Builder(this).setTitle("Choose JARVIS female avatar")
-   .setSingleChoiceItems(ready.map{it.name}.toTypedArray(),checked){dialog,which->
-    val avatar=ready[which]
-    prefs.edit().putString("active_id",avatar.id).apply()
-    dialog.dismiss()
-    avatarButton.text=avatarButtonLabel()
-    Toast.makeText(this,avatar.name+" selected for JARVIS.",Toast.LENGTH_SHORT).show()
-   }
-   .setNegativeButton("Cancel",null).show()
- }
  private fun bindAutoSaveControls(){
   val listener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
