@@ -538,7 +538,8 @@ class WakeWordAssistantService : Service() {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
-                            discardPlaybackAudio(activeAudio, buffer)
+                            // No assistant audio was played, so do not drain the microphone:
+                            // the next user syllable must remain available to the wake/STT loop.
                         }
                         session.reset()
                         updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
