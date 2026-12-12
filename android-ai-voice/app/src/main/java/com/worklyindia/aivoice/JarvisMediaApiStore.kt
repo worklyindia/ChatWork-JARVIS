@@ -38,7 +38,12 @@ object JarvisMediaApiStore {
  private fun decrypt(value:String):String { val bytes=Base64.decode(value,Base64.NO_WRAP);require(bytes.size>12);val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)));return cipher.doFinal(bytes.copyOfRange(12,bytes.size)).toString(Charsets.UTF_8) }
  private fun key():SecretKey { val ks=java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)};(ks.getKey(ALIAS,null) as? SecretKey)?.let{return it};val gen=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");gen.init(KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());return gen.generateKey() }
  fun entries(c:Context,category:Category?=null):List<Entry> = runCatching { val a=JSONArray(prefs(c).getString("entries","[]")?:"[]");(0 until a.length()).mapNotNull { i->val o=a.optJSONObject(i)?:return@mapNotNull null;val p=providers.firstOrNull{it.id==o.optString("provider")}?:return@mapNotNull null;val secret=runCatching{decrypt(o.optString("key"))}.getOrNull().orEmpty();if(secret.isBlank())null else Entry(o.optString("id"),p,secret,o.optString("endpoint",p.endpoint),o.optString("resource_id"),o.optString("resource_name")) }.filter{category==null||it.provider.category==category} }.getOrDefault(emptyList())
- fun selected(c:Context,category:Category):Entry? { val id=prefs(c).getString("selected_"+category.id,null)?:return null;return entries(c,category).firstOrNull{it.id==id} }
+ fun selected(c:Context,category:Category):Entry? {
+  val id=prefs(c).getString("selected_"+category.id,null)?:return null
+  val entry=entries(c,category).firstOrNull{it.id==id}?:return null
+  val resource=JarvisMediaResourceCatalog.default(c,entry.provider.id,category)
+  return if(resource!=null)entry.copy(resourceId=resource.id,resourceName=resource.name) else entry
+ }
  fun select(c:Context,category:Category,id:String?) { require(id==null||entries(c,category).any{it.id==id}){"Select a tested, saved "+category.title+" API."};prefs(c).edit().apply{if(id==null)remove("selected_"+category.id) else putString("selected_"+category.id,id)}.commit() }
  @Synchronized fun save(c:Context,providerId:String,secret:String,endpoint:String,resourceId:String="",resourceName:String="") {
   val p=providers.firstOrNull{it.id==providerId}?:error("Choose a supported speech or avatar platform.")
