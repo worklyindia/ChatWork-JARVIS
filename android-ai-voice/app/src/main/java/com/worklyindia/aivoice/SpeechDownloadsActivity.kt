@@ -1158,7 +1158,7 @@ class SpeechDownloadsActivity : Activity() {
             return
         }
         AlertDialog.Builder(this).setTitle("Download ${avatar.name}?")
-            .setMessage("Download ${avatar.name} (${avatar.sizeMb} MB)? You can download and keep other avatars too, but only ONE can be active at a time.")
+            .setMessage("Download ${avatar.name} (${avatar.sizeMb} MB)? You can keep other downloads and choose a downloaded avatar from JARVIS Setup.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download") { _,_ ->
                 val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
