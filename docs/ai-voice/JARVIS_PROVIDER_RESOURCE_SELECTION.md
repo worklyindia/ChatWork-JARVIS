@@ -225,3 +225,36 @@ secrets must not be embedded in a distributable app or sent to a browser/WebView
   possible. A production Avatar integration should exchange credentials through a
   trusted backend for short-lived client/session credentials rather than exposing
   provider master keys to the app.
+
+
+### Media API test honesty correction (2026-12-12)
+
+The Media API Manager previously returned a generic "API connected" success string
+for provider account/list endpoints, which could be mistaken for a successful TTS,
+STT, or live Avatar integration. The result now states the exact scope:
+- Generic TTS/STT providers: credential/account endpoint verified; audio generation
+  or transcription is not tested by this button.
+- Sarvam TTS/STT: a sample request is submitted to the actual media endpoint.
+- Avatar providers: credential/resource endpoint verified; no live session is created.
+The category descriptions in the UI now disclose these limits before a user saves a key.
+
+### Completion status
+
+This branch is **not yet fully end-to-end complete**:
+- AI: provider request adapters and model discovery are implemented, but each
+  provider/model requires a real account-key test and response compatibility check.
+- TTS: runtime adapters exist for Groq Orpheus, ElevenLabs, Deepgram Aura and Sarvam
+  Bulbul. The API Manager's generic credential check is not a substitute for testing
+  generated audio for each voice/model.
+- STT: runtime adapters exist for Groq Whisper, Deepgram Nova, ElevenLabs Scribe and
+  Sarvam Saaras. Sarvam REST is capped at 30 seconds; the other cloud adapters currently
+  upload bounded utterances rather than providing continuous WebSocket streaming.
+- Avatar: provider IDs can be discovered and saved, but the live provider sessions are
+  not connected to `JarvisCallActivity`. That activity currently renders the bundled
+  local Duix avatar and does not invoke Tavus, HeyGen LiveAvatar or Simli session APIs.
+  Do not describe these cloud Avatar providers as live-call-ready.
+
+A production live-avatar implementation still needs a trusted token-minting backend,
+provider-specific session lifecycle, Android WebRTC/LiveKit media transport, remote
+audio/video rendering, microphone audio uplink, disconnect/retry handling and tests
+with provider credentials. Provider master keys must remain server-side.
