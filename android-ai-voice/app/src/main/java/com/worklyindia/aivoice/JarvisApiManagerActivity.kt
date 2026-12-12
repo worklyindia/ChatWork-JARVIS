@@ -185,7 +185,7 @@ class JarvisApiManagerActivity:Activity(){
     .setMultiChoiceItems(resources.map{"${it.name} · ${it.id}"}.toTypedArray(),checked){_,which,isChecked->checked[which]=isChecked}
     .setPositiveButton("Save selected"){_,_->
      val chosen=resources.filterIndexed{i,_->checked[i]}
-     JarvisMediaResourceCatalog.mergeSelected(this,providerId,category,chosen)
+     JarvisMediaResourceCatalog.mergeFetched(this,providerId,category,chosen)
      if(chosen.isNotEmpty()&&JarvisMediaResourceCatalog.default(this,providerId,category)==null)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,chosen.first().id)
      Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
     }.setNeutralButton("＋ Manual Add"){_,_->showManualResourceDialog(category,providerId)}
@@ -200,9 +200,10 @@ You can still add IDs manually.").setPositiveButton("Manual Add"){_,_->showManua
   box.addView(name);box.addView(id)
   AlertDialog.Builder(this).setTitle("Edit Saved Resource").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
    runCatching{
+    val wasDefault=JarvisMediaResourceCatalog.default(this,providerId,category)?.id==item.id
     JarvisMediaResourceCatalog.remove(this,providerId,category,item.id)
     JarvisMediaResourceCatalog.addManual(this,providerId,category,id.text.toString(),name.text.toString())
-    if(JarvisMediaResourceCatalog.default(this,providerId,category)?.id==item.id)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,id.text.toString().trim())
+    if(wasDefault)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,id.text.toString().trim())
    }.onSuccess{render()}.onFailure{Toast.makeText(this,it.message?: "Could not edit resource.",Toast.LENGTH_LONG).show()}
   }.show()
  }
