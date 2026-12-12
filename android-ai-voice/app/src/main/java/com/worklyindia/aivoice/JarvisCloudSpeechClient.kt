@@ -47,7 +47,7 @@ internal object JarvisCloudSpeechClient {
             "sarvam" -> {
                 val lang = when (language) { "hi" -> "hi-IN"; "gu" -> "gu-IN"; else -> "en-IN" }
                 val body = JSONObject().put("text", text).put("target_language_code", lang)
-                    .put("model", "bulbul:v4-flash").put("speaker", "shubh_enhi_ads").toString()
+                    .put("model", "bulbul:v4-flash").put("speaker", entry.resourceId.ifBlank { error("Select a saved Sarvam speaker in JARVIS Setup.") }).toString()
                 val response = requestBytes("$base/text-to-speech", entry.apiKey, "api-subscription-key", "", body)
                 val audio = JSONObject(response.toString(Charsets.UTF_8)).optJSONArray("audios")
                 require(audio != null && audio.length() > 0) { "Sarvam returned no generated audio." }
