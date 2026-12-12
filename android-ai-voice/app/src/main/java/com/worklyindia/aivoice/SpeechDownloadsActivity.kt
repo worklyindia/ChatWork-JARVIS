@@ -462,7 +462,7 @@ class SpeechDownloadsActivity : Activity() {
             editWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             deleteWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             if (isWakeWord) {
-                (modelCard.getChildAt(0) as? TextView)?.text = "JARVIS · ${pack.title} · ${JarvisSettingsStore.read(this).wakeWordPhrase}"
+                (modelCard.getChildAt(0) as? TextView)?.text = "${JarvisSettingsStore.read(this).wakeWordPhrase} · Vosk English Wake Word"
             }
             if (installed) {
                 status.visibility = View.GONE
@@ -1150,10 +1150,7 @@ class SpeechDownloadsActivity : Activity() {
         val file = avatarFile(avatar.id)
         val active = avatarPrefs.getString("active_id","").orEmpty()
         if (file.isFile && file.length() > 10_000L) {
-            if (active == avatar.id) avatarPrefs.edit().putString("active_id","").apply()
-            else avatarPrefs.edit().putString("active_id",avatar.id).apply()
-            refreshInlineAvatarCards()
-            Toast.makeText(this, if (active == avatar.id) "Avatar deactivated." else "${avatar.name} is now the only active avatar.", Toast.LENGTH_SHORT).show()
+            confirmDeleteInlineAvatar(avatar)
             return
         }
         if (avatarPendingEntries().any { it.substringAfter("|","") == avatar.id }) {
