@@ -155,15 +155,19 @@ class JarvisApiManagerActivity:Activity(){
   val api=JarvisMediaApiStore.selected(this,category)
   if(api==null){Toast.makeText(this,"Select and test an API first.",Toast.LENGTH_LONG).show();return}
   val saved=JarvisMediaResourceCatalog.selected(this,api.provider.id,category)
-  val actions=listOf("↻ Fetch / refresh from provider","＋ Add Manual ID")+saved.map{"✓ "+it.name+" · "+it.id}
+  val actions=listOf("✎ Edit API settings","↻ Fetch / refresh from provider","＋ Add Manual ID")+saved.map{"✓ "+it.name+" · "+it.id}
   AlertDialog.Builder(this).setTitle("Manage "+category.title).setItems(actions.toTypedArray()){_,which->
    when(which){
-    0->fetchAndChooseResources(category,api.provider.id)
-    1->showManualResourceDialog(category,api.provider.id)
-    else->{val item=saved.getOrNull(which-2)?:return@setItems
-     AlertDialog.Builder(this).setTitle(item.name).setItems(arrayOf("Set as default","Remove")){_,action->
-      if(action==0){JarvisMediaResourceCatalog.selectDefault(this,api.provider.id,category,item.id);Toast.makeText(this,"Default saved.",Toast.LENGTH_SHORT).show()}
-      else{JarvisMediaResourceCatalog.remove(this,api.provider.id,category,item.id);render()}
+    0->showSpeechApiDialog(category,api)
+    1->fetchAndChooseResources(category,api.provider.id)
+    2->showManualResourceDialog(category,api.provider.id)
+    else->{val item=saved.getOrNull(which-3)?:return@setItems
+     AlertDialog.Builder(this).setTitle(item.name).setItems(arrayOf("Set as default","Edit name / ID","Remove")){_,action->
+      when(action){
+       0->{JarvisMediaResourceCatalog.selectDefault(this,api.provider.id,category,item.id);Toast.makeText(this,"Default saved.",Toast.LENGTH_SHORT).show();render()}
+       1->showEditResourceDialog(category,api.provider.id,item)
+       2->{JarvisMediaResourceCatalog.remove(this,api.provider.id,category,item.id);render()}
+      }
      }.show()
     }
    }
@@ -188,6 +192,19 @@ class JarvisApiManagerActivity:Activity(){
     .setNegativeButton("Cancel",null).show()
   }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Could not fetch resources.")+"
 You can still add IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
+ }
+ private fun showEditResourceDialog(category:JarvisMediaApiStore.Category,providerId:String,item:JarvisMediaResourceCatalog.Resource){
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
+  val name=EditText(this).apply{hint="Resource name";setSingleLine(true);setText(item.name)}
+  val id=EditText(this).apply{hint="Resource ID";setSingleLine(true);setText(item.id)}
+  box.addView(name);box.addView(id)
+  AlertDialog.Builder(this).setTitle("Edit Saved Resource").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+   runCatching{
+    JarvisMediaResourceCatalog.remove(this,providerId,category,item.id)
+    JarvisMediaResourceCatalog.addManual(this,providerId,category,id.text.toString(),name.text.toString())
+    if(JarvisMediaResourceCatalog.default(this,providerId,category)?.id==item.id)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,id.text.toString().trim())
+   }.onSuccess{render()}.onFailure{Toast.makeText(this,it.message?: "Could not edit resource.",Toast.LENGTH_LONG).show()}
+  }.show()
  }
  private fun showManualResourceDialog(category:JarvisMediaApiStore.Category,providerId:String){
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
