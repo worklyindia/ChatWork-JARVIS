@@ -27,7 +27,7 @@ Only resources the user checks and saves appear in the saved-resource list. Refr
 | STT | Sarvam Saaras | Built-in catalogue | Saaras v4 is listed as the recommended current speech-to-text model. |
 | Avatar | Tavus | Automatic Fetch: `GET /v2/replicas?limit=100&page=1` | Lists replicas created by the account API key. |
 | Avatar | HeyGen LiveAvatar | Automatic Fetch: `GET /v1/avatars` | Uses the configured LiveAvatar API host. If the account/endpoint does not expose this list, Manual Add remains available. |
-| Avatar | Simli | Manual Add | Enter the avatar identifier supplied by Simli. No provider list endpoint is wired into this app. |
+| Avatar | Simli | Automatic Fetch: `GET /faces` | Lists account faces; names fall back to the face ID when the API response does not include a display name. Manual Add is also available. |
 
 ## Runtime selection
 
@@ -50,7 +50,7 @@ Only resources the user checks and saves appear in the saved-resource list. Refr
 - ElevenLabs voice listing and TTS: https://elevenlabs.io/docs/api-reference/voices/get and https://elevenlabs.io/docs/api-reference/text-to-speech/convert
 - Deepgram model options and Aura voice listing guidance: https://developers.deepgram.com/docs/model and https://developers.deepgram.com/developer-tools/cli/text-to-speech
 - Sarvam models and voice discovery behavior: https://docs.sarvam.ai/api/getting-started/models and https://docs.sarvam.ai/api/migrations/from-elevenlabs/text-to-speech
-- Tavus replicas API: https://tavusapi.com/v2/replicas (GET)
+- Tavus replicas API: https://tavusapi.com/v2/replicas (GET)\n- Simli faces API: https://docs.simli.com/api-reference/faces
 - HeyGen LiveAvatar platform overview: https://docs.liveavatar.com/
 
 ## Verification checklist
