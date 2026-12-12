@@ -190,8 +190,7 @@ class JarvisApiManagerActivity:Activity(){
      Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
     }.setNeutralButton("＋ Manual Add"){_,_->showManualResourceDialog(category,providerId)}
     .setNegativeButton("Cancel",null).show()
-  }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Could not fetch resources.")+"
-You can still add IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
+  }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Could not fetch resources.")+"\\nYou can still add IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showEditResourceDialog(category:JarvisMediaApiStore.Category,providerId:String,item:JarvisMediaResourceCatalog.Resource){
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
