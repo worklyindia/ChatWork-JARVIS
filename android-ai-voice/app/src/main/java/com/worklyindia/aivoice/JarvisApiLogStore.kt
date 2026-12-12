@@ -115,6 +115,33 @@ object JarvisApiLogStore {
         }
     }
 
+    fun record(
+        context: Context,
+        entry: JarvisMediaApiStore.Entry,
+        statusCode: Int,
+        responseTimeMs: Long,
+        errorMessage: String? = null,
+        responseSizeBytes: Long = 0L
+    ) {
+        runCatching {
+            val values = ContentValues().apply {
+                put("provider_id", entry.provider.id)
+                put("provider", entry.provider.label)
+                put("model", entry.resourceName.ifBlank { entry.resourceId.ifBlank { entry.provider.category.id.uppercase() } }.take(180))
+                put("endpoint", safeEndpoint(entry.endpoint))
+                put("method", "POST")
+                put("status_code", statusCode)
+                put("response_time_ms", responseTimeMs.coerceAtLeast(0L))
+                put("error_message", safeError(errorMessage))
+                put("created_at", System.currentTimeMillis())
+                put("response_size_bytes", responseSizeBytes.coerceAtLeast(0L))
+            }
+            val db = database(context)
+            db.insert("api_logs", null, values)
+            prune(db)
+        }
+    }
+
     private fun prune(db: SQLiteDatabase) {
         // At each read/write, remove every previous-day record and retain only today's newest three.
         val startOfToday = Calendar.getInstance().apply {
