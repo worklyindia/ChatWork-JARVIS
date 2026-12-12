@@ -69,7 +69,21 @@ object JarvisMediaApiStore {
  }
  fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
  /** Real provider smoke tests: STT submits audio, TTS requests audio bytes, Avatar validates its resource endpoint. */
- fun test(providerId:String,secret:String,baseEndpoint:String):String {
+ fun test(context:Context,providerId:String,secret:String,baseEndpoint:String):String {
+  val provider=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
+  val entry=Entry("test_"+providerId,provider,secret,baseEndpoint.trimEnd('/'))
+  val started=android.os.SystemClock.elapsedRealtime()
+  return try {
+   val message=testInternal(providerId,secret,baseEndpoint)
+   JarvisApiLogStore.record(context,entry,200,android.os.SystemClock.elapsedRealtime()-started,responseSizeBytes=message.toByteArray(Charsets.UTF_8).size.toLong())
+   message
+  } catch(error:Throwable) {
+   val status=Regex("HTTP\\s+(\\d{3})").find(error.message.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
+   JarvisApiLogStore.record(context,entry,status,android.os.SystemClock.elapsedRealtime()-started,errorMessage=error.message)
+   throw error
+  }
+ }
+ private fun testInternal(providerId:String,secret:String,baseEndpoint:String):String {
   val p=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
   require(secret.isNotBlank()){"Enter the API key."}
   val base=baseEndpoint.trim().trimEnd('/')
