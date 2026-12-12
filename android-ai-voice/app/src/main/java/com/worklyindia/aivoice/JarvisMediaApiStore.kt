@@ -17,7 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 object JarvisMediaApiStore {
  enum class Category(val id:String,val title:String) { STT("stt","Voice to Text · STT"), TTS("tts","Text to Voice · TTS"), AVATAR("avatar","AI Video Call · Avatar") }
  data class Provider(val id:String,val label:String,val category:Category,val endpoint:String,val testPath:String,val authHeader:String="Authorization",val authPrefix:String="Bearer ")
- data class Entry(val id:String,val provider:Provider,val apiKey:String,val endpoint:String)
+ data class Entry(val id:String,val provider:Provider,val apiKey:String,val endpoint:String,val resourceId:String="",val resourceName:String="")
  val providers=listOf(
   Provider("groq-whisper","Groq Whisper · STT",Category.STT,"https://api.groq.com/openai/v1","/models"),
   Provider("deepgram-stt","Deepgram Nova · STT",Category.STT,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
@@ -37,15 +37,15 @@ object JarvisMediaApiStore {
  private fun encrypt(value:String):String { val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());return Base64.encodeToString(cipher.iv+cipher.doFinal(value.toByteArray()),Base64.NO_WRAP) }
  private fun decrypt(value:String):String { val bytes=Base64.decode(value,Base64.NO_WRAP);require(bytes.size>12);val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)));return cipher.doFinal(bytes.copyOfRange(12,bytes.size)).toString(Charsets.UTF_8) }
  private fun key():SecretKey { val ks=java.security.KeyStore.getInstance("AndroidKeyStore").apply{load(null)};(ks.getKey(ALIAS,null) as? SecretKey)?.let{return it};val gen=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");gen.init(KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());return gen.generateKey() }
- fun entries(c:Context,category:Category?=null):List<Entry> = runCatching { val a=JSONArray(prefs(c).getString("entries","[]")?:"[]");(0 until a.length()).mapNotNull { i->val o=a.optJSONObject(i)?:return@mapNotNull null;val p=providers.firstOrNull{it.id==o.optString("provider")}?:return@mapNotNull null;val secret=runCatching{decrypt(o.optString("key"))}.getOrNull().orEmpty();if(secret.isBlank())null else Entry(o.optString("id"),p,secret,o.optString("endpoint",p.endpoint)) }.filter{category==null||it.provider.category==category} }.getOrDefault(emptyList())
+ fun entries(c:Context,category:Category?=null):List<Entry> = runCatching { val a=JSONArray(prefs(c).getString("entries","[]")?:"[]");(0 until a.length()).mapNotNull { i->val o=a.optJSONObject(i)?:return@mapNotNull null;val p=providers.firstOrNull{it.id==o.optString("provider")}?:return@mapNotNull null;val secret=runCatching{decrypt(o.optString("key"))}.getOrNull().orEmpty();if(secret.isBlank())null else Entry(o.optString("id"),p,secret,o.optString("endpoint",p.endpoint),o.optString("resource_id"),o.optString("resource_name")) }.filter{category==null||it.provider.category==category} }.getOrDefault(emptyList())
  fun selected(c:Context,category:Category):Entry? { val id=prefs(c).getString("selected_"+category.id,null)?:return null;return entries(c,category).firstOrNull{it.id==id} }
  fun select(c:Context,category:Category,id:String?) { require(id==null||entries(c,category).any{it.id==id}){"Select a tested, saved "+category.title+" API."};prefs(c).edit().apply{if(id==null)remove("selected_"+category.id) else putString("selected_"+category.id,id)}.commit() }
- @Synchronized fun save(c:Context,providerId:String,secret:String,endpoint:String) {
+ @Synchronized fun save(c:Context,providerId:String,secret:String,endpoint:String,resourceId:String="",resourceName:String="") {
   val p=providers.firstOrNull{it.id==providerId}?:error("Choose a supported speech or avatar platform.")
   require(secret.isNotBlank()){"Enter the API key."};require(endpoint.startsWith("https://")){"Use a secure HTTPS endpoint."}
   val old=entries(c).filterNot{it.provider.id==providerId}
   val a=JSONArray()
-  (old+Entry(providerId,p,secret,endpoint.trimEnd('/'))).forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint))}
+  (old+Entry(providerId,p,secret,endpoint.trimEnd('/'),resourceId.trim(),resourceName.trim())).forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName).put("resource_id",e.resourceId).put("resource_name",e.resourceName))}
   check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not save API credentials."}
  }
  fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
