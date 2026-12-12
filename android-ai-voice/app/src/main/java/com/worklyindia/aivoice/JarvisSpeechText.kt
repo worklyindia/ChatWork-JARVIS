@@ -85,7 +85,7 @@ $history
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
         // Keep readable link labels; discard URL destinations before removing punctuation.
-        var text = value.replace(Regex("\\[([^\\]]+)\\]\\([^)]*\\)"), "$1")
+        var text = Regex("\\[([^\\]]+)\\]\\([^)]*\\)").replace(value) { match -> match.groupValues[1] }
         text = text.replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), " ")
         text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
         text = text.replace(Regex("(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"), "")
