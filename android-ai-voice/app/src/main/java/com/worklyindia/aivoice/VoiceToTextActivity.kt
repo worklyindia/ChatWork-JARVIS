@@ -98,8 +98,10 @@ class VoiceToTextActivity : Activity() {
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         modelSpinner = Spinner(this); modelSpinner.adapter = adapter(models)
         val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)?.id
-        val selectedCloudIndex = models.indexOfFirst { it.value == selectedCloudId?.let { id -> "api:" + id } }
-        if (selectedCloudIndex >= 0) modelSpinner.setSelection(selectedCloudIndex, false)
+        val configuredLocalModel = when (JarvisSettingsStore.read(this).sttEngine) { "shruti" -> "shruti"; "offline" -> "indicconformer"; else -> "" }
+        val selectedModelKey = selectedCloudId?.let { "api:" + it } ?: configuredLocalModel
+        val selectedModelIndex = models.indexOfFirst { it.value == selectedModelKey }
+        if (selectedModelIndex >= 0) modelSpinner.setSelection(selectedModelIndex, false)
         languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
         modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
@@ -448,10 +450,9 @@ class VoiceToTextActivity : Activity() {
         val cfg = JarvisSettingsStore.read(this)
         val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.STT)
             .map { Choice(it.provider.label + " · API", "api:" + it.id) }
-        val setupModel = when (cfg.sttEngine) { "shruti" -> "shruti"; "offline" -> "indicconformer"; else -> "" }
         val localModels = allModels.filter { model ->
-            model.value == setupModel && (if (model.value == "shruti") listOf("hi", "gu") else cfg.sttLanguages.ifEmpty { supportedLanguages.map { it.value } })
-                .any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
+            val candidateLanguages = if (model.value == "shruti") listOf("hi", "gu") else supportedLanguages.map { it.value }
+            candidateLanguages.any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
         }
         return cloudModels + localModels
     }
@@ -471,11 +472,13 @@ class VoiceToTextActivity : Activity() {
     private fun refreshDownloadedLanguages() {
         if (!::languageSpinner.isInitialized || isFinishing) return
         val previous = selectedLanguage()?.value
+        val previousModel = models.getOrNull(modelSpinner.selectedItemPosition)?.value
         val availableModels = downloadedModels()
         if (availableModels.map { it.value } != models.map { it.value }) {
             models = availableModels
             modelSpinner.adapter = adapter(models)
-            if (models.isNotEmpty()) modelSpinner.setSelection(0)
+            val selectedIndex = models.indexOfFirst { it.value == previousModel }
+            if (models.isNotEmpty()) modelSpinner.setSelection(selectedIndex.coerceAtLeast(0))
         }
         val available = downloadedLanguages()
         languages = available
