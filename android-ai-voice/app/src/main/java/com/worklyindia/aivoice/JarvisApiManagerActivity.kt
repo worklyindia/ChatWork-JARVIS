@@ -70,38 +70,28 @@ class JarvisApiManagerActivity:Activity(){
  private fun render(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
   val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(16),dp(8))}
-  header.addView(TextView(this).apply{text="‹";textSize=30f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Back";background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL};setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(44),dp(44)))
-  header.addView(TextView(this).apply{text="AI API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  header.addView(TextView(this).apply{text="‹";textSize=30f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Back";setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(40),dp(44)))
+  header.addView(TextView(this).apply{text="AI API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(44),1f))
+  header.addView(TextView(this).apply{
+   text="＋";textSize=22f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Add API"
+   background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(12).toFloat()}
+   setOnClickListener{when(selectedCategory){"AI"->showAddDialog();"STT"->showSpeechApiDialog(JarvisMediaApiStore.Category.STT);"TTS"->showSpeechApiDialog(JarvisMediaApiStore.Category.TTS);else->showSpeechApiDialog(JarvisMediaApiStore.Category.AVATAR)}}
+  },LinearLayout.LayoutParams(dp(44),dp(40)))
   root.addView(header)
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  val addApi=Button(this).apply{
-   text="＋  Add API";isAllCaps=false
-   setOnClickListener{
-    when(selectedCategory){
-     "AI"->showAddDialog()
-     "STT"->showSpeechApiDialog(JarvisMediaApiStore.Category.STT)
-     "TTS"->showSpeechApiDialog(JarvisMediaApiStore.Category.TTS)
-     else->showSpeechApiDialog(JarvisMediaApiStore.Category.AVATAR)
-    }
-   }
-  }
-  content.addView(addApi,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(12)})
   val tabs=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER;weightSum=4f}
   listOf("AI","STT","TTS","Avatar").forEach{item->
    val active=item==selectedCategory
-   val tab=TextView(this).apply{
-    text=item;textSize=14f;gravity=Gravity.CENTER
-    setTextColor(if(active)0xFFFFFFFF.toInt() else ink)
-    setPadding(dp(5),dp(12),dp(5),dp(12))
-    background=GradientDrawable().apply{
-     setColor(if(active)0xFF394655.toInt() else surface)
-     setStroke(dp(1),if(active)0xFF64758A.toInt() else if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF303640.toInt() else 0xFFE1E4E8.toInt())
-     cornerRadius=dp(12).toFloat()
-    }
-    setOnClickListener{if(selectedCategory!=item){selectedCategory=item;render()}}
-   }
-   tabs.addView(tab,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})
+   val tile=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER;setPadding(dp(3),dp(7),dp(3),dp(7));background=GradientDrawable().apply{
+    setColor(if(active)0xFF394655.toInt() else surface)
+    setStroke(dp(1),if(active)0xFF64758A.toInt() else if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF303640.toInt() else 0xFFE1E4E8.toInt())
+    cornerRadius=dp(13).toFloat()
+   };setOnClickListener{if(selectedCategory!=item){selectedCategory=item;render()}}}
+   val glyph=when(item){"AI"->"✦";"STT"->"◖";"TTS"->"♫";else->"◉"}
+   tile.addView(TextView(this).apply{text=glyph;textSize=19f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);background=GradientDrawable().apply{setColor(if(active)0xFF526174.toInt() else surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(32),dp(32)))
+   tile.addView(TextView(this).apply{text=item;textSize=11f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);setPadding(0,dp(4),0,0)})
+   tabs.addView(tile,LinearLayout.LayoutParams(0,dp(70),1f).apply{marginEnd=dp(5)})
   }
   content.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
@@ -130,10 +120,14 @@ class JarvisApiManagerActivity:Activity(){
       cornerRadius=dp(17).toFloat()
      }
     }
-    card.addView(TextView(this).apply{
+    val providerHeader=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+    val providerGlyph=when(category){JarvisMediaApiStore.Category.STT->"◖";JarvisMediaApiStore.Category.TTS->"♫";else->"◉"}
+    providerHeader.addView(TextView(this).apply{text=providerGlyph;textSize=20f;gravity=Gravity.CENTER;setTextColor(ink);background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(40),dp(40)).apply{marginEnd=dp(10)})
+    providerHeader.addView(TextView(this).apply{
      text=(index+1).toString()+". "+entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "")
      textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD
-    })
+    },LinearLayout.LayoutParams(0,-2,1f))
+    card.addView(providerHeader)
     card.addView(TextView(this).apply{
      text="API key: ••••••••••••\\n"+entry.endpoint
      textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))
