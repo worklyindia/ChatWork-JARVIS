@@ -30,7 +30,8 @@ class JarvisMediaApiManagerActivity:Activity() {
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(if(dark)0xFF0E1013.toInt() else 0xFFF2F2EF.toInt())}
   val head=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(8),dp(16),dp(8))}
   head.addView(TextView(this).apply{text="‹";textSize=32f;gravity=Gravity.CENTER;setTextColor(ink);setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(44),dp(48)))
-  head.addView(TextView(this).apply{text="Speech & Avatar APIs";textSize=19f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  head.addView(TextView(this).apply{text="Speech & Avatar APIs";textSize=19f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(48),1f))
+  head.addView(Button(this).apply{text="＋ Add";isAllCaps=false;minWidth=dp(76);setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-2,dp(40)))
   root.addView(head)
   val tabs=LinearLayout(this).apply{orientation=0;setPadding(dp(10),dp(4),dp(10),dp(8))}
   JarvisMediaApiStore.Category.values().forEach{item->tabs.addView(Button(this).apply{text=when(item){JarvisMediaApiStore.Category.STT->"STT";JarvisMediaApiStore.Category.TTS->"TTS";else->"AVATAR"};isAllCaps=false;setOnClickListener{category=item;renderContent()}},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})}
@@ -47,21 +48,47 @@ class JarvisMediaApiManagerActivity:Activity() {
    JarvisMediaApiStore.Category.TTS->"Add an API key to generate a real test audio response and automatically fetch supported voices/models."
    JarvisMediaApiStore.Category.AVATAR->"Add an API key to verify access and automatically fetch available avatars. Live video session is checked when you start a call."
   };textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(12))})
-  val add=Button(this).apply{text="＋  Add "+when(category){JarvisMediaApiStore.Category.STT->"STT API";JarvisMediaApiStore.Category.TTS->"TTS API";else->"Avatar API"};isAllCaps=false;setOnClickListener{showAddDialog()}}
-  content.addView(add,LinearLayout.LayoutParams(-1,dp(48)))
+
   val selected=JarvisMediaApiStore.selected(this,category)
   if(entries.isEmpty())content.addView(TextView(this).apply{text="No saved "+category.id.uppercase()+" API yet.";textSize=14f;setTextColor(muted);setPadding(0,dp(20),0,dp(20))})
   entries.forEach{entry->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(dark)0xFF303640.toInt() else 0xFFE1E4E8.toInt());cornerRadius=dp(16).toFloat()}}
    card.addView(TextView(this).apply{text=entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "");textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-   card.addView(TextView(this).apply{text="API key: ••••••••••••\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
+   card.addView(TextView(this).apply{text="API key: ••••••••••••\\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
+   val resources=JarvisMediaResourceCatalog.selected(this,entry.provider.id,category)
+   card.addView(TextView(this).apply{text=if(resources.isEmpty())"No voice/model/avatar IDs saved yet" else "Available resources";textSize=13f;setTextColor(muted);setPadding(0,dp(4),0,dp(6))})
+   resources.forEach{resource->
+    val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
+    row.addView(TextView(this@JarvisMediaApiManagerActivity).apply{text=resource.name+" · "+resource.id+(if(JarvisMediaResourceCatalog.default(this@JarvisMediaApiManagerActivity,entry.provider.id,category)?.id==resource.id)"  ✓" else "");textSize=13f;setTextColor(ink)},LinearLayout.LayoutParams(0,dp(40),1f))
+    row.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="Use";isAllCaps=false;setOnClickListener{JarvisMediaResourceCatalog.selectDefault(this@JarvisMediaApiManagerActivity,entry.provider.id,category,resource.id);JarvisMediaApiStore.select(this@JarvisMediaApiManagerActivity,category,entry.id);renderContent()}},LinearLayout.LayoutParams(dp(64),dp(38)))
+    row.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="×";isAllCaps=false;setOnClickListener{JarvisMediaResourceCatalog.remove(this@JarvisMediaApiManagerActivity,entry.provider.id,category,resource.id);renderContent()}},LinearLayout.LayoutParams(dp(44),dp(38)))
+    card.addView(row)
+   }
    val actions=LinearLayout(this).apply{orientation=0}
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text=if(selected?.id==entry.id)"Selected" else "Select";isAllCaps=false;isEnabled=selected?.id!=entry.id;setOnClickListener{JarvisMediaApiStore.select(this@JarvisMediaApiManagerActivity,category,entry.id);renderContent()}},LinearLayout.LayoutParams(0,dp(44),1f))
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="Edit";isAllCaps=false;setOnClickListener{showAddDialog(entry.provider.id,entry.endpoint)}},LinearLayout.LayoutParams(0,dp(44),1f))
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="Remove";isAllCaps=false;setOnClickListener{AlertDialog.Builder(this@JarvisMediaApiManagerActivity).setTitle("Remove "+entry.provider.label+"?").setMessage("The saved key and selected option will be removed from this phone.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisMediaApiManagerActivity,entry.id);renderContent()}.show()}},LinearLayout.LayoutParams(0,dp(44),1f))
+   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text=if(selected?.id==entry.id)"Selected" else "Select API";isAllCaps=false;isEnabled=selected?.id!=entry.id;setOnClickListener{JarvisMediaApiStore.select(this@JarvisMediaApiManagerActivity,category,entry.id);renderContent()}},LinearLayout.LayoutParams(0,dp(42),1f))
+   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="＋ Manual";isAllCaps=false;setOnClickListener{showManualResourceDialog(entry)}},LinearLayout.LayoutParams(0,dp(42),1f))
+   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="↻ Fetch";isAllCaps=false;setOnClickListener{refreshResources(entry)}},LinearLayout.LayoutParams(0,dp(42),1f))
+   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="✎";isAllCaps=false;setOnClickListener{showAddDialog(entry.provider.id,entry.endpoint)}},LinearLayout.LayoutParams(dp(44),dp(42)))
+   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="×";isAllCaps=false;setOnClickListener{AlertDialog.Builder(this@JarvisMediaApiManagerActivity).setTitle("Remove "+entry.provider.label+"?").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisMediaApiManagerActivity,entry.id);renderContent()}.show()}},LinearLayout.LayoutParams(dp(44),dp(42)))
    card.addView(actions);content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
   }
   content.addView(TextView(this).apply{text="Free-plan note: free quotas can change and may be one-time signup credits, not a monthly reset. Check the provider dashboard before use.";textSize=12f;setTextColor(muted);setPadding(0,dp(14),0,0)})
+ }
+ private fun showManualResourceDialog(entry:JarvisMediaApiStore.Entry){
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
+  val id=EditText(this).apply{hint="Resource ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  val name=EditText(this).apply{hint="Display name (optional)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  box.addView(id);box.addView(name)
+  AlertDialog.Builder(this).setTitle("Add multiple resources").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Add"){_,_->
+   runCatching{JarvisMediaResourceCatalog.addManual(this,entry.provider.id,category,id.text.toString(),name.text.toString())}.onSuccess{renderContent()}.onFailure{Toast.makeText(this,it.message?: "Invalid resource ID",Toast.LENGTH_LONG).show()}
+  }.show()
+ }
+ private fun refreshResources(entry:JarvisMediaApiStore.Entry){
+  Toast.makeText(this,"Fetching available resources…",Toast.LENGTH_SHORT).show()
+  Thread{runCatching{JarvisMediaResourceCatalog.fetch(entry)}.onSuccess{items->
+   JarvisMediaResourceCatalog.mergeFetched(this,entry.provider.id,category,items)
+   runOnUiThread{renderContent();Toast.makeText(this,"Fetched "+items.size+" resources. Manual IDs preserved.",Toast.LENGTH_LONG).show()}
+  }.onFailure{e->runOnUiThread{AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Fetch failed.")+"\\nYou can still add any number of IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(entry)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showAddDialog(existingId:String?=null,endpointValue:String?=null){
   val providers=JarvisMediaApiStore.providers.filter{it.category==category}
@@ -90,14 +117,15 @@ class JarvisMediaApiManagerActivity:Activity() {
     runCatching{
      val message=JarvisMediaApiStore.test(p.id,secret,base)
      val pending=JarvisMediaApiStore.Entry(p.id,p,secret,base.trimEnd('/'))
-     val resources=JarvisMediaResourceCatalog.fetch(pending)
-     JarvisMediaResourceCatalog.saveSelected(this,p.id,category,resources)
-     if(JarvisMediaResourceCatalog.default(this,p.id,category)==null){
-      JarvisMediaResourceCatalog.selectDefault(this,p.id,category,resources.firstOrNull()?.id)
+     val fetched=runCatching{JarvisMediaResourceCatalog.fetch(pending)}
+     val resources=fetched.getOrDefault(emptyList())
+     if(resources.isNotEmpty()){
+      JarvisMediaResourceCatalog.mergeFetched(this,p.id,category,resources)
+      if(JarvisMediaResourceCatalog.default(this,p.id,category)==null)JarvisMediaResourceCatalog.selectDefault(this,p.id,category,resources.firstOrNull()?.id)
      }
      JarvisMediaApiStore.save(this,p.id,secret,base)
      JarvisMediaApiStore.select(this,category,p.id)
-     message+" · "+resources.size+" resources fetched"
+     message+" · "+resources.size+" resources fetched"+(fetched.exceptionOrNull()?.message?.let{" · Manual Add available: "+it}?: "")
     }.onSuccess{message->runOnUiThread{if(!isFinishing){dialog.dismiss();renderContent();Toast.makeText(this,message+" · Saved securely on this phone.",Toast.LENGTH_LONG).show()}}}
      .onFailure{error->runOnUiThread{button.isEnabled=true;button.text=originalLabel;Toast.makeText(this,error.message?: "API verification or automatic fetch failed. Nothing was saved.",Toast.LENGTH_LONG).show()}}
    }.start()
