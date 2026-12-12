@@ -132,22 +132,30 @@ class JarvisApiManagerActivity:Activity(){
      text="API key: ••••••••••••\\n"+entry.endpoint
      textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))
     })
-    val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
-    fun action(label:String,run:()->Unit){
-     actions.addView(Button(this@JarvisApiManagerActivity).apply{
-      text=label;isAllCaps=false;setOnClickListener{run()}
-     },LinearLayout.LayoutParams(0,dp(44),1f))
+    card.isClickable=true
+    card.isFocusable=true
+    card.setOnClickListener{
+     JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entry.id)
+     refreshList()
     }
-    action("Manage List"){manageResources(category)}
-    action(if(selected?.id==entry.id)"Selected" else "Select API"){
-     JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entry.id);refreshList()
+    val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.END}
+    fun iconAction(glyph:String,description:String,run:()->Unit){
+     val v=TextView(this@JarvisApiManagerActivity).apply{
+      text=glyph;textSize=19f;gravity=Gravity.CENTER;setTextColor(ink)
+      contentDescription=description;minHeight=dp(44);minWidth=dp(44)
+      background=GradientDrawable().apply{
+       setColor(surface)
+       setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
+       shape=GradientDrawable.OVAL
+      }
+      setOnClickListener{run()}
+     }
+     actions.addView(v,LinearLayout.LayoutParams(dp(44),dp(44)).apply{marginStart=dp(8)})
     }
-    action("Remove"){
-     AlertDialog.Builder(this@JarvisApiManagerActivity).setTitle("Remove "+entry.provider.label+"?")
-      .setMessage("The saved API key will be removed from this phone.")
-      .setNegativeButton("Cancel",null)
-      .setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisApiManagerActivity,entry.id);refreshList()}
-      .show()
+    iconAction("✎","Edit API"){showSpeechApiDialog(category,entry)}
+    iconAction(if(selected?.id==entry.id)"✓" else "○",if(selected?.id==entry.id)"Selected API" else "Select API"){
+     JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entry.id)
+     refreshList()
     }
     card.addView(actions)
     list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
