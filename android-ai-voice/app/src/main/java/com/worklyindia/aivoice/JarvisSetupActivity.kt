@@ -96,8 +96,8 @@ class JarvisSetupActivity:Activity(){
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
   c.addView(button("Open Text To Voice Studio"){startActivity(Intent(this,TextToVoiceActivity::class.java))},match())
   c.addView(button("Download / Manage TTS Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
-  c.addView(hint("Voice matching: Indic Tiny TTS and Supertonic V3 support male/female voices. Supertonic has 5 male + 5 female presets in Text To Voice Studio; JARVIS uses M1/F1 based on this setting. Mobile TTS requires the matching male/female voice to be installed on Android; if it is missing, JARVIS reports an error instead of using the wrong voice. iTantra has fixed voices: Hindi Pratham = male; Gujarati CMU-Indic and English Lessac = female. The portrait automatically follows the actual iTantra voice."))
-  voiceGender=spinner(listOf("Female voice + SOPHIE portrait" to "female","Male voice + Male portrait" to "male"),cfg.voiceGender)
+  c.addView(hint("JARVIS uses the female voice and a female portrait. Male voice and male portrait selection is disabled for JARVIS."))
+  voiceGender=spinner(listOf("Female voice + Female portrait" to "female"),"female")
   c.addView(voiceGender,match())
   c.addView(section("5. Voice To Text"))
   c.addView(button("Select Cloud STT API · "+(JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.STT)?.provider?.label ?: "Offline / not selected")){chooseMediaApi(JarvisMediaApiStore.Category.STT)},match())
@@ -110,6 +110,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("6. AI Video Call Avatar"))
   c.addView(button("Select AI Avatar API · "+(JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.provider?.label ?: "Not selected")){chooseMediaApi(JarvisMediaApiStore.Category.AVATAR)},match())
   c.addView(hint(JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.let{if(it.resourceName.isNotBlank())"Selected avatar: "+it.resourceName+(if(it.resourceId.isNotBlank())" · ID: "+it.resourceId else "") else if(it.resourceId.isNotBlank())"Selected avatar ID: "+it.resourceId else "No avatar ID saved; configure one in AI API Manager."} ?: "Choose a tested Avatar API and avatar in AI API Manager."))
+  c.addView(button("Choose Downloaded Female Avatar"){chooseLocalAvatar()},match())
   c.addView(section("7. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("8. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
   c.addView(section("9. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(section("10. All JARVIS & Chat options"))
@@ -162,6 +163,35 @@ class JarvisSetupActivity:Activity(){
    .show()
  }
 
+ private fun chooseLocalAvatar(){
+  data class LocalAvatar(val id:String,val name:String)
+  val catalog=listOf(
+   LocalAvatar("yiyao","Yi Yao"),LocalAvatar("sophie","Sophie"),LocalAvatar("murongxiao","Mu Rong Xiao"),
+   LocalAvatar("coldflame","Cold Flame"),LocalAvatar("amelia","Amelia"),LocalAvatar("zhaoya","Zhao Ya"),
+   LocalAvatar("xinyan","Xin Yan"),LocalAvatar("xiaoxuan","Xiao Xuan"),LocalAvatar("siyao","Si Yao"),
+   LocalAvatar("shiya","Shi Ya"),LocalAvatar("dearsister","Dear Sister")
+  )
+  val prefs=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE)
+  val ready=catalog.filter{a->val f=java.io.File(getExternalFilesDir("avatar_models"),a.id+".zip");f.isFile&&f.length()>10_000L}
+  if(ready.isEmpty()){
+   android.app.AlertDialog.Builder(this).setTitle("No downloaded avatars")
+    .setMessage("Download a female offline avatar first. It will appear here automatically.")
+    .setNegativeButton("Cancel",null)
+    .setPositiveButton("Download Models"){_,_->startActivity(Intent(this,SpeechDownloadsActivity::class.java))}
+    .show()
+   return
+  }
+  val selected=prefs.getString("active_id","").orEmpty()
+  val checked=ready.indexOfFirst{it.id==selected}
+  android.app.AlertDialog.Builder(this).setTitle("Choose JARVIS female avatar")
+   .setSingleChoiceItems(ready.map{it.name}.toTypedArray(),checked){dialog,which->
+    val avatar=ready[which]
+    prefs.edit().putString("active_id",avatar.id).apply()
+    dialog.dismiss()
+    Toast.makeText(this,avatar.name+" selected for JARVIS.",Toast.LENGTH_SHORT).show()
+   }
+   .setNegativeButton("Cancel",null).show()
+ }
  private fun bindAutoSaveControls(){
   val listener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
@@ -279,7 +309,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },if (voiceGender.selectedItemPosition == 1) "male" else "female")
+   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },"female")
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    true
   }.getOrElse{status.text=it.message?: "Save failed";false}
