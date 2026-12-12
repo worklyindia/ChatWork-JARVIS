@@ -99,6 +99,7 @@ class JarvisSetupActivity:Activity(){
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
   c.addView(ttsSummary,match())
   c.addView(button("Select Voice Languages"){chooseLanguages(false)},match())
+  c.addView(button("Select Voice"){chooseTtsVoice()},match())
 
   c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
@@ -346,6 +347,31 @@ class JarvisSetupActivity:Activity(){
   if(available.isEmpty())return empty
   val names=all.filter{it.code in selected&&available.any{a->a.code==it.code}}.map{it.label}
   return if(names.isEmpty())"Tap Select to choose a downloaded language." else names.joinToString("  ·  ")
+ }
+ private fun chooseTtsVoice(){
+  val api=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.TTS)
+  if(api!=null){
+   chooseSavedMediaResource(JarvisMediaApiStore.Category.TTS,api.provider.id)
+   return
+  }
+  val choices=when(selectedTtsEngine){
+   "mobile"->listOf("Default phone voice")
+   else->when(selectedTtsModel){
+    "indic"->listOf("Female","Male")
+    "supertonic"->listOf("M1 · Male","M2 · Male","M3 · Male","M4 · Male","M5 · Male","F1 · Female","F2 · Female","F3 · Female","F4 · Female","F5 · Female")
+    else->listOf("Default voice")
+   }
+  }
+  val prefs=getSharedPreferences("jarvis_voice_selection",MODE_PRIVATE)
+  val current=prefs.getString("tts_voice",null)
+  val checked=choices.indexOfFirst{it==current}.coerceAtLeast(0)
+  AlertDialog.Builder(this).setTitle("Select TTS voice")
+   .setSingleChoiceItems(choices.toTypedArray(),checked){dialog,which->
+    val voice=choices[which]
+    prefs.edit().putString("tts_voice",voice).apply()
+    dialog.dismiss()
+    Toast.makeText(this,voice+" selected.",Toast.LENGTH_SHORT).show()
+   }.setNegativeButton("Cancel",null).show()
  }
  private fun chooseLanguages(isStt:Boolean){
   val catalog=if(isStt)sttCatalog else ttsCatalog
