@@ -264,16 +264,30 @@ class JarvisSetupActivity:Activity(){
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
   val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
-  val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} + listOf("mobile" to "Mobile TTS · Phone voice")
+  val ttsApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS)
+  val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} +
+   listOf("mobile" to "Mobile TTS · Phone voice") +
+   ttsApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
   if(selectedTtsEngine=="offline" && selectedTtsModel !in availableTtsModelIds && availableTtsModelIds.isNotEmpty()) selectedTtsModel=availableTtsModelIds.first()
   ttsModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,ttsChoices.map{it.second})
-  val selectedTtsIndex=ttsChoices.indexOfFirst{it.first==(if(selectedTtsEngine=="mobile")"mobile" else selectedTtsModel)}.coerceAtLeast(0)
+  val selectedTtsApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.TTS)
+  val selectedTtsKey=selectedTtsApi?.let{"api:"+it.id} ?: if(selectedTtsEngine=="mobile")"mobile" else selectedTtsModel
+  val selectedTtsIndex=ttsChoices.indexOfFirst{it.first==selectedTtsKey}.coerceAtLeast(0)
   ttsModel.setSelection(selectedTtsIndex)
   ttsModel.isEnabled=true
   ttsModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
     val choice=ttsChoices.getOrNull(position)?.first ?: "mobile"
+    if(choice.startsWith("api:")){
+     val entry=ttsApiEntries.firstOrNull{it.id==choice.removePrefix("api:")} ?: return
+     val changed=selectedTtsApi?.id!=entry.id
+     JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.TTS,entry.id)
+     if(::ttsSummary.isInitialized)ttsSummary.text=entry.provider.label+" · Cloud TTS API"
+     if(changed)chooseSavedMediaResource(JarvisMediaApiStore.Category.TTS,entry.provider.id)
+     return
+    }
+    JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.TTS,null)
     selectedTtsEngine=if(choice=="mobile")"mobile" else "offline"
     if(choice!="mobile") selectedTtsModel=choice
     val ready=if(selectedTtsEngine=="mobile")ttsCatalog else availableTts()
@@ -283,14 +297,28 @@ class JarvisSetupActivity:Activity(){
     if(settingsReady)save(false)
    }
   }
-  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","shruti" to "Shruti · Hindi / Gujarati + English","mobile" to "Mobile Google Mic · Android Speech Recognition")
+  val sttApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.STT)
+  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","shruti" to "Shruti · Hindi / Gujarati + English","mobile" to "Mobile Google Mic · Android Speech Recognition") +
+   sttApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
+  val selectedSttApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.STT)
+  val selectedSttKey=selectedSttApi?.let{"api:"+it.id} ?: selectedSttEngine
   sttModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,sttChoices.map{it.second})
-  sttModel.setSelection(sttChoices.indexOfFirst{it.first==selectedSttEngine}.takeIf{it>=0}?:0)
+  sttModel.setSelection(sttChoices.indexOfFirst{it.first==selectedSttKey}.takeIf{it>=0}?:0)
   sttModel.isEnabled=true
   sttModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
-    selectedSttEngine=sttChoices.getOrNull(position)?.first ?: "offline"
+    val choice=sttChoices.getOrNull(position)?.first ?: "offline"
+    if(choice.startsWith("api:")){
+     val entry=sttApiEntries.firstOrNull{it.id==choice.removePrefix("api:")} ?: return
+     val changed=selectedSttApi?.id!=entry.id
+     JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.STT,entry.id)
+     if(::sttSummary.isInitialized)sttSummary.text=entry.provider.label+" · Cloud STT API"
+     if(changed)chooseSavedMediaResource(JarvisMediaApiStore.Category.STT,entry.provider.id)
+     return
+    }
+    JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.STT,null)
+    selectedSttEngine=choice
     val ready=if(selectedSttEngine=="mobile")sttCatalog else availableStt()
     if(selectedSttEngine!="mobile")selectedStt.retainAll(ready.map{it.code}.toSet())
     if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
