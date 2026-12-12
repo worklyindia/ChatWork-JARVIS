@@ -26,7 +26,6 @@ class JarvisApiLogsActivity : Activity() {
     private var loading = false
     private var offset = 0
     private lateinit var list: LinearLayout
-    private lateinit var countLabel: TextView
     private lateinit var subtitleLabel: TextView
     private val pageSize = 3
     private val dark get() = ChatWorkTheme.isDark(this)
@@ -91,7 +90,6 @@ class JarvisApiLogsActivity : Activity() {
         header.addView(outlinedButton("‹") { finish() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         header.addView(text("API Logs", 20f, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(outlinedButton("↻") { refresh() }, LinearLayout.LayoutParams(dp(44), dp(44)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
         root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
 
@@ -111,15 +109,10 @@ class JarvisApiLogsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(2), dp(18), dp(2), dp(13))
         }
-        section.addView(text("ChatWork API Logs · Today", 17f, ink, true))
         subtitleLabel = text("Generated ${dateFormat()} · Loading requests…", 11f, muted).apply {
             setPadding(0, dp(6), 0, 0)
         }
         section.addView(subtitleLabel)
-        countLabel = text("Loading requests…", 12f, muted, true).apply {
-            setPadding(0, dp(10), 0, 0)
-        }
-        section.addView(countLabel)
         content.addView(section)
         content.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -139,7 +132,6 @@ class JarvisApiLogsActivity : Activity() {
         total = 0
         loading = true
         list.removeAllViews()
-        countLabel.text = "Loading requests…"
         Thread({
             val count = JarvisApiLogStore.count(this, since())
             val data = JarvisApiLogStore.recent(this, since(), pageSize, 0)
@@ -156,7 +148,6 @@ class JarvisApiLogsActivity : Activity() {
 
     private fun renderRows() {
         list.removeAllViews()
-        countLabel.text = "$total latest " + if (total == 1) "request" else "requests"
         subtitleLabel.text = "Generated ${dateFormat()} · $total ${if (total == 1) "request" else "requests"} stored locally"
         if (rows.isEmpty()) {
             val empty = LinearLayout(this).apply {
