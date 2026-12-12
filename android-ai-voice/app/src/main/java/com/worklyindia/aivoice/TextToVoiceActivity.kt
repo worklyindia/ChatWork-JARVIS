@@ -287,6 +287,9 @@ class TextToVoiceActivity : Activity() {
             else -> emptyList()
         }
         voiceSpinner.adapter = adapter(voices)
+        val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
+        val savedVoiceIndex = voices.indexOfFirst { it == savedVoice }
+        if (savedVoiceIndex >= 0) voiceSpinner.setSelection(savedVoiceIndex)
         if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
         currentOutput = null
         if (::resultActions.isInitialized) resultActions.visibility = View.GONE
