@@ -71,6 +71,19 @@ internal object JarvisCloudSpeechClient {
         val fileName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) else null
         }?.takeIf { it.isNotBlank() } ?: "recording.m4a"
+        if (entry.provider.id == "sarvam-stt") {
+            val durationMs = android.media.MediaMetadataRetriever().run {
+                try {
+                    setDataSource(context, uri)
+                    extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                } finally {
+                    release()
+                }
+            }
+            require(durationMs == null || durationMs <= 30_000L) {
+                "Sarvam Saaras REST transcription supports audio up to 30 seconds per request. Trim the clip or use a supported batch workflow."
+            }
+        }
         val audio = resolver.openInputStream(uri)?.use { input ->
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(16 * 1024)
@@ -95,7 +108,14 @@ internal object JarvisCloudSpeechClient {
         sampleRate: Int = 16000
     ): String {
         require(samples.isNotEmpty()) { "No microphone audio was captured." }
-        require(samples.size <= sampleRate * 90) { "Live utterance exceeds the 90-second cloud transcription limit." }
+        val maxSeconds = if (entry.provider.id == "sarvam-stt") 30 else 90
+        require(samples.size <= sampleRate * maxSeconds) {
+            if (entry.provider.id == "sarvam-stt") {
+                "Sarvam Saaras REST transcription supports audio up to 30 seconds per request."
+            } else {
+                "Live utterance exceeds the 90-second cloud transcription limit."
+            }
+        }
         val pcm = ByteArray(samples.size * 2)
         for (i in samples.indices) {
             val value = (samples[i].coerceIn(-1f, 1f) * if (samples[i] < 0f) 32768f else 32767f).toInt()
