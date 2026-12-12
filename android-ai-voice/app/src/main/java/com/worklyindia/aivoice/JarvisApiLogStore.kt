@@ -198,5 +198,16 @@ object JarvisApiLogStore {
         }
     }
 
-    fun all(context: Context, since: Long): List<Log> = recent(context, since, 10000, 0)
+    fun all(context: Context, since: Long): List<Log> {
+        val db = database(context)
+        prune(db)
+        db.rawQuery(
+            "SELECT * FROM api_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC",
+            arrayOf(since.toString())
+        ).use { cursor ->
+            val result = ArrayList<Log>()
+            while (cursor.moveToNext()) result.add(read(cursor))
+            return result
+        }
+    }
 }
