@@ -43,9 +43,9 @@ class JarvisMediaApiManagerActivity:Activity() {
   val entries=JarvisMediaApiStore.entries(this,category)
   content.addView(TextView(this).apply{text=category.title;textSize=19f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
   content.addView(TextView(this).apply{text=when(category){
-   JarvisMediaApiStore.Category.STT->"Speech recognition providers. Add a key, test account access and select the provider."
-   JarvisMediaApiStore.Category.TTS->"Voice generation providers. Monthly free quotas and signup credits depend on provider."
-   JarvisMediaApiStore.Category.AVATAR->"Real-time talking-avatar platforms. Most offer trial credits or paid streaming; a free monthly allowance is not guaranteed."
+   JarvisMediaApiStore.Category.STT->"Speech recognition providers. Test & Save checks the provider credential endpoint; only Sarvam runs a sample transcription during this check. Other providers still need a real audio test."
+   JarvisMediaApiStore.Category.TTS->"Voice generation providers. Test & Save checks the provider credential endpoint; only Sarvam currently generates a sample audio response during this check. Other providers still need a real speech test."
+   JarvisMediaApiStore.Category.AVATAR->"Avatar providers. Test & Save checks credentials/resource access only. It does not start a live video session; provider-specific session and WebRTC integration is not yet connected."
   };textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(12))})
   val add=Button(this).apply{text="＋  Add "+when(category){JarvisMediaApiStore.Category.STT->"STT API";JarvisMediaApiStore.Category.TTS->"TTS API";else->"Avatar API"};isAllCaps=false;setOnClickListener{showAddDialog()}}
   content.addView(add,LinearLayout.LayoutParams(-1,dp(48)))
