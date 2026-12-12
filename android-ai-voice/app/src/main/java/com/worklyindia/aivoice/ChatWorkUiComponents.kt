@@ -222,6 +222,8 @@ internal fun ChatWorkComposer(
     onStopMic: () -> Unit,
     onCancelMic: () -> Unit,
     isRecording: Boolean,
+    isAiRunning: Boolean,
+    onStopAi: () -> Unit,
     dark: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -312,11 +314,19 @@ internal fun ChatWorkComposer(
         }
         val sendControl: @Composable () -> Unit = {
             val emptyComposer = value.isBlank() && !isRecording
+            val showAiStop = isAiRunning && !isRecording
             Box(
                 Modifier.size(44.dp).clip(CircleShape)
-                    .background(if (emptyComposer) Color(0xFF0A84FF) else sendTint)
+                    .background(
+                        when {
+                            showAiStop -> Color(0xFFD94A43)
+                            emptyComposer -> Color(0xFF0A84FF)
+                            else -> sendTint
+                        }
+                    )
                     .clickable(role = Role.Button, onClick = {
                         when {
+                            showAiStop -> onStopAi()
                             isRecording -> onStopMic()
                             emptyComposer -> onCall()
                             else -> onSend()
@@ -324,12 +334,16 @@ internal fun ChatWorkComposer(
                     }),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
-                    if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recognition" else "Send message",
-                    tint = Color.White,
-                    modifier = Modifier.size(25.dp),
-                )
+                if (showAiStop) {
+                    Text("■", color = Color.White, fontSize = 20.sp, lineHeight = 20.sp)
+                } else {
+                    Icon(
+                        if (emptyComposer) ChatWorkIcons.AudioLines else ChatWorkIcons.Send,
+                        if (emptyComposer) "Start AI voice call" else if (isRecording) "Stop voice recognition" else "Send message",
+                        tint = Color.White,
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
             }
         }
 

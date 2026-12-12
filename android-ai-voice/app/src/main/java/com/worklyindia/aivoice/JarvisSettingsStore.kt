@@ -96,7 +96,7 @@ object JarvisSettingsStore {
   check(researchKey.isNotBlank()) { "Add a Google Gemini API in JARVIS AI API Manager to use live web research." }
   val url=researchEndpoint.trimEnd('/')+"/"+researchModel+":generateContent?key="+java.net.URLEncoder.encode(researchKey,"UTF-8")
   val connection=(URL(url).openConnection() as HttpURLConnection).apply {
-   requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
+   requestMethod="POST";connectTimeout=10000;readTimeout=60000;doOutput=true
    setRequestProperty("Content-Type","application/json")
   }
   try {
@@ -161,7 +161,7 @@ object JarvisSettingsStore {
   var h:HttpURLConnection?=null
   var retryAfterHeader:String?=null
   try {
-   val request=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=30000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
+   val request=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=10000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
    h=request
    val body=if(gem)JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow the explicit response-language instructions. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be warm, empathetic and natural.")))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",700))
    else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow explicit response-language instructions in the user message. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be concise, empathetic and practical.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
@@ -175,7 +175,10 @@ object JarvisSettingsStore {
     "AI provider HTTP $code: $providerError" +
      if (retryAfter != null) " (Retry-After: $retryAfter)" else ""
    }
-   val answer=if(gem)o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty() else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+   val answer=if(gem) {
+    val parts=o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+    (0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }.joinToString("\n")
+   } else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
    return answer.trim().also{check(it.isNotBlank()){"Selected AI provider returned an empty reply."}}
   }catch(error:Exception){
    val detail=error.message.orEmpty().lowercase(java.util.Locale.ROOT)

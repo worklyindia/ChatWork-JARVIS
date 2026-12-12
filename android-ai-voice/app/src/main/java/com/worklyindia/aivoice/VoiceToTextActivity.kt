@@ -71,6 +71,8 @@ class VoiceToTextActivity : Activity() {
         models = downloadedModels()
         languages = downloadedLanguages()
         buildUi()
+        modelSpinner.isEnabled = true
+        languageSpinner.isEnabled = true
         refreshModelStatus()
     }
 
@@ -88,11 +90,6 @@ class VoiceToTextActivity : Activity() {
             text = "Voice To Text"; textSize = 18f; gravity = Gravity.CENTER_VERTICAL
             setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(TextView(this).apply {
-            text = "⚙"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(ink)
-            contentDescription = "Speech settings"; isClickable = true
-            setOnClickListener { openSpeechSettings() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
@@ -100,15 +97,33 @@ class VoiceToTextActivity : Activity() {
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         modelSpinner = Spinner(this); modelSpinner.adapter = adapter(models)
+        val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)?.id
+        val configuredLocalModel = when (JarvisSettingsStore.read(this).sttEngine) { "shruti" -> "shruti"; "offline" -> "indicconformer"; else -> "" }
+        val selectedModelKey = selectedCloudId?.let { "api:" + it } ?: configuredLocalModel
+        val selectedModelIndex = models.indexOfFirst { it.value == selectedModelKey }
+        if (selectedModelIndex >= 0) modelSpinner.setSelection(selectedModelIndex, false)
         languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
         modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshDownloadedLanguages(); refreshModelStatus() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = models.getOrNull(position)
+                if (selected?.value?.startsWith("api:") == true) {
+                    JarvisMediaApiStore.select(this@VoiceToTextActivity, JarvisMediaApiStore.Category.STT, selected.value.removePrefix("api:"))
+                } else {
+                    JarvisMediaApiStore.select(this@VoiceToTextActivity, JarvisMediaApiStore.Category.STT, null)
+                }
+                refreshDownloadedLanguages()
+                refreshModelStatus()
+            }
         }
         languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshModelStatus() }
         }
+        content.addView(label("MODEL SELECT"))
+        content.addView(modelSpinner, fieldParams())
+        content.addView(label("LANGUAGE SELECT"))
+        content.addView(languageSpinner, fieldParams())
         content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
         val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
@@ -149,6 +164,7 @@ class VoiceToTextActivity : Activity() {
             setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
         }
         content.addView(resultText, LinearLayout.LayoutParams(-1, dp(220)).apply { bottomMargin = dp(12) })
+        attachImeAwareScroll(scroll, resultText)
         copyButton = Button(this).apply { text = "Copy Text"; isAllCaps = false; isEnabled = false; setOnClickListener { copyResult() } }
         content.addView(JarvisUiStyle.styleButton(this, copyButton), LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(2) })
         setContentView(page)
@@ -160,8 +176,88 @@ class VoiceToTextActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
             return
         }
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        if (cloudEntry != null) {
+            if (cloudEntry.provider.id != "sarvam-stt") {
+                status.text = "Live WebSocket captions are available for Sarvam Saaras. " +
+                    cloudEntry.provider.label + " remains selected for audio-file transcription; no other API will be used."
+                return
+            }
+            recording = true
+            modelSpinner.isEnabled = false
+            languageSpinner.isEnabled = false
+            convertButton.isEnabled = false
+            resultText.setText("")
+            copyButton.isEnabled = false
+            status.text = "Connecting to selected Sarvam API · live captions…"
+            val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
+            worker.execute {
+                try {
+                    val finalText = JarvisRealtimeSttClient.transcribe(
+                        this, cloudEntry, language,
+                        shouldContinue = { recording },
+                        onRecorderReady = { activeRecorder = it },
+                        onPartial = { partial ->
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    resultText.setText(partial)
+                                    resultText.setSelection(resultText.text.length)
+                                    status.text = "Live caption · " + partial.length + " characters"
+                                }
+                            }
+                        }
+                    )
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            resultText.setText(finalText)
+                            resultText.setSelection(resultText.text.length)
+                            copyButton.isEnabled = finalText.isNotBlank()
+                            status.text = "Sarvam live transcription complete · " + finalText.length + " characters"
+                        }
+                    }
+                } catch (error: Throwable) {
+                    if (recording) runOnUiThread {
+                        if (!isFinishing && !isDestroyed) status.text = "Live cloud STT failed · " + (error.message ?: error.javaClass.simpleName)
+                    }
+                } finally {
+                    recording = false
+                    activeRecorder = null
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            modelSpinner.isEnabled = false
+                            languageSpinner.isEnabled = false
+                            convertButton.isEnabled = selectedAudio != null
+                            if (resultText.text.isNotBlank()) copyButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
+        val setupConfig = JarvisSettingsStore.read(this)
+        if (setupConfig.sttEngine == "mobile") {
+            recording = true
+            resultText.setText("")
+            copyButton.isEnabled = false
+            status.text = "Opening Android Google speech recognition…"
+            worker.execute {
+                try {
+                    val recognized = MobileSpeechBridge.recognize(this, setupConfig.sttLanguage)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            resultText.setText(recognized)
+                            copyButton.isEnabled = recognized.isNotBlank()
+                            status.text = if (recognized.isBlank()) "No speech recognized." else "Mobile transcription complete."
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread { if (!isFinishing && !isDestroyed) status.text = "Mobile STT failed · " + (error.message ?: error.javaClass.simpleName) }
+                } finally { recording = false }
+            }
+            return
+        }
         val choice = selectedLanguage()
-        if (choice == null || models.isEmpty()) { status.text = "Choose a downloaded model and language first."; return }
+        if (choice == null || models.isEmpty()) { status.text = "Choose a downloaded model in JARVIS Setup first."; return }
         val isShruti = models.getOrNull(modelSpinner.selectedItemPosition)?.value == "shruti"
         val pack = if (isShruti) SpeechModelCatalog.shruti(choice.value) else SpeechModelCatalog.indicConformer(choice.value)
         val ready = if (isShruti) speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
@@ -304,7 +400,7 @@ class VoiceToTextActivity : Activity() {
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
         audioControls.visibility = View.VISIBLE
-        convertButton.isEnabled = models.isNotEmpty() && selectedLanguage() != null
+        convertButton.isEnabled = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT) != null || (models.isNotEmpty() && selectedLanguage() != null)
         status.text = ""
         resultText.setText(""); copyButton.isEnabled = false
     }
@@ -336,15 +432,6 @@ class VoiceToTextActivity : Activity() {
         status.text = ""
     }
 
-    private fun openSpeechSettings() {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
-        panel.addView(label("MODEL"))
-        panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        panel.addView(label("LANGUAGE"))
-        panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        AlertDialog.Builder(this).setTitle("Voice To Text Settings").setView(panel).setPositiveButton("Done", null).create().also { dialog -> dialog.setOnDismissListener { panel.removeAllViews() }; dialog.show() }
-    }
-
     private fun queryDisplayName(uri: Uri): String? = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -360,15 +447,26 @@ class VoiceToTextActivity : Activity() {
     private fun packFor(model: String, language: String) =
         if (model == "shruti") SpeechModelCatalog.shruti(language) else SpeechModelCatalog.indicConformer(language)
 
-    private fun downloadedModels(): List<Choice> = allModels.filter { model ->
-        val codes = if (model.value == "shruti") listOf("hi", "gu") else supportedLanguages.map { it.value }
-        codes.any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
+    private fun downloadedModels(): List<Choice> {
+        val cfg = JarvisSettingsStore.read(this)
+        val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.STT)
+            .map { Choice(it.provider.label + " · API", "api:" + it.id) }
+        val localModels = allModels.filter { model ->
+            val candidateLanguages = if (model.value == "shruti") listOf("hi", "gu") else supportedLanguages.map { it.value }
+            candidateLanguages.any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
+        }
+        return cloudModels + localModels
     }
 
     private fun downloadedLanguages(): List<Choice> {
         val model = (if (::modelSpinner.isInitialized) models.getOrNull(modelSpinner.selectedItemPosition)?.value else models.firstOrNull()?.value) ?: return emptyList()
+        val cfg = JarvisSettingsStore.read(this)
         val candidates = if (model == "shruti") listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu")) else supportedLanguages
-        return candidates.filter { choice -> isSpeechPackReady(packFor(model, choice.value), model == "shruti") }
+        val filtered = candidates.filter { choice ->
+            (cfg.sttLanguages.isEmpty() || choice.value in cfg.sttLanguages) &&
+                (model.startsWith("api:") || isSpeechPackReady(packFor(model, choice.value), model == "shruti"))
+        }
+        return filtered.ifEmpty { if (model.startsWith("api:")) candidates else emptyList() }
     }
 
     private fun selectedLanguage(): Choice? = languages.getOrNull(languageSpinner.selectedItemPosition)
@@ -376,17 +474,23 @@ class VoiceToTextActivity : Activity() {
     private fun refreshDownloadedLanguages() {
         if (!::languageSpinner.isInitialized || isFinishing) return
         val previous = selectedLanguage()?.value
+        val previousModel = models.getOrNull(modelSpinner.selectedItemPosition)?.value
         val availableModels = downloadedModels()
         if (availableModels.map { it.value } != models.map { it.value }) {
             models = availableModels
             modelSpinner.adapter = adapter(models)
-            if (models.isNotEmpty()) modelSpinner.setSelection(0)
+            val selectedIndex = models.indexOfFirst { it.value == previousModel }
+            if (models.isNotEmpty()) modelSpinner.setSelection(selectedIndex.coerceAtLeast(0))
         }
         val available = downloadedLanguages()
         languages = available
         languageSpinner.adapter = adapter(languages)
         val selectedIndex = languages.indexOfFirst { it.value == previous }
-        if (languages.isNotEmpty()) languageSpinner.setSelection(if (selectedIndex >= 0) selectedIndex else 0)
+        if (languages.isNotEmpty()) {
+            val setupLanguage = JarvisSettingsStore.read(this).sttLanguage
+            val configuredIndex = languages.indexOfFirst { it.value == setupLanguage }
+            languageSpinner.setSelection(if (selectedIndex >= 0) selectedIndex else configuredIndex.coerceAtLeast(0))
+        }
         if (models.isEmpty() || languages.isEmpty()) {
             status.text = "No downloaded speech model or language is available. Tap here to open Download Models."
             convertButton.isEnabled = false
@@ -396,6 +500,13 @@ class VoiceToTextActivity : Activity() {
 
     private fun refreshModelStatus() {
         if (!::status.isInitialized || !::convertButton.isInitialized || isFinishing) return
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        if (cloudEntry != null) {
+            status.text = "Choose an audio file to convert it to text."
+            convertButton.isEnabled = selectedAudio != null && !recording
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
         val choice = selectedLanguage()
         if (choice == null || models.isEmpty()) {
             status.text = "No downloaded speech model is available. Tap here to open Download Models."
@@ -427,6 +538,43 @@ class VoiceToTextActivity : Activity() {
     private fun convertAudio() {
         val uri = selectedAudio
         if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
+        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+        if (cloudEntry != null) {
+            val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
+            convertButton.isEnabled = false
+            convertButton.text = "Transcribing…"
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            resultText.setText("")
+            copyButton.isEnabled = false
+            status.text = "Transcribing audio…"
+            worker.execute {
+                try {
+                    val transcript = JarvisCloudSpeechClient.transcribe(this, cloudEntry, uri, language)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            resultText.setText(transcript)
+                            resultText.setSelection(resultText.text.length)
+                            copyButton.isEnabled = transcript.isNotBlank()
+                            conversionProgress.visibility = View.GONE
+                            status.text = "Transcription complete · ${transcript.length} characters"
+                            convertButton.text = "Convert Text"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.visibility = View.GONE
+                            status.text = "Cloud STT failed · ${error.message ?: error.javaClass.simpleName}"
+                            convertButton.text = "Try Again"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
         val choice = selectedLanguage()
         if (choice == null || models.isEmpty()) {
             status.text = "No downloaded speech model is available. Tap here to open Download Models."
@@ -560,11 +708,25 @@ class VoiceToTextActivity : Activity() {
     /** Keep the focused editor above the IME while allowing the page to scroll. */
     private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
         if (!editor.isShown || !editor.hasFocus()) return
-        val rect = android.graphics.Rect(0, 0, editor.width, editor.height)
-        scroll.offsetDescendantRectToMyCoords(editor, rect)
-        val visibleBottom = scroll.scrollY + scroll.height - dp(20)
-        val target = if (rect.bottom > visibleBottom) rect.bottom - scroll.height + dp(28) else rect.top - dp(12)
-        if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
+        val frame = android.graphics.Rect()
+        window.decorView.getWindowVisibleDisplayFrame(frame)
+        val rect = android.graphics.Rect()
+        editor.getGlobalVisibleRect(rect)
+        val bottom = frame.bottom - dp(18)
+        if (rect.bottom > bottom) scroll.smoothScrollBy(0, rect.bottom - bottom)
+    }
+
+    private fun attachImeAwareScroll(scroll: ScrollView, editor: View) {
+        scroll.clipToPadding = false
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!editor.hasFocus() || isFinishing || isDestroyed) return@addOnGlobalLayoutListener
+            val frame = android.graphics.Rect()
+            window.decorView.getWindowVisibleDisplayFrame(frame)
+            val imeHeight = (resources.displayMetrics.heightPixels - frame.bottom).coerceAtLeast(0)
+            val extra = if (imeHeight > dp(120)) imeHeight + dp(24) else dp(24)
+            if (scroll.paddingBottom != extra) scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, extra)
+            scroll.post { if (editor.hasFocus()) scrollFocusedEditor(scroll, editor) }
+        }
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

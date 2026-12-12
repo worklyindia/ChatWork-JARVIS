@@ -522,37 +522,24 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
-                        } else if (detected != "BARGE_IN" || userText.isBlank()) {
-                            // Never silently drop an empty/failed transcription, including a
-                            // barge-in interruption. Every detected voice attempt gets an
-                            // audible retry cue so the user knows JARVIS heard the attempt.
-                            val retryPrompt = "Sorry, I didn't catch that. Please say it again."
-                            publishVoicePreview("REPLY", retryPrompt)
-                            updateNotification("Didn't catch that · Please repeat")
-                            runCatching {
-                                withBargeInMonitor(activeAudio, session) {
-                                    val promptLanguage = JarvisSpeechText.responseLanguage(
-                                        retryPrompt, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
-                                    )
-                                    speakWithSelectedLanguage(
-                                        retryPrompt, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
-                                        promptLanguage, jarvisConfig.primaryLanguage,
-                                        JarvisMoodContinuity.current(this).mood
-                                    )
-                                }
-                            }.onFailure { failure ->
-                                JarvisErrorReporter.report(this, failure, "tts_retry_prompt")
-                                updateNotification("Voice playback unavailable · Listening continues")
-                            }
+                        } else {
+                            // Empty/failed STT is not a user command. Do not speak a retry
+                            // sentence on every false wake or failed decode: that creates a
+                            // self-triggering audible loop and masks the real recognition issue.
+                            // Keep the microphone session alive and wait for the next phrase.
+                            updateNotification(
+                                if (detected == "BARGE_IN") "Interruption not recognized · Listening again"
+                                else "No clear speech · Listening again"
+                            )
+                            JarvisConversationDiagnostics.stage(
+                                this, diagnosticsSessionId, "speech_not_recognized"
+                            )
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
-                            discardPlaybackAudio(activeAudio, buffer)
-                        } else {
-                            // A barge-in with no usable transcript should not terminate the
-                            // active task or claim it was executed. Resume listening cleanly.
-                            updateNotification("Interruption not recognized · Listening again")
+                            // No assistant audio was played, so do not drain the microphone:
+                            // the next user syllable must remain available to the wake/STT loop.
                         }
                         session.reset()
                         updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
@@ -650,6 +637,8 @@ class WakeWordAssistantService : Service() {
                     try { recognizer.transcribe(samples) } finally { recognizer.close() }
                 }
                 if (text.isBlank()) null else Triple(code, text, scriptMatchScore(code, text))
+            }.onFailure { error ->
+                JarvisErrorReporter.report(this, error, "speech_transcription_$code")
             }.getOrNull()
         }
         val best = candidates.maxByOrNull { it.third }
@@ -825,29 +814,51 @@ class WakeWordAssistantService : Service() {
             if (count < 0) break
         }
     }
-    /** Record the command after the wake phrase until 1.2 s of silence or 12 s maximum. */
+    /** Capture the command after the wake phrase, retaining a short pre-roll so quiet first syllables are not clipped. */
     private fun captureCommand(audio: AudioRecord, buffer: ShortArray, initialCount: Int = 0): FloatArray {
-        val samples = ArrayList<Float>(WakeWordEngineFactory.SAMPLE_RATE * 8)
+        val sampleRate = WakeWordEngineFactory.SAMPLE_RATE
+        val samples = ArrayList<Float>(sampleRate * 10)
+        val preRoll = ShortArray(sampleRate / 3)
+        var preRollSize = 0
+        var preRollWrite = 0
         val startedAt = SystemClock.elapsedRealtime()
         var lastVoiceAt = 0L
-        // A follow-up turn is detected from this already-read PCM buffer. Preserve it:
-        // otherwise the first syllable is discarded before the capture loop starts.
+        var voiceStarted = false
+
+        fun rememberPreRoll(count: Int) {
+            for (i in 0 until count) {
+                preRoll[preRollWrite] = buffer[i]
+                preRollWrite = (preRollWrite + 1) % preRoll.size
+                if (preRollSize < preRoll.size) preRollSize++
+            }
+        }
+        fun appendPreRoll() {
+            val first = if (preRollSize == preRoll.size) preRollWrite else 0
+            for (i in 0 until preRollSize) {
+                samples.add(preRoll[(first + i) % preRoll.size] / 32768.0f)
+            }
+        }
+
+        // A continuous-conversation trigger arrives with a buffer already read.
+        // Keep it in the pre-roll even when the first syllable is below the voice threshold.
         if (initialCount > 0) {
             val count = initialCount.coerceAtMost(buffer.size)
             var sum = 0.0
             for (i in 0 until count) {
                 val value = buffer[i] / 32768.0
                 sum += value * value
-                samples.add(value.toFloat())
             }
+            rememberPreRoll(count)
             if (sqrt(sum / count) >= VOICE_RMS_THRESHOLD) {
+                voiceStarted = true
                 lastVoiceAt = startedAt
+                appendPreRoll()
             }
         }
-        var voiceStarted = samples.isNotEmpty()
+
         while (running.get() && SystemClock.elapsedRealtime() - startedAt < COMMAND_MAX_MS) {
             val count = audio.read(buffer, 0, buffer.size)
-            if (count < 0) return samples.toFloatArray()
+            if (count < 0) break
             if (count == 0) continue
             var sum = 0.0
             for (i in 0 until count) {
@@ -856,15 +867,19 @@ class WakeWordAssistantService : Service() {
             }
             val rms = sqrt(sum / count)
             val now = SystemClock.elapsedRealtime()
-            if (rms >= VOICE_RMS_THRESHOLD) {
-                voiceStarted = true
-                lastVoiceAt = now
-            }
-            if (voiceStarted) {
+            if (!voiceStarted) {
+                rememberPreRoll(count)
+                if (rms >= VOICE_RMS_THRESHOLD) {
+                    voiceStarted = true
+                    lastVoiceAt = now
+                    appendPreRoll()
+                } else if (now - startedAt >= WAIT_FOR_COMMAND_MS) {
+                    break
+                }
+            } else {
                 for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
+                if (rms >= VOICE_RMS_THRESHOLD) lastVoiceAt = now
                 if (now - lastVoiceAt >= SILENCE_AFTER_SPEECH_MS) break
-            } else if (now - startedAt >= WAIT_FOR_COMMAND_MS) {
-                break
             }
         }
         return samples.toFloatArray()
@@ -1201,10 +1216,12 @@ class WakeWordAssistantService : Service() {
         private const val CHANNEL_ID = "chatwork_wake_assistant"
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
-        private const val COMMAND_MAX_MS = 12_000L
-        private const val WAIT_FOR_COMMAND_MS = 5_000L
+        private const val COMMAND_MAX_MS = 18_000L
+        private const val WAIT_FOR_COMMAND_MS = 8_000L
         private const val SILENCE_AFTER_SPEECH_MS = 1_500L
-        private const val VOICE_RMS_THRESHOLD = 0.008
+        // Lower threshold for quieter phone microphones; captureCommand keeps a pre-roll
+        // and still requires sustained speech before sending audio to STT.
+        private const val VOICE_RMS_THRESHOLD = 0.0055
         private const val PLAYBACK_COOLDOWN_MS = 700L
     }
 }

@@ -26,7 +26,7 @@ object JarvisCodingAgentPolicy {
     private val allowedPackages = setOf(
         "python3", "python3-pip", "git", "nodejs", "npm", "openjdk-17-jdk",
         "gradle", "default-jdk", "clang", "cmake", "sqlite3", "make", "curl", "wget",
-        "unzip", "zip", "build-essential", "pkg-config"
+        "unzip", "zip", "aria2", "build-essential", "pkg-config", "yt-dlp", "ffmpeg"
     )
 
     /** Paths are always relative to ChatWork's app-private coding workspace. */
@@ -38,6 +38,16 @@ object JarvisCodingAgentPolicy {
         if (segments.any { it.isBlank() || it == "." || it == ".." }) return "Path traversal and empty path segments are not allowed."
         if (segments.firstOrNull()?.let { it in setOf(".ssh", ".gnupg", "Android/data") } == true) return "This protected path is outside the coding workspace."
         return null
+    }
+
+    /** Returns the port for the one supported long-running preview-server command. */
+    fun pythonHttpServerPort(arguments: List<String>): Int? {
+        val executable = arguments.firstOrNull()?.substringAfterLast('/')?.lowercase() ?: return null
+        if (executable !in setOf("python", "python3")) return null
+        if (arguments.getOrNull(1) != "-m" || arguments.getOrNull(2) != "http.server") return null
+        if (arguments.size > 4) return null
+        val port = if (arguments.size == 4) arguments[3].toIntOrNull() ?: return null else 8000
+        return port.takeIf { it in 1024..65535 }
     }
 
     fun validateCommandArguments(arguments: List<String>): String? {
@@ -52,6 +62,28 @@ object JarvisCodingAgentPolicy {
         if (packages.size > 20) return "Install at most 20 packages per operation."
         if (packages.any { !packageName.matches(it) || it !in allowedPackages }) return "One or more packages are not in the reviewed package catalog."
         return null
+    }
+
+    /**
+     * Recognize direct software-work requests in English and common Hindi/Gujarati
+     * Hinglish phrasing, without routing ordinary questions about apps into the coder.
+     */
+    fun isCodingTaskPrompt(prompt: String): Boolean {
+        val text = prompt.lowercase(java.util.Locale.ROOT).replace(Regex("\\s+"), " ").trim()
+        if (text.isBlank()) return false
+        val hasTarget = Regex(
+            """\b(app|application|website|web\s*site|web\s*app|software|program|project|android|apk|desktop|frontend|backend|api|repo|repository|github|code|bug|error)\b"""
+        ).containsMatchIn(text)
+        val hasAction = Regex(
+            """\b(create|build|develop|make|write|code|implement|generate|fix|debug|check|test|update|remove|add|change|repair|verify|run|bana|banao|banado|banaye|kar|karo|kare|karna|shuru|काम|बनाओ|बनाना|બનાવો|બનાવ)\b"""
+        ).containsMatchIn(text)
+        val directHinglishWork = Regex(
+            """\b(app|website|software|project)\s*(ka|ke|ki)?\s*(kaam|kam)\b"""
+        ).containsMatchIn(text)
+        val workVerbWithTarget = hasTarget && Regex(
+            """\b(kaam|kam)\s*(kar|karo|kare|karke|shuru|start|fix|check)\b"""
+        ).containsMatchIn(text)
+        return directHinglishWork || workVerbWithTarget || (hasTarget && hasAction)
     }
 
     fun packageInstallNeedsConfirmation(): Boolean = true

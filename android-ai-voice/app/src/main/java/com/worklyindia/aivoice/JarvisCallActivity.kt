@@ -512,9 +512,31 @@ class JarvisCallActivity : ComponentActivity() {
         status.text = "Listening automatically · Speak now"
         hologram.setMode(JarvisDuixAvatarView.Mode.LISTENING)
         executor.execute {
+            var cloudSttWasSelected = false
             try {
                 val queuedBargeIn = pendingBargeInSamples.also { pendingBargeInSamples = null }
-                val spoken = if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
+                val cloudSttEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+                cloudSttWasSelected = cloudSttEntry != null
+                val spoken = if (cloudSttEntry != null) {
+                    runOnUiThread { status.text = "Cloud listening · ${cloudSttEntry.provider.label}" }
+                    if (queuedBargeIn != null) {
+                        if (queuedBargeIn.isEmpty()) "" else
+                            JarvisCloudSpeechClient.transcribePcm16(cloudSttEntry, queuedBargeIn, cfg.sttLanguage)
+                    } else if (cloudSttEntry.provider.id == "sarvam-stt") {
+                        JarvisRealtimeSttClient.transcribe(this, cloudSttEntry, cfg.sttLanguage) { partial ->
+                            runOnUiThread {
+                                if (!ended.get() && partial.isNotBlank()) {
+                                    transcript.text = "You: $partial"
+                                    showLiveCaption(partial)
+                                }
+                            }
+                        }
+                    } else {
+                        val samples = captureUntilSilence()
+                        if (samples.isEmpty()) "" else
+                            JarvisCloudSpeechClient.transcribePcm16(cloudSttEntry, samples, cfg.sttLanguage)
+                    }
+                } else if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
                     val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
                     try { recognizer.transcribe(queuedBargeIn) } finally { recognizer.close() }
                 } else if (cfg.sttEngine == "mobile") {
@@ -603,7 +625,8 @@ class JarvisCallActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (cfg.ttsEngine == "mobile") {
+                val cloudTtsEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
+                if (cloudTtsEntry == null && cfg.ttsEngine == "mobile") {
                     startBargeInMonitoring()
                     MobileSpeechBridge.speak(
                         this, cleanAnswer, responseLanguage, assistantEmotion,
@@ -650,10 +673,23 @@ class JarvisCallActivity : ComponentActivity() {
                         }
                     }
                 } else {
-                    val audioFile = synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
-                    val lipSyncTimeline = runCatching {
+                    val audioFile = if (cloudTtsEntry != null) {
+                        runCatching {
+                            JarvisCloudSpeechClient.synthesize(
+                                this, cloudTtsEntry, cleanAnswer, responseLanguage,
+                                File(cacheDir, "chatwork_cloud_call_${System.currentTimeMillis()}.wav")
+                            )
+                        }.getOrElse { cloudError ->
+                            throw IllegalStateException(
+                                "Selected cloud TTS " + cloudTtsEntry.provider.label + " failed: " +
+                                    (cloudError.message ?: cloudError.javaClass.simpleName),
+                                cloudError
+                            )
+                        }
+                    } else synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
+                    val lipSyncTimeline = if (audioFile.extension.equals("wav", ignoreCase = true)) runCatching {
                         JarvisSpeechTimeline.fromWav(cleanAnswer, audioFile)
-                    }.getOrNull()
+                    }.getOrNull() else null
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) playReply(audioFile, lipSyncTimeline, assistantEmotion)
@@ -666,7 +702,11 @@ class JarvisCallActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!ended.get()) {
                         hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
-                        status.text = "Voice reconnecting…"
+                        val detail = error.message?.replace(Regex("(?i)(bearer\\s+)[A-Za-z0-9._~+/-]+=*"), "$1[REDACTED]")?.take(180)
+                        status.text = if (detail.isNullOrBlank()) "Voice error · reconnecting…" else "Voice error · $detail"
+                        // Do not repeatedly spend cloud STT quota after an authentication,
+                        // billing, network or provider error. The user can unmute/retry.
+                        if (!micMuted && !cloudSttWasSelected) status.postDelayed({ startListening() }, 1800L)
                     }
                 }
             }
@@ -728,28 +768,19 @@ class JarvisCallActivity : ComponentActivity() {
 
     private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
 
-    /**
-     * The iTantra packs contain one fixed speaker per language, so the avatar
-     * must follow that bundled speaker rather than the optional gender selector.
-     * Indic/Kokoro and Mobile TTS support explicit male/female selection.
-     */
-    private fun portraitGenderFor(cfg: JarvisSettingsStore.Config): String {
-        if (cfg.ttsEngine == "mobile") return cfg.voiceGender
-        return when (cfg.ttsModel) {
-            "indic", "supertonic" -> cfg.voiceGender
-            else -> when (cfg.primaryLanguage.lowercase()) {
-                "hi" -> "male"   // iTantra Hindi · Pratham
-                "gu", "en" -> "female" // iTantra Gujarati · CMU-Indic; English · Lessac
-                else -> cfg.voiceGender
-            }
-        }
-    }
+    /** JARVIS is configured with a female voice and female portrait only. */
+    private fun portraitGenderFor(@Suppress("UNUSED_PARAMETER") cfg: JarvisSettingsStore.Config): String = "female"
 
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
+        check(!(model == "itantra" && language == "hi")) {
+            "iTantra Hindi uses a fixed male speaker. Choose Indic Tiny TTS or Supertonic V3 for the female JARVIS voice."
+        }
         val manager = SpeechPackDownloadManager(this)
         val pack = when (model) {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
-            else -> SpeechModelCatalog.itantraVits(language)
+            "supertonic" -> SpeechModelCatalog.supertonic3()
+            "itantra" -> SpeechModelCatalog.itantraVits(language)
+            else -> error("Unsupported selected TTS model: " + model)
         }
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
             "Selected Text To Voice model is not fully downloaded: ${pack.title}. Open JARVIS Setup."
@@ -759,9 +790,24 @@ class JarvisCallActivity : ComponentActivity() {
             "indic" -> IndicTinyTtsEngine.create(this, language).use { engine ->
                 engine.synthesizeToWav(text, output, voice = cfgVoiceGender())
             }
-            else -> SherpaVitsTtsEngine.create(this, pack).use { engine ->
+            "itantra" -> SherpaVitsTtsEngine.create(this, pack).use { engine ->
                 engine.synthesizeToWav(text, output)
             }
+            "supertonic" -> {
+                val voiceId = if (cfgVoiceGender() == "male") "M1" else "F1"
+                val modelDirectory = manager.modelDirectory(pack)
+                check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+                    "Selected Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry."
+                }
+                try {
+                    SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/" + voiceId + ".json")).use { engine ->
+                        engine.synthesizeToWav(text, language, voiceId, output)
+                    }
+                } finally {
+                    JarvisRuntimeArbiter.releaseSpeech()
+                }
+            }
+            else -> error("Unsupported selected TTS model: " + model)
         }
         check(output.isFile && output.length() > 44L) {
             "Selected Text To Voice model generated no playable audio."

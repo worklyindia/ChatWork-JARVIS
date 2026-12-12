@@ -134,6 +134,8 @@
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
+        <activity android:name=".JarvisMediaApiManagerActivity" android:exported="false" />
+        <activity android:name=".JarvisApiLogsActivity" android:exported="false" />
         <activity android:name=".JarvisCallActivity" android:exported="false" />
         <activity android:name=".JarvisAiVisionActivity" android:exported="false" />
         <activity android:name=".SpeechDownloadsActivity" android:exported="false" />
@@ -148,6 +150,7 @@
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="chatwork" android:host="oauth" android:path="/mcp" /></intent-filter>
         </activity>
         <service android:name=".JarvisTaskForegroundService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".PrismMcpBridgeService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".AssistantToolsActivity" android:exported="false" />
         <activity android:name=".JarvisDownloadModelActivity" android:exported="false" />
         <activity android:name=".JarvisLinuxEnvironmentActivity" android:exported="false" />

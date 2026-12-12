@@ -24,6 +24,20 @@ class JarvisSpeechTextTest {
         assertFalse(JarvisSpeechText.isSuspiciouslyShortReply("Ha?", "Yes"))
     }
 
+    @Test fun voicePlaybackRemovesMarkdownEmojiAndBracketsButKeepsWords() {
+        assertEquals(
+            "Hello world this is ready",
+            JarvisSpeechText.cleanForSpeech("**Hello** (world) 😀 *this* is [ready](https://example.com)")
+        )
+    }
+
+    @Test fun voicePlaybackRemovesListAndHeadingMarkers() {
+        assertEquals(
+            "Overview First step Second step",
+            JarvisSpeechText.cleanForSpeech("# Overview\n- First step\n2. Second step")
+        )
+    }
+
     @Test fun fallbackUsesSelectedConversationLanguage() {
         assertEquals("માફ કરશો, જવાબ અધૂરો મળ્યો. કૃપા કરીને ફરી પૂછો.", JarvisSpeechText.incompleteReplyFallback("gu"))
         assertEquals("माफ़ कीजिए, जवाब अधूरा मिला। कृपया एक बार फिर पूछें।", JarvisSpeechText.incompleteReplyFallback("hi"))

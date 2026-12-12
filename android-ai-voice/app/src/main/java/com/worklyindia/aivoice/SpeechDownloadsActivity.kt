@@ -461,8 +461,12 @@ class SpeechDownloadsActivity : Activity() {
             test.visibility = View.GONE
             editWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             deleteWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
+            if (isWakeWord) {
+                (modelCard.getChildAt(0) as? TextView)?.text = "${JarvisSettingsStore.read(this).wakeWordPhrase} · Vosk English Wake Word"
+            }
             if (installed) {
                 status.visibility = View.GONE
+                action.visibility = if (isWakeWord) View.GONE else View.VISIBLE
                 action.text = "Delete"
                 action.isEnabled = true
                 action.setOnClickListener {
@@ -493,6 +497,7 @@ class SpeechDownloadsActivity : Activity() {
                         .show()
                 }
             } else {
+                action.visibility = View.VISIBLE
                 status.text = when {
                     supportedReason != null -> supportedReason
                     snapshot.state == SpeechPackDownloadManager.State.RUNNING -> "Downloading · ${snapshot.percent}%"
@@ -760,7 +765,7 @@ class SpeechDownloadsActivity : Activity() {
         layout.addView(label(when (language) { "hi" -> "Hindi"; "gu" -> "Gujarati"; else -> "English" }, 15, primary, true))
         layout.addView(label("VOICE", 12, secondary, true))
         val voiceSpinner = Spinner(this)
-        voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listOf("Female voice", "Male voice")).also {
+        voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listOf("Female voice")).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         layout.addView(voiceSpinner)
@@ -773,7 +778,7 @@ class SpeechDownloadsActivity : Activity() {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Generate & Play") { _,_ ->
                 val text=input.text.toString().trim()
-                val voice = if (voiceSpinner.selectedItemPosition == 1) "male" else "female"
+                val voice = "female"
                 if(text.isBlank()) { Toast.makeText(this,"Enter text to test.",Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                 statusToast("Generating " + voice + " voice offline…")
                 ttsExecutor.execute {
@@ -1145,10 +1150,7 @@ class SpeechDownloadsActivity : Activity() {
         val file = avatarFile(avatar.id)
         val active = avatarPrefs.getString("active_id","").orEmpty()
         if (file.isFile && file.length() > 10_000L) {
-            if (active == avatar.id) avatarPrefs.edit().putString("active_id","").apply()
-            else avatarPrefs.edit().putString("active_id",avatar.id).apply()
-            refreshInlineAvatarCards()
-            Toast.makeText(this, if (active == avatar.id) "Avatar deactivated." else "${avatar.name} is now the only active avatar.", Toast.LENGTH_SHORT).show()
+            confirmDeleteInlineAvatar(avatar)
             return
         }
         if (avatarPendingEntries().any { it.substringAfter("|","") == avatar.id }) {
@@ -1156,7 +1158,7 @@ class SpeechDownloadsActivity : Activity() {
             return
         }
         AlertDialog.Builder(this).setTitle("Download ${avatar.name}?")
-            .setMessage("Download ${avatar.name} (${avatar.sizeMb} MB)? You can download and keep other avatars too, but only ONE can be active at a time.")
+            .setMessage("Download ${avatar.name} (${avatar.sizeMb} MB)? You can keep other downloads and choose a downloaded avatar from JARVIS Setup.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download") { _,_ ->
                 val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
@@ -1189,14 +1191,13 @@ class SpeechDownloadsActivity : Activity() {
             if (status == android.app.DownloadManager.STATUS_SUCCESSFUL || status == android.app.DownloadManager.STATUS_FAILED) {
                 val avatar = inlineAvatars.firstOrNull { it.id == avatarId }
                 if (status == android.app.DownloadManager.STATUS_SUCCESSFUL && avatarFile(avatarId).isFile && avatarFile(avatarId).length() > 10_000L) {
-                    Toast.makeText(this, "${avatar?.name ?: "Avatar"} downloaded. Choose Set Active Avatar when ready.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "${avatar?.name ?: "Avatar"} downloaded. Open JARVIS Setup to choose it.", Toast.LENGTH_LONG).show()
                 } else if (status == android.app.DownloadManager.STATUS_FAILED) {
                     Toast.makeText(this, "${avatar?.name ?: "Avatar"} download failed. Please retry.", Toast.LENGTH_LONG).show()
                 }
                 saveAvatarPending(avatarPendingEntries() - entry)
             }
         }
-        val active = avatarPrefs.getString("active_id","").orEmpty()
         val currentPending = avatarPendingEntries()
         inlineAvatars.forEach { avatar ->
             val fileReady = avatarFile(avatar.id).isFile && avatarFile(avatar.id).length() > 10_000L
@@ -1221,20 +1222,34 @@ class SpeechDownloadsActivity : Activity() {
             }.getOrDefault(0) else 0
             state.text = when {
                 running -> if (downloadStatus == android.app.DownloadManager.STATUS_PENDING) "Waiting to download" else "Downloading · $percent%"
-                fileReady && active == avatar.id -> "Downloaded · Active avatar"
-                fileReady -> "Downloaded · Ready to activate"
+                fileReady -> "Downloaded · Available in JARVIS Setup"
                 entry != null -> "Download queued"
                 else -> "Not downloaded"
             }
             button.text = when {
-                running -> if (downloadStatus == android.app.DownloadManager.STATUS_PENDING) "Waiting…" else "Downloading · $percent%"
+                running -> "Downloading · $percent%"
                 entry != null -> "Queued…"
-                fileReady && active == avatar.id -> "Active Avatar ✓"
-                fileReady -> "Set Active Avatar"
+                fileReady -> "Delete"
                 else -> "Download · ${avatar.sizeMb} MB"
             }
             button.isEnabled = entry == null
+            button.setOnClickListener {
+                if (fileReady) confirmDeleteInlineAvatar(avatar) else onInlineAvatarAction(avatar)
+            }
         }
+    }
+
+    private fun confirmDeleteInlineAvatar(avatar: InlineAvatar) {
+        AlertDialog.Builder(this).setTitle("Delete ${avatar.name}?")
+            .setMessage("This removes only the downloaded avatar model from this phone. Other downloaded models remain safe.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                if (avatarPrefs.getString("active_id", "") == avatar.id) avatarPrefs.edit().putString("active_id", "").apply()
+                avatarFile(avatar.id).delete()
+                File(filesDir, "avatar_models/${avatar.id}").deleteRecursively()
+                refreshInlineAvatarCards()
+                Toast.makeText(this, "${avatar.name} deleted.", Toast.LENGTH_SHORT).show()
+            }.show()
     }
 
     private fun statusToast(message:String) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show() }

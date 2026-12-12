@@ -410,6 +410,7 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(extractPinnedOrtNative)
 }
 dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Declare the app-pinned ONNX Runtime before duix-sdk, which bundles a
     // duplicate native libonnxruntime.so. packaging.pickFirst keeps one copy.
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
@@ -456,6 +457,7 @@ dependencies {
     implementation(files(sanitizedSherpaAar))
     // Piper phonemizer remains a separate Java/native dependency.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
+    implementation("commons-net:commons-net:3.11.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Local PDF text extraction; no document bytes are uploaded.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")

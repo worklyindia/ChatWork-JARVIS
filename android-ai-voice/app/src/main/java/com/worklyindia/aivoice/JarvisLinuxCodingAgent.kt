@@ -138,15 +138,14 @@ class JarvisLinuxCodingAgent(
         val planner = object : JarvisActionPlanner {
             override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
                 val prompt = buildPlannerPrompt(userRequest, completedEvidence)
-                val raw = try {
-                    JarvisApiStore.generateReply(appContext, prompt)
-                } catch (firstProviderError: Exception) {
-                    val message = firstProviderError.message.orEmpty().lowercase()
-                    if (!listOf("http 503", "http 502", "http 504", "service unavailable", "bad gateway").any { it in message }) throw firstProviderError
-                    onProgress("Recovery · AI provider is temporarily busy; retrying the planner once")
-                    Thread.sleep(2_500L)
-                    JarvisApiStore.generateReply(appContext, prompt)
-                }
+                // generateReply already tries every configured provider in order.
+                // Do not replay the entire fallback chain after it has failed: that
+                // multiplies calls and can worsen quota exhaustion across all providers.
+                val raw = JarvisApiStore.generateReply(
+                    appContext,
+                    prompt,
+                    compactCodingPrompt = true
+                )
                 val json = try {
                     JarvisPlannerResponseParser.parse(raw)
                 } catch (firstError: Exception) {
@@ -154,16 +153,8 @@ class JarvisLinuxCodingAgent(
                     // are the most common cause of provider truncation.
                     onProgress("Recovery · planner response was not valid JSON; retrying with a smaller action")
                     val retryPrompt = prompt + "\n\nFORMAT RECOVERY 1: Your previous response was not a valid JSON object. Return exactly one compact JSON object and nothing else. For linux.write_file keep content at or below 500 characters. Escape quotes, backslashes and newlines. Do not use Markdown."
-                    val retryRaw = JarvisApiStore.generateReply(appContext, retryPrompt)
-                    try {
-                        JarvisPlannerResponseParser.parse(retryRaw)
-                    } catch (secondError: Exception) {
-                        // Final bounded format repair. No action is executed unless the response
-                        // parses and passes the same skill/input schema validation.
-                        onProgress("Recovery · asking the planner to repair its action format")
-                        val repairPrompt = prompt + "\n\nFORMAT RECOVERY 2: Output exactly one valid JSON object. Allowed: {\"done\":true} only if every requested change is verified; otherwise {\"done\":false,\"skill\":\"linux.review_file\",\"input\":{\"path\":\"relative/path\",\"offset\":0}} or another allowed action with an object input. No prose, no Markdown, no arrays."
-                        JarvisPlannerResponseParser.parse(JarvisApiStore.generateReply(appContext, repairPrompt))
-                    }
+                    val retryRaw = JarvisApiStore.generateReply(appContext, retryPrompt, compactCodingPrompt = true)
+                    JarvisPlannerResponseParser.parse(retryRaw)
                 }
                 if (json.optBoolean("done", false)) {
                     val lower = userRequest.lowercase()
@@ -255,7 +246,7 @@ class JarvisLinuxCodingAgent(
         ).run(
             userRequest = request,
             cancellation = cancellation,
-            maxDurationMs = 60 * 60 * 1000L
+            maxDurationMs = 30 * 60 * 1000L
         )
     }
 
@@ -271,7 +262,16 @@ class JarvisLinuxCodingAgent(
         append("Write the requested code, run relevant verification commands, inspect the final changed files, fix failures, and do not say done until verification succeeds. ")
         append("\nUSER TASK:\n").append(request.take(2_000))
         append("\nVERIFIED ACTION EVIDENCE:\n")
-        evidence.takeLast(6).forEach { append("- ").append(it.take(1_000)).append('\n') }
+        // Only the newest concise evidence is needed for the next atomic planner step.
+        evidence.takeLast(4).forEach { append("- ").append(it.take(700)).append('\n') }
+        if (evidence.any { it.startsWith("duplicate-action-blocked:") }) {
+            append("\nDUPLICATE RECOVERY MODE: Your previous plan repeated an action already executed. ")
+            append("Do NOT repeat its skill, input, file write, command, or idempotency key. ")
+            append("First choose linux.review_file to inspect the affected existing file/workspace state (use a valid relative path and offset), ")
+            append("or another distinct read-only inspection action if more appropriate. ")
+            append("Only after inspection may you create a genuinely different corrective action. ")
+            append("Never rewrite or rerun an already completed operation merely to satisfy the plan.\n")
+        }
         append("\nReturn exactly one next action JSON object.")
     }
 

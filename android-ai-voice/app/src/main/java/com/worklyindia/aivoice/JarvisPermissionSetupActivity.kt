@@ -43,6 +43,7 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(13, "Turn screen on", "ANDROID 14+ / DEVICE-DEPENDENT", "Android 14+ exposes a TURN_SCREEN_ON permission/app-op for eligible use. It is not a normal runtime popup and some device policies may still block waking the display."),
         Row(14, "JARVIS Screen Reading & Control (Accessibility)", "REQUIRED FOR SCREEN CONTROL", "Required for JARVIS to read visible screen labels and support taps, typing and scrolling. Enable ChatWork Mobile Control in Android Accessibility settings. Screen content is read locally when a command needs it."),
         Row(15, "Phone state access (Away Mode)", "OPTIONAL", "Lets JARVIS detect that a cellular call is ringing while Away Mode is ON and alert you. It does not answer calls, record calls, or send messages to callers."),
+        Row(16, "Default phone app", "USER-CONTROLLED", "Shows whether ChatWork is selected as the default dialer. Android asks you to confirm the change."),
         Row(17, "Default assistant screen access", "USER-CONTROLLED", "Manage on-screen text and screenshot access for ChatWork from Android Digital assistant settings. Set ChatWork as the default assistant there first."),
         Row(18, "Microphone", "REQUIRED FOR VOICE", "Allows JARVIS to hear your voice commands."),
         Row(19, "Camera", "OPTIONAL", "Allows the live self-camera preview during calls."),
@@ -99,10 +100,10 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun refreshPermissionSwitches() {
         permissionSwitches.forEach { (id, toggle) ->
             val actual = permissionEnabled(id)
-            val label = if (actual) "ON" else "OFF"
+            val label = permissionStateLabel(id, actual)
             if (toggle.text.toString() != label) {
                 toggle.text = label
-                toggle.setTextColor(if (actual) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
+                toggle.setTextColor(if (label == "ON") (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
                 toggle.contentDescription = rows.firstOrNull { it.number == id }?.name.orEmpty() + ", " + label
             }
         }
@@ -153,7 +154,7 @@ class JarvisPermissionSetupActivity : Activity() {
             })
             item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             val toggle = TextView(this).apply {
-                text = if (permissionEnabled(row.number)) "ON" else "OFF"
+                text = permissionStateLabel(row.number, permissionEnabled(row.number))
                 textSize = 13f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 gravity = android.view.Gravity.CENTER
@@ -162,7 +163,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 setPadding(dp(4), 0, dp(4), 0)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 val enabled = permissionEnabled(row.number)
-                setTextColor(if (enabled) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
+                setTextColor(if (permissionStateLabel(row.number, enabled) == "ON") (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
                 contentDescription = row.name + if (enabled) ", ON" else ", OFF"
                 setOnClickListener { openPermissionControl(row.number, !permissionEnabled(row.number)) }
             }
@@ -203,6 +204,7 @@ class JarvisPermissionSetupActivity : Activity() {
         13 -> "Allow supported features to wake the display"
         14 -> "Read screen labels and perform supported actions"
         15 -> "Detect incoming cellular calls for Away Mode"
+        16 -> "Check or choose ChatWork as the default phone app"
         17 -> "Manage assistant screen text and screenshots"
         18 -> "Hear your voice commands"
         19 -> "Show your live camera preview"
@@ -224,7 +226,21 @@ class JarvisPermissionSetupActivity : Activity() {
         else -> original
     }
 
-    private fun switchControllable(id: Int): Boolean = true
+    private fun permissionStateLabel(id: Int, enabled: Boolean): String = when {
+        id == 10 -> "CHECK"
+        id == 4 && Build.VERSION.SDK_INT < 30 -> "N/A"
+        id == 7 && Build.VERSION.SDK_INT < 31 -> "N/A"
+        id == 9 && Build.VERSION.SDK_INT < 26 -> "N/A"
+        id == 11 && Build.VERSION.SDK_INT < 34 -> "N/A"
+        id == 12 && Build.VERSION.SDK_INT < 31 -> "N/A"
+        id == 13 && Build.VERSION.SDK_INT < 34 -> "N/A"
+        id == 16 && Build.VERSION.SDK_INT < 29 -> "N/A"
+        id == 17 && Build.VERSION.SDK_INT < 29 -> "N/A"
+        id == 20 && Build.VERSION.SDK_INT < 29 -> "N/A"
+        else -> if (enabled) "ON" else "OFF"
+    }
+
+    private fun switchControllable(id: Int): Boolean = id != 10
 
     private fun permissionEnabled(id: Int): Boolean = when (id) {
         1 -> Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)
@@ -243,8 +259,9 @@ class JarvisPermissionSetupActivity : Activity() {
         11 -> Build.VERSION.SDK_INT >= 34 && getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         12 -> Build.VERSION.SDK_INT >= 31 && (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
         13 -> Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")
-        14 -> ChatWorkMobileControlService.enabled(this) && MobileControlServiceRegistry.service != null
+        14 -> isMobileControlEnabled()
         15 -> checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        16 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_DIALER)
         17 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
         18 -> checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         19 -> checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -276,6 +293,7 @@ class JarvisPermissionSetupActivity : Activity() {
         6, 10, 13 -> "Open Android settings"
         14 -> "Enable Accessibility Service"
         15 -> "Grant Phone permission"
+        16 -> "Choose default phone app"
         17, 28, 29, 30 -> "Open digital assistant screen access settings"
         else -> "Open Android settings"
     }
@@ -305,11 +323,12 @@ class JarvisPermissionSetupActivity : Activity() {
         10 -> "Status: Device/OEM-controlled; verify in the opened settings"
         13 -> if (Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")) "Status: Allowed" else if (Build.VERSION.SDK_INT >= 34) "Status: Off / device policy may restrict it" else "Status: Android 14+ permission not available"
         14 -> when {
-            !ChatWorkMobileControlService.enabled(this) -> "Status: Not enabled — screen reading/control unavailable"
-            MobileControlServiceRegistry.service == null -> "Status: Enabled; waiting for Accessibility service connection"
-            else -> "Status: Enabled and connected — JARVIS can read supported screen labels"
+            !isMobileControlEnabled() -> "Status: OFF — enable ChatWork Mobile Control in Accessibility settings"
+            MobileControlServiceRegistry.service == null -> "Status: ON — service enabled; reconnecting or waiting for Android"
+            else -> "Status: ON — service connected; JARVIS can use supported screen controls"
         }
         15 -> if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
+        16 -> if (permissionEnabled(16)) "Status: ChatWork is the default phone app" else "Status: Another app is the default phone app"
         20 -> if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
         21 -> if (checkSelfPermission(android.Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
         22 -> if (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
@@ -425,6 +444,16 @@ class JarvisPermissionSetupActivity : Activity() {
                 }
                 appInfo()
             }
+            16 -> {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val roleManager = getSystemService(android.app.role.RoleManager::class.java)
+                    if (!roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER)) {
+                        if (tryOpen(roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER))) return
+                    }
+                }
+                tryOpen(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                return
+            }
             17 -> {
                 if (Build.VERSION.SDK_INT >= 29) {
                     val roleManager = getSystemService(android.app.role.RoleManager::class.java)
@@ -482,8 +511,25 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     /** Read the current user's actual Android assistant screen-context grants. */
-    private fun assistantSecureFlagEnabled(key: String): Boolean =
-        runCatching { Settings.Secure.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
+    private fun assistantSecureFlagEnabled(key: String): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return false
+        val assistantSelected = Build.VERSION.SDK_INT >= 29 &&
+            runCatching { getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT) }.getOrDefault(false)
+        if (!assistantSelected) return false
+        return runCatching { Settings.Secure.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
+    }
+
+    private fun isMobileControlEnabled(): Boolean {
+        val component = ComponentName(this, ChatWorkMobileControlService::class.java)
+        val manager = getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        return runCatching {
+            manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+                .any { info ->
+                    val service = info.resolveInfo.serviceInfo
+                    ComponentName(service.packageName, service.name) == component
+                }
+        }.getOrDefault(false)
+    }
 
     private fun permissionOrAppOpAllowed(permission: String, operation: String): Boolean = runCatching {
         val ops = getSystemService(AppOpsManager::class.java)

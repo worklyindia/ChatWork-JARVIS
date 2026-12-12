@@ -71,7 +71,10 @@ $history
     fun isSuspiciouslyShortReply(prompt: String, answer: String): Boolean {
         val promptLetters = prompt.codePoints().toArray().count { Character.isLetterOrDigit(it) }
         val answerLetters = answer.codePoints().toArray().count { Character.isLetterOrDigit(it) }
-        return promptLetters >= 24 && answerLetters <= 2
+        val answerWords = answer.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        // A multi-part request should not be accepted as a one-word acknowledgement.
+        // Keep short answers valid for genuinely short prompts such as yes/no questions.
+        return promptLetters >= 24 && (answerLetters <= 2 || answerWords <= 2)
     }
 
     fun incompleteReplyFallback(language: String): String = when (language) {
@@ -79,18 +82,52 @@ $history
         "hi" -> "माफ़ कीजिए, जवाब अधूरा मिला। कृपया एक बार फिर पूछें।"
         else -> "Sorry, the reply came back incomplete. Please try once more."
     }
-    /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
-    fun cleanForSpeech(value: String): String {
-        var text = value
-        text = text.replace("```", " ")
-        text = text.replace(Regex("""\[[^\]]+\]\(https?://[^)]+\)"""), "$1")
-        text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
-        text = text.replace(Regex("[*_#`>|~]"), "")
-        text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
-        text = text.replace(Regex("\\p{So}"), " ")
-        text = text.replace(Regex("[\\u200D\\uFE0E\\uFE0F]"), "")
-        text = text.replace(Regex("[\\r\\n\\t]+"), " ")
-        text = text.replace(Regex("\\s{2,}"), " ").trim()
-        return text
+    private fun keepMarkdownLinkLabels(value: String): String {
+        val result = StringBuilder(value.length)
+        var index = 0
+        while (index < value.length) {
+            if (value[index] == '[') {
+                val labelEnd = value.indexOf(']', index + 1)
+                val urlStart = if (labelEnd >= 0 && labelEnd + 1 < value.length && value[labelEnd + 1] == '(') labelEnd + 2 else -1
+                val urlEnd = if (urlStart >= 0) value.indexOf(')', urlStart) else -1
+                if (labelEnd > index + 1 && urlEnd >= 0) {
+                    result.append(value, index + 1, labelEnd)
+                    index = urlEnd + 1
+                    continue
+                }
+            }
+            result.append(value[index])
+            index++
+        }
+        return result.toString()
     }
+
+    /** Removes Markdown formatting and pictographs while preserving spoken words. */
+    fun cleanForSpeech(value: String): String {
+        var text = keepMarkdownLinkLabels(value)
+        text = text.replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
+        text = text.replace(Regex("(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"), "")
+        text = text.replace(Regex("(?m)^\\s*[-_=]{3,}\\s*$"), " ")
+        text = text.replace(Regex("<[^>]+>"), " ")
+
+        val clean = StringBuilder(text.length)
+        text.codePoints().forEach { cp ->
+            val emoji = cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF ||
+                cp in 0x1F1E6..0x1F1FF || cp == 0x200D || cp == 0xFE0E ||
+                cp == 0xFE0F || cp in 0x1F3FB..0x1F3FF || cp == 0x20E3
+            val markdown = cp == '*'.code || cp == '_'.code || cp == '#'.code ||
+                cp == '~'.code || cp == '|'.code || cp == '\\'.code ||
+                cp == '['.code || cp == ']'.code || cp == '('.code ||
+                cp == ')'.code || cp == '{'.code || cp == '}'.code ||
+                cp == '<'.code || cp == '>'.code
+            val symbol = cp in intArrayOf(0x2022, 0x25AA, 0x25E6, 0x2192, 0x21D2, 0x2713, 0x2714, 0x2717, 0x2718)
+            if (emoji || markdown || symbol) clean.append(' ') else clean.appendCodePoint(cp)
+        }
+        return clean.toString()
+            .replace(Regex("[\\r\\n\\t]+"), " ")
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+    }
+
 }

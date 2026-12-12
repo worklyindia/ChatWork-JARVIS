@@ -92,7 +92,7 @@ class AvatarModelDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(10),dp(14),dp(28))}
         scroll.addView(list);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("POCKETCOMPANION · 11 HUMAN AVATARS",17,ink,true))
-        list.addView(label("Download any number of avatars. Only ONE avatar can be active at a time; choose which downloaded avatar to use for calls.",13,muted,false))
+        list.addView(label("Download and keep multiple avatars. Choose a downloaded female avatar from JARVIS Setup when you want to use it for calls.",13,muted,false))
         avatars.forEach{addAvatarCard(list,it)}
         list.addView(label("Duix Community License applies. Check its terms before commercial distribution.",11,muted,false))
         setContentView(root)
@@ -116,12 +116,8 @@ class AvatarModelDownloadsActivity : Activity() {
         val action=Button(this).apply{isAllCaps=false;minHeight=dp(44)}
         buttons[a.id]=action
         actions.addView(action,LinearLayout.LayoutParams(0,dp(48),1f))
-        val delete=Button(this).apply{isAllCaps=false;minHeight=dp(44);text="Delete";visibility=View.GONE}
-        delete.setOnClickListener{confirmDeleteAvatar(a)}
-        actions.addView(delete,LinearLayout.LayoutParams(dp(104),dp(48)).apply{leftMargin=dp(8)})
         card.addView(actions)
         action.setOnClickListener{onAvatarAction(a)}
-        action.tag=delete
         parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
         Thread{
             runCatching{URL("https://raw.githubusercontent.com/SolvAI/PocketCompanion/main/app/src/main/assets/avatars/"+a.id+".jpg").openStream().use{BitmapFactory.decodeStream(it)}}
@@ -136,15 +132,7 @@ class AvatarModelDownloadsActivity : Activity() {
     private fun onAvatarAction(a:Avatar){
         val active=prefs.getString("active_id","").orEmpty()
         if(isAvatarDownloaded(a.id)){
-            if(active==a.id){
-                prefs.edit().putString("active_id","").apply()
-                refreshCards()
-                Toast.makeText(this,"Avatar deactivated.",Toast.LENGTH_SHORT).show()
-            } else {
-                prefs.edit().putString("active_id",a.id).apply()
-                refreshCards()
-                Toast.makeText(this,a.name+" is now the only active avatar.",Toast.LENGTH_LONG).show()
-            }
+            confirmDeleteAvatar(a)
             return
         }
         if(a.id in pendingAvatarIds()){
@@ -153,7 +141,7 @@ class AvatarModelDownloadsActivity : Activity() {
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Download "+a.name+"?")
-            .setMessage("Download "+a.name+" ("+a.sizeMb+" MB)? You can keep other downloaded avatars too, but only one can be active at a time.")
+            .setMessage("Download "+a.name+" ("+a.sizeMb+" MB)? You can keep other downloaded avatars too and choose one from JARVIS Setup.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download"){_,_->startDownload(a)}
             .show()
@@ -180,7 +168,7 @@ class AvatarModelDownloadsActivity : Activity() {
         when(queryStatus(id)){
             DownloadManager.STATUS_SUCCESSFUL->{
                 if(a!=null && isAvatarDownloaded(avatarId)){
-                    Toast.makeText(this,a.name+" downloaded. Choose Set Active Avatar when ready.",Toast.LENGTH_LONG).show()
+                    Toast.makeText(this,a.name+" downloaded. It is now available in JARVIS Setup.",Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this,"Download finished but avatar file is missing or incomplete. Please retry.",Toast.LENGTH_LONG).show()
                 }
@@ -224,21 +212,17 @@ class AvatarModelDownloadsActivity : Activity() {
             state.text=when{
                 running->"Downloading · "+percent+"%"
                 a.id in pending->"Download queued"
-                downloaded && selected==a.id->"Downloaded · Active avatar"
-                downloaded->"Downloaded · Ready to activate"
+                downloaded->"Downloaded · Available in JARVIS Setup"
                 else->"Not downloaded"
             }
             button.text=when{
                 running->"Downloading…"
                 a.id in pending->"Queued…"
-                downloaded && selected==a.id->"Active Avatar ✓"
-                downloaded->"Set Active Avatar"
+                downloaded->"Delete"
                 else->"Download · "+a.sizeMb+" MB"
             }
             button.isEnabled=!running && a.id !in pending
-            val delete=button.tag as? Button
-            delete?.visibility=if(downloaded && !running)View.VISIBLE else View.GONE
-            delete?.isEnabled=downloaded && !running
+            button.isEnabled=!running && a.id !in pending
         }
     }
     private fun confirmDeleteAvatar(a:Avatar){
