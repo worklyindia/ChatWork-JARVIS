@@ -1054,12 +1054,12 @@ class WakeWordAssistantService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
             else Notification.Builder(this)
         return builder
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+             .setSmallIcon(R.drawable.ic_stat_phone)
             .setContentTitle("ChatWork · JARVIS")
             .setContentText(message)
             .setContentIntent(openIntent)
             .setOngoing(true)
-            .setCategory(Notification.CATEGORY_SERVICE)
+            .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .addAction(Notification.Action.Builder(android.R.drawable.ic_lock_idle_alarm, if (continuousConversation) "Wake Word" else "Wake Word · On", wakeModeIntent).build())
