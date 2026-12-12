@@ -28,7 +28,6 @@ class JarvisApiLogsActivity : Activity() {
     private var offset = 0
     private lateinit var list: LinearLayout
     private lateinit var subtitleLabel: TextView
-    private val pageSize = 3
     private val dark get() = ChatWorkTheme.isDark(this)
     private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
     private val surface get() = if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
@@ -136,7 +135,7 @@ class JarvisApiLogsActivity : Activity() {
         list.removeAllViews()
         Thread({
             val count = JarvisApiLogStore.count(this, since())
-            val data = JarvisApiLogStore.recent(this, since(), pageSize, 0)
+            val data = JarvisApiLogStore.all(this, since())
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 total = count
