@@ -77,7 +77,8 @@ class JarvisApiManagerActivity:Activity(){
    background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(12).toFloat()}
    setOnClickListener{when(selectedCategory){"AI"->showAddDialog();"STT"->showSpeechApiDialog(JarvisMediaApiStore.Category.STT);"TTS"->showSpeechApiDialog(JarvisMediaApiStore.Category.TTS);else->showSpeechApiDialog(JarvisMediaApiStore.Category.AVATAR)}}
   },LinearLayout.LayoutParams(dp(44),dp(40)))
-  root.addView(header)
+  root.addView(header,LinearLayout.LayoutParams(-1,dp(56)))
+  root.addView(View(this).apply{setBackgroundColor(if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt())},LinearLayout.LayoutParams(-1,dp(1)))
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   val tabs=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER;weightSum=4f}
