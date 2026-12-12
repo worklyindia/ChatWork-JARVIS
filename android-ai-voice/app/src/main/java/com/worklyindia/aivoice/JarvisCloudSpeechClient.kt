@@ -22,6 +22,7 @@ internal object JarvisCloudSpeechClient {
         val extension: String
         when (entry.provider.id) {
             "groq-tts" -> {
+                require(language == "en" || language == "ar") { "Groq Orpheus currently supports English and Arabic only. Choose a provider with Hindi/Gujarati support for those languages." }
                 val voice = entry.resourceId.ifBlank { error("Select a saved Groq Orpheus voice in JARVIS Setup.") }
                 val model = if (voice in setOf("fahad","sultan","lulwa","noura","abdullah","aisha")) "canopylabs/orpheus-arabic-saudi" else "canopylabs/orpheus-v1-english"
                 require(text.length <= 200) { "Groq Orpheus supports up to 200 characters per request." }
