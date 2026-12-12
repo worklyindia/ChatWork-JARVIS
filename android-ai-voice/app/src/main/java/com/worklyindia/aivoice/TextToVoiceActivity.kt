@@ -153,11 +153,11 @@ class TextToVoiceActivity : Activity() {
         modelSpinner.onItemSelectedListener = selectionListener { updateModel() }
         languageSpinner.onItemSelectedListener = selectionListener { updateLanguage() }
         content.addView(label("MODEL SELECT",12,secondary,true))
-        content.addView(modelSpinner, fieldParams())
+        content.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
         content.addView(label("LANGUAGE SELECT",12,secondary,true))
-        content.addView(languageSpinner, fieldParams())
+        content.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
         content.addView(label("VOICE SELECT",12,secondary,true))
-        content.addView(voiceSpinner, fieldParams())
+        content.addView(voiceSpinner, LinearLayout.LayoutParams(-1, dp(52)))
         modelStatus = label("Checking downloaded models…", 12, secondary, false)
         modelStatus.isClickable = true
         modelStatus.setOnClickListener { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
