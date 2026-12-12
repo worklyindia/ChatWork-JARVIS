@@ -765,7 +765,7 @@ class SpeechDownloadsActivity : Activity() {
         layout.addView(label(when (language) { "hi" -> "Hindi"; "gu" -> "Gujarati"; else -> "English" }, 15, primary, true))
         layout.addView(label("VOICE", 12, secondary, true))
         val voiceSpinner = Spinner(this)
-        voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listOf("Female voice", "Male voice")).also {
+        voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listOf("Female voice")).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         layout.addView(voiceSpinner)
@@ -778,7 +778,7 @@ class SpeechDownloadsActivity : Activity() {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Generate & Play") { _,_ ->
                 val text=input.text.toString().trim()
-                val voice = if (voiceSpinner.selectedItemPosition == 1) "male" else "female"
+                val voice = "female"
                 if(text.isBlank()) { Toast.makeText(this,"Enter text to test.",Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                 statusToast("Generating " + voice + " voice offline…")
                 ttsExecutor.execute {
