@@ -419,19 +419,8 @@ class VoiceToTextActivity : Activity() {
     }
 
     private fun openSpeechSettings() {
-        val selected = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
-        val cfg = JarvisSettingsStore.read(this)
-        val source = selected?.provider?.label ?: when (cfg.sttEngine) { "shruti" -> "Shruti"; "mobile" -> "Mobile Google Mic"; else -> "AI4Bharat IndicConformer" }
-        AlertDialog.Builder(this).setTitle("Voice To Text")
-            .setMessage("Active recognition source: " + source + "\nChange the model, API and language only in JARVIS Setup.")
-            .setPositiveButton("OK", null).show()
-        return
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(12), dp(22), dp(8)) }
-        panel.addView(label("MODEL"))
-        panel.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        panel.addView(label("LANGUAGE"))
-        panel.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
-        AlertDialog.Builder(this).setTitle("Voice To Text Settings").setView(panel).setPositiveButton("Done", null).create().also { dialog -> dialog.setOnDismissListener { panel.removeAllViews() }; dialog.show() }
+        startActivity(Intent(this, JarvisMediaApiManagerActivity::class.java)
+            .putExtra("category", "stt"))
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
