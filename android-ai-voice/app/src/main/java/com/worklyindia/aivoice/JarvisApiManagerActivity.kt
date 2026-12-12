@@ -36,10 +36,8 @@ class JarvisApiManagerActivity:Activity(){
   root.addView(header)
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  content.addView(TextView(this).apply{text="AI platforms & fallback";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  content.addView(TextView(this).apply{text="Your AI provider APIs are tried in the order shown. API keys and fallback order are saved only on this phone using Android Keystore encryption. A selected, tested local model stays as the final offline fallback.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
   content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
-  content.addView(Button(this).apply{text="Speech & Avatar APIs  →";isAllCaps=false;setOnClickListener{startActivity(Intent(this@JarvisApiManagerActivity,JarvisMediaApiManagerActivity::class.java))}},LinearLayout.LayoutParams(-1,-2))
+  addSpeechAvatarSection(content)
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
   refreshList();setContentView(root);applyReferenceStyle(root)
  }
@@ -84,6 +82,51 @@ class JarvisApiManagerActivity:Activity(){
    val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
   }
  }
+
+ private fun addSpeechAvatarSection(parent:LinearLayout){
+  val heading=TextView(this).apply{text="Speech & Avatar APIs";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD;setPadding(0,dp(18),0,dp(8))}
+  parent.addView(heading)
+  JarvisMediaApiStore.Category.values().forEach{category->
+   val selected=JarvisMediaApiStore.selected(this,category)
+   val title=when(category){JarvisMediaApiStore.Category.STT->"Voice To Text · STT";JarvisMediaApiStore.Category.TTS->"Text To Voice · TTS";else->"AI Avatar"}
+   val row=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(10),dp(12),dp(10));background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(14).toFloat()}}
+   row.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+   row.addView(TextView(this).apply{text=selected?.let{it.provider.label+(if(it.resourceName.isNotBlank())" · "+it.resourceName else if(it.resourceId.isNotBlank())" · ID "+it.resourceId else "")}?: "Not selected";textSize=12f;setTextColor(muted);setPadding(0,dp(4),0,dp(8))})
+   val actions=LinearLayout(this).apply{orientation=0}
+   actions.addView(Button(this@JarvisApiManagerActivity).apply{text="＋ Add API";isAllCaps=false;setOnClickListener{showSpeechApiDialog(category)}},LinearLayout.LayoutParams(0,dp(44),1f))
+   actions.addView(Button(this@JarvisApiManagerActivity).apply{text="Select";isAllCaps=false;setOnClickListener{
+    val entries=JarvisMediaApiStore.entries(this@JarvisApiManagerActivity,category)
+    val labels=entries.map{it.provider.label+(if(it.resourceName.isNotBlank())" · "+it.resourceName else "")}+"Offline / None"
+    AlertDialog.Builder(this@JarvisApiManagerActivity).setTitle("Select "+title).setItems(labels.toTypedArray()){_,which->JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entries.getOrNull(which)?.id);render()}
+     .show()
+   }},LinearLayout.LayoutParams(0,dp(44),1f))
+   row.addView(actions);parent.addView(row,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+  }
+ }
+ private fun showSpeechApiDialog(category:JarvisMediaApiStore.Category,existing:JarvisMediaApiStore.Entry?=null){
+  val providers=JarvisMediaApiStore.providers.filter{it.category==category}
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
+  val platform=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,providers.map{it.label});isEnabled=existing==null;if(existing!=null)setSelection(providers.indexOfFirst{it.id==existing.provider.id}.coerceAtLeast(0))}
+  val endpoint=EditText(this).apply{hint="API base URL (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(existing?.endpoint?:providers.first().endpoint);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+  platform.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(existing==null)endpoint.setText(providers.getOrNull(position)?.endpoint.orEmpty())}}
+  val key=EditText(this).apply{hint=if(existing==null)"API key / token" else "New API key (blank keeps saved key)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+  val resourceName=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice name (optional)" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar name (optional)" else "Resource name (optional)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(existing?.resourceName.orEmpty())}
+  val resourceId=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice ID (optional)" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar / Replica ID (optional)" else "Resource ID (optional)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(existing?.resourceId.orEmpty())}
+  box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform)
+  box.addView(TextView(this).apply{text="API base URL";setTextColor(ink)});box.addView(endpoint)
+  box.addView(TextView(this).apply{text="API key";setTextColor(ink)});box.addView(key)
+  if(category!=JarvisMediaApiStore.Category.STT){box.addView(TextView(this).apply{text=if(category==JarvisMediaApiStore.Category.TTS)"Voice";else "Avatar";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(resourceName);box.addView(resourceId)}
+  val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add "+category.title else "Edit "+category.title).setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
+  dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+   val p=providers.getOrNull(platform.selectedItemPosition)?:return@setOnClickListener
+   val secret=key.text.toString().trim().ifBlank{existing?.apiKey.orEmpty()}
+   if(secret.isBlank()){Toast.makeText(this,"Enter API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+   val b=dialog.getButton(AlertDialog.BUTTON_POSITIVE);b.isEnabled=false;b.text="Testing…"
+   Thread{runCatching{JarvisMediaApiStore.test(p.id,secret,endpoint.text.toString());JarvisMediaApiStore.save(this,p.id,secret,endpoint.text.toString(),resourceId.text.toString(),resourceName.text.toString());JarvisMediaApiStore.select(this,category,p.id)}.onSuccess{runOnUiThread{if(!isFinishing){dialog.dismiss();render();Toast.makeText(this,"API tested and saved securely.",Toast.LENGTH_LONG).show()}}}.onFailure{e->runOnUiThread{b.isEnabled=true;b.text="Test & Save";Toast.makeText(this,e.message?:"API test failed; nothing saved.",Toast.LENGTH_LONG).show()}}}.start()
+  }}
+  dialog.show()
+ }
+
  private fun moveFallbackRow(rows:List<String>,from:Int,delta:Int){
   val to=from+delta
   if(to !in rows.indices)return
