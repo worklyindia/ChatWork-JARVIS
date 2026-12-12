@@ -234,6 +234,7 @@ class JarvisPermissionSetupActivity : Activity() {
         id == 11 && Build.VERSION.SDK_INT < 34 -> "N/A"
         id == 12 && Build.VERSION.SDK_INT < 31 -> "N/A"
         id == 13 && Build.VERSION.SDK_INT < 34 -> "N/A"
+        id == 16 && Build.VERSION.SDK_INT < 29 -> "N/A"
         id == 17 && Build.VERSION.SDK_INT < 29 -> "N/A"
         id == 20 && Build.VERSION.SDK_INT < 29 -> "N/A"
         else -> if (enabled) "ON" else "OFF"
