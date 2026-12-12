@@ -143,6 +143,11 @@ class TextToVoiceActivity : Activity() {
         scroll.addView(content)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         modelSpinner = Spinner(this).apply { adapter = adapter(models.map { it.name }) }
+        val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)?.id
+        val cfgModel = JarvisSettingsStore.read(this).let { if (it.ttsEngine == "mobile") "mobiletts" else it.ttsModel }
+        val selectedModelKey = selectedCloudId?.let { "api:" + it } ?: cfgModel
+        val selectedModelIndex = models.indexOfFirst { it.id == selectedModelKey }
+        if (selectedModelIndex >= 0) modelSpinner.setSelection(selectedModelIndex, false)
         languageSpinner = Spinner(this)
         voiceSpinner = Spinner(this)
         modelSpinner.onItemSelectedListener = selectionListener { updateModel() }
@@ -218,13 +223,13 @@ class TextToVoiceActivity : Activity() {
 
     private fun downloadedModels(): List<ModelChoice> {
         val cfg = JarvisSettingsStore.read(this)
-        val selectedCloud = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
-        if (selectedCloud != null) return listOf(ModelChoice(selectedCloud.provider.label + " · API", "api:" + selectedCloud.id))
-        val setupModel = if (cfg.ttsEngine == "mobile") "mobiletts" else cfg.ttsModel
-        return allModels.filter { model ->
-            model.id == setupModel && (model.id == "mobiletts" ||
-                (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) })
+        val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+            .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
+        val localModels = allModels.filter { model ->
+            model.id == "mobiletts" ||
+                (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
         }
+        return cloudModels + localModels
     }
 
     private fun refreshDownloadedModels() {
@@ -252,12 +257,17 @@ class TextToVoiceActivity : Activity() {
         val cfg = JarvisSettingsStore.read(this)
         if (key.startsWith("api:")) {
             val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == key.removePrefix("api:") }
+            JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, entry?.id)
             val languageChoices = languages.getValue("mobiletts")
             languageSpinner.adapter = adapter(languageChoices.map { it.name })
             val languageIndex = languageChoices.indexOfFirst { it.code == cfg.primaryLanguage }
             if (languageIndex >= 0) languageSpinner.setSelection(languageIndex)
             val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
             voiceSpinner.adapter = adapter(voices.map { it.name + " · " + it.id })
+            voiceSpinner.onItemSelectedListener = selectionListener {
+                val selectedVoice = voices.getOrNull(voiceSpinner.selectedItemPosition)
+                JarvisMediaResourceCatalog.selectDefault(this, entry?.provider?.id.orEmpty(), JarvisMediaApiStore.Category.TTS, selectedVoice?.id)
+            }
             modelStatus.text = if (entry == null) "Selected cloud TTS API is unavailable." else "Cloud TTS · " + entry.provider.label
             modelStatus.visibility = View.VISIBLE
             modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = true
@@ -265,6 +275,7 @@ class TextToVoiceActivity : Activity() {
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
+        JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, null)
         val list = (if (key == "mobiletts") languages.getValue("mobiletts") else
             (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) })
             .filter { cfg.ttsLanguages.isEmpty() || it.code in cfg.ttsLanguages }
@@ -381,7 +392,7 @@ class TextToVoiceActivity : Activity() {
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
         if (cloudEntry != null) {
             val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
-            val language = if (selectedModel == "mobiletts") {
+            val language = if (selectedModel == null || selectedModel.startsWith("api:") || selectedModel == "mobiletts") {
                 languages.getValue("mobiletts").getOrNull(languageSpinner.selectedItemPosition)?.code
             } else {
                 selectedModel?.let { key -> (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
