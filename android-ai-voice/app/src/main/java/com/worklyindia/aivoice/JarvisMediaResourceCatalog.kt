@@ -31,12 +31,26 @@ internal object JarvisMediaResourceCatalog {
         val base=entry.endpoint.trimEnd('/')
         val fetched=when(id) {
             "elevenlabs" -> {
-                val root=getJson("$base/v2/voices?page_size=100",entry.apiKey,"xi-api-key","")
-                root.optJSONArray("voices").toResources("voice_id","name")
+                val all=mutableListOf<Resource>()
+                var token:String?=null
+                repeat(20){
+                    val suffix=token?.let{"&next_page_token="+java.net.URLEncoder.encode(it,"UTF-8")}.orEmpty()
+                    val root=getJson("$base/v2/voices?page_size=100"+suffix,entry.apiKey,"xi-api-key","")
+                    all+=root.optJSONArray("voices").toResources("voice_id","name")
+                    token=root.optString("next_page_token").takeIf{it.isNotBlank()&&it!="null"}
+                    if(token==null||root.optBoolean("has_more").not())return@repeat
+                }
+                all
             }
             "tavus" -> {
-                val root=getJson("$base/v2/replicas?limit=100&page=1",entry.apiKey,"x-api-key","")
-                (root.optJSONArray("data") ?: root.optJSONArray("replicas")).toResources("replica_id","replica_name")
+                val all=mutableListOf<Resource>()
+                repeat(20){page->
+                    val root=getJson("$base/v2/replicas?limit=100&page="+(page+1),entry.apiKey,"x-api-key","")
+                    val batch=(root.optJSONArray("data") ?: root.optJSONArray("replicas")).toResources("replica_id","replica_name")
+                    all+=batch
+                    if(batch.size<100)return@repeat
+                }
+                all
             }
             "heygen" -> {
                 val root=getJson("$base/v1/avatars",entry.apiKey,"X-API-KEY","")
