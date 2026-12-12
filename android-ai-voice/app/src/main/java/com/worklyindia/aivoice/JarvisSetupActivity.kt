@@ -130,19 +130,38 @@ class JarvisSetupActivity:Activity(){
   val entries=JarvisMediaApiStore.entries(this,category)
   if(entries.isEmpty()){
    Toast.makeText(this,"Add and test a "+category.title+" API first.",Toast.LENGTH_LONG).show()
-   startActivity(Intent(this,JarvisApiManagerActivity::class.java))
-   return
+   startActivity(Intent(this,JarvisApiManagerActivity::class.java));return
   }
   val current=JarvisMediaApiStore.selected(this,category)?.id
   val labels=entries.map{it.provider.label}+"Offline / None"
   val selected=entries.indexOfFirst{it.id==current}.let{if(it<0)entries.size else it}
   AlertDialog.Builder(this).setTitle("Select "+category.title).setSingleChoiceItems(labels.toTypedArray(),selected){dialog,which->
-   JarvisMediaApiStore.select(this,category,entries.getOrNull(which)?.id)
+   val chosen=entries.getOrNull(which)
+   JarvisMediaApiStore.select(this,category,chosen?.id)
    dialog.dismiss()
-   Toast.makeText(this,entries.getOrNull(which)?.provider?.label?.plus(" selected.")?:"Offline selected.",Toast.LENGTH_SHORT).show()
-   render()
+   if(chosen==null){render();return@setSingleChoiceItems}
+   chooseSavedMediaResource(category,chosen.provider.id)
   }.setNegativeButton("Cancel",null).setNeutralButton("Manage APIs"){_,_->startActivity(Intent(this,JarvisApiManagerActivity::class.java))}.show()
  }
+ private fun chooseSavedMediaResource(category:JarvisMediaApiStore.Category,providerId:String){
+  val resources=JarvisMediaResourceCatalog.selected(this,providerId,category)
+  if(resources.isEmpty()){
+   Toast.makeText(this,"No saved resources. Open AI API Manager → Manage List → Fetch or Manual Add.",Toast.LENGTH_LONG).show()
+   render();return
+  }
+  val current=JarvisMediaResourceCatalog.default(this,providerId,category)?.id
+  val labels=resources.map{it.name+" · "+it.id}+"No resource selected"
+  val checked=resources.indexOfFirst{it.id==current}.let{if(it<0)resources.size else it}
+  AlertDialog.Builder(this).setTitle("Select "+category.title+" resource")
+   .setSingleChoiceItems(labels.toTypedArray(),checked){dialog,which->
+    JarvisMediaResourceCatalog.selectDefault(this,providerId,category,resources.getOrNull(which)?.id)
+    dialog.dismiss();render()
+    Toast.makeText(this,resources.getOrNull(which)?.name?.plus(" selected.")?:"Resource selection cleared.",Toast.LENGTH_SHORT).show()
+   }.setNegativeButton("Cancel",null)
+   .setNeutralButton("Manage List"){_,_->startActivity(Intent(this,JarvisApiManagerActivity::class.java))}
+   .show()
+ }
+
  private fun bindAutoSaveControls(){
   val listener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
