@@ -92,7 +92,7 @@ class AvatarModelDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(10),dp(14),dp(28))}
         scroll.addView(list);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("POCKETCOMPANION · 11 HUMAN AVATARS",17,ink,true))
-        list.addView(label("Download any number of avatars. Only ONE avatar can be active at a time; choose which downloaded avatar to use for calls.",13,muted,false))
+        list.addView(label("Download and keep multiple avatars. Choose a downloaded female avatar from JARVIS Setup when you want to use it for calls.",13,muted,false))
         avatars.forEach{addAvatarCard(list,it)}
         list.addView(label("Duix Community License applies. Check its terms before commercial distribution.",11,muted,false))
         setContentView(root)
@@ -141,7 +141,7 @@ class AvatarModelDownloadsActivity : Activity() {
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Download "+a.name+"?")
-            .setMessage("Download "+a.name+" ("+a.sizeMb+" MB)? You can keep other downloaded avatars too, but only one can be active at a time.")
+            .setMessage("Download "+a.name+" ("+a.sizeMb+" MB)? You can keep other downloaded avatars too and choose one from JARVIS Setup.")
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Download"){_,_->startDownload(a)}
             .show()
@@ -168,7 +168,7 @@ class AvatarModelDownloadsActivity : Activity() {
         when(queryStatus(id)){
             DownloadManager.STATUS_SUCCESSFUL->{
                 if(a!=null && isAvatarDownloaded(avatarId)){
-                    Toast.makeText(this,a.name+" downloaded. Choose Set Active Avatar when ready.",Toast.LENGTH_LONG).show()
+                    Toast.makeText(this,a.name+" downloaded. It is now available in JARVIS Setup."",Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(this,"Download finished but avatar file is missing or incomplete. Please retry.",Toast.LENGTH_LONG).show()
                 }
