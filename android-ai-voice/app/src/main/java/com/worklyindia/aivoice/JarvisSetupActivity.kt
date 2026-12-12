@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarButton:Button;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -108,7 +108,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(button("Select Recognition Languages"){chooseLanguages(true)},match())
 
   c.addView(section("Avatar · Video Call"))
-  avatarButton=button(avatarButtonLabel()){chooseLocalAvatar()};c.addView(avatarButton,match())
+  avatarSpinner=Spinner(this);c.addView(avatarSpinner,match())
 
   c.addView(section("Typing Letters (Mobile/PC)"))
   val typingChoice=cfg.typingLanguage.takeIf{it in setOf("hi","gu","en")}
@@ -146,6 +146,7 @@ class JarvisSetupActivity:Activity(){
   })
 
   setContentView(root)
+  refreshAvatarSelector()
   refreshAvailability()
   settingsReady=true
   bindAutoSaveControls()
@@ -186,6 +187,32 @@ class JarvisSetupActivity:Activity(){
    .show()
  }
 
+ private fun refreshAvatarSelector(){
+  data class AvatarChoice(val key:String,val label:String,val localId:String?=null,val apiId:String?=null,val providerId:String?=null)
+  val names=linkedMapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
+  val choices=mutableListOf<AvatarChoice>()
+  names.forEach{(id,name)->val file=java.io.File(getExternalFilesDir("avatar_models"),id+".zip");if(file.isFile&&file.length()>10_000L)choices.add(AvatarChoice("local:"+id,"$name · Local",localId=id))}
+  JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.AVATAR).forEach{entry->choices.add(AvatarChoice("api:"+entry.id,entry.provider.label+" · API",apiId=entry.id,providerId=entry.provider.id))}
+  if(choices.isEmpty())choices.add(AvatarChoice("none","No avatar available · Download or Add API"))
+  avatarSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,choices.map{it.label})
+  val selectedApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.id
+  val selectedLocal=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
+  val selectedKey=selectedApi?.let{"api:"+it} ?: selectedLocal.takeIf{it.isNotBlank()}?.let{"local:"+it}
+  avatarSpinner.setSelection(choices.indexOfFirst{it.key==selectedKey}.coerceAtLeast(0),false)
+  avatarSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+   private var first=true
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+    if(first){first=false;return}
+    val choice=choices.getOrNull(position)?:return
+    when{
+     choice.apiId!=null->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,choice.apiId);chooseSavedMediaResource(JarvisMediaApiStore.Category.AVATAR,choice.providerId.orEmpty())}
+     choice.localId!=null->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,null);getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).edit().putString("active_id",choice.localId).apply()}
+     else->startActivity(Intent(this@JarvisSetupActivity,SpeechDownloadsActivity::class.java))
+    }
+   }
+  }
+ }
  private fun avatarButtonLabel():String{
   val id=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
   val names=mapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
