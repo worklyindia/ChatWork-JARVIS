@@ -19,7 +19,7 @@ internal object JarvisMediaResourceCatalog {
 
     /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
     fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
-        "elevenlabs", "tavus", "heygen", "groq-tts", "groq-whisper", "sarvam-stt"
+        "elevenlabs", "tavus", "heygen", "simli", "groq-tts", "groq-whisper", "sarvam-stt"
     )
 
     fun modeLabel(providerId:String):String =
@@ -64,6 +64,8 @@ internal object JarvisMediaResourceCatalog {
                     ?: root.optJSONArray("data")
                 list.toResources("avatar_id","avatar_name")
             }
+            "simli" -> getJsonArray("$base/faces",entry.apiKey,"x-simli-api-key","")
+                .toResources("id","name")
             "groq-tts" -> listOf(
                 Resource("autumn","Autumn","English · Female"),
                 Resource("diana","Diana","English · Female"),
@@ -134,6 +136,21 @@ internal object JarvisMediaResourceCatalog {
     fun default(c:Context,providerId:String,category:JarvisMediaApiStore.Category):Resource? {
         val id=prefs(c).getString("default_${key(providerId,category)}",null) ?: return null
         return selected(c,providerId,category).firstOrNull{it.id==id}
+    }
+
+    private fun getJsonArray(url:String,secret:String,header:String,prefix:String):JSONArray {
+        val connection=(URL(url).openConnection() as HttpURLConnection).apply{
+            requestMethod="GET";connectTimeout=12000;readTimeout=20000
+            setRequestProperty("Accept","application/json")
+            setRequestProperty(header,prefix+secret.trim())
+        }
+        try{
+            val code=connection.responseCode
+            val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use{it.readText()}.orEmpty()
+            check(code in 200..299){"Resource fetch failed · HTTP $code · "+raw.take(180)}
+            return JSONArray(raw)
+        }finally{connection.disconnect()}
     }
 
     private fun getJson(url:String,secret:String,header:String,prefix:String):JSONObject {
