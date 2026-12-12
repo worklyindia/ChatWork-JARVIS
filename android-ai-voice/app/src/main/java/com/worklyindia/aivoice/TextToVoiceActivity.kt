@@ -139,7 +139,7 @@ class TextToVoiceActivity : Activity() {
         header.addView(TextView(this).apply {
             text = "⚙"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(primary)
             contentDescription = "Speech settings"; isClickable = true
-            setOnClickListener { startActivity(Intent(this, JarvisSetupActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@TextToVoiceActivity, JarvisSetupActivity::class.java)) }
         }, LinearLayout.LayoutParams(dp(48), dp(48)))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
