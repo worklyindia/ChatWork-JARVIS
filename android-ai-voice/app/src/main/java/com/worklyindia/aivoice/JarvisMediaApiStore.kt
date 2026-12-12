@@ -100,7 +100,7 @@ object JarvisMediaApiStore {
     return "ElevenLabs TTS audio generation verified"
    }
    "sarvam" -> {
-    val body=JSONObject().put("text","ChatWork API voice test").put("target_language_code","en-IN").put("model","bulbul:v4-flash").put("speaker","shubh_enhi_ads").toString()
+    val body=JSONObject().put("text","ChatWork API voice test").put("language_code","en-IN").put("model","bulbul:v4-flash").put("speaker","shubh_enhi_ads").toString()
     val connection=(URL(base+"/text-to-speech").openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=30000;doOutput=true;setRequestProperty("api-subscription-key",secret.trim());setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","application/json")}
     try {
      connection.outputStream.use{it.write(body.toByteArray())}
