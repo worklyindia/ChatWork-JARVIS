@@ -94,28 +94,19 @@ class JarvisSetupActivity:Activity(){
   scroll.addView(c)
   root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
 
-  val ttsHeader=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  ttsHeader.addView(section("Text To Voice"),LinearLayout.LayoutParams(0,-2,1f))
-  ttsHeader.addView(button("⚙"){startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java).putExtra("category","tts"))},LinearLayout.LayoutParams(dp(48),dp(44)))
-  c.addView(ttsHeader,match())
+  c.addView(section("Text To Voice"))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
   c.addView(ttsSummary,match())
   c.addView(button("Select Voice Languages"){chooseLanguages(false)},match())
 
-  val sttHeader=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  sttHeader.addView(section("Voice To Text"),LinearLayout.LayoutParams(0,-2,1f))
-  sttHeader.addView(button("⚙"){startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java).putExtra("category","stt"))},LinearLayout.LayoutParams(dp(48),dp(44)))
-  c.addView(sttHeader,match())
+  c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
   c.addView(sttSummary,match())
   c.addView(button("Select Recognition Languages"){chooseLanguages(true)},match())
 
-  val avatarHeader=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  avatarHeader.addView(section("Avatar · Video Call"),LinearLayout.LayoutParams(0,-2,1f))
-  avatarHeader.addView(button("⚙"){startActivity(Intent(this,JarvisMediaApiManagerActivity::class.java).putExtra("category","avatar"))},LinearLayout.LayoutParams(dp(48),dp(44)))
-  c.addView(avatarHeader,match())
+  c.addView(section("Avatar · Video Call"))
   avatarButton=button(avatarButtonLabel()){chooseLocalAvatar()};c.addView(avatarButton,match())
 
   c.addView(section("Typing Letters (Mobile/PC)"))
