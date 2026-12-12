@@ -97,14 +97,14 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("Text To Voice"))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   ttsSummary=TextView(this).apply{setTextColor(muted);textSize=13f;setPadding(0,dp(5),0,0)}
-  c.addView(selectionCard("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
-  voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(3),0,0)}
-  c.addView(selectionCard("Select Voice",voiceSummary){chooseTtsVoice()},match())
+  c.addView(selectionOption("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
+  voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(2),0,0)}
+  c.addView(selectionOption("Select Voice",voiceSummary){chooseTtsVoice()},match())
 
   c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
-  sttSummary=TextView(this).apply{setTextColor(muted);textSize=13f;setPadding(0,dp(5),0,0)}
-  c.addView(selectionCard("Select Recognition Languages",sttSummary){chooseLanguages(true)},match())
+  sttSummary=TextView(this).apply{setTextColor(muted);textSize=13f;setPadding(0,dp(2),0,0)}
+  c.addView(selectionOption("Select Recognition Languages",sttSummary){chooseLanguages(true)},match())
 
   c.addView(section("Avatar · Video Call"))
   avatarSpinner=Spinner(this);c.addView(avatarSpinner,match())
@@ -428,24 +428,28 @@ class JarvisSetupActivity:Activity(){
  private fun isActive()=JarvisSettingsStore.read(this).active||WakeWordAssistantService.isRunning
  override fun onRequestPermissionsResult(code:Int,p:Array<out String>,r:IntArray){super.onRequestPermissionsResult(code,p,r);if(code==8101||code==8102){if(r.isNotEmpty()&&r.all{it==PackageManager.PERMISSION_GRANTED})activate()else status.text="Microphone and notification permissions are required."}}
  private fun spinner(items:List<Pair<String,String>>,selected:String)=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,items.map{it.first});setSelection(items.indexOfFirst{it.second==selected}.coerceAtLeast(0))}
- private fun selectionCard(title:String,detail:TextView,action:()->Unit):View{
-  val card=LinearLayout(this).apply{
-   orientation=1
-   setPadding(dp(14),dp(12),dp(14),dp(12))
-   background=android.graphics.drawable.GradientDrawable().apply{
-    setColor(surface)
-    setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisSetupActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
-    cornerRadius=dp(15).toFloat()
-   }
-   isClickable=true;isFocusable=true;setOnClickListener{action()}
+ private fun selectionOption(title:String,detail:TextView,action:()->Unit):View{
+  val row=LinearLayout(this).apply{
+   orientation=0
+   gravity=Gravity.CENTER_VERTICAL
+   setPadding(dp(2),dp(8),dp(2),dp(8))
+   minimumHeight=dp(54)
+   isClickable=true
+   isFocusable=true
+   setOnClickListener{action()}
   }
-  val heading=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  heading.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,-2,1f))
-  heading.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(muted);gravity=Gravity.CENTER})
-  card.addView(heading)
-  detail.setPadding(0,dp(5),0,0)
-  card.addView(detail)
-  return card
+  val labels=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_VERTICAL}
+  labels.addView(TextView(this).apply{
+   text=title;textSize=14f;setTextColor(ink)
+   typeface=android.graphics.Typeface.DEFAULT_BOLD
+  })
+  detail.setPadding(0,dp(3),0,0)
+  labels.addView(detail)
+  row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+  row.addView(TextView(this).apply{
+   text="›";textSize=25f;setTextColor(muted);gravity=Gravity.CENTER
+  },LinearLayout.LayoutParams(dp(32),dp(40)))
+  return row
  }
  private fun selectedVoiceLabel():String{
   val api=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.TTS)
