@@ -43,7 +43,7 @@ class AvatarModelDownloadsActivity : Activity() {
     private val manager by lazy { getSystemService(DOWNLOAD_SERVICE) as DownloadManager }
     private val handler=Handler(Looper.getMainLooper())
     private val dark get()=(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
-    private val bg get()=if(dark) 0xFF101318.toInt() else 0xFFF4F5F7.toInt()
+    private val bg get()=if(dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
     private val surface get()=if(dark) 0xFF1B2028.toInt() else 0xFFFFFFFF.toInt()
     private val ink get()=if(dark) 0xFFE9EDF3.toInt() else 0xFF18202B.toInt()
     private val muted get()=if(dark) 0xFF9AA6B5.toInt() else 0xFF667085.toInt()
