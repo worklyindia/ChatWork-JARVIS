@@ -27,6 +27,44 @@ class JarvisApiManagerActivity:Activity(){
  private val surface get()=if(ChatWorkTheme.isDark(this))0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
  private lateinit var list:LinearLayout
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ private fun apiHelpUrl(providerId:String):String?=when(providerId){
+  "openai"->"https://platform.openai.com/api-keys"
+  "gemini"->"https://aistudio.google.com/app/apikey"
+  "anthropic"->"https://console.anthropic.com/settings/keys"
+  "groq","groq-whisper","groq-tts"->"https://console.groq.com/keys"
+  "cloudflare"->"https://dash.cloudflare.com/profile/api-tokens"
+  "openrouter"->"https://openrouter.ai/keys"
+  "vercel"->"https://vercel.com/ai-gateway"
+  "deepseek"->"https://platform.deepseek.com/api_keys"
+  "mistral"->"https://console.mistral.ai/api-keys/"
+  "xai"->"https://console.x.ai/"
+  "together"->"https://api.together.ai/settings/api-keys"
+  "fireworks"->"https://fireworks.ai/account/api-keys"
+  "cerebras"->"https://cloud.cerebras.ai/"
+  "sambanova"->"https://cloud.sambanova.ai/"
+  "perplexity"->"https://www.perplexity.ai/settings/api"
+  "cohere"->"https://dashboard.cohere.com/api-keys"
+  "huggingface"->"https://huggingface.co/settings/tokens"
+  "qwen"->"https://modelstudio.console.alibabacloud.com/"
+  "elevenlabs","elevenlabs-stt"->"https://elevenlabs.io/app/settings/api-keys"
+  "deepgram-stt","deepgram-tts"->"https://console.deepgram.com/"
+  "sarvam","sarvam-stt"->"https://dashboard.sarvam.ai/"
+  "tavus"->"https://platform.tavus.io/"
+  "heygen"->"https://app.liveavatar.com/"
+  "simli"->"https://platform.simli.com/"
+  else->null
+ }
+ private fun addApiHelpLink(parent:LinearLayout,providerId:()->String,visible:()->Boolean={true}):TextView{
+  val link=TextView(this).apply{
+   text="Get API ↗";textSize=12f;setTextColor(0xFF2589FF.toInt())
+   gravity=Gravity.END;setPadding(0,dp(2),0,dp(6));isClickable=true
+   setOnClickListener{apiHelpUrl(providerId())?.let{url->runCatching{startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))) }.onFailure{Toast.makeText(this@JarvisApiManagerActivity,"Could not open provider page.",Toast.LENGTH_SHORT).show()}}
+    }
+  }
+  parent.addView(link,LinearLayout.LayoutParams(-1,-2))
+  link.visibility=if(visible())View.VISIBLE else View.GONE
+  return link
+ }
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
  private fun render(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
@@ -131,6 +169,7 @@ class JarvisApiManagerActivity:Activity(){
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform)
   box.addView(TextView(this).apply{text="API base URL · provider default";setTextColor(ink)});box.addView(endpoint)
   box.addView(TextView(this).apply{text="API key";setTextColor(ink)});box.addView(key)
+  val apiHelp=addApiHelpLink(box,{providers.getOrNull(platform.selectedItemPosition)?.id.orEmpty()})
   box.addView(TextView(this).apply{text="Resource selection";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(mode)
   box.addView(manualLabel);box.addView(manualFields)
   mode.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
@@ -139,7 +178,7 @@ class JarvisApiManagerActivity:Activity(){
   }
   platform.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
-   override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(existing==null)endpoint.setText(providers.getOrNull(position)?.endpoint.orEmpty());setModeOptions()}
+   override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(existing==null)endpoint.setText(providers.getOrNull(position)?.endpoint.orEmpty());apiHelp.visibility=if(apiHelpUrl(providers.getOrNull(position)?.id.orEmpty())!=null)View.VISIBLE else View.GONE;setModeOptions()}
   }
   setModeOptions()
   val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add "+category.title else "Edit "+category.title).setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
@@ -393,13 +432,16 @@ class JarvisApiManagerActivity:Activity(){
   val localDownload=Button(this).apply{text="＋ Download Models";isAllCaps=false;visibility=View.GONE}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(provider)
   box.addView(TextView(this).apply{text="Select Model";setTextColor(ink);setPadding(0,dp(8),0,dp(2))})
-  box.addView(modelPicker);box.addView(refreshModels);box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key);box.addView(eye)
+  box.addView(modelPicker);box.addView(refreshModels);box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key)
+  val apiHelp=addApiHelpLink(box,{providers.getOrNull(provider.selectedItemPosition)?.id.orEmpty()},{provider.selectedItemPosition<providers.size})
+  box.addView(eye)
   box.addView(localHint);box.addView(localDownload)
   fun showMode(){
    val isLocal=provider.selectedItemPosition>=providers.size
    val isCloudflare=provider.selectedItemPosition<providers.size && providers[provider.selectedItemPosition].id=="cloudflare"
    listOf(model,modelPicker,key,eye).forEach{it.visibility=if(isLocal)View.GONE else View.VISIBLE}
    endpoint.visibility=if(isLocal||isCloudflare)View.GONE else View.VISIBLE
+   apiHelp.visibility=if(!isLocal&&apiHelpUrl(providers.getOrNull(provider.selectedItemPosition)?.id.orEmpty())!=null)View.VISIBLE else View.GONE
    accountIdLabel.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    accountId.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
@@ -432,7 +474,7 @@ class JarvisApiManagerActivity:Activity(){
   }
   provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
-   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(position<providers.size&&existingId==null)updateDefaults();showMode()}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(position<providers.size&&existingId==null)updateDefaults();apiHelp.visibility=if(position<providers.size&&apiHelpUrl(providers.getOrNull(position)?.id.orEmpty())!=null)View.VISIBLE else View.GONE;showMode()}
   }
   val initial=providers.firstOrNull{it.id==existingId}?:providers.first()
   updateModelChoices(initial.id,modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
