@@ -168,7 +168,8 @@ class JarvisApiManagerActivity:Activity(){
   val api=JarvisMediaApiStore.selected(this,category)
   if(api==null){Toast.makeText(this,"Select and test an API first.",Toast.LENGTH_LONG).show();return}
   val saved=JarvisMediaResourceCatalog.selected(this,api.provider.id,category)
-  val actions=listOf("✎ Edit API settings","↻ Fetch / refresh from provider","＋ Add Manual ID")+saved.map{"✓ "+it.name+" · "+it.id}
+  val fetchLabel=if(JarvisMediaResourceCatalog.supportsAutomatic(api.provider.id))"↻ Fetch / refresh from provider" else "Automatic Fetch unavailable · Manual Add"
+   val actions=listOf("✎ Edit API settings",fetchLabel,"＋ Add Manual ID")+saved.map{"✓ "+it.name+" · "+it.id}
   AlertDialog.Builder(this).setTitle("Manage "+category.title).setItems(actions.toTypedArray()){_,which->
    when(which){
     0->showSpeechApiDialog(category,api)
