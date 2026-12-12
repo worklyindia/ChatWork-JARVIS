@@ -143,7 +143,7 @@ object JarvisApiLogStore {
     }
 
     private fun prune(db: SQLiteDatabase) {
-        // At each read/write, remove every previous-day record and retain only today's newest three.
+        // At each read/write, remove only previous-day records and retain every request from today.
         val startOfToday = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -151,10 +151,6 @@ object JarvisApiLogStore {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
         db.delete("api_logs", "created_at < ?", arrayOf(startOfToday.toString()))
-        db.execSQL(
-            "DELETE FROM api_logs WHERE id NOT IN (SELECT id FROM api_logs WHERE created_at >= ? ORDER BY created_at DESC, id DESC LIMIT 3)",
-            arrayOf(startOfToday)
-        )
     }
 
     private fun safeEndpoint(value: String): String = runCatching {
