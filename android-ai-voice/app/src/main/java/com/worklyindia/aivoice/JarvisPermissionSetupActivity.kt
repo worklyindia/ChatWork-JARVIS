@@ -113,7 +113,7 @@ class JarvisPermissionSetupActivity : Activity() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, dp(16))
-            setBackgroundColor(if (dark) 0xFF171A1F.toInt() else 0xFFF8FAFC.toInt())
+            setBackgroundColor(if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt())
         }
         root = page
         page.addView(TextView(this).apply {
