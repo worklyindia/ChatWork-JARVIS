@@ -115,7 +115,7 @@ class JarvisApiManagerActivity:Activity(){
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform)
   box.addView(TextView(this).apply{text="API base URL";setTextColor(ink)});box.addView(endpoint)
   box.addView(TextView(this).apply{text="API key";setTextColor(ink)});box.addView(key)
-  if(category!=JarvisMediaApiStore.Category.STT){box.addView(TextView(this).apply{text=if(category==JarvisMediaApiStore.Category.TTS)"Voice";else "Avatar";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(resourceName);box.addView(resourceId)}
+  if(category!=JarvisMediaApiStore.Category.STT){box.addView(TextView(this).apply{text=if(category==JarvisMediaApiStore.Category.TTS)"Voice" else "Avatar";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(resourceName);box.addView(resourceId)}
   val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add "+category.title else "Edit "+category.title).setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val p=providers.getOrNull(platform.selectedItemPosition)?:return@setOnClickListener
