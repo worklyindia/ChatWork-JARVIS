@@ -97,6 +97,9 @@ class VoiceToTextActivity : Activity() {
         scroll.addView(content)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         modelSpinner = Spinner(this); modelSpinner.adapter = adapter(models)
+        val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)?.id
+        val selectedCloudIndex = models.indexOfFirst { it.value == selectedCloudId?.let { id -> "api:" + id } }
+        if (selectedCloudIndex >= 0) modelSpinner.setSelection(selectedCloudIndex, false)
         languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
         modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
@@ -184,7 +187,7 @@ class VoiceToTextActivity : Activity() {
             resultText.setText("")
             copyButton.isEnabled = false
             status.text = "Connecting to selected Sarvam API · live captions…"
-            val language = JarvisSettingsStore.read(this).sttLanguage
+            val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             worker.execute {
                 try {
                     val finalText = JarvisRealtimeSttClient.transcribe(
