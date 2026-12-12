@@ -772,6 +772,9 @@ class JarvisCallActivity : ComponentActivity() {
     private fun portraitGenderFor(@Suppress("UNUSED_PARAMETER") cfg: JarvisSettingsStore.Config): String = "female"
 
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
+        check(!(model == "itantra" && language == "hi")) {
+            "iTantra Hindi uses a fixed male speaker. Choose Indic Tiny TTS or Supertonic V3 for the female JARVIS voice."
+        }
         val manager = SpeechPackDownloadManager(this)
         val pack = when (model) {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
