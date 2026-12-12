@@ -71,7 +71,11 @@ object JarvisMediaApiStore {
    return p.label+" real TTS endpoint verified"
   }
   val connection=(URL(base+p.testPath).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=10000;readTimeout=18000;setRequestProperty("Accept","application/json");setRequestProperty(p.authHeader,p.authPrefix+secret.trim())}
-  try { val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){p.label+" API test failed · HTTP "+code+" · "+raw.take(180)};return p.label+" API connected" } finally { connection.disconnect() }
+  try { val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){p.label+" API test failed · HTTP "+code+" · "+raw.take(180)};return when(p.category) {
+   Category.AVATAR -> p.label+" credential/resource endpoint verified · live video session not tested"
+   Category.TTS -> p.label+" credential endpoint verified · speech generation not tested"
+   Category.STT -> p.label+" credential endpoint verified · transcription not tested"
+  } } finally { connection.disconnect() }
  }
  private fun testMultipart(url:String,key:String,header:String,prefix:String,fields:Map<String,String>,name:String,mime:String,audio:ByteArray) {
   val boundary="ChatWorkTest"+System.nanoTime()
