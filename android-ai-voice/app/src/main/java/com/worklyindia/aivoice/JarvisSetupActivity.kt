@@ -141,6 +141,7 @@ class JarvisSetupActivity:Activity(){
    c.addView(button("Download Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
   }
 
+  voiceGender=spinner(listOf("Female voice + Female portrait" to "female"),"female")
   status=TextView(this).apply{visibility=View.GONE;textSize=13f;setTextColor(muted)}
   active=button(if(cfg.active||WakeWordAssistantService.isRunning)"JARVIS Active · Deactivate" else "JARVIS Active"){
    if(isActive())deactivateConfirm() else activate()
