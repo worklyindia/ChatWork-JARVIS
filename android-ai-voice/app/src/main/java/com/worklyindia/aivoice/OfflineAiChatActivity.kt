@@ -385,7 +385,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 drawerContent = {
                     ModalDrawerSheet(
                         modifier = Modifier.width(300.dp),
-                        drawerContainerColor = surfaceColor,
+                        drawerContainerColor = pageBg,
                         // Disable the sheet's implicit inset padding. Add exactly one
                         // status-bar-height spacer inside the scroll viewport below.
                         windowInsets = WindowInsets(0, 0, 0, 0),
@@ -405,30 +405,18 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = line)
                         ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
-                        ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
+                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
+                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
-                        ChatWorkDrawerRow("Settings", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        Text("JARVIS CAPABILITIES", Modifier.padding(start = 22.dp, bottom = 5.dp), color = muted, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = 1.sp)
-                        ChatWorkDrawerRow("AI Vision", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAiVisionActivity::class.java)) }
                         ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Memory", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "memory")) }
-                        ChatWorkDrawerRow("AI Roles", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "roles")) }
-                        ChatWorkDrawerRow("Control Center", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisControlCenterActivity::class.java)) }
-                        ChatWorkDrawerRow("Agent Team", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisAgentTeamActivity::class.java)) }
                         ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java)) }
                         ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
-                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
-                        ChatWorkDrawerRow("Attach a photo", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openPhotoPicker() }
-                        ChatWorkDrawerRow("Attach a document", ChatWorkIcons.Plus, dark) { scope.launch { drawerState.close() }; openDocumentPicker() }
-                        ChatWorkDrawerRow("Create / Edit Image", ChatWorkIcons.Vision, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, ChatWorkImageActivity::class.java)) }
-                        ChatWorkDrawerRow("Export conversation", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; exportConversation() }
                         ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
-                        ChatWorkDrawerRow("Privacy & device status", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; showChatOptions(chatScroll) }
                         }
                     }
                 },
