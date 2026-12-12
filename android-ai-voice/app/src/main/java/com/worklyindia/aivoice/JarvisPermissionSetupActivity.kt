@@ -100,10 +100,10 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun refreshPermissionSwitches() {
         permissionSwitches.forEach { (id, toggle) ->
             val actual = permissionEnabled(id)
-            val label = if (actual) "ON" else "OFF"
+            val label = permissionStateLabel(id, actual)
             if (toggle.text.toString() != label) {
                 toggle.text = label
-                toggle.setTextColor(if (actual) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
+                toggle.setTextColor(if (label == "ON") (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
                 toggle.contentDescription = rows.firstOrNull { it.number == id }?.name.orEmpty() + ", " + label
             }
         }
@@ -154,7 +154,7 @@ class JarvisPermissionSetupActivity : Activity() {
             })
             item.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             val toggle = TextView(this).apply {
-                text = if (permissionEnabled(row.number)) "ON" else "OFF"
+                text = permissionStateLabel(row.number, permissionEnabled(row.number))
                 textSize = 13f
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
                 gravity = android.view.Gravity.CENTER
@@ -163,7 +163,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 setPadding(dp(4), 0, dp(4), 0)
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 val enabled = permissionEnabled(row.number)
-                setTextColor(if (enabled) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
+                setTextColor(if (permissionStateLabel(row.number, enabled) == "ON") (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
                 contentDescription = row.name + if (enabled) ", ON" else ", OFF"
                 setOnClickListener { openPermissionControl(row.number, !permissionEnabled(row.number)) }
             }
@@ -226,7 +226,20 @@ class JarvisPermissionSetupActivity : Activity() {
         else -> original
     }
 
-    private fun switchControllable(id: Int): Boolean = true
+    private fun permissionStateLabel(id: Int, enabled: Boolean): String = when {
+        id == 10 -> "CHECK"
+        id == 4 && Build.VERSION.SDK_INT < 30 -> "N/A"
+        id == 7 && Build.VERSION.SDK_INT < 31 -> "N/A"
+        id == 9 && Build.VERSION.SDK_INT < 26 -> "N/A"
+        id == 11 && Build.VERSION.SDK_INT < 34 -> "N/A"
+        id == 12 && Build.VERSION.SDK_INT < 31 -> "N/A"
+        id == 13 && Build.VERSION.SDK_INT < 34 -> "N/A"
+        id == 17 && Build.VERSION.SDK_INT < 29 -> "N/A"
+        id == 20 && Build.VERSION.SDK_INT < 29 -> "N/A"
+        else -> if (enabled) "ON" else "OFF"
+    }
+
+    private fun switchControllable(id: Int): Boolean = id != 10
 
     private fun permissionEnabled(id: Int): Boolean = when (id) {
         1 -> Build.VERSION.SDK_INT >= 23 && Settings.System.canWrite(this)
