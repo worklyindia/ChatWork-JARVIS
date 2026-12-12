@@ -78,6 +78,14 @@ class WakeWordAssistantService : Service() {
             setConversationMode(!continuousConversation)
             return START_STICKY
         }
+        if (intent?.action == ACTION_SET_WAKE_MODE) {
+            setConversationMode(false)
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_SET_CONTINUOUS_MODE) {
+            setConversationMode(true)
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopAssistant()
             return START_NOT_STICKY
@@ -1035,8 +1043,12 @@ class WakeWordAssistantService : Service() {
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val micIntent = PendingIntent.getService(
-            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_TOGGLE_MODE),
+        val wakeModeIntent = PendingIntent.getService(
+            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_SET_WAKE_MODE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val continueModeIntent = PendingIntent.getService(
+            this, 3, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_SET_CONTINUOUS_MODE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
@@ -1050,7 +1062,8 @@ class WakeWordAssistantService : Service() {
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_btn_speak_now, if (continuousConversation) "Wake-word mode" else "Continuous chat", micIntent).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_lock_idle_alarm, if (continuousConversation) "Wake Word" else "Wake Word · On", wakeModeIntent).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_play, if (continuousConversation) "Continue · On" else "Continue", continueModeIntent).build())
             .build()
     }
 
@@ -1196,6 +1209,8 @@ class WakeWordAssistantService : Service() {
     companion object {
         const val ACTION_STOP = "com.worklyindia.aivoice.action.STOP_WAKE_ASSISTANT"
         const val ACTION_TOGGLE_MODE = "com.worklyindia.aivoice.action.TOGGLE_CONVERSATION_MODE"
+        const val ACTION_SET_WAKE_MODE = "com.worklyindia.aivoice.action.SET_WAKE_MODE"
+        const val ACTION_SET_CONTINUOUS_MODE = "com.worklyindia.aivoice.action.SET_CONTINUOUS_MODE"
         const val KEY_CONTINUOUS_MODE = "continuous_conversation_mode"
         const val PREFS = "chatwork_wake_word"
         const val KEY_ACTIVE = "active"
