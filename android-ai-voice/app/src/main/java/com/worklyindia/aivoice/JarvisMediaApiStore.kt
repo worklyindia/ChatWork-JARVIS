@@ -23,7 +23,7 @@ object JarvisMediaApiStore {
   Provider("deepgram-stt","Deepgram Nova · STT",Category.STT,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
   Provider("elevenlabs-stt","ElevenLabs Scribe · STT",Category.STT,"https://api.elevenlabs.io","/v1/user","xi-api-key",""),
   Provider("sarvam-stt","Sarvam Saaras · STT",Category.STT,"https://api.sarvam.ai","/speech-to-text","api-subscription-key",""),
-  Provider("groq-tts","Groq PlayAI · TTS",Category.TTS,"https://api.groq.com/openai/v1","/models"),
+  Provider("groq-tts","Groq Orpheus · TTS",Category.TTS,"https://api.groq.com/openai/v1","/models"),
   Provider("elevenlabs","ElevenLabs Multilingual · TTS",Category.TTS,"https://api.elevenlabs.io","/v1/user","xi-api-key",""),
   Provider("deepgram-tts","Deepgram Aura · TTS",Category.TTS,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
   Provider("sarvam","Sarvam Bulbul · TTS",Category.TTS,"https://api.sarvam.ai","/text-to-speech","api-subscription-key",""),
