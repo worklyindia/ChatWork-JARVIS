@@ -45,10 +45,10 @@ object JarvisMediaApiStore {
   require(secret.isNotBlank()){"Enter the API key."};require(endpoint.startsWith("https://")){"Use a secure HTTPS endpoint."}
   val old=entries(c).filterNot{it.provider.id==providerId}
   val a=JSONArray()
-  (old+Entry(providerId,p,secret,endpoint.trimEnd('/'),resourceId.trim(),resourceName.trim())).forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName).put("resource_id",e.resourceId).put("resource_name",e.resourceName))}
+  (old+Entry(providerId,p,secret,endpoint.trimEnd('/'),resourceId.trim(),resourceName.trim())).forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))}
   check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not save API credentials."}
  }
- fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
+ fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
  /** Validate credentials with the provider's authenticated account/model endpoint. */
  fun test(providerId:String,secret:String,baseEndpoint:String):String {
   val p=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
