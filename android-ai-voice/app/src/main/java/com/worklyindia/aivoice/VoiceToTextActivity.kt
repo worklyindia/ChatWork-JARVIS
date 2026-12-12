@@ -71,8 +71,8 @@ class VoiceToTextActivity : Activity() {
         models = downloadedModels()
         languages = downloadedLanguages()
         buildUi()
-        modelSpinner.isEnabled = false
-        languageSpinner.isEnabled = false
+        modelSpinner.isEnabled = true
+        languageSpinner.isEnabled = true
         refreshModelStatus()
     }
 
@@ -90,11 +90,6 @@ class VoiceToTextActivity : Activity() {
             text = "Voice To Text"; textSize = 18f; gravity = Gravity.CENTER_VERTICAL
             setTextColor(ink); setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(TextView(this).apply {
-            text = "⚙"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(ink)
-            contentDescription = "Speech settings"; isClickable = true
-            setOnClickListener { startActivity(Intent(this@VoiceToTextActivity, JarvisSetupActivity::class.java)) }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
@@ -105,12 +100,25 @@ class VoiceToTextActivity : Activity() {
         languageSpinner = Spinner(this); languageSpinner.adapter = adapter(languages)
         modelSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshDownloadedLanguages(); refreshModelStatus() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = models.getOrNull(position)
+                if (selected?.value?.startsWith("api:") == true) {
+                    JarvisMediaApiStore.select(this@VoiceToTextActivity, JarvisMediaApiStore.Category.STT, selected.value.removePrefix("api:"))
+                } else {
+                    JarvisMediaApiStore.select(this@VoiceToTextActivity, JarvisMediaApiStore.Category.STT, null)
+                }
+                refreshDownloadedLanguages()
+                refreshModelStatus()
+            }
         }
         languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { refreshModelStatus() }
         }
+        content.addView(label("MODEL SELECT"))
+        content.addView(modelSpinner, fieldParams())
+        content.addView(label("LANGUAGE SELECT"))
+        content.addView(languageSpinner, fieldParams())
         content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
         val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
@@ -435,12 +443,14 @@ class VoiceToTextActivity : Activity() {
 
     private fun downloadedModels(): List<Choice> {
         val cfg = JarvisSettingsStore.read(this)
-        if (JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT) != null) return emptyList()
+        val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.STT)
+            .map { Choice(it.provider.label + " · API", "api:" + it.id) }
         val setupModel = when (cfg.sttEngine) { "shruti" -> "shruti"; "offline" -> "indicconformer"; else -> "" }
-        return allModels.filter { model ->
+        val localModels = allModels.filter { model ->
             model.value == setupModel && (if (model.value == "shruti") listOf("hi", "gu") else cfg.sttLanguages.ifEmpty { supportedLanguages.map { it.value } })
                 .any { code -> isSpeechPackReady(packFor(model.value, code), model.value == "shruti") }
         }
+        return cloudModels + localModels
     }
 
     private fun downloadedLanguages(): List<Choice> {
@@ -449,7 +459,7 @@ class VoiceToTextActivity : Activity() {
         val candidates = if (model == "shruti") listOf(Choice("Hindi · English · Hinglish", "hi"), Choice("Gujarati · English", "gu")) else supportedLanguages
         return candidates.filter { choice ->
             (cfg.sttLanguages.isEmpty() || choice.value in cfg.sttLanguages) &&
-                isSpeechPackReady(packFor(model, choice.value), model == "shruti")
+                (model.startsWith("api:") || isSpeechPackReady(packFor(model, choice.value), model == "shruti"))
         }
     }
 
