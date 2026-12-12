@@ -82,10 +82,30 @@ $history
         "hi" -> "माफ़ कीजिए, जवाब अधूरा मिला। कृपया एक बार फिर पूछें।"
         else -> "Sorry, the reply came back incomplete. Please try once more."
     }
+    private fun keepMarkdownLinkLabels(value: String): String {
+        val result = StringBuilder(value.length)
+        var index = 0
+        while (index < value.length) {
+            if (value[index] == '[') {
+                val labelEnd = value.indexOf(']', index + 1)
+                val urlStart = if (labelEnd >= 0 && labelEnd + 1 < value.length && value[labelEnd + 1] == '(') labelEnd + 2 else -1
+                val urlEnd = if (urlStart >= 0) value.indexOf(')', urlStart) else -1
+                if (labelEnd > index + 1 && urlEnd >= 0) {
+                    result.append(value, index + 1, labelEnd)
+                    index = urlEnd + 1
+                    continue
+                }
+            }
+            result.append(value[index])
+            index++
+        }
+        return result.toString()
+    }
+
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
-        // Keep readable link labels; discard URL destinations before removing punctuation.
-        var text = Regex("\\[([^\\]]+)\\]\\([^)]*\\)").replace(value) { match -> match.groupValues[1] }
+        // Keep readable Markdown link labels using a small deterministic parser.
+        var text = keepMarkdownLinkLabels(value)
         text = text.replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), " ")
         text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
         text = text.replace(Regex("(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"), "")
