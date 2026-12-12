@@ -78,7 +78,7 @@ internal fun ChatWorkHomeScreen(
                     }
                     HorizontalDivider(color = line)
                     ChatWorkDrawerRow("New chat", ChatWorkIcons.Chat, dark) { scope.launch { drawer.close() }; onOpenChat() }
-                    ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawer.close() }; onOpenSetup() }
+                    ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawer.close() }; onOpenSetup() }
                     ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawer.close() }; onOpenApi() }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = line)
                     Text("PHONE & ASSISTANT", Modifier.padding(start = 22.dp, bottom = 6.dp), color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
@@ -185,7 +185,7 @@ internal fun ChatWorkHomeScreen(
                         OutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
                             Icon(ChatWorkIcons.Settings, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Open JARVIS Setup")
+                            Text("Open JARVIS Manager")
                         }
                     }
                 }
