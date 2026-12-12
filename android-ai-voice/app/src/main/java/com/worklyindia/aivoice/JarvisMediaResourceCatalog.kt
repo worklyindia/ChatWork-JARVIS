@@ -50,7 +50,13 @@ internal object JarvisMediaResourceCatalog {
                 Resource("hannah","Hannah","English · Female"),
                 Resource("austin","Austin","English · Male"),
                 Resource("daniel","Daniel","English · Male"),
-                Resource("troy","Troy","English · Male")
+                Resource("troy","Troy","English · Male"),
+                Resource("abdullah","Abdullah","Arabic · Male"),
+                Resource("fahad","Fahad","Arabic · Male"),
+                Resource("sultan","Sultan","Arabic · Male"),
+                Resource("lulwa","Lulwa","Arabic · Female"),
+                Resource("noura","Noura","Arabic · Female"),
+                Resource("aisha","Aisha","Arabic · Female")
             )
             "groq-whisper" -> {
                 val root=getJson("$base/models",entry.apiKey,"Authorization","Bearer ")
@@ -88,6 +94,7 @@ internal object JarvisMediaResourceCatalog {
         require(cleanId.isNotBlank()){"Enter a resource ID."}
         val all=selected(c,providerId,category).filterNot{it.id==cleanId}
         saveSelected(c,providerId,category,all+Resource(cleanId,name.trim().ifBlank{cleanId},"Manual"))
+        if(default(c,providerId,category)==null)selectDefault(c,providerId,category,cleanId)
     }
 
     fun remove(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String) {
