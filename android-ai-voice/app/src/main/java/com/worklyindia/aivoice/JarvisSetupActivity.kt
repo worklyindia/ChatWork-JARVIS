@@ -34,7 +34,7 @@ class JarvisSetupActivity:Activity(){
  private val servicePoll=object:Runnable{override fun run(){pollJarvisServiceStatus()}}
  private val ink get()=ChatWorkTheme.color(this,0xFF171816.toInt());private val muted get()=ChatWorkTheme.color(this,0xFF5F605A.toInt());private val bg get()=ChatWorkTheme.color(this,0xFFF2F2EF.toInt());private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
- override fun onResume(){super.onResume();if(::status.isInitialized){refreshAvailability();renderJarvisServiceStatus()}}
+ override fun onResume(){super.onResume();if(::status.isInitialized){render();refreshAvailability();renderJarvisServiceStatus()}}
  override fun onPause(){mainHandler.removeCallbacks(servicePoll);super.onPause()}
  private fun renderJarvisServiceStatus(){
   val prefs=getSharedPreferences(WakeWordAssistantService.PREFS,MODE_PRIVATE)
