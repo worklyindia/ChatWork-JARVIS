@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.Color
+import android.widget.RemoteViews
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -101,7 +103,12 @@ class WakeWordAssistantService : Service() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_CONTINUOUS_MODE, false)
             .apply()
-        if (!running.compareAndSet(false, true)) return START_STICKY
+        if (!running.compareAndSet(false, true)) {
+            // Reconcile the visible notification when Activate is tapped while
+            // the microphone service is already running.
+            if (intent != null) updateNotification("Wake Word listening")
+            return START_STICKY
+        }
         JarvisCrashBreadcrumbs.recordStage(this, "service_started")
         isRunning = true
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, true)
@@ -200,7 +207,10 @@ class WakeWordAssistantService : Service() {
             var activeAudio = createWakeWordRecorder()
             audio = activeAudio
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
-            publishStatus(STATUS_LISTENING, "JARVIS ready · ${if (continuousConversation) "Continuous conversation" else "Wake-word mode"} · ${WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel)} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
+            publishStatus(
+                STATUS_LISTENING,
+                if (continuousConversation) "Continuous conversation" else "Wake Word listening"
+            )
             reachedListeningState = true
 
             val history = StringBuilder()
@@ -1056,19 +1066,43 @@ class WakeWordAssistantService : Service() {
             this, 3, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_SET_CONTINUOUS_MODE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val wakeOn = !continuousConversation
+        val compact = RemoteViews(packageName, R.layout.notification_jarvis_compact).apply {
+            setTextViewText(R.id.jarvis_notification_title, "JARVIS Active")
+            setTextViewText(R.id.jarvis_notification_status, message)
+            setImageViewResource(R.id.jarvis_notification_status_icon, android.R.drawable.ic_btn_speak_now)
+            setInt(R.id.jarvis_notification_status_icon, "setColorFilter",
+                if (wakeOn) Color.rgb(52, 199, 89) else Color.GRAY)
+        }
+        val expanded = RemoteViews(packageName, R.layout.notification_jarvis_expanded).apply {
+            setTextViewText(R.id.jarvis_notification_title, "JARVIS Active")
+            setTextViewText(R.id.jarvis_notification_status, message)
+            setTextViewText(R.id.jarvis_wake_label, if (wakeOn) "Wake Word · ON" else "Wake Word · OFF")
+            setTextViewText(R.id.jarvis_continue_label, if (continuousConversation) "Continue · ON" else "Continue · OFF")
+            setImageViewResource(R.id.jarvis_wake_icon, android.R.drawable.ic_btn_speak_now)
+            setImageViewResource(R.id.jarvis_continue_icon, android.R.drawable.ic_media_play)
+            setInt(R.id.jarvis_wake_icon, "setColorFilter", if (wakeOn) Color.rgb(52, 199, 89) else Color.GRAY)
+            setInt(R.id.jarvis_continue_icon, "setColorFilter", if (continuousConversation) Color.rgb(52, 199, 89) else Color.GRAY)
+            setOnClickPendingIntent(R.id.jarvis_wake_control, wakeModeIntent)
+            setOnClickPendingIntent(R.id.jarvis_continue_control, continueModeIntent)
+        }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
             else Notification.Builder(this)
         return builder
-             .setSmallIcon(R.drawable.ic_stat_phone)
+            .setSmallIcon(R.drawable.ic_stat_phone)
             .setContentTitle("JARVIS Active")
             .setContentText(message)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_CALL)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_btn_speak_now, if (continuousConversation) "Wake Word" else "Wake Word · On", wakeModeIntent).build())
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_play, if (continuousConversation) "Continue · On" else "Continue", continueModeIntent).build())
+            .setStyle(Notification.DecoratedCustomViewStyle())
+            .setCustomContentView(compact)
+            .setCustomBigContentView(expanded)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setCustomHeadsUpContentView(compact)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            }
             .build()
     }
 
