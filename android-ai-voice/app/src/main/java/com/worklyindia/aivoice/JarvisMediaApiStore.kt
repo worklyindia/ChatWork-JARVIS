@@ -142,7 +142,7 @@ object JarvisMediaApiStore {
    val bytes=if(code in 200..299)connection.inputStream.use{it.readBytes()} else connection.errorStream?.bufferedReader()?.use{it.readText()}?.toByteArray().orEmpty()
    check(code in 200..299){"TTS audio generation failed · HTTP $code · "+bytes.toString(Charsets.UTF_8).take(180)}
    val type=connection.contentType.orEmpty()
-   check(type.startsWith("audio/")||bytes.take(4).toByteArray().toString(Charsets.US_ASCII)=="RIFF"||bytes.size>128){"Provider response was not audio data."}
+   check(type.startsWith("audio/")||bytes.take(4).toByteArray().toString(Charsets.US_ASCII)=="RIFF"||false){"Provider response was not audio data."}
    return bytes
   } finally {connection.disconnect()}
  }
