@@ -100,7 +100,6 @@ class JarvisSetupActivity:Activity(){
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
   c.addView(ttsSummary,match())
   c.addView(button("Select Voice Languages"){chooseLanguages(false)},match())
-  c.addView(button("Download TTS Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
 
   c.addView(section("Voice To Text"))
   c.addView(button("Select STT API"){chooseMediaApi(JarvisMediaApiStore.Category.STT)},match())
@@ -108,7 +107,6 @@ class JarvisSetupActivity:Activity(){
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=14f;padding(12);setBackgroundColor(surface)}
   c.addView(sttSummary,match())
   c.addView(button("Select Recognition Languages"){chooseLanguages(true)},match())
-  c.addView(button("Download STT Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
 
   c.addView(section("Avatar · Video Call"))
   c.addView(button("Select Avatar API"){chooseMediaApi(JarvisMediaApiStore.Category.AVATAR)},match())
