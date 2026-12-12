@@ -687,6 +687,8 @@ class TextToVoiceActivity : Activity() {
         if (target >= 0 && (rect.bottom > visibleBottom || rect.top < scroll.scrollY)) scroll.smoothScrollTo(0, target)
     }
 
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
+
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
 
     companion object { private const val REQUEST_SPEECH_INPUT = 1401 }
