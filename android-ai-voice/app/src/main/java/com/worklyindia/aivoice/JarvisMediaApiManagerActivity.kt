@@ -134,7 +134,7 @@ class JarvisMediaApiManagerActivity:Activity() {
    val base=endpoint.text.toString().trim()
    Thread{
     runCatching{
-     val message=JarvisMediaApiStore.test(p.id,secret,base)
+     val message=JarvisMediaApiStore.test(this@JarvisMediaApiManagerActivity,p.id,secret,base)
      val pending=JarvisMediaApiStore.Entry(p.id,p,secret,base.trimEnd('/'))
      val fetched=runCatching{JarvisMediaResourceCatalog.fetch(pending)}
      val resources=fetched.getOrDefault(emptyList())
