@@ -273,7 +273,7 @@ class JarvisApiManagerActivity:Activity(){
    val auto=JarvisMediaResourceCatalog.supportsAutomatic(p.id)&&mode.selectedItemPosition==0
    val b=dialog.getButton(AlertDialog.BUTTON_POSITIVE);b.isEnabled=false;b.text="Testing…"
    Thread{runCatching{
-    JarvisMediaApiStore.test(p.id,secret,endpoint.text.toString())
+    JarvisMediaApiStore.test(this@JarvisApiManagerActivity,p.id,secret,endpoint.text.toString())
     JarvisMediaApiStore.save(this,p.id,secret,endpoint.text.toString())
     if(!auto&&resourceId.text.toString().isNotBlank())JarvisMediaResourceCatalog.addManual(this,p.id,category,resourceId.text.toString(),resourceName.text.toString())
     p.id
