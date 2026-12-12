@@ -40,10 +40,10 @@ class JarvisProviderInferenceEngineTest {
         assertEquals(JarvisProviderProtocol.ANTHROPIC, resolveJarvisProviderProtocol("ANTHROPIC"))
     }
 
-    @Test fun modernCompletionTokenFieldIsSelectedForOpenAiGroqAndCloudflare() {
+    @Test fun modernCompletionTokenFieldIsSelectedOnlyForProvidersThatDocumentIt() {
         assertTrue(usesMaxCompletionTokens("openai"))
         assertTrue(usesMaxCompletionTokens("groq"))
-        assertTrue(usesMaxCompletionTokens("cloudflare"))
+        assertFalse(usesMaxCompletionTokens("cloudflare"))
         assertFalse(usesMaxCompletionTokens("cohere"))
         assertFalse(usesMaxCompletionTokens("anthropic"))
     }
