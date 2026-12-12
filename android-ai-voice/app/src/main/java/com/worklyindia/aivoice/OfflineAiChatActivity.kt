@@ -404,7 +404,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                             }
                         }
                         HorizontalDivider(color = line)
-                        ChatWorkDrawerRow("JARVIS Setup", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
                         ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
                         ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
@@ -525,7 +525,7 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     private fun showChatOptions(anchor: View) {
         PopupMenu(this@OfflineAiChatActivity, anchor).apply {
-            menu.add("JARVIS Setup").setOnMenuItemClickListener {
+            menu.add("JARVIS Manager").setOnMenuItemClickListener {
                 startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java))
                 true
             }
@@ -849,7 +849,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             providers > 0 && localReady -> "JARVIS ready · saved API providers + offline fallback"
             providers > 0 -> "JARVIS ready · using saved API providers"
             localReady -> "JARVIS ready · offline local AI fallback"
-            else -> "Open JARVIS Setup to add an API or download a local AI model."
+            else -> "Open JARVIS Manager to add an API or download a local AI model."
         }
     }
 
@@ -1267,7 +1267,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             return
         }
         if (!hasChatBackend()) {
-            status.text = "No JARVIS AI backend is configured. Open JARVIS Setup and add an API or download a local AI model."
+            status.text = "No JARVIS AI backend is configured. Open JARVIS Manager and add an API or download a local AI model."
             startActivity(Intent(this, JarvisSetupActivity::class.java))
             return
         }
