@@ -53,6 +53,20 @@ object JarvisMediaApiStore {
   (old+Entry(providerId,p,secret,endpoint.trimEnd('/'),resourceId.trim(),resourceName.trim())).forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))}
   check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not save API credentials."}
  }
+ @Synchronized fun move(c:Context,category:Category,id:String,delta:Int) {
+  val all=entries(c).toMutableList()
+  val categoryItems=all.filter{it.provider.category==category}.toMutableList()
+  val from=categoryItems.indexOfFirst{it.id==id}
+  val to=from+delta
+  if(from<0||to !in categoryItems.indices)return
+  val moved=categoryItems.removeAt(from)
+  categoryItems.add(to,moved)
+  val reordered=mutableListOf<Entry>()
+  Category.values().forEach{cat->reordered.addAll(if(cat==category)categoryItems else all.filter{it.provider.category==cat})}
+  val a=JSONArray()
+  reordered.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))}
+  check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not reorder API cards."}
+ }
  fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
  /** Real provider smoke tests: STT submits audio, TTS requests audio bytes, Avatar validates its resource endpoint. */
  fun test(providerId:String,secret:String,baseEndpoint:String):String {
