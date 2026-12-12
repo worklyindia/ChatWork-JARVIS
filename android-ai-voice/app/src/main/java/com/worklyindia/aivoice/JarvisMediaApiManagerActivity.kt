@@ -51,7 +51,7 @@ class JarvisMediaApiManagerActivity:Activity() {
 
   val selected=JarvisMediaApiStore.selected(this,category)
   if(entries.isEmpty())content.addView(TextView(this).apply{text="No saved "+category.id.uppercase()+" API yet.";textSize=14f;setTextColor(muted);setPadding(0,dp(20),0,dp(20))})
-  entries.forEach{entry->
+  entries.forEachIndexed{index,entry->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(dark)0xFF303640.toInt() else 0xFFE1E4E8.toInt());cornerRadius=dp(16).toFloat()}}
    card.addView(TextView(this).apply{text=entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "");textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
    card.addView(TextView(this).apply{text="API key: ••••••••••••\\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
@@ -64,12 +64,31 @@ class JarvisMediaApiManagerActivity:Activity() {
     row.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="×";isAllCaps=false;setOnClickListener{JarvisMediaResourceCatalog.remove(this@JarvisMediaApiManagerActivity,entry.provider.id,category,resource.id);renderContent()}},LinearLayout.LayoutParams(dp(44),dp(38)))
     card.addView(row)
    }
-   val actions=LinearLayout(this).apply{orientation=0}
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text=if(selected?.id==entry.id)"Selected" else "Select API";isAllCaps=false;isEnabled=selected?.id!=entry.id;setOnClickListener{JarvisMediaApiStore.select(this@JarvisMediaApiManagerActivity,category,entry.id);renderContent()}},LinearLayout.LayoutParams(0,dp(42),1f))
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="＋ Manual";isAllCaps=false;setOnClickListener{showManualResourceDialog(entry)}},LinearLayout.LayoutParams(0,dp(42),1f))
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="↻ Fetch";isAllCaps=false;setOnClickListener{refreshResources(entry)}},LinearLayout.LayoutParams(0,dp(42),1f))
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="✎";isAllCaps=false;setOnClickListener{showAddDialog(entry.provider.id,entry.endpoint)}},LinearLayout.LayoutParams(dp(44),dp(42)))
-   actions.addView(Button(this@JarvisMediaApiManagerActivity).apply{text="×";isAllCaps=false;setOnClickListener{AlertDialog.Builder(this@JarvisMediaApiManagerActivity).setTitle("Remove "+entry.provider.label+"?").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisMediaApiManagerActivity,entry.id);renderContent()}.show()}},LinearLayout.LayoutParams(dp(44),dp(42)))
+   card.isClickable=true
+   card.isFocusable=true
+   card.setOnClickListener{
+    JarvisMediaApiStore.select(this@JarvisMediaApiManagerActivity,category,entry.id)
+    renderContent()
+   }
+   val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
+   fun iconAction(glyph:String,description:String,enabled:Boolean=true,run:()->Unit){
+    val v=TextView(this@JarvisMediaApiManagerActivity).apply{
+     text=glyph;textSize=19f;gravity=Gravity.CENTER;setTextColor(ink)
+     contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f
+     minHeight=dp(44);minWidth=dp(44)
+     background=GradientDrawable().apply{
+      setColor(surface)
+      setStroke(dp(1),if(dark)0xFF343A43.toInt() else 0xFFE3E3DE.toInt())
+      shape=GradientDrawable.OVAL
+     }
+     setOnClickListener{if(enabled)run()}
+    }
+    actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
+   }
+   iconAction("↑","Move API up",index>0){JarvisMediaApiStore.move(this@JarvisMediaApiManagerActivity,category,entry.id,-1);renderContent()}
+   iconAction("↓","Move API down",index<entries.lastIndex){JarvisMediaApiStore.move(this@JarvisMediaApiManagerActivity,category,entry.id,1);renderContent()}
+   iconAction("✎","Edit API"){showAddDialog(entry.provider.id,entry.endpoint)}
+   iconAction("×","Remove API"){AlertDialog.Builder(this@JarvisMediaApiManagerActivity).setTitle("Remove "+entry.provider.label+"?").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisMediaApiManagerActivity,entry.id);renderContent()}.show()}
    card.addView(actions);content.addView(card,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(10)})
   }
   content.addView(TextView(this).apply{text="Free-plan note: free quotas can change and may be one-time signup credits, not a monthly reset. Check the provider dashboard before use.";textSize=12f;setTextColor(muted);setPadding(0,dp(14),0,0)})
