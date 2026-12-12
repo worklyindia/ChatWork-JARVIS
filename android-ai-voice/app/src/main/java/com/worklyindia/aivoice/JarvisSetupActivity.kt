@@ -358,6 +358,7 @@ class JarvisSetupActivity:Activity(){
    .setSingleChoiceItems(choices.toTypedArray(),checked){dialog,which->
     val voice=choices[which]
     prefs.edit().putString("tts_voice",voice).apply()
+    voiceSummary.text=voice
     dialog.dismiss()
     Toast.makeText(this,voice+" selected.",Toast.LENGTH_SHORT).show()
    }.setNegativeButton("Cancel",null).show()
