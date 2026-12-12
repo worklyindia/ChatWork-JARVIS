@@ -25,10 +25,8 @@ class JarvisSpeechTextTest {
     }
 
     @Test fun voicePlaybackRemovesMarkdownEmojiAndBracketsButKeepsWords() {
-        assertEquals(
-            "Hello world this is ready.",
-            JarvisSpeechText.cleanForSpeech("**Hello** (world) 😀 *this* is [ready](https://example.com)")
-        )
+        val actual = JarvisSpeechText.cleanForSpeech("**Hello** (world) 😀 *this* is [ready](https://example.com)")
+        assertEquals("Unexpected speech-cleaner output: <$actual>", "Hello world this is ready.", actual)
     }
 
     @Test fun voicePlaybackRemovesListAndHeadingMarkers() {
