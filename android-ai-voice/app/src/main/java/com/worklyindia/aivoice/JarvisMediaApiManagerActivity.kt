@@ -92,6 +92,9 @@ class JarvisMediaApiManagerActivity:Activity() {
      val pending=JarvisMediaApiStore.Entry(p.id,p,secret,base.trimEnd('/'))
      val resources=JarvisMediaResourceCatalog.fetch(pending)
      JarvisMediaResourceCatalog.saveSelected(this,p.id,category,resources)
+     if(JarvisMediaResourceCatalog.default(this,p.id,category)==null){
+      JarvisMediaResourceCatalog.selectDefault(this,p.id,category,resources.firstOrNull()?.id)
+     }
      JarvisMediaApiStore.save(this,p.id,secret,base)
      JarvisMediaApiStore.select(this,category,p.id)
      message+" · "+resources.size+" resources fetched"
