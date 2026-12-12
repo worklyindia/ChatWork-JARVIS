@@ -102,28 +102,32 @@ $history
         return result.toString()
     }
 
-    /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
+    /** Removes Markdown formatting and pictographs while preserving spoken words. */
     fun cleanForSpeech(value: String): String {
-        // Keep readable Markdown link labels using a small deterministic parser.
         var text = keepMarkdownLinkLabels(value)
-        text = text.replace(Regex("https?://\\S+", RegexOption.IGNORE_CASE), " ")
-        text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
-        text = text.replace(Regex("(?m)^\\s*(?:[-*+]\\s+|>\\s?|\\d+[.)]\\s+)"), "")
-        text = text.replace(Regex("(?m)^\\s*[-_=]{3,}\\s*$"), " ")
+        text = text.replace(Regex("https?://\\\\S+", RegexOption.IGNORE_CASE), " ")
+        text = text.replace(Regex("(?m)^\\\\s{0,3}#{1,6}\\\\s*"), "")
+        text = text.replace(Regex("(?m)^\\\\s*(?:[-*+]\\\\s+|>\\\\s?|\\\\d+[.)]\\\\s+)"), "")
+        text = text.replace(Regex("(?m)^\\\\s*[-_=]{3,}\\\\s*$"), " ")
         text = text.replace(Regex("<[^>]+>"), " ")
-        text = text.replace(Regex("[\\[\\](){}<>]"), " ")
-        text = text.replace(Regex("[*_#~|\\\\]"), " ")
-        text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
-        val clean = StringBuilder()
+
+        val clean = StringBuilder(text.length)
         text.codePoints().forEach { cp ->
             val emoji = cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF ||
                 cp in 0x1F1E6..0x1F1FF || cp == 0x200D || cp == 0xFE0E ||
                 cp == 0xFE0F || cp in 0x1F3FB..0x1F3FF || cp == 0x20E3
-            if (emoji) clean.append(' ') else clean.appendCodePoint(cp)
+            val markdown = cp == '*'.code || cp == '_'.code || cp == '#'.code ||
+                cp == '~'.code || cp == '|'.code || cp == '\\\\'.code ||
+                cp == '['.code || cp == ']'.code || cp == '('.code ||
+                cp == ')'.code || cp == '{'.code || cp == '}'.code ||
+                cp == '<'.code || cp == '>'.code
+            val symbol = cp in intArrayOf(0x2022, 0x25AA, 0x25E6, 0x2033, 0x2192, 0x21D2, 0x2713, 0x2714, 0x2717, 0x2718)
+            if (emoji || markdown || symbol) clean.append(' ') else clean.appendCodePoint(cp)
         }
         return clean.toString()
-            .replace(Regex("[\\r\\n\\t]+"), " ")
-            .replace(Regex("\\s{2,}"), " ")
+            .replace(Regex("[\\\\r\\\\n\\\\t]+"), " ")
+            .replace(Regex("\\\\s{2,}"), " ")
             .trim()
     }
+
 }
