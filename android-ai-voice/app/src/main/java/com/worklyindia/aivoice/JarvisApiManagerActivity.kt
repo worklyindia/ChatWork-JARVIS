@@ -111,19 +111,32 @@ class JarvisApiManagerActivity:Activity(){
   val endpoint=EditText(this).apply{hint="API base URL (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(existing?.endpoint?:providers.first().endpoint);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
   val key=EditText(this).apply{hint=if(existing==null)"API key / token" else "New API key (blank keeps saved key)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
   val mode=Spinner(this)
+  val manualLabel=TextView(this).apply{text=if(category==JarvisMediaApiStore.Category.TTS)"Manual Voice" else if(category==JarvisMediaApiStore.Category.AVATAR)"Manual Avatar" else "Manual STT Model";setTextColor(ink)}
   val resourceName=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice name" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar name" else "Model name";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(existing?.resourceName.orEmpty())}
   val resourceId=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice ID" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar / Replica ID" else "Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(existing?.resourceId.orEmpty())}
+  val manualFields=LinearLayout(this).apply{orientation=1;addView(resourceName);addView(resourceId)}
+  fun updateManualVisibility(){
+   val p=providers.getOrNull(platform.selectedItemPosition)?:return
+   val show=!JarvisMediaResourceCatalog.supportsAutomatic(p.id)||mode.selectedItemPosition==1
+   manualLabel.visibility=if(show)View.VISIBLE else View.GONE
+   manualFields.visibility=if(show)View.VISIBLE else View.GONE
+  }
   fun setModeOptions(){
    val p=providers.getOrNull(platform.selectedItemPosition)?:return
    val auto=JarvisMediaResourceCatalog.supportsAutomatic(p.id)
    mode.adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,if(auto)listOf("Automatic Fetch","Manual Add") else listOf("Manual Add · Automatic Fetch unavailable"))
    mode.isEnabled=auto
+   updateManualVisibility()
   }
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform)
   box.addView(TextView(this).apply{text="API base URL · provider default";setTextColor(ink)});box.addView(endpoint)
   box.addView(TextView(this).apply{text="API key";setTextColor(ink)});box.addView(key)
   box.addView(TextView(this).apply{text="Resource selection";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(mode)
-  box.addView(TextView(this).apply{text=if(category==JarvisMediaApiStore.Category.TTS)"Manual Voice (optional)" else if(category==JarvisMediaApiStore.Category.AVATAR)"Manual Avatar (optional)" else "Manual STT Model (optional)";setTextColor(ink)});box.addView(resourceName);box.addView(resourceId)
+  box.addView(manualLabel);box.addView(manualFields)
+  mode.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+   override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
+   override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){updateManualVisibility()}
+  }
   platform.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(existing==null)endpoint.setText(providers.getOrNull(position)?.endpoint.orEmpty());setModeOptions()}
@@ -139,7 +152,7 @@ class JarvisApiManagerActivity:Activity(){
    Thread{runCatching{
     JarvisMediaApiStore.test(p.id,secret,endpoint.text.toString())
     JarvisMediaApiStore.save(this,p.id,secret,endpoint.text.toString())
-    if(resourceId.text.toString().isNotBlank())JarvisMediaResourceCatalog.addManual(this,p.id,category,resourceId.text.toString(),resourceName.text.toString())
+    if(!auto&&resourceId.text.toString().isNotBlank())JarvisMediaResourceCatalog.addManual(this,p.id,category,resourceId.text.toString(),resourceName.text.toString())
     p.id
    }.onSuccess{providerId->runOnUiThread{
     if(!isFinishing){
