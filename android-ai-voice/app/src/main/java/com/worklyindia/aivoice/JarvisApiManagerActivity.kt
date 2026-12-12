@@ -26,6 +26,7 @@ class JarvisApiManagerActivity:Activity(){
  private val bg get()=if(ChatWorkTheme.isDark(this))0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
  private val surface get()=if(ChatWorkTheme.isDark(this))0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
  private lateinit var list:LinearLayout
+ private var selectedCategory="AI"
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  private fun apiHelpUrl(providerId:String):String?=when(providerId){
   "openai"->"https://platform.openai.com/api-keys"
@@ -74,13 +75,91 @@ class JarvisApiManagerActivity:Activity(){
   root.addView(header)
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-  content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
-  addSpeechAvatarSection(content)
+  val addApi=Button(this).apply{
+   text="＋  Add API";isAllCaps=false
+   setOnClickListener{
+    when(selectedCategory){
+     "AI"->showAddDialog()
+     "STT"->showSpeechApiDialog(JarvisMediaApiStore.Category.STT)
+     "TTS"->showSpeechApiDialog(JarvisMediaApiStore.Category.TTS)
+     else->showSpeechApiDialog(JarvisMediaApiStore.Category.AVATAR)
+    }
+   }
+  }
+  content.addView(addApi,LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(12)})
+  val tabs=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER;weightSum=4f}
+  listOf("AI","STT","TTS","Avatar").forEach{item->
+   val active=item==selectedCategory
+   val tab=TextView(this).apply{
+    text=item;textSize=14f;gravity=Gravity.CENTER
+    setTextColor(if(active)0xFFFFFFFF.toInt() else ink)
+    setPadding(dp(5),dp(12),dp(5),dp(12))
+    background=GradientDrawable().apply{
+     setColor(if(active)0xFF394655.toInt() else surface)
+     setStroke(dp(1),if(active)0xFF64758A.toInt() else if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF303640.toInt() else 0xFFE1E4E8.toInt())
+     cornerRadius=dp(12).toFloat()
+    }
+    setOnClickListener{if(selectedCategory!=item){selectedCategory=item;render()}}
+   }
+   tabs.addView(tab,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})
+  }
+  content.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
   refreshList();setContentView(root);applyReferenceStyle(root)
  }
  private fun refreshList(){
   list.removeAllViews()
+  if(selectedCategory!="AI"){
+   val category=when(selectedCategory){
+    "STT"->JarvisMediaApiStore.Category.STT
+    "TTS"->JarvisMediaApiStore.Category.TTS
+    else->JarvisMediaApiStore.Category.AVATAR
+   }
+   val entries=JarvisMediaApiStore.entries(this,category)
+   val selected=JarvisMediaApiStore.selected(this,category)
+   if(entries.isEmpty()){
+    list.addView(TextView(this).apply{text="No "+selectedCategory+" API added yet.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
+    return
+   }
+   entries.forEachIndexed{index,entry->
+    val card=LinearLayout(this).apply{
+     orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14))
+     background=GradientDrawable().apply{
+      setColor(surface)
+      setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt())
+      cornerRadius=dp(17).toFloat()
+     }
+    }
+    card.addView(TextView(this).apply{
+     text=(index+1).toString()+". "+entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "")
+     textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD
+    })
+    card.addView(TextView(this).apply{
+     text="API key: ••••••••••••\\n"+entry.endpoint
+     textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))
+    })
+    val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
+    fun action(label:String,run:()->Unit){
+     actions.addView(Button(this@JarvisApiManagerActivity).apply{
+      text=label;isAllCaps=false;setOnClickListener{run()}
+     },LinearLayout.LayoutParams(0,dp(44),1f))
+    }
+    action("Manage List"){manageResources(category)}
+    action(if(selected?.id==entry.id)"Selected" else "Select API"){
+     JarvisMediaApiStore.select(this@JarvisApiManagerActivity,category,entry.id);refreshList()
+    }
+    action("Remove"){
+     AlertDialog.Builder(this@JarvisApiManagerActivity).setTitle("Remove "+entry.provider.label+"?")
+      .setMessage("The saved API key will be removed from this phone.")
+      .setNegativeButton("Cancel",null)
+      .setPositiveButton("Remove"){_,_->JarvisMediaApiStore.remove(this@JarvisApiManagerActivity,entry.id);refreshList()}
+      .show()
+    }
+    card.addView(actions)
+    list.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+   }
+   return
+  }
   val items=JarvisApiStore.entries(this)
   val localId=JarvisSettingsStore.selectedLocalQwenModel(this)
   val manager=QwenModelManager(this)
