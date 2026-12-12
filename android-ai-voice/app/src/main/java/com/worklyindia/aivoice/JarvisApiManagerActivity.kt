@@ -181,7 +181,7 @@ class JarvisApiManagerActivity:Activity(){
     .setMultiChoiceItems(resources.map{"${it.name} · ${it.id}"}.toTypedArray(),checked){_,which,isChecked->checked[which]=isChecked}
     .setPositiveButton("Save selected"){_,_->
      val chosen=resources.filterIndexed{i,_->checked[i]}
-     JarvisMediaResourceCatalog.saveSelected(this,providerId,category,chosen)
+     JarvisMediaResourceCatalog.mergeSelected(this,providerId,category,chosen)
      if(chosen.isNotEmpty()&&JarvisMediaResourceCatalog.default(this,providerId,category)==null)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,chosen.first().id)
      Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
     }.setNeutralButton("＋ Manual Add"){_,_->showManualResourceDialog(category,providerId)}
