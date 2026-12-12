@@ -54,30 +54,99 @@ object JarvisMediaApiStore {
   check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not save API credentials."}
  }
  fun remove(c:Context,id:String) { val old=entries(c);val removed=old.firstOrNull{it.id==id}?:return;val a=JSONArray();old.filterNot{it.id==id}.forEach{e->a.put(JSONObject().put("id",e.id).put("provider",e.provider.id).put("key",encrypt(e.apiKey)).put("endpoint",e.endpoint).put("resource_id",e.resourceId).put("resource_name",e.resourceName))};val edit=prefs(c).edit().putString("entries",a.toString());if(prefs(c).getString("selected_"+removed.provider.category.id,null)==id)edit.remove("selected_"+removed.provider.category.id);check(edit.commit()){"Could not remove API."} }
- /** Validate credentials against each provider's authenticated API/resource endpoint. STT smoke test sends valid 2-second PCM audio; it does not measure recognition accuracy. */
+ /** Real provider smoke tests: STT submits audio, TTS requests audio bytes, Avatar validates its resource endpoint. */
  fun test(providerId:String,secret:String,baseEndpoint:String):String {
   val p=providers.firstOrNull{it.id==providerId}?:error("Unsupported provider.")
   require(secret.isNotBlank()){"Enter the API key."}
-  val base=baseEndpoint.trim().trimEnd('/');require(base.startsWith("https://")){"Endpoint must use HTTPS."}
-  if(providerId=="sarvam-stt") {
-   testMultipart(base+"/speech-to-text",secret,"api-subscription-key","",mapOf("model" to "saaras:v4","mode" to "transcribe","language_code" to "en-IN"),"chatwork-test.wav","audio/wav",testWav())
-   return p.label+" real STT endpoint verified"
+  val base=baseEndpoint.trim().trimEnd('/')
+  require(base.startsWith("https://")){"Endpoint must use HTTPS."}
+  when(providerId) {
+   "groq-whisper" -> {
+    val raw=testMultipart(base+"/audio/transcriptions",secret,"Authorization","Bearer ",mapOf("model" to "whisper-large-v3-turbo","response_format" to "json"),"chatwork-test.wav","audio/wav",testWav())
+    check(JSONObject(raw).has("text")){"Groq STT returned no transcript field."}
+    return "Groq STT audio endpoint verified"
+   }
+   "deepgram-stt" -> {
+    val raw=testRawAudio(base+"/v1/listen?model=nova-3&smart_format=true",secret,"Authorization","Token ",testWav())
+    check(JSONObject(raw).optJSONObject("results")!=null){"Deepgram STT returned no results object."}
+    return "Deepgram STT audio endpoint verified"
+   }
+   "elevenlabs-stt" -> {
+    val raw=testMultipart(base+"/v1/speech-to-text",secret,"xi-api-key","",mapOf("model_id" to "scribe_v2"),"chatwork-test.wav","audio/wav",testWav())
+    check(JSONObject(raw).has("text")){"ElevenLabs STT returned no transcript field."}
+    return "ElevenLabs Scribe audio endpoint verified"
+   }
+   "sarvam-stt" -> {
+    val raw=testMultipart(base+"/speech-to-text",secret,"api-subscription-key","",mapOf("model" to "saaras:v4","mode" to "transcribe","language_code" to "en-IN"),"chatwork-test.wav","audio/wav",testWav())
+    check(JSONObject(raw).has("transcript")){"Sarvam STT returned no transcript field."}
+    return "Sarvam Saaras audio endpoint verified"
+   }
+   "groq-tts" -> {
+    val body=JSONObject().put("model","canopylabs/orpheus-v1-english").put("input","ChatWork API voice test").put("voice","autumn").put("response_format","wav").toString()
+    val bytes=testAudioPost(base+"/audio/speech",secret,"Authorization","Bearer ",body)
+    check(bytes.size>44){"Groq TTS returned empty audio."}
+    return "Groq Orpheus audio generation verified"
+   }
+   "deepgram-tts" -> {
+    val body=JSONObject().put("text","ChatWork API voice test").toString()
+    val bytes=testAudioPost(base+"/v1/speak?model=aura-2-thalia-en",secret,"Authorization","Token ",body)
+    check(bytes.size>44){"Deepgram TTS returned empty audio."}
+    return "Deepgram Aura audio generation verified"
+   }
+   "elevenlabs" -> {
+    val body=JSONObject().put("text","ChatWork API voice test").put("model_id","eleven_multilingual_v2").toString()
+    val bytes=testAudioPost(base+"/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb?output_format=mp3_44100_128",secret,"xi-api-key","",body)
+    check(bytes.size>128){"ElevenLabs TTS returned empty audio."}
+    return "ElevenLabs TTS audio generation verified"
+   }
+   "sarvam" -> {
+    val body=JSONObject().put("text","ChatWork API voice test").put("target_language_code","en-IN").put("model","bulbul:v4-flash").put("speaker","shubh_enhi_ads").toString()
+    val connection=(URL(base+"/text-to-speech").openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=30000;doOutput=true;setRequestProperty("api-subscription-key",secret.trim());setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","application/json")}
+    try {
+     connection.outputStream.use{it.write(body.toByteArray())}
+     val code=connection.responseCode
+     val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+     check(code in 200..299){"Sarvam TTS failed · HTTP $code · "+raw.take(180)}
+     val audio=JSONObject(raw).optJSONArray("audios")?.optString(0).orEmpty()
+     check(audio.isNotBlank()&&Base64.decode(audio,Base64.DEFAULT).isNotEmpty()){"Sarvam returned no decodable audio."}
+    } finally {connection.disconnect()}
+    return "Sarvam Bulbul audio generation verified"
+   }
+   else -> {
+    val connection=(URL(base+p.testPath).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=12000;readTimeout=20000;setRequestProperty("Accept","application/json");setRequestProperty(p.authHeader,p.authPrefix+secret.trim())}
+    try {
+     val code=connection.responseCode
+     val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+     check(code in 200..299){p.label+" API test failed · HTTP "+code+" · "+raw.take(180)}
+     check(raw.isNotBlank()){"Provider returned an empty resource response."}
+     return p.label+" authenticated resource endpoint verified"
+    } finally {connection.disconnect()}
+   }
   }
-  if(providerId=="sarvam") {
-   val body=JSONObject().put("text","ChatWork API connection test").put("target_language_code","en-IN").put("model","bulbul:v4-flash").put("speaker","shubh_enhi_ads").toString()
-   val connection=(URL(base+"/text-to-speech").openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=25000;doOutput=true;setRequestProperty("api-subscription-key",secret.trim());setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","application/json")}
-   try { connection.outputStream.use{it.write(body.toByteArray())};val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){"Sarvam TTS test failed · HTTP "+code+" · "+raw.take(180)};check(JSONObject(raw).optJSONArray("audios")?.length()?.let{it>0}==true){"Sarvam returned no audio."} }
-   finally { connection.disconnect() }
-   return p.label+" real TTS endpoint verified"
-  }
-  val connection=(URL(base+p.testPath).openConnection() as HttpURLConnection).apply{requestMethod="GET";connectTimeout=10000;readTimeout=18000;setRequestProperty("Accept","application/json");setRequestProperty(p.authHeader,p.authPrefix+secret.trim())}
-  try { val code=connection.responseCode;val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();check(code in 200..299){p.label+" API test failed · HTTP "+code+" · "+raw.take(180)};return when(p.category) {
-   Category.AVATAR -> p.label+" credential/resource endpoint verified · live video session not tested"
-   Category.TTS -> p.label+" credential endpoint verified · speech generation not tested"
-   Category.STT -> p.label+" credential endpoint verified · transcription not tested"
-  } } finally { connection.disconnect() }
  }
- private fun testMultipart(url:String,key:String,header:String,prefix:String,fields:Map<String,String>,name:String,mime:String,audio:ByteArray) {
+ private fun testRawAudio(url:String,key:String,header:String,prefix:String,audio:ByteArray):String {
+  val connection=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=30000;doOutput=true;setRequestProperty(header,prefix+key.trim());setRequestProperty("Content-Type","audio/wav");setRequestProperty("Accept","application/json")}
+  try {
+   connection.outputStream.use{it.write(audio)}
+   val code=connection.responseCode
+   val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+   check(code in 200..299){"Deepgram STT failed · HTTP $code · "+raw.take(180)}
+   return raw
+  } finally {connection.disconnect()}
+ }
+ private fun testAudioPost(url:String,key:String,header:String,prefix:String,body:String):ByteArray {
+  val connection=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=35000;doOutput=true;setRequestProperty(header,prefix+key.trim());setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","audio/*")}
+  try {
+   connection.outputStream.use{it.write(body.toByteArray())}
+   val code=connection.responseCode
+   val bytes=if(code in 200..299)connection.inputStream.use{it.readBytes()} else connection.errorStream?.bufferedReader()?.use{it.readText()}?.toByteArray().orEmpty()
+   check(code in 200..299){"TTS audio generation failed · HTTP $code · "+bytes.toString(Charsets.UTF_8).take(180)}
+   val type=connection.contentType.orEmpty()
+   check(type.startsWith("audio/")||bytes.take(4).toByteArray().toString(Charsets.US_ASCII)=="RIFF"||bytes.size>128){"Provider response was not audio data."}
+   return bytes
+  } finally {connection.disconnect()}
+ }
+ private fun testMultipart(url:String,key:String,header:String,prefix:String,fields:Map<String,String>,name:String,mime:String,audio:ByteArray):String {
   val boundary="ChatWorkTest"+System.nanoTime()
   val connection=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=12000;readTimeout=25000;doOutput=true;setRequestProperty(header,prefix+key.trim());setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);setRequestProperty("Accept","application/json")}
   try {
@@ -87,7 +156,8 @@ object JarvisMediaApiStore {
    }
    val code=connection.responseCode
    val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
-   check(code in 200..299){"Sarvam STT test failed · HTTP "+code+" · "+raw.take(180)}
+   check(code in 200..299){"Speech transcription test failed · HTTP "+code+" · "+raw.take(180)}
+   return raw
   } finally {connection.disconnect()}
  }
  private fun testWav():ByteArray {
