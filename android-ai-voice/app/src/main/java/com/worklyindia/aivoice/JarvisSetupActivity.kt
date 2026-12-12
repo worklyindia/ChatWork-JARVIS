@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var voiceGender:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -104,7 +104,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("Voice To Text"))
   c.addView(button("Select STT API"){chooseMediaApi(JarvisMediaApiStore.Category.STT)},match())
   sttModel=Spinner(this);c.addView(sttModel,match())
-  sttSummary=TextView(this).apply{setTextColor(ink);textSize=14f;padding(12);setBackgroundColor(surface)}
+  sttSummary=TextView(this).apply{setTextColor(ink);textSize=14f;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
   c.addView(sttSummary,match())
   c.addView(button("Select Recognition Languages"){chooseLanguages(true)},match())
 
@@ -139,7 +139,6 @@ class JarvisSetupActivity:Activity(){
    c.addView(button("Download Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match())
   }
 
-  voiceGender=spinner(listOf("Female voice + Female portrait" to "female"),"female")
   status=TextView(this).apply{visibility=View.GONE;textSize=13f;setTextColor(muted)}
   active=button(if(cfg.active||WakeWordAssistantService.isRunning)"Deactivate JARVIS" else "JARVIS Active"){
    if(isActive())deactivateConfirm() else activate()
@@ -225,7 +224,6 @@ class JarvisSetupActivity:Activity(){
   }
   primaryLanguage.onItemSelectedListener=listener
   typingLanguage.onItemSelectedListener=listener
-  voiceGender.onItemSelectedListener=listener
  }
  private fun addToggle(parent:LinearLayout,title:String,description:String,initial:Boolean,onChange:(Boolean,android.widget.Switch)->Unit){
   val dark=ChatWorkTheme.isDark(this)
