@@ -56,6 +56,7 @@ Only resources the user checks and saves appear in the saved-resource list. Refr
 ## Verification checklist
 
 - [ ] Automatic list request succeeds with a real provider account.
+- [ ] Sarvam REST STT rejects clips longer than the documented 30-second limit before upload.
 - [ ] Multi-select persists only checked items.
 - [ ] Refresh merges new automatic items without deleting manual items.
 - [ ] Manual add/edit/remove persists across app restarts.
@@ -142,6 +143,14 @@ Realtime streaming currently has a provider-specific implementation for Sarvam S
 The other three providers use bounded utterance upload in this client; they are not
 continuous streaming WebSocket adapters here.
 
+**Sarvam REST duration limit correction (2026-12-12):** the Saaras REST API documents
+a maximum of 30 seconds per request. The client previously allowed up to 90 seconds
+for live utterances, which could send unsupported requests. The client now caps
+Sarvam live REST utterances at 30 seconds and checks the selected file's media
+duration before upload when Android can read that metadata. Longer clips must use
+Sarvam's documented batch workflow or be trimmed. Other STT providers retain the
+90-second live utterance cap in this client.
+
 ### Avatar providers
 
 | Provider | Credential/resource endpoint | Resource discovery | Live-session state in this repository |
@@ -194,3 +203,25 @@ secrets must not be embedded in a distributable app or sent to a browser/WebView
 - Tavus conversations: https://docs.tavus.io/api-reference/conversations/create-conversation
 - HeyGen LiveAvatar: https://docs.liveavatar.com/
 - Simli: https://docs.simli.com/api-reference/faces
+
+
+### Latest source review notes
+
+- The current Android Checks workflow for commit `1827c9356b96744a65f936cc71e40029d00b8cdc`
+  completed successfully, including its Android test/build job. The subsequent
+  Sarvam duration-limit correction is a new commit and must be rebuilt before it
+  can be considered verified.
+- Provider credential tests for Groq, Deepgram, and ElevenLabs primarily validate
+  account/model-list access. They do not synthesize a real TTS sample or transcribe
+  a real STT sample. Sarvam TTS/STT connection tests submit sample payloads, but
+  account-specific voice/model access and physical microphone playback still need
+  validation.
+- Live Avatar is still incomplete. The official LiveAvatar flow requires creating a
+  session token, starting a session, joining the returned LiveKit room, and ending
+  the session; the current app's avatar implementation only discovers/saves IDs.
+  Tavus likewise requires conversation creation, joining its returned URL, and
+  ending the conversation. Simli requires its own session/ICE/WebRTC lifecycle.
+- Keep long-lived provider secrets out of a distributable Android client wherever
+  possible. A production Avatar integration should exchange credentials through a
+  trusted backend for short-lived client/session credentials rather than exposing
+  provider master keys to the app.
