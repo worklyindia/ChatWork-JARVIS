@@ -141,7 +141,7 @@ class JarvisSetupActivity:Activity(){
 
   voiceGender=spinner(listOf("Female voice + Female portrait" to "female"),"female")
   status=TextView(this).apply{visibility=View.GONE;textSize=13f;setTextColor(muted)}
-  active=button(if(cfg.active||WakeWordAssistantService.isRunning)"JARVIS Active · Deactivate" else "JARVIS Active"){
+  active=button(if(cfg.active||WakeWordAssistantService.isRunning)"Deactivate JARVIS" else "JARVIS Active"){
    if(isActive())deactivateConfirm() else activate()
   }
   root.addView(active,LinearLayout.LayoutParams(-1,dp(54)).apply{
