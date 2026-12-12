@@ -15,7 +15,24 @@ import java.net.URLEncoder
 internal object JarvisCloudSpeechClient {
     private const val TIMEOUT = 45000
 
-    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File {
+    private inline fun <T> withApiLog(context: Context, entry: JarvisMediaApiStore.Entry, block: () -> T): T {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return try {
+            val result = block()
+            val size = when (result) { is File -> result.length(); is String -> result.toByteArray(Charsets.UTF_8).size.toLong(); else -> 0L }
+            JarvisApiLogStore.record(context, entry, 200, android.os.SystemClock.elapsedRealtime() - started, responseSizeBytes = size)
+            result
+        } catch (error: Throwable) {
+            val status = Regex("HTTP\\s+(\\d{3})").find(error.message.orEmpty())?.groupValues?.getOrNull(1)?.toIntOrNull() ?: -1
+            JarvisApiLogStore.record(context, entry, status, android.os.SystemClock.elapsedRealtime() - started, errorMessage = error.message)
+            throw error
+        }
+    }
+
+    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File =
+        withApiLog(context, entry) { synthesizeInternal(context, entry, text, language, output) }
+
+    private fun synthesizeInternal(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File {
         require(text.isNotBlank()) { "Enter text to generate speech." }
         val base = entry.endpoint.trimEnd('/')
         val bytes: ByteArray
@@ -65,7 +82,10 @@ internal object JarvisCloudSpeechClient {
         return target
     }
 
-    fun transcribe(context: Context, entry: JarvisMediaApiStore.Entry, uri: Uri, language: String): String {
+    fun transcribe(context: Context, entry: JarvisMediaApiStore.Entry, uri: Uri, language: String): String =
+        withApiLog(context, entry) { transcribeInternal(context, entry, uri, language) }
+
+    private fun transcribeInternal(context: Context, entry: JarvisMediaApiStore.Entry, uri: Uri, language: String): String {
         val resolver = context.contentResolver
         val mime = resolver.getType(uri) ?: "audio/m4a"
         val fileName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -102,7 +122,19 @@ internal object JarvisCloudSpeechClient {
 
     /** Uploads a live 16 kHz mono microphone utterance as a standards-compliant WAV file. */
     fun transcribePcm16(
+        context: Context,
         entry: JarvisMediaApiStore.Entry,
+        samples: FloatArray,
+        language: String,
+        sampleRate: Int = 16000
+    ): String = withApiLog(context, entry) { transcribePcm16Internal(entry, samples, language, sampleRate) }
+
+    private fun transcribePcm16Internal(
+        entry: JarvisMediaApiStore.Entry,
+        samples: FloatArray,
+        language: String,
+        sampleRate: Int
+    ): String {
         samples: FloatArray,
         language: String,
         sampleRate: Int = 16000
