@@ -56,7 +56,8 @@ class JarvisMediaApiManagerActivity:Activity() {
    card.addView(TextView(this).apply{text=entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "");textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
    card.addView(TextView(this).apply{text="API key: ••••••••••••\\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
    val resources=JarvisMediaResourceCatalog.selected(this,entry.provider.id,category)
-   card.addView(TextView(this).apply{text=if(resources.isEmpty())"No voice/model/avatar IDs saved yet" else "Available resources";textSize=13f;setTextColor(muted);setPadding(0,dp(4),0,dp(6))})
+   card.addView(TextView(this).apply{text=JarvisMediaResourceCatalog.modeLabel(entry.provider.id);textSize=11f;setTextColor(muted);setPadding(0,dp(4),0,dp(2))})
+   card.addView(TextView(this).apply{text=if(resources.isEmpty())"No voice/model/avatar IDs saved yet" else "Available resources";textSize=13f;setTextColor(muted);setPadding(0,dp(2),0,dp(6))})
    card.addView(TextView(this).apply{
     text="＋ Manual Add · Multiple IDs";textSize=12f;gravity=Gravity.END
     setTextColor(0xFF2589FF.toInt());setPadding(0,dp(2),0,dp(6));isClickable=true
