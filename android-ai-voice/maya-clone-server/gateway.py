@@ -186,12 +186,31 @@ async def speech(payload: dict, _: None = Depends(require_key)):
     if not payload.get("voice") or payload.get("voice") == "plain":
         raise HTTPException(status_code=400, detail="Select your saved personal voice ID.")
 
-    async def stream() -> AsyncIterator[bytes]:
-        async with client.stream("POST", f"{ENGINE_URL}/v1/audio/speech", json=payload) as response:
-            if response.status_code >= 400:
-                body = await response.aread()
-                raise RuntimeError(body.decode("utf-8", errors="replace"))
-            async for chunk in response.aiter_bytes():
-                yield chunk
+    try:
+        upstream = await client.send(
+            client.build_request("POST", f"{ENGINE_URL}/v1/audio/speech", json=payload),
+            stream=True,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Voice inference server is unavailable.")
+    if upstream.status_code >= 400:
+        body = await upstream.aread()
+        await upstream.aclose()
+        try:
+            detail = json.loads(body.decode("utf-8"))
+        except Exception:
+            detail = {"detail": "Voice synthesis failed."}
+        return JSONResponse(status_code=upstream.status_code, content=detail)
 
-    return StreamingResponse(stream(), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    async def stream() -> AsyncIterator[bytes]:
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        finally:
+            await upstream.aclose()
+
+    headers = {"Cache-Control": "no-store"}
+    for name in ("X-Sample-Rate", "X-Channels", "X-Encoding", "X-Maya3-Language", "X-Maya3-Voice", "X-Request-Id"):
+        if name in upstream.headers:
+            headers[name] = upstream.headers[name]
+    return StreamingResponse(stream(), media_type=upstream.headers.get("content-type", "audio/wav"), headers=headers)
