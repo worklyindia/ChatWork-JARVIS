@@ -144,7 +144,12 @@ internal object JarvisMediaResourceCatalog {
     }
 
     fun remove(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String) {
-        saveSelected(c,providerId,category,selected(c,providerId,category).filterNot{it.id==id})
+        val remaining=selected(c,providerId,category).filterNot{it.id==id}
+        saveSelected(c,providerId,category,remaining)
+        // Never leave a deleted resource as the provider's default selection.
+        if(default(c,providerId,category)?.id==id) {
+            selectDefault(c,providerId,category,remaining.firstOrNull()?.id)
+        }
     }
 
     fun selectDefault(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String?) {
