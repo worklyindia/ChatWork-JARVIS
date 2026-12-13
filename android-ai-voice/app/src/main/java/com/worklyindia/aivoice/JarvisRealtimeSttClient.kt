@@ -55,8 +55,10 @@ internal object JarvisRealtimeSttClient {
         val socketBase = entry.endpoint.trimEnd('/')
             .replaceFirst("https://", "wss://")
             .replaceFirst("http://", "ws://")
-        val url = socketBase + "/speech-to-text-realtime/ws?model=saaras%3Av4&language_code=" +
-            URLEncoder.encode(lang, "UTF-8") + "&stream_type=fast&mode=transcribe&endpointing=vad&encoding=linear16&sample_rate=16000&threshold=0.3&silence_duration_ms=700&prefix_padding_ms=300&min_speech_duration_ms=250"
+        val modelId = entry.resourceId.takeIf { it.isNotBlank() } ?: "saaras:v4"
+        val url = socketBase + "/speech-to-text-realtime/ws?model=" +
+            URLEncoder.encode(modelId, "UTF-8") + "&language_code=" + URLEncoder.encode(lang, "UTF-8") +
+            "&stream_type=fast&mode=transcribe&endpointing=vad&encoding=linear16&sample_rate=16000&threshold=0.3&silence_duration_ms=700&prefix_padding_ms=300&min_speech_duration_ms=250"
         val minBuffer = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "16 kHz microphone capture is not supported on this phone." }
         val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, FRAME_SAMPLES * 4))
