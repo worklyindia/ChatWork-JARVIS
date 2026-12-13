@@ -747,7 +747,11 @@ class WakeWordAssistantService : Service() {
             }
             return
         }
-        when (model) {
+        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+            "Local speech synthesis is paused by the shared RAM/thermal budget. Close other local models and retry."
+        }
+        try {
+            when (model) {
             "indic" -> {
                 var playedAny = false
                 var tts: IndicTinyTtsEngine? = null
@@ -777,9 +781,7 @@ class WakeWordAssistantService : Service() {
                         }
                     } finally { runCatching { tts?.close() } }
                     return
-                }
-                check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
-                val pack = SpeechModelCatalog.supertonic3()
+                }                val pack = SpeechModelCatalog.supertonic3()
                 val voice = if (JarvisSettingsStore.read(this).voiceGender == "male") "M1" else "F1"
                 val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
                 var tts: SupertonicTtsEngine? = null
@@ -789,9 +791,7 @@ class WakeWordAssistantService : Service() {
                         active.synthesizeToWav(chunk, language, voice, output)
                     }
                 } finally {
-                    runCatching { tts?.close() }
-                    JarvisRuntimeArbiter.releaseSpeech()
-                }
+                    runCatching { tts?.close() }                }
             }
             else -> {
                 val pack = SpeechModelCatalog.itantraVits(language)
@@ -803,6 +803,9 @@ class WakeWordAssistantService : Service() {
                     }
                 } finally { runCatching { tts?.close() } }
             }
+        }
+        } finally {
+            JarvisRuntimeArbiter.releaseSpeech()
         }
     }
 
