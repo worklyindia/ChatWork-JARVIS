@@ -349,7 +349,7 @@ class JarvisApiManagerActivity:Activity(){
   Thread{runCatching{JarvisMediaResourceCatalog.fetch(entry)}.onSuccess{resources->runOnUiThread{
    if(isFinishing)return@runOnUiThread
    val saved=JarvisMediaResourceCatalog.selected(this,providerId,category).associateBy{it.id}
-   val checked=resources.associate{it.id to saved.containsKey(it.id)}
+   val checked=resources.associate{it.id to saved.containsKey(it.id)}.toMutableMap()
    val search=EditText(this).apply{hint="Search name or ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setPadding(dp(14),dp(10),dp(14),dp(10))}
    val count=TextView(this).apply{setTextColor(muted);textSize=12f}
    val rows=LinearLayout(this).apply{orientation=1}
