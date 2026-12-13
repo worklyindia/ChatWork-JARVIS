@@ -752,58 +752,57 @@ class WakeWordAssistantService : Service() {
         }
         try {
             when (model) {
-            "indic" -> {
-                var playedAny = false
-                var tts: IndicTinyTtsEngine? = null
-                try {
-                    streamTtsChunks(chunks, mood, onChunkPlayed = { playedAny = true }) { chunk, output ->
-                        val active = tts ?: IndicTinyTtsEngine.create(this, language).also { tts = it }
-                        active.synthesizeToWav(chunk, output, "female")
+                "indic" -> {
+                    var playedAny = false
+                    var tts: IndicTinyTtsEngine? = null
+                    try {
+                        streamTtsChunks(chunks, mood, onChunkPlayed = { playedAny = true }) { chunk, output ->
+                            val active = tts ?: IndicTinyTtsEngine.create(this, language).also { tts = it }
+                            active.synthesizeToWav(chunk, output, "female")
+                        }
+                    } catch (error: Throwable) {
+                        if (error is InterruptedException || JarvisInterruptionSignal.isRequested() || playedAny) throw error
+                        chunks.forEach { chunk ->
+                            runCatching { MobileSpeechBridge.speak(this, chunk, language) }
+                                .recoverCatching { MobileSpeechBridge.speak(this, chunk, "en-IN") }
+                                .getOrThrow()
+                        }
+                    } finally { runCatching { tts?.close() } }
+                }
+                "supertonic" -> {
+                    if (language == "gu") {
+                        val pack = SpeechModelCatalog.itantraVits("gu")
+                        var tts: SherpaVitsTtsEngine? = null
+                        try {
+                            streamTtsChunks(chunks, mood) { chunk, output ->
+                                val active = tts ?: SherpaVitsTtsEngine.create(this, pack).also { tts = it }
+                                active.synthesizeToWav(chunk, output)
+                            }
+                        } finally { runCatching { tts?.close() } }
+                        return
                     }
-                } catch (error: Throwable) {
-                    if (error is InterruptedException || JarvisInterruptionSignal.isRequested() || playedAny) throw error
-                    // Fall back only if the local model failed before any audio was played.
-                    chunks.forEach { chunk ->
-                        runCatching { MobileSpeechBridge.speak(this, chunk, language) }
-                            .recoverCatching { MobileSpeechBridge.speak(this, chunk, "en-IN") }
-                            .getOrThrow()
-                    }
-                } finally { runCatching { tts?.close() } }
-            }
-            "supertonic" -> {
-                if (language == "gu") {
-                    val pack = SpeechModelCatalog.itantraVits("gu")
-                    var tts: SherpaVitsTtsEngine? = null
+                    val pack = SpeechModelCatalog.supertonic3()
+                    val voice = if (JarvisSettingsStore.read(this).voiceGender == "male") "M1" else "F1"
+                    val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
+                    var tts: SupertonicTtsEngine? = null
                     try {
                         streamTtsChunks(chunks, mood) { chunk, output ->
+                            val active = tts ?: SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).also { tts = it }
+                            active.synthesizeToWav(chunk, language, voice, output)
+                        }
+                    } finally { runCatching { tts?.close() } }
+                }
+                else -> {
+                    val pack = SpeechModelCatalog.itantraVits(language)
+                    var tts: SherpaVitsTtsEngine? = null
+                    try {
+                        streamTtsChunks(chunks, JarvisMoodContinuity.current(this).mood) { chunk, output ->
                             val active = tts ?: SherpaVitsTtsEngine.create(this, pack).also { tts = it }
                             active.synthesizeToWav(chunk, output)
                         }
                     } finally { runCatching { tts?.close() } }
-                    return
-                }                val pack = SpeechModelCatalog.supertonic3()
-                val voice = if (JarvisSettingsStore.read(this).voiceGender == "male") "M1" else "F1"
-                val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
-                var tts: SupertonicTtsEngine? = null
-                try {
-                    streamTtsChunks(chunks, mood) { chunk, output ->
-                        val active = tts ?: SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).also { tts = it }
-                        active.synthesizeToWav(chunk, language, voice, output)
-                    }
-                } finally {
-                    runCatching { tts?.close() }                }
+                }
             }
-            else -> {
-                val pack = SpeechModelCatalog.itantraVits(language)
-                var tts: SherpaVitsTtsEngine? = null
-                try {
-                    streamTtsChunks(chunks, JarvisMoodContinuity.current(this).mood) { chunk, output ->
-                        val active = tts ?: SherpaVitsTtsEngine.create(this, pack).also { tts = it }
-                        active.synthesizeToWav(chunk, output)
-                    }
-                } finally { runCatching { tts?.close() } }
-            }
-        }
         } finally {
             JarvisRuntimeArbiter.releaseSpeech()
         }
