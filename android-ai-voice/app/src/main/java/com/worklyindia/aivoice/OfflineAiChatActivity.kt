@@ -150,7 +150,6 @@ class OfflineAiChatActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = bg
         buildUi()
-        installStatusBarScrim()
         if (BuildConfig.FLAVOR == "direct") chatWorkAppUpdater = ChatWorkAppUpdater(this)
         ensureChatWorkChargingMonitor()
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -484,58 +483,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
 
 
-        }
-    }
-
-    /**
-     * Draw a real Android View scrim over the app content, behind the OS status icons.
-     * This avoids relying on Compose's inset measurement for the status-bar region,
-     * which did not produce a visible result on some Android 16/OEM builds.
-     */
-    private fun installStatusBarScrim() {
-        val content = findViewById<ViewGroup>(android.R.id.content) ?: return
-        val scrim = View(this).apply {
-            isClickable = false
-            isFocusable = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            elevation = dp(24).toFloat()
-        }
-        val baseColor = bg
-        fun shade(alpha: Int): Int = android.graphics.Color.argb(
-            alpha,
-            android.graphics.Color.red(baseColor),
-            android.graphics.Color.green(baseColor),
-            android.graphics.Color.blue(baseColor)
-        )
-        scrim.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(shade(0x66), shade(0x29), android.graphics.Color.TRANSPARENT)
-        )
-        val layoutParams = android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(32),
-            Gravity.TOP
-        )
-        content.addView(scrim, layoutParams)
-
-        fun applyStatusBarHeight(height: Int) {
-            layoutParams.height = height.coerceAtLeast(dp(20)) + dp(6)
-            scrim.layoutParams = layoutParams
-        }
-
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets ->
-            applyStatusBarHeight(
-                insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
-            )
-            insets
-        }
-        androidx.core.view.ViewCompat.requestApplyInsets(content)
-        content.post {
-            androidx.core.view.ViewCompat.getRootWindowInsets(content)?.let { insets ->
-                applyStatusBarHeight(
-                    insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
-                )
-            }
         }
     }
 
