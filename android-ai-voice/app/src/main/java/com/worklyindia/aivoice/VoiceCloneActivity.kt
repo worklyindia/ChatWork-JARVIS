@@ -24,6 +24,7 @@ class VoiceCloneActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var list: LinearLayout
     private lateinit var status: TextView
+    private lateinit var ttsText: EditText
     private var sample: File? = null
     private var player: MediaPlayer? = null
     private val api get() = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
@@ -41,6 +42,9 @@ class VoiceCloneActivity : Activity() {
         root.addView(Button(this).apply { text="Choose Voice Sample"; setOnClickListener { pickSample() } })
         root.addView(Button(this).apply { text="Create Voice Clone"; setOnClickListener { createClone() } })
         root.addView(Button(this).apply { text="Refresh Cloned Voices"; setOnClickListener { refresh() } })
+        ttsText=EditText(this).apply { hint="Enter text to speak with selected clone"; minLines=2; setPadding(dp(10),dp(8),dp(10),dp(8)) }
+        root.addView(ttsText,LinearLayout.LayoutParams(-1,-2))
+        root.addView(Button(this).apply { text="Generate & Play Cloned Voice"; setOnClickListener { generateAndPlay() } })
         root.addView(Button(this).apply { text="Use Selected Clone in JARVIS"; setOnClickListener {
             val id=prefs.getString("selected_id",null)
             if(id.isNullOrBlank()) toast("Select a cloned voice first.") else { prefs.edit().putBoolean("jarvis_enabled",true).apply(); toast("Clone selected for JARVIS. Voice playback integration is still being completed.") }
@@ -104,6 +108,44 @@ class VoiceCloneActivity : Activity() {
                 } finally {conn.disconnect()}
             }}
             .show()
+    }
+
+    private fun generateAndPlay() {
+        val entry=api
+        val id=prefs.getString("selected_id",null)
+        val text=ttsText.text.toString().trim()
+        if(entry==null){toast("Select and test ElevenLabs TTS in API Manager first.");return}
+        if(id.isNullOrBlank()){toast("Create or select a cloned voice first.");return}
+        if(text.isBlank()){toast("Enter text to speak.");return}
+        runRequest("Generating cloned speech…") {
+            val body=JSONObject().put("text",text).put("model_id","eleven_multilingual_v2")
+                .put("voice_settings",JSONObject().put("stability",0.5).put("similarity_boost",0.75)).toString()
+            val conn=(URL(entry.endpoint.trimEnd('/')+"/v1/text-to-speech/"+id+"?output_format=mp3_44100_128").openConnection() as HttpURLConnection).apply {
+                requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
+                setRequestProperty("xi-api-key",entry.apiKey);setRequestProperty("Content-Type","application/json");setRequestProperty("Accept","audio/mpeg")
+            }
+            try {
+                conn.outputStream.use{it.write(body.toByteArray())}
+                val code=conn.responseCode
+                val bytes=if(code in 200..299)conn.inputStream.use{it.readBytes()} else conn.errorStream?.bufferedReader()?.use{it.readText()}?.toByteArray() ?: ByteArray(0)
+                check(code in 200..299){"Clone speech failed · HTTP $code · "+bytes.toString(Charsets.UTF_8).take(220)}
+                check(bytes.size>128){"Provider returned empty audio."}
+                val output=File(cacheDir,"voice_clone_preview.mp3")
+                output.writeBytes(bytes)
+                runOnUiThread {
+                    runCatching {
+                        player?.release()
+                        player=MediaPlayer().apply {
+                            setDataSource(output.absolutePath)
+                            setOnPreparedListener{it.start()}
+                            setOnCompletionListener{it.release();if(player===it)player=null}
+                            prepareAsync()
+                        }
+                    }.onFailure{toast(it.message ?: "Playback failed.")}
+                }
+                "Cloned voice audio generated."
+            } finally {conn.disconnect()}
+        }
     }
 
     private fun refresh() {
