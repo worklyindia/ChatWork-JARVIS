@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.media.MediaPlayer
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
@@ -343,16 +344,54 @@ class JarvisApiManagerActivity:Activity(){
   Toast.makeText(this,"Fetching available resources…",Toast.LENGTH_SHORT).show()
   Thread{runCatching{JarvisMediaResourceCatalog.fetch(entry)}.onSuccess{resources->runOnUiThread{
    if(isFinishing)return@runOnUiThread
-   val already=JarvisMediaResourceCatalog.selected(this,providerId,category).map{it.id}.toSet()
-   val checked=BooleanArray(resources.size){resources[it].id in already}
-   AlertDialog.Builder(this).setTitle("Select resources to save")
-    .setMultiChoiceItems(resources.map{"${it.name} · ${it.id}"}.toTypedArray(),checked){_,which,isChecked->checked[which]=isChecked}
-    .setPositiveButton("Save selected"){_,_->
-     val chosen=resources.filterIndexed{i,_->checked[i]}
-     JarvisMediaResourceCatalog.mergeFetched(this,providerId,category,chosen)
-     if(chosen.isNotEmpty()&&JarvisMediaResourceCatalog.default(this,providerId,category)==null)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,chosen.first().id)
-     Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
-    }.setNegativeButton("Cancel",null).show()
+   val saved=JarvisMediaResourceCatalog.selected(this,providerId,category).associateBy{it.id}
+   val checked=resources.associate{it.id to saved.containsKey(it.id)}
+   val search=EditText(this).apply{hint="Search name or ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setPadding(dp(14),dp(10),dp(14),dp(10))}
+   val count=TextView(this).apply{setTextColor(muted);textSize=12f}
+   val rows=LinearLayout(this).apply{orientation=1}
+   val scroll=ScrollView(this).apply{isFillViewport=true;addView(rows)}
+   var player:MediaPlayer?=null
+   fun renderRows(query:String=""){
+    rows.removeAllViews()
+    val filtered=resources.filter{query.isBlank()||it.name.contains(query,true)||it.id.contains(query,true)||it.detail.contains(query,true)}
+    count.text="${filtered.size} resources · ${checked.values.count{it}} selected"
+    filtered.forEach{resource->
+     val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),dp(8),dp(4),dp(8))}
+     val check=android.widget.CheckBox(this).apply{text=resource.name+"\n"+resource.id+(resource.detail.takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty());textSize=13f;setTextColor(ink);isChecked=checked[resource.id]==true;setOnCheckedChangeListener{_,value->checked[resource.id]=value;count.text="${filtered.size} resources · ${checked.values.count{it}} selected"}}
+     row.addView(check,LinearLayout.LayoutParams(0,-2,1f))
+     if(resource.previewUrl.startsWith("https://")){
+      val preview=TextView(this).apply{text="▶ Preview";textSize=12f;setTextColor(0xFF2589FF.toInt());setPadding(dp(8),dp(8),dp(8),dp(8));isClickable=true}
+      preview.setOnClickListener{
+       runCatching{
+        player?.release()
+        player=MediaPlayer().apply{setDataSource(resource.previewUrl);setOnPreparedListener{it.start()};setOnErrorListener{mp,_,_->mp.release();if(player===mp)player=null;Toast.makeText(this@JarvisApiManagerActivity,"Preview audio unavailable.",Toast.LENGTH_SHORT).show();true};prepareAsync()}
+       }.onFailure{Toast.makeText(this,"Could not play preview: ${it.message}",Toast.LENGTH_LONG).show()}
+      }
+      row.addView(preview)
+     }
+     rows.addView(row)
+     rows.addView(View(this).apply{setBackgroundColor(if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF30343B.toInt() else 0xFFE1E4E8.toInt())},LinearLayout.LayoutParams(-1,dp(1)))
+    }
+    if(filtered.isEmpty())rows.addView(TextView(this).apply{text="No matching resources";setTextColor(muted);setPadding(dp(16),dp(20),dp(16),dp(20))})
+   }
+   val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(8));addView(search);addView(count);addView(scroll,LinearLayout.LayoutParams(-1,0,1f))}
+   search.addTextChangedListener(object:android.text.TextWatcher{
+    override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+    override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){renderRows(s?.toString().orEmpty())}
+    override fun afterTextChanged(s:android.text.Editable?){}
+   })
+   renderRows()
+   val dialog=AlertDialog.Builder(this).setTitle("Select resources to save").setView(content)
+    .setPositiveButton("Save selected",null).setNegativeButton("Cancel",null).create()
+   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+    val chosen=resources.filter{checked[it.id]==true}
+    JarvisMediaResourceCatalog.mergeFetched(this,providerId,category,chosen)
+    if(chosen.isNotEmpty()&&JarvisMediaResourceCatalog.default(this,providerId,category)==null)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,chosen.first().id)
+    player?.release();player=null;dialog.dismiss()
+    Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
+   }}
+   dialog.setOnDismissListener{player?.release();player=null}
+   dialog.show();dialog.window?.setLayout(-1,-1)
   }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch failed").setMessage((e.message?: "Could not fetch resources.")+"\n\nFor ElevenLabs TTS, enable the voices_read permission for this API key. Other providers may require their resource-list/read permission. Check the key and network, then retry or add IDs manually.").setPositiveButton("Retry"){_,_->fetchAndChooseResources(category,providerId)}.setNeutralButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showEditResourceDialog(category:JarvisMediaApiStore.Category,providerId:String,item:JarvisMediaResourceCatalog.Resource){
