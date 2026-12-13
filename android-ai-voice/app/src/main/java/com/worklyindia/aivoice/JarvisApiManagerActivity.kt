@@ -71,7 +71,7 @@ class JarvisApiManagerActivity:Activity(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
   val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),0,dp(16),0);minimumHeight=dp(56)}
   header.addView(TextView(this).apply{text="‹";textSize=30f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Back";setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(40),dp(44)))
-  header.addView(TextView(this).apply{text="API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(44),1f))
+  header.addView(TextView(this).apply{text="API Manager";textSize=20f;gravity=Gravity.CENTER_VERTICAL;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(44),1f))
   header.addView(TextView(this).apply{
    text="＋";textSize=22f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Add API"
    background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(12).toFloat()}
@@ -92,7 +92,7 @@ class JarvisApiManagerActivity:Activity(){
    val glyph=when(item){"AI"->"✦";"STT"->"≋";"TTS"->"♫";else->"☺"}
    tile.addView(TextView(this).apply{text=glyph;textSize=19f;typeface=android.graphics.Typeface.DEFAULT;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);background=GradientDrawable().apply{setColor(if(active)0xFF526174.toInt() else surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(32),dp(32)))
    tile.addView(TextView(this).apply{text=item;textSize=11f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);setPadding(0,dp(4),0,0)})
-   tabs.addView(tile,LinearLayout.LayoutParams(0,dp(70),1f).apply{marginEnd=dp(5)})
+   tabs.addView(tile,LinearLayout.LayoutParams(0,dp(70),1f).apply{marginStart=dp(5);marginEnd=dp(5)})
   }
   content.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
@@ -129,6 +129,12 @@ class JarvisApiManagerActivity:Activity(){
      text=(if(selected?.id==entry.id)"Selected API" else "Tap card to select")+
        "\\nAPI key: ••••••••••••\\n"+entry.endpoint
      textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))
+    })
+    card.addView(TextView(this).apply{
+     text="＋ Manual Add · Multiple IDs"
+     textSize=12f;setTextColor(0xFF2589FF.toInt());gravity=Gravity.END
+     setPadding(0,dp(2),0,dp(8));isClickable=true
+     setOnClickListener{showManualResourceDialog(entry)}
     })
     card.isClickable=true
     card.isFocusable=true
