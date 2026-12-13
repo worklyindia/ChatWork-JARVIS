@@ -179,7 +179,16 @@ class VoiceCloneActivity : Activity() {
         val uri = data?.data ?: return
         worker.execute {
             try {
-                val file = File(cacheDir, "voice_clone_upload_${System.currentTimeMillis()}.audio")
+                val mime = contentResolver.getType(uri)?.lowercase().orEmpty()
+                val extension = when (mime) {
+                    "audio/mpeg", "audio/mp3" -> "mp3"
+                    "audio/wav", "audio/x-wav" -> "wav"
+                    "audio/mp4", "audio/x-m4a" -> "m4a"
+                    "audio/aac" -> "aac"
+                    "audio/ogg" -> "ogg"
+                    else -> "audio"
+                }
+                val file = File(cacheDir, "voice_clone_upload_${System.currentTimeMillis()}.$extension")
                 contentResolver.openInputStream(uri)?.use { input ->
                     file.outputStream().use { output -> input.copyTo(output) }
                 } ?: error("Could not read selected audio.")
@@ -234,8 +243,17 @@ class VoiceCloneActivity : Activity() {
                             field("name", voiceName)
                             field("description", "Voice clone created in ChatWork")
                             out.write("--$boundary\r\n".toByteArray())
-                            out.write("Content-Disposition: form-data; name=\"files\"; filename=\"voice-sample.m4a\"\r\n".toByteArray())
-                            out.write("Content-Type: audio/mp4\r\n\r\n".toByteArray())
+                            val extension = file.extension.lowercase()
+                            val sampleMime = when (extension) {
+                                "mp3" -> "audio/mpeg"
+                                "wav" -> "audio/wav"
+                                "m4a" -> "audio/mp4"
+                                "aac" -> "audio/aac"
+                                "ogg" -> "audio/ogg"
+                                else -> "application/octet-stream"
+                            }
+                            out.write("Content-Disposition: form-data; name=\"files\"; filename=\"${file.name}\"\r\n".toByteArray())
+                            out.write("Content-Type: $sampleMime\r\n\r\n".toByteArray())
                             file.inputStream().use { it.copyTo(out) }
                             out.write("\r\n--$boundary--\r\n".toByteArray())
                         }
