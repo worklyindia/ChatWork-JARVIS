@@ -79,7 +79,7 @@ internal fun ChatWorkHomeScreen(
                     HorizontalDivider(color = line)
                     ChatWorkDrawerRow("New chat", ChatWorkIcons.Chat, dark) { scope.launch { drawer.close() }; onOpenChat() }
                     ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawer.close() }; onOpenSetup() }
-                    ChatWorkDrawerRow("AI API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawer.close() }; onOpenApi() }
+                    ChatWorkDrawerRow("API Manager", ChatWorkIcons.Api, dark) { scope.launch { drawer.close() }; onOpenApi() }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp), color = line)
                     Text("PHONE & ASSISTANT", Modifier.padding(start = 22.dp, bottom = 6.dp), color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                     ChatWorkDrawerRow("AI Vision", ChatWorkIcons.Vision, dark) { scope.launch { drawer.close() }; onOpenVision() }
