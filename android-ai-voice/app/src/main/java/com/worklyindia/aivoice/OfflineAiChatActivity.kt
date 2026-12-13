@@ -1581,7 +1581,14 @@ class OfflineAiChatActivity : ComponentActivity() {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
                     if (partial.isNotBlank()) runOnUiThread {
-                        if (googleVoiceActive) status.text = "Listening: " + partial.take(100)
+                        if (googleVoiceActive && !isFinishing && !isDestroyed) {
+                            // Preview only: composeDraft remains unchanged until final recognition,
+                            // so the final transcript is not duplicated in the message.
+                            val preview = listOf(composeDraft, partial).filter { it.isNotBlank() }.joinToString(" ")
+                            promptInput.setText(preview)
+                            promptInput.setSelection(promptInput.text.length)
+                            status.text = "Live voice text · ${partial.length} characters"
+                        }
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
