@@ -169,12 +169,14 @@ async def delete_voice(voice_id: str, _: None = Depends(require_key)):
         raise HTTPException(status_code=400, detail="Invalid voice ID.")
     async with voice_lock:
         try:
+            items = read_manifest()
+            removed = [item for item in items if item.get("voice_id") == voice_id]
+            if not removed:
+                raise HTTPException(status_code=404, detail="Personal voice profile was not found.")
             response = await client.delete(f"{ENGINE_URL}/v1/voices/{voice_id}")
             payload = response.json()
             if response.status_code >= 400:
                 return JSONResponse(status_code=response.status_code, content=payload)
-            items = read_manifest()
-            removed = [item for item in items if item.get("voice_id") == voice_id]
             write_manifest([item for item in items if item.get("voice_id") != voice_id])
             for item in removed:
                 path = (DATA_DIR / item.get("ref_audio", "")).resolve()
@@ -189,8 +191,11 @@ async def delete_voice(voice_id: str, _: None = Depends(require_key)):
 async def speech(payload: dict, _: None = Depends(require_key)):
     if payload.get("language") not in LANGUAGES:
         raise HTTPException(status_code=400, detail="Target language must be hi, en or gu.")
-    if not payload.get("voice") or payload.get("voice") == "plain":
+    voice_id = payload.get("voice")
+    if not isinstance(voice_id, str) or voice_id == "plain":
         raise HTTPException(status_code=400, detail="Select your saved personal voice ID.")
+    if not any(item.get("voice_id") == voice_id for item in read_manifest()):
+        raise HTTPException(status_code=404, detail="The selected personal voice profile does not exist.")
     text = payload.get("input")
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
         raise HTTPException(status_code=400, detail="Speech text must contain 1-4000 characters.")
