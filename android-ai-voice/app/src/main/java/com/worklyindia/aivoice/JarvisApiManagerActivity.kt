@@ -359,7 +359,10 @@ class JarvisApiManagerActivity:Activity(){
     rows.removeAllViews()
     val filtered=resources.filter{query.isBlank()||it.name.contains(query,true)||it.id.contains(query,true)||it.detail.contains(query,true)}
     count.text="${filtered.size} resources · ${checked.values.count{it}} selected"
-    filtered.forEach{resource->
+    var visible=0
+    fun appendBatch(){
+     val next=(visible+30).coerceAtMost(filtered.size)
+     filtered.subList(visible,next).forEach{resource->
      val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),dp(8),dp(4),dp(8))}
      val check=android.widget.CheckBox(this).apply{text=resource.name+"\n"+resource.id+(resource.detail.takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty());textSize=13f;setTextColor(ink);isChecked=checked[resource.id]==true;setOnCheckedChangeListener{_,value->checked[resource.id]=value;count.text="${filtered.size} resources · ${checked.values.count{it}} selected"}}
      row.addView(check,LinearLayout.LayoutParams(0,-2,1f))
@@ -392,7 +395,23 @@ class JarvisApiManagerActivity:Activity(){
       row.addView(preview)
      }
      rows.addView(row)
+     if(resource.metadata.isNotBlank()){
+      val details=TextView(this).apply{text="ⓘ Details";textSize=11f;setTextColor(0xFF2589FF.toInt());setPadding(dp(6),dp(8),dp(6),dp(8));isClickable=true}
+      details.setOnClickListener{
+       val detailText=TextView(this).apply{text=runCatching{org.json.JSONObject(resource.metadata).toString(2)}.getOrDefault(resource.metadata);setTextColor(ink);textSize=12f;setPadding(dp(12),dp(8),dp(12),dp(8))}
+       val detailScroll=ScrollView(this).apply{addView(detailText)}
+       AlertDialog.Builder(this).setTitle(resource.name+" · Details").setView(detailScroll).setPositiveButton("Close",null).show()
+      }
+      row.addView(details)
+     }
      rows.addView(View(this).apply{setBackgroundColor(if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF30343B.toInt() else 0xFFE1E4E8.toInt())},LinearLayout.LayoutParams(-1,dp(1)))
+    }
+    visible=next
+    }
+    appendBatch()
+    scroll.setOnScrollChangeListener{view:View,_,scrollY,_,_->
+     val child=scroll.getChildAt(0)
+     if(child!=null&&scrollY+scroll.height>=child.height-dp(160)&&visible<filtered.size)appendBatch()
     }
     if(filtered.isEmpty())rows.addView(TextView(this).apply{text="No matching resources";setTextColor(muted);setPadding(dp(16),dp(20),dp(16),dp(20))})
    }
