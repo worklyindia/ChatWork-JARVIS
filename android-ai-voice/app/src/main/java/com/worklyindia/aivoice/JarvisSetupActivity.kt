@@ -100,6 +100,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(selectionOption("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
   voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(2),0,0)}
   c.addView(selectionOption("Select Voice",voiceSummary){chooseTtsVoice()},match())
+  c.addView(button("Manage Voice Clones"){startActivity(Intent(this,VoiceCloneActivity::class.java))},match())
 
   c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
