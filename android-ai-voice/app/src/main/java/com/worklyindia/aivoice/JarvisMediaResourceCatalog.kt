@@ -20,8 +20,15 @@ internal object JarvisMediaResourceCatalog {
     /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
     fun supportsAutomatic(providerId:String):Boolean = JarvisMediaApiStore.providers.any{it.id==providerId}
 
-    fun modeLabel(providerId:String):String =
-        if(supportsAutomatic(providerId)) "Automatic Fetch + Manual Add" else "Manual Add only"
+    fun modeLabel(providerId:String):String = when(providerId) {
+        "elevenlabs", "groq-whisper", "tavus", "heygen", "simli" -> "Automatic Fetch + Manual Add"
+        "groq-tts" -> "Built-in voice catalogue + Manual Add"
+        "elevenlabs-stt" -> "Built-in model catalogue + Manual Add"
+        "sarvam-stt" -> "Built-in model catalogue + Manual Add"
+        "sarvam" -> "Built-in Bulbul v4 speakers + Manual Add"
+        "deepgram-stt", "deepgram-tts" -> "Automatic model catalogue + Manual Add"
+        else -> "Manual Add only"
+    }
 
     fun fetch(entry:JarvisMediaApiStore.Entry):List<Resource> {
         val id=entry.provider.id
@@ -96,10 +103,10 @@ internal object JarvisMediaResourceCatalog {
                 Resource("scribe_v2_realtime","Scribe v2 Realtime","Live speech recognition")
             )
             "sarvam" -> listOf(
+                // The current ChatWork Sarvam adapter calls bulbul:v4-flash.
+                // Do not mix Bulbul v3 speakers into this v4-only selector.
                 Resource("shubh_enhi_ads","Shubh · English/Hindi","Bulbul v4 speaker"),
-                Resource("simran_en_customer","Simran · English","Bulbul v4 speaker"),
-                Resource("anushka","Anushka","Bulbul v3 speaker"),
-                Resource("abhilash","Abhilash","Bulbul v3 speaker")
+                Resource("simran_en_customer","Simran · English","Bulbul v4 speaker")
             )
             "sarvam-stt" -> listOf(Resource("saaras:v4","Saaras v4","Speech recognition · 23 languages"))
             else -> error("Automatic Fetch is not available for this provider. Use Manual Add.")
