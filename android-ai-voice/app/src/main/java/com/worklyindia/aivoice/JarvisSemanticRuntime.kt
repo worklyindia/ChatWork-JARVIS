@@ -14,8 +14,27 @@ object JarvisSemanticRuntime {
     private const val MAX_INDEXED_CHUNKS = 500
     private const val INDEX_BATCH = 24
     @Volatile private var embedder: JarvisE5OnnxEmbedder? = null
+    @Volatile private var embeddingLeaseHeld = false
 
     fun isLoaded(): Boolean = embedder != null
+
+    /** Hold the shared RAM lease for the full resident lifetime of the E5 session. */
+    @Synchronized
+    private fun getOrLoadEmbedder(context: Context): JarvisE5OnnxEmbedder {
+        embedder?.let { return it }
+        check(JarvisRuntimeArbiter.acquireEmbedding(context)) {
+            JarvisRuntimeArbiter.embeddingBudgetFailure(context)
+                ?: "E5 semantic inference is waiting for the shared device memory budget."
+        }
+        embeddingLeaseHeld = true
+        return try {
+            JarvisE5OnnxEmbedder(context).also { embedder = it }
+        } catch (failure: Throwable) {
+            embeddingLeaseHeld = false
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
+        }
+    }
 
     /**
      * Avoid loading/running the extra E5 model while Android reports severe
@@ -41,7 +60,7 @@ object JarvisSemanticRuntime {
         if (!JarvisSemanticModelManager.isInstalled(context)) { JarvisSemanticDiagnostics.fallback(context, "E5 assets are not installed or verified"); return null }
         if (query.isBlank() || chunks.isEmpty()) { JarvisSemanticDiagnostics.fallback(context, "Query or memory collection is empty"); return null }
         val model = try {
-            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+            getOrLoadEmbedder(context)
         } catch (failure: Exception) {
             JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 model could not load")
             return null
@@ -93,7 +112,7 @@ object JarvisSemanticRuntime {
         if (!JarvisSemanticModelManager.isInstalled(context)) { JarvisSemanticDiagnostics.fallback(context, "Indexing paused: E5 assets are not installed or verified"); return null }
         if (OfflineAiEngine().isLoaded) { JarvisSemanticDiagnostics.fallback(context, "Indexing paused while local Qwen is loaded"); return null }
         val model = try {
-            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+            getOrLoadEmbedder(context)
         } catch (failure: Exception) {
             JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 model could not load for indexing")
             return null
@@ -138,7 +157,7 @@ object JarvisSemanticRuntime {
             !JarvisSemanticModelManager.isInstalled(context)
         ) return null
         val model = try {
-            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+            getOrLoadEmbedder(context)
         } catch (_: Exception) {
             return null
         } catch (_: OutOfMemoryError) {
@@ -167,7 +186,7 @@ object JarvisSemanticRuntime {
         if (OfflineAiEngine().isLoaded) { JarvisSemanticDiagnostics.fallback(context, "Approved-memory search paused while local Qwen is loaded"); return null }
         if (!JarvisSemanticModelManager.isInstalled(context)) { JarvisSemanticDiagnostics.fallback(context, "Approved-memory search paused: E5 assets are not installed"); return null }
         val model = try {
-            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+            getOrLoadEmbedder(context)
         } catch (failure: Exception) {
             JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 model could not load for approved-memory search")
             return null
@@ -225,6 +244,10 @@ object JarvisSemanticRuntime {
     fun close() {
         runCatching { embedder?.close() }
         embedder = null
+        if (embeddingLeaseHeld) {
+            embeddingLeaseHeld = false
+            JarvisRuntimeArbiter.releaseEmbedding()
+        }
     }
 
     private fun chunkId(chunk: JarvisKnowledgeChunk): String {
