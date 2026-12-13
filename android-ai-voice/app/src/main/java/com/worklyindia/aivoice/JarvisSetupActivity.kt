@@ -191,7 +191,7 @@ class JarvisSetupActivity:Activity(){
   val names=linkedMapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
   val choices=mutableListOf<AvatarChoice>()
   names.forEach{(id,name)->val file=java.io.File(getExternalFilesDir("avatar_models"),id+".zip");if(file.isFile&&file.length()>10_000L)choices.add(AvatarChoice("local:"+id,"$name · Local",localId=id))}
-  JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.AVATAR).forEach{entry->choices.add(AvatarChoice("api:"+entry.id,entry.provider.label+" · API",apiId=entry.id,providerId=entry.provider.id))}
+  JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.AVATAR).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.AVATAR).isNotEmpty()}.forEach{entry->choices.add(AvatarChoice("api:"+entry.id,entry.provider.label+" · API",apiId=entry.id,providerId=entry.provider.id))}
   if(choices.isEmpty())choices.add(AvatarChoice("none","No avatar available · Download or Add API"))
   avatarSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,choices.map{it.label})
   val selectedApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.id
@@ -254,7 +254,7 @@ class JarvisSetupActivity:Activity(){
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
   val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
-  val ttsApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS)
+  val ttsApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
   val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} +
    listOf("mobile" to "Mobile TTS · Phone voice") +
    ttsApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
@@ -287,7 +287,7 @@ class JarvisSetupActivity:Activity(){
     if(settingsReady)save(false)
    }
   }
-  val sttApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.STT)
+  val sttApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.STT).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.STT).isNotEmpty()}
   val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","shruti" to "Shruti · Hindi / Gujarati + English","mobile" to "Mobile Google Mic · Android Speech Recognition") +
    sttApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
   val selectedSttApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.STT)
