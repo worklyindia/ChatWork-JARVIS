@@ -450,6 +450,7 @@ class VoiceToTextActivity : Activity() {
     private fun downloadedModels(): List<Choice> {
         val cfg = JarvisSettingsStore.read(this)
         val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.STT)
+            .filter { entry -> JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.STT).isNotEmpty() }
             .map { Choice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
             val candidateLanguages = if (model.value == "shruti") listOf("hi", "gu") else supportedLanguages.map { it.value }
