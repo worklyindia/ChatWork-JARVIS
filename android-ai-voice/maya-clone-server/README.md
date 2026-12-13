@@ -1,6 +1,6 @@
 # ChatWork multilingual personal voice-clone service
 
-This folder contains a self-hosted gateway for **Maya 2 Native**. It is separate from the existing `mithi-server`, which serves Mithi preset voices. The gateway exposes authenticated enrollment, saved-profile listing/deletion and speech synthesis for the personal voice in Hindi (`hi`), English (`en`) and Gujarati (`gu`).
+This folder contains a self-hosted gateway for **Maya 2 Native**. It is separate from the existing `mithi-server`, which serves Mithi preset voices. The gateway exposes authenticated enrollment, saved-profile listing/deletion and speech synthesis for the personal voice in Hindi (`hi`), English (`en`) and Gujarati (`gu`). It converts the inference engine's completed FLAC response into a conventional WAV file so Android playback receives a normal RIFF header.
 
 ## Hardware and operating cost
 
@@ -59,7 +59,7 @@ The gateway registers the profile with Maya in `icl_spk` mode and persists the s
 }
 ```
 
-The same saved voice ID can be requested with `language` set to `hi`, `en` or `gu`. Returned audio is streamed as 24 kHz mono WAV. Voice identity similarity and pronunciation can vary across target languages; test with the actual speaker and representative sentences.
+The same saved voice ID can be requested with `language` set to `hi`, `en` or `gu`. Returned audio is a conventional 24 kHz mono PCM WAV file. Voice identity similarity and pronunciation can vary across target languages; test with the actual speaker and representative sentences.
 
 ## Privacy and safety
 
