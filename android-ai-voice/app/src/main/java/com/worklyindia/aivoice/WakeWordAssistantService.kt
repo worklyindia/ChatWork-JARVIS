@@ -1222,6 +1222,7 @@ class WakeWordAssistantService : Service() {
             if (JarvisSettingsStore.read(this).active || prefs.getBoolean(KEY_ACTIVE, false)) {
                 JarvisSettingsStore.setActive(this, true)
                 prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+                WakeWordNotificationRestoreReceiver.scheduleRecovery(this)
             }
         }
         stopRequested = true
