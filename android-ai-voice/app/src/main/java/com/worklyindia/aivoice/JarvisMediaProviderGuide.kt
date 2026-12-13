@@ -18,9 +18,9 @@ internal object JarvisMediaProviderGuide {
         "groq-whisper" -> Guide(
             "Groq Console → API Keys → Create API Key",
             "Whisper model ID",
-            "Automatic Fetch lists Whisper models from your Groq account. If adding manually, use the model ID shown in Groq Models.",
+            "Automatic Fetch lists Whisper models from your Groq account. The app loads the Whisper models returned by the Groq Models API.",
             "whisper-large-v3-turbo  or  whisper-large-v3",
-            "Automatic Fetch + Manual Add",
+            "Account API · Automatic Fetch",
             "No User ID or Project ID is needed."
         )
         "deepgram-stt" -> Guide(
@@ -28,7 +28,7 @@ internal object JarvisMediaProviderGuide {
             "Nova model ID",
             "Use a model ID from Deepgram Models. The standard Nova model is selected by model ID in the transcription request.",
             "nova-3  or  nova-2",
-            "Automatic model catalogue + Manual Add",
+            "Automatic model catalogue + Built-in verified model catalogue",
             "Project ID is only needed for project-scoped endpoints; this app's model selection does not ask for it."
         )
         "elevenlabs-stt" -> Guide(
@@ -37,14 +37,14 @@ internal object JarvisMediaProviderGuide {
             "Scribe is a model selection, not a voice ID. Enter the model ID documented by ElevenLabs.",
             "scribe_v2  or  scribe_v2_realtime",
             "Manual Add",
-            "Do not enter a Voice ID here. No User ID is needed. If API permissions block discovery, Manual Add still works."
+            "Do not enter a Voice ID here. No User ID is needed. The app offers the documented Scribe model catalogue; no manual ID entry is shown."
         )
         "sarvam-stt" -> Guide(
             "Sarvam AI Dashboard → API Keys",
             "Saaras model ID",
             "Use the model name shown in Sarvam Speech-to-Text documentation.",
             "saaras:v4",
-            "Built-in catalogue + Manual Add",
+            "Built-in verified catalogue",
             "No User ID is needed."
         )
         "groq-tts" -> Guide(
@@ -58,17 +58,17 @@ internal object JarvisMediaProviderGuide {
         "elevenlabs" -> Guide(
             "ElevenLabs → Developers → API Keys",
             "Voice ID",
-            "Open Voice Library or My Voices → tap ⋮ on a voice → Copy Voice ID. Paste the ID, not the voice name. Automatic Fetch may need the voices_read permission.",
+            "Open Voice Library or My Voices → tap ⋮ on a voice → Copy Voice ID. Paste the ID, not the voice name. Automatic Fetch requires the voices_read permission.",
             "Example Voice ID: JBFqnCBsd6RMkjVDRZzb",
             "Automatic Fetch + Manual Add",
-            "No User ID is needed. If you see HTTP 401 / voices_read, enable that permission or use Manual Add."
+            "No User ID is needed. If HTTP 401 / voices_read appears, enable the voices_read permission and retry."
         )
         "deepgram-tts" -> Guide(
             "Deepgram Console → API Keys → Create API Key",
             "Aura model / voice ID",
             "Choose an Aura voice/model ID from Deepgram's Aura voice documentation. Paste the complete model ID.",
             "aura-2-thalia-en  or  aura-2-asteria-en",
-            "Automatic model catalogue + Manual Add",
+            "Provider model catalogue · Automatic Fetch",
             "No User ID is needed. This is a voice/model ID, not your API key."
         )
         "sarvam" -> Guide(
@@ -90,7 +90,7 @@ internal object JarvisMediaProviderGuide {
         "heygen" -> Guide(
             "HeyGen LiveAvatar developer dashboard → API key settings",
             "Avatar ID",
-            "Choose an avatar from your LiveAvatar account. Automatic Fetch lists available avatars; otherwise copy its avatar_id from the avatar details/API response.",
+            "Choose an avatar from your LiveAvatar account. Automatic Fetch lists available avatars; the app fetches the avatar IDs available to this API key.",
             "Paste the avatar_id (not display name)",
             "Automatic Fetch + Manual Add",
             "An Avatar ID does not create a LiveAvatar session by itself."
@@ -98,7 +98,7 @@ internal object JarvisMediaProviderGuide {
         "simli" -> Guide(
             "Simli Dashboard → API Keys",
             "Face ID",
-            "Automatic Fetch lists faces available to your Simli API key. If adding manually, copy the exact face ID from the Faces list.",
+            "Automatic Fetch lists faces available to your Simli API key. The app fetches the face IDs available to this API key.",
             "Paste the face id (not the face display name)",
             "Automatic Fetch + Manual Add",
             "A Face ID does not create a WebRTC session by itself."
