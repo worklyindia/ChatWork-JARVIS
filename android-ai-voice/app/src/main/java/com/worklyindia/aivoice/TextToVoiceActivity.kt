@@ -575,6 +575,7 @@ class TextToVoiceActivity : Activity() {
                             runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
                         }
                     }
+
                     "supertonic" -> {
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
@@ -585,12 +586,13 @@ class TextToVoiceActivity : Activity() {
                             } finally { engine.close() }
                         } else {
                             val voiceId = voice.substringBefore(" ·")
-                            val modelDirectory = manager.modelDirectory(pack)                            try {
-                                SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
-                                    engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
-                                        runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}%" } }
-                                    }
-                                }                        }
+                            val modelDirectory = manager.modelDirectory(pack)
+                            SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
+                                engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                                    runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}%" } }
+                                }
+                            }
+                        }
                     }
                 }
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
