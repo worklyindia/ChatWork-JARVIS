@@ -317,7 +317,7 @@ class JarvisApiManagerActivity:Activity(){
    }}.onFailure{error->runOnUiThread{button.isEnabled=true;button.text="Test & Save";Toast.makeText(this,error.message?:"API test failed; nothing saved.",Toast.LENGTH_LONG).show()}}}.start()
   }}
   dialog.show()
-  dialog.window?.setLayout(-1,-1)
+  dialog.window?.apply{setLayout(-1,-1);setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg));setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)}
  }
  private fun manageResources(category:JarvisMediaApiStore.Category){
   val api=JarvisMediaApiStore.selected(this,category)
