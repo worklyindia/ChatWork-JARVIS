@@ -291,10 +291,10 @@ class VoiceToTextActivity : Activity() {
                 recorder = mic
                 check(mic.state == AudioRecord.STATE_INITIALIZED) { "Android could not open the microphone." }
                 activeRecorder = mic
-                // Both offline engines process short rolling windows. A one-second overlap
-                // preserves words at chunk boundaries while updating the transcript about every five seconds.
-                val pcm = ShortArray(rate * 5)
-                val overlapSamples = ShortArray(rate)
+                // Decode short rolling windows so captions appear while the user is still speaking.
+                // Keep a 500 ms overlap to protect words crossing chunk boundaries.
+                val pcm = ShortArray(rate * 2)
+                val overlapSamples = ShortArray(rate / 2)
                 val transcript = StringBuilder()
                 var previousChunkText = ""
                 var hasPreviousChunk = false
@@ -329,7 +329,7 @@ class VoiceToTextActivity : Activity() {
                             if (!isFinishing && !isDestroyed) {
                                 resultText.setText(transcript.toString())
                                 resultText.setSelection(resultText.text.length)
-                                status.text = "Live transcription · ${transcript.length} characters · updates every ~5 seconds · tap Stop to finish"
+                                status.text = "Live transcription · ${transcript.length} characters · updates about every 2 seconds · tap Stop to finish"
                                 copyButton.isEnabled = true
                             }
                         }
