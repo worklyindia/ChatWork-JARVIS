@@ -48,7 +48,7 @@ internal object ChatWorkTheme {
         )
         val scrim = statusBarScrims[decor] ?: android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(shade(0x66), shade(0x29), android.graphics.Color.TRANSPARENT)
+            intArrayOf(shade(0x33), shade(0x14), android.graphics.Color.TRANSPARENT)
         ).also {
             statusBarScrims[decor] = it
             decor.overlay.add(it)
@@ -60,10 +60,6 @@ internal object ChatWorkTheme {
             decor.invalidate()
         }
 
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
-            updateBounds(insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top)
-            insets
-        }
         decor.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
             val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
             val top = insets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top
@@ -104,7 +100,16 @@ internal object ChatWorkTheme {
      * current and future Activity while preserving the full-screen background.
      */
     fun applyContentInsets(activity: Activity) {
-        val content = activity.findViewById<View>(android.R.id.content) ?: return
+        val host = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (host.childCount == 0) return
+        // Apply safe-area padding to the page root, not the transparent Android
+        // content host. The root background then continues behind the transparent
+        // status bar while its actual controls remain below the system icons.
+        val content = host.getChildAt(0)
+        // Compose screens handle status-bar insets in their own layout so the
+        // Compose background can extend edge-to-edge behind the system bar.
+        if (content is androidx.compose.ui.platform.ComposeView) return
+
         fun hideHorizontalScrollbars(view: View) {
             view.isHorizontalScrollBarEnabled = false
             if (view is ViewGroup) {
