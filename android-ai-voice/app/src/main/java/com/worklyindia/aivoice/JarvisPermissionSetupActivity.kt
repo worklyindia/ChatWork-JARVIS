@@ -123,7 +123,7 @@ class JarvisPermissionSetupActivity : Activity() {
             setTextColor(ink)
             setPadding(dp(20), dp(6), dp(20), dp(6))
             setOnClickListener { finish() }
-        })
+        }, LinearLayout.LayoutParams(-1, dp(52)))
          val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         permissionSwitches.clear()
