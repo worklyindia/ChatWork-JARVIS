@@ -106,10 +106,9 @@ internal object ChatWorkTheme {
         // content host. The root background then continues behind the transparent
         // status bar while its actual controls remain below the system icons.
         val content = host.getChildAt(0)
-        // Compose screens handle status-bar insets in their own layout so the
-        // Compose background can extend edge-to-edge behind the system bar.
-        if (content is androidx.compose.ui.platform.ComposeView) return
-
+        // Apply the same safe-area inset to ComposeView and native roots.
+        // This prevents Compose headers from sliding underneath the clock/network
+        // icons. The decor background and subtle scrim remain visible in the bar.
         fun hideHorizontalScrollbars(view: View) {
             view.isHorizontalScrollBarEnabled = false
             if (view is ViewGroup) {
