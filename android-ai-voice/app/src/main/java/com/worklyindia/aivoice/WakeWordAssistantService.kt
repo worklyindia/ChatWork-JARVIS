@@ -332,10 +332,48 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = captureCommand(activeAudio, buffer, count)
-                            if (commandSamples.isEmpty()) "" to sttLanguage else {
-                                updateNotification("Converting your speech offline…")
-                                transcribeSelectedLanguages(commandSamples, sttLanguages)
+                            val realtimeStt = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+                                ?.takeIf { it.provider.id == "sarvam-stt" }
+                            if (realtimeStt != null) {
+                                // Hand the microphone to the selected Sarvam WebSocket STT.
+                                // Its VAD finalizes the utterance after the user stops speaking,
+                                // while interim captions are published during the utterance.
+                                runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
+                                runCatching { releaseAudioEffects(); activeAudio.release() }
+                                recorder = null
+                                audio = null
+                                val liveText = try {
+                                    updateNotification("Live voice transcription · speak now")
+                                    JarvisRealtimeSttClient.transcribe(
+                                        this,
+                                        realtimeStt,
+                                        sttLanguage,
+                                        shouldContinue = { running.get() && !bargeInWakeDetected },
+                                        onRecorderReady = { liveRecorder -> recorder = liveRecorder },
+                                        onPartial = { partial ->
+                                            if (partial.isNotBlank()) {
+                                                publishVoicePreview("INPUT", partial)
+                                                updateNotification("Listening · live transcript updating")
+                                            }
+                                        }
+                                    )
+                                } catch (error: Throwable) {
+                                    updateNotification("Live STT unavailable · please repeat your command")
+                                    JarvisErrorReporter.report(this, error, "realtime_stt_turn")
+                                    ""
+                                } finally {
+                                    if (running.get()) {
+                                        activeAudio = createWakeWordRecorder()
+                                        audio = activeAudio
+                                    }
+                                }
+                                liveText to sttLanguage
+                            } else {
+                                val commandSamples = captureCommand(activeAudio, buffer, count)
+                                if (commandSamples.isEmpty()) "" to sttLanguage else {
+                                    updateNotification("Converting your speech offline…")
+                                    transcribeSelectedLanguages(commandSamples, sttLanguages)
+                                }
                             }
                         }
                         JarvisInterruptionSignal.clear()
