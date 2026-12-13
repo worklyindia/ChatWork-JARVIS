@@ -243,9 +243,17 @@ class JarvisApiManagerActivity:Activity(){
    val row=LinearLayout(this).apply{orientation=1;setPadding(0,dp(4),0,dp(8))}
    val name=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice name" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar name" else "Model name";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(nameValue)}
    val id=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice ID" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar / Replica ID" else "Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(idValue)}
-   row.addView(name);row.addView(id)
-   manualRows.addView(row)
-   resourceInputs.add(name to id)
+   val remove=TextView(this).apply{text="✕ Remove this ID";textSize=12f;setTextColor(0xFFE05A5A.toInt());setPadding(0,dp(4),0,dp(4))}
+   val fields=LinearLayout(this).apply{orientation=1}
+   fields.addView(name);fields.addView(id);fields.addView(remove)
+   row.addView(fields)
+   manualRows.addView(row,manualRows.indexOfChild(addResource).let{if(it<0)manualRows.childCount else it})
+   val pair=name to id
+   resourceInputs.add(pair)
+   remove.setOnClickListener{
+    if(resourceInputs.size<=1){name.text.clear();id.text.clear()}
+    else{resourceInputs.remove(pair);manualRows.removeView(row)}
+   }
   }
   addResource.setOnClickListener{addResourceRow()}
   if(existing!=null)addResourceRow(existing.resourceName,existing.resourceId) else addResourceRow()
