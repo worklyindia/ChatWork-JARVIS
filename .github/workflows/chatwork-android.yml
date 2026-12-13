@@ -182,9 +182,25 @@ jobs:
             echo "APK_PATH=android-ai-voice/app/build/outputs/apk/direct/debug/ChatWork-preview-v1.0.$GITHUB_RUN_NUMBER.apk" >> "$GITHUB_ENV"
           fi
 
+      - name: Check ChatWork release publishing secrets
+        id: publish-secrets
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.enabled == 'true'
+        shell: bash
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && [ -n "$R2_ACCESS_KEY_ID" ] && [ -n "$R2_SECRET_ACCESS_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Cloud APK publishing skipped: configure SUPABASE_SERVICE_ROLE_KEY, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY to enable automatic publishing. The built APK will still be uploaded as a workflow artifact."
+          fi
+
       - name: Upload signed ChatWork APK to Cloudflare R2 and save Owner draft
         id: publish-chatwork
-        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.enabled == 'true'
+        if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.signing.outputs.enabled == 'true' && steps.publish-secrets.outputs.enabled == 'true'
         env:
           SUPABASE_URL: https://jubwzelupbntbetpajqb.supabase.co
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
