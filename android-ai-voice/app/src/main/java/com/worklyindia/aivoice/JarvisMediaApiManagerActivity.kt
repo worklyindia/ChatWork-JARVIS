@@ -34,7 +34,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   head.addView(Button(this).apply{text="＋ Add";isAllCaps=false;minWidth=dp(76);setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-2,dp(40)))
   root.addView(head)
   val tabs=LinearLayout(this).apply{orientation=0;setPadding(dp(10),dp(4),dp(10),dp(8))}
-  JarvisMediaApiStore.Category.values().forEach{item->tabs.addView(Button(this).apply{text=when(item){JarvisMediaApiStore.Category.STT->"STT";JarvisMediaApiStore.Category.TTS->"TTS";else->"☺ AVATAR"};isAllCaps=false;setOnClickListener{category=item;renderContent()}},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})}
+  JarvisMediaApiStore.Category.values().forEach{item->tabs.addView(Button(this).apply{text=when(item){JarvisMediaApiStore.Category.STT->"STT";JarvisMediaApiStore.Category.TTS->"TTS";else->"☺︎ AVATAR"};isAllCaps=false;setOnClickListener{category=item;renderContent()}},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})}
   root.addView(tabs)
   val scroll=ScrollView(this);content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))};scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   setContentView(root);renderContent()
