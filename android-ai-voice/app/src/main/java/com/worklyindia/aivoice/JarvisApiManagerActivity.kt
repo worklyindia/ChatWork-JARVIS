@@ -288,7 +288,8 @@ class JarvisApiManagerActivity:Activity(){
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(existing==null)endpoint.setText(providers.getOrNull(position)?.endpoint.orEmpty());apiHelp.visibility=if(apiHelpUrl(providers.getOrNull(position)?.id.orEmpty())!=null)View.VISIBLE else View.GONE;setModeOptions()}
   }
   setModeOptions()
-  val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add "+category.title else "Edit "+category.title).setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
+  val fullPage=ScrollView(this).apply{isFillViewport=true;addView(box)}
+  val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add "+category.title else "Edit "+category.title).setView(fullPage).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val provider=providers.getOrNull(platform.selectedItemPosition)?:return@setOnClickListener
    val secret=key.text.toString().trim().ifBlank{existing?.apiKey.orEmpty()}
@@ -311,6 +312,7 @@ class JarvisApiManagerActivity:Activity(){
    }}.onFailure{error->runOnUiThread{button.isEnabled=true;button.text="Test & Save";Toast.makeText(this,error.message?:"API test failed; nothing saved.",Toast.LENGTH_LONG).show()}}}.start()
   }}
   dialog.show()
+  dialog.window?.setLayout(-1,-1)
  }
  private fun manageResources(category:JarvisMediaApiStore.Category){
   val api=JarvisMediaApiStore.selected(this,category)
@@ -594,7 +596,8 @@ class JarvisApiManagerActivity:Activity(){
    accountId.setText(savedAccount)
   }
   showMode()
-  val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
+  val fullPage=ScrollView(this).apply{isFillViewport=true;addView(box)}
+  val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(fullPage).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    if(provider.selectedItemPosition>=providers.size){
     val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size)
@@ -630,5 +633,6 @@ class JarvisApiManagerActivity:Activity(){
    }.start()
   }}
   dialog.show()
+  dialog.window?.setLayout(-1,-1)
  }
 }
