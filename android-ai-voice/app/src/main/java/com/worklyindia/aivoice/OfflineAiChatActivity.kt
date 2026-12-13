@@ -144,7 +144,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         dark = isSystemDarkMode()
         // Match Workly India: persistent system bars stay outside scrollable content.
         ChatWorkTheme.applyWindow(this)
-        window.statusBarColor = bg
+        // Soft translucent system-bar tint, similar to ChatGPT: the page surface subtly shows through.
+        window.statusBarColor = if (dark) 0xD90E1013.toInt() else 0xD9F2F2EF.toInt()
         window.navigationBarColor = bg
         buildUi()
         if (BuildConfig.FLAVOR == "direct") chatWorkAppUpdater = ChatWorkAppUpdater(this)
