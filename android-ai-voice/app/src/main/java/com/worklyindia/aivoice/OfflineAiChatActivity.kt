@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
@@ -428,6 +429,25 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ChatWorkAmbientBackground(
                         dark = dark,
                         modifier = Modifier.fillMaxSize()
+                    )
+                    // A subtle translucent status-bar scrim lets the animated page
+                    // colors remain visible beneath Android's time and system icons.
+                    // The previous transparent-only bar looked solid because the top
+                    // of the ambient canvas is intentionally low contrast.
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 10.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        pageBg.copy(alpha = 0.76f),
+                                        pageBg.copy(alpha = 0.42f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
                     )
                     if (!chatHasMessages) {
                         ChatWorkWelcome(
