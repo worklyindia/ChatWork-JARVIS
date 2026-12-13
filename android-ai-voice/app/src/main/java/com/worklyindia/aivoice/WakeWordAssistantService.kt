@@ -1058,52 +1058,42 @@ class WakeWordAssistantService : Service() {
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val wakeModeIntent = PendingIntent.getService(
-            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_SET_WAKE_MODE),
+        val stopIntent = PendingIntent.getService(
+            this, 4, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val continueModeIntent = PendingIntent.getService(
-            this, 3, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_SET_CONTINUOUS_MODE),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val wakeOn = !continuousConversation
-        val compact = RemoteViews(packageName, R.layout.notification_jarvis_compact).apply {
-            setTextViewText(R.id.jarvis_notification_title, "JARVIS Active")
-            setTextViewText(R.id.jarvis_notification_status, message)
-            setImageViewResource(R.id.jarvis_notification_status_icon, android.R.drawable.ic_btn_speak_now)
-            setInt(R.id.jarvis_notification_status_icon, "setColorFilter",
-                if (wakeOn) Color.rgb(52, 199, 89) else Color.GRAY)
-        }
-        val expanded = RemoteViews(packageName, R.layout.notification_jarvis_expanded).apply {
-            setTextViewText(R.id.jarvis_notification_title, "JARVIS Active")
-            setTextViewText(R.id.jarvis_notification_status, message)
-            setImageViewResource(R.id.jarvis_wake_icon, android.R.drawable.ic_btn_speak_now)
-            setImageViewResource(R.id.jarvis_continue_icon, android.R.drawable.ic_media_play)
-            setInt(R.id.jarvis_wake_icon, "setColorFilter", if (wakeOn) Color.rgb(52, 199, 89) else Color.GRAY)
-            setInt(R.id.jarvis_continue_icon, "setColorFilter", if (continuousConversation) Color.rgb(52, 199, 89) else Color.GRAY)
-            setContentDescription(R.id.jarvis_wake_icon, if (wakeOn) "Wake Word is ON. Tap to enable Wake Word mode." else "Wake Word is OFF. Tap to enable Wake Word mode.")
-            setContentDescription(R.id.jarvis_continue_icon, if (continuousConversation) "Continue mode is ON. Tap to enable Wake Word mode." else "Continue mode is OFF. Tap to enable continuous conversation.")
-            setOnClickPendingIntent(R.id.jarvis_wake_icon, wakeModeIntent)
-            setOnClickPendingIntent(R.id.jarvis_continue_icon, continueModeIntent)
-        }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
-            else Notification.Builder(this)
-        return builder
+        val caller = androidx.core.app.Person.Builder()
+            .setName("JARVIS")
+            .setImportant(true)
+            .build()
+
+        val builder = androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_phone)
             .setContentTitle("JARVIS Active")
             .setContentText(message)
             .setContentIntent(openIntent)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .setCategory(Notification.CATEGORY_CALL)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setStyle(Notification.DecoratedCustomViewStyle())
-            .setCustomContentView(compact)
-            .setCustomBigContentView(expanded)
-            .apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) setCustomHeadsUpContentView(compact)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-            }
-            .build()
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(false)
+            .setColor(0xFF168A55.toInt())
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Use the same native Android CallStyle template as ChatWork's
+            // active SIM-call notification. Android owns the compact layout,
+            // icon placement and ongoing-call presentation.
+            builder.setStyle(
+                androidx.core.app.NotificationCompat.CallStyle.forOngoingCall(caller, stopIntent)
+            )
+        } else {
+            builder.setStyle(
+                androidx.core.app.NotificationCompat.BigTextStyle().bigText(message)
+            )
+        }
+
+        return builder.build()
     }
 
     /**
