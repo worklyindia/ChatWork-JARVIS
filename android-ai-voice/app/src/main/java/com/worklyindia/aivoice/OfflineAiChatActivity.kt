@@ -144,8 +144,10 @@ class OfflineAiChatActivity : ComponentActivity() {
         dark = isSystemDarkMode()
         // Match Workly India: persistent system bars stay outside scrollable content.
         ChatWorkTheme.applyWindow(this)
-        // Soft translucent system-bar tint, similar to ChatGPT: the page surface subtly shows through.
-        window.statusBarColor = if (dark) 0xCC0E1013.toInt() else 0xCCF2F2EF.toInt()
+        // Keep the status bar transparent so the chat page and ambient background
+        // render underneath it, matching ChatGPT's edge-to-edge appearance.
+        // ChatWorkTheme.applyWindow() already configures transparent system bars.
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = bg
         buildUi()
         if (BuildConfig.FLAVOR == "direct") chatWorkAppUpdater = ChatWorkAppUpdater(this)
