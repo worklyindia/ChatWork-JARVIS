@@ -54,7 +54,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   entries.forEachIndexed{index,entry->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(14),dp(14),dp(14));background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(dark)0xFF303640.toInt() else 0xFFE1E4E8.toInt());cornerRadius=dp(16).toFloat()}}
    card.addView(TextView(this).apply{text=entry.provider.label+(if(selected?.id==entry.id)"  ·  SELECTED" else "");textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-   card.addView(TextView(this).apply{text="API key: ••••••••••••\\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
+   card.addView(TextView(this).apply{text="API key: ••••••••••••\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
    val resources=JarvisMediaResourceCatalog.selected(this,entry.provider.id,category)
    card.addView(TextView(this).apply{text=JarvisMediaResourceCatalog.modeLabel(entry.provider.id);textSize=11f;setTextColor(muted);setPadding(0,dp(4),0,dp(2))})
    card.addView(TextView(this).apply{text=if(resources.isEmpty())"No voice/model/avatar IDs saved yet" else "Available resources";textSize=13f;setTextColor(muted);setPadding(0,dp(2),0,dp(6))})
@@ -105,7 +105,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   val rows=mutableListOf<ManualRow>()
   val guide=JarvisMediaProviderGuide.forProvider(entry.provider.id)
   box.addView(TextView(this).apply{
-   text=guide.resourceLabel+"\\n"+guide.resourceWhere+"\\nExample: "+guide.examples+"\\n"+guide.extra
+   text=guide.resourceLabel+"\n"+guide.resourceWhere+"\nExample: "+guide.examples+"\n"+guide.extra
    textSize=12f;setTextColor(muted);setPadding(0,dp(4),0,dp(12))
   })
   val scroll=ScrollView(this).apply{isFillViewport=false}
@@ -224,7 +224,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   Thread{runCatching{JarvisMediaResourceCatalog.fetch(entry)}.onSuccess{items->
    JarvisMediaResourceCatalog.mergeFetched(this,entry.provider.id,category,items)
    runOnUiThread{renderContent();Toast.makeText(this,"Fetched "+items.size+" resources. Manual IDs preserved.",Toast.LENGTH_LONG).show()}
-  }.onFailure{e->runOnUiThread{AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Fetch failed.")+"\\nYou can still add any number of IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(entry)}.setNegativeButton("Close",null).show()}}}.start()
+  }.onFailure{e->runOnUiThread{AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Fetch failed.")+"\nYou can still add any number of IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(entry)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showAddDialog(existingId:String?=null,endpointValue:String?=null){
   val providers=JarvisMediaApiStore.providers.filter{it.category==category}
@@ -238,7 +238,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   fun updateGuide(){
    val selectedProvider=providers.getOrNull(platform.selectedItemPosition)?:providers.first()
    val guide=JarvisMediaProviderGuide.forProvider(selectedProvider.id)
-   guideText.text="API KEY\\n"+guide.apiKeyWhere+"\\n\\n"+guide.resourceLabel+"\\n"+guide.resourceWhere+"\\nExamples: "+guide.examples+"\\n\\nResource discovery: "+guide.automatic+"\\n"+guide.extra+"\\n\\nNo common User ID is required unless this provider explicitly asks for one."
+   guideText.text="API KEY\n"+guide.apiKeyWhere+"\n\n"+guide.resourceLabel+"\n"+guide.resourceWhere+"\nExamples: "+guide.examples+"\n\nResource discovery: "+guide.automatic+"\n"+guide.extra+"\n\nNo common User ID is required unless this provider explicitly asks for one."
   }
   updateGuide()
   platform.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
