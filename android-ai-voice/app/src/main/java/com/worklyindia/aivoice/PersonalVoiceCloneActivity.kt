@@ -188,6 +188,9 @@ class PersonalVoiceCloneActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
                     JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, entry.id)
+                    if (fetched.isNotEmpty() && JarvisMediaResourceCatalog.default(this, entry.provider.id, JarvisMediaApiStore.Category.TTS) == null) {
+                        JarvisMediaResourceCatalog.selectDefault(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, fetched.first().id)
+                    }
                     savedVoices = fetched
                     savedVoiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
                         fetched.map { it.name + " · " + it.id }.ifEmpty { listOf("No personal voice saved yet") })
