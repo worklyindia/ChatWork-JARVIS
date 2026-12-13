@@ -740,6 +740,20 @@ class WakeWordAssistantService : Service() {
         val language = responseLanguage.takeIf { it in languages } ?: primaryLanguage
         val chunks = splitSpeechIntoChunks(text)
         if (chunks.isEmpty()) return
+        val clonePrefs = getSharedPreferences("chatwork_voice_clones", MODE_PRIVATE)
+        if (clonePrefs.getBoolean("jarvis_enabled", false)) {
+            val voiceId = clonePrefs.getString("selected_id", null)
+                ?: error("JARVIS cloned voice is enabled, but no voice is selected.")
+            val elevenLabs = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+                .firstOrNull { it.provider.id == "elevenlabs" }
+                ?: error("Add an ElevenLabs TTS API in API Manager to use your cloned voice.")
+            streamTtsChunks(chunks, mood) { chunk, output ->
+                check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                val bytes = requestClonedSpeech(elevenLabs.endpoint, elevenLabs.apiKey, voiceId, chunk)
+                output.writeBytes(bytes)
+            }
+            return
+        }
         if (engine == "mobile") {
             chunks.forEach { chunk ->
                 check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
@@ -806,6 +820,36 @@ class WakeWordAssistantService : Service() {
         } finally {
             JarvisRuntimeArbiter.releaseSpeech()
         }
+    }
+
+    /** Generate one JARVIS reply chunk using the explicitly selected ElevenLabs clone. */
+    private fun requestClonedSpeech(endpoint: String, apiKey: String, voiceId: String, text: String): ByteArray {
+        val body = org.json.JSONObject()
+            .put("text", text)
+            .put("model_id", "eleven_multilingual_v2")
+            .put("voice_settings", org.json.JSONObject().put("stability", 0.5).put("similarity_boost", 0.75))
+            .toString()
+        val url = java.net.URL(endpoint.trimEnd('/') + "/v1/text-to-speech/" + voiceId + "?output_format=mp3_44100_128")
+        val connection = (url.openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 60000
+            doOutput = true
+            setRequestProperty("xi-api-key", apiKey)
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "audio/mpeg")
+        }
+        try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val bytes = if (code in 200..299) connection.inputStream.use { it.readBytes() }
+                else connection.errorStream?.bufferedReader()?.use { it.readText() }?.toByteArray() ?: ByteArray(0)
+            check(code in 200..299) {
+                "ElevenLabs cloned voice failed · HTTP $code · " + bytes.toString(Charsets.UTF_8).take(220)
+            }
+            check(bytes.size > 128) { "ElevenLabs returned empty cloned speech audio." }
+            return bytes
+        } finally { connection.disconnect() }
     }
 
     /**
