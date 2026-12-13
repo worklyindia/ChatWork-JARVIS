@@ -63,17 +63,27 @@ class TextToVoiceActivity : Activity() {
     }
 
     @Synchronized
-    private fun releaseCachedSpeechEngines() {
+    private fun releaseCachedEnginesOnly() {
         runCatching { cachedTinyEngine?.close() }
         cachedTinyEngine = null
         cachedTinyLanguage = null
         runCatching { cachedVitsEngine?.close() }
         cachedVitsEngine = null
         cachedVitsPackId = null
+    }
+
+    @Synchronized
+    private fun releaseSpeechLeaseOnly() {
         if (speechLeaseHeld) {
             JarvisRuntimeArbiter.releaseSpeech()
             speechLeaseHeld = false
         }
+    }
+
+    @Synchronized
+    private fun releaseCachedSpeechEngines() {
+        releaseCachedEnginesOnly()
+        releaseSpeechLeaseOnly()
     }
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
@@ -540,6 +550,9 @@ class TextToVoiceActivity : Activity() {
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
                     "indic" -> {
+                        runCatching { cachedVitsEngine?.close() }
+                        cachedVitsEngine = null
+                        cachedVitsPackId = null
                         try {
                             val engine = if (cachedTinyLanguage == language.code && cachedTinyEngine != null) {
                                 cachedTinyEngine!!
@@ -561,6 +574,9 @@ class TextToVoiceActivity : Activity() {
                         }
                     }
                     "itantra" -> {
+                        runCatching { cachedTinyEngine?.close() }
+                        cachedTinyEngine = null
+                        cachedTinyLanguage = null
                         val packId = pack.id
                         val engine = if (cachedVitsPackId == packId && cachedVitsEngine != null) {
                             cachedVitsEngine!!
@@ -577,6 +593,7 @@ class TextToVoiceActivity : Activity() {
                     }
 
                     "supertonic" -> {
+                        releaseCachedEnginesOnly()
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
                             try {
@@ -595,6 +612,7 @@ class TextToVoiceActivity : Activity() {
                         }
                     }
                 }
+                if (model == "supertonic") releaseSpeechLeaseOnly()
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
                 ModelUsageTracker.record(
                     this,
