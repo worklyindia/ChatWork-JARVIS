@@ -253,16 +253,16 @@ class JarvisApiManagerActivity:Activity(){
   val manualScroll=ScrollView(this).apply{isFillViewport=false;addView(manualRows)}
   fun updateManualVisibility(){
    val provider=providers.getOrNull(platform.selectedItemPosition)?:return
-   val show=!JarvisMediaResourceCatalog.supportsAutomatic(provider.id)||mode.selectedItemPosition==1
+   val show=!JarvisMediaResourceCatalog.supportsAutomatic(provider.id)
    manualLabel.visibility=if(show)View.VISIBLE else View.GONE
    manualScroll.visibility=if(show)View.VISIBLE else View.GONE
   }
   fun setModeOptions(){
    val provider=providers.getOrNull(platform.selectedItemPosition)?:return
    val auto=JarvisMediaResourceCatalog.supportsAutomatic(provider.id)
-   mode.adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,if(auto)listOf("Automatic Fetch","Manual Add") else listOf("Manual Add · Automatic Fetch unavailable"))
+   mode.adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,if(auto)listOf("Automatic Fetch") else listOf("Manual Add · Automatic Fetch unavailable"))
    mode.isEnabled=auto
-   if(existing==null&&auto)mode.setSelection(0) else if(auto)mode.setSelection(1)
+   if(auto)mode.setSelection(0)
    updateManualVisibility()
   }
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform)
@@ -308,14 +308,13 @@ class JarvisApiManagerActivity:Activity(){
   val api=JarvisMediaApiStore.selected(this,category)
   if(api==null){Toast.makeText(this,"Select and test an API first.",Toast.LENGTH_LONG).show();return}
   val saved=JarvisMediaResourceCatalog.selected(this,api.provider.id,category)
-  val fetchLabel=if(JarvisMediaResourceCatalog.supportsAutomatic(api.provider.id))"↻ Fetch / refresh from provider" else "Automatic Fetch unavailable · Manual Add"
-   val actions=listOf("✎ Edit API settings",fetchLabel,"＋ Add Manual ID")+saved.map{"✓ "+it.name+" · "+it.id}
+  val auto=JarvisMediaResourceCatalog.supportsAutomatic(api.provider.id)
+  val actions=if(auto) listOf("✎ Edit API settings","↻ Refresh Available Resources")+saved.map{"✓ "+it.name+" · "+it.id} else listOf("✎ Edit API settings","＋ Add Manual ID")+saved.map{"✓ "+it.name+" · "+it.id}
   AlertDialog.Builder(this).setTitle("Manage "+category.title).setItems(actions.toTypedArray()){_,which->
    when(which){
     0->showSpeechApiDialog(category,api)
-    1->fetchAndChooseResources(category,api.provider.id)
-    2->showManualResourceDialog(category,api.provider.id)
-    else->{val item=saved.getOrNull(which-3)?:return@setItems
+    1->{if(auto)fetchAndChooseResources(category,api.provider.id) else showManualResourceDialog(category,api.provider.id)}
+    else->{val item=saved.getOrNull(which-2)?:return@setItems
      AlertDialog.Builder(this).setTitle(item.name).setItems(arrayOf("Set as default","Edit name / ID","Remove")){_,action->
       when(action){
        0->{JarvisMediaResourceCatalog.selectDefault(this,api.provider.id,category,item.id);Toast.makeText(this,"Default saved.",Toast.LENGTH_SHORT).show();render()}
@@ -342,9 +341,8 @@ class JarvisApiManagerActivity:Activity(){
      JarvisMediaResourceCatalog.mergeFetched(this,providerId,category,chosen)
      if(chosen.isNotEmpty()&&JarvisMediaResourceCatalog.default(this,providerId,category)==null)JarvisMediaResourceCatalog.selectDefault(this,providerId,category,chosen.first().id)
      Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
-    }.setNeutralButton("＋ Manual Add"){_,_->showManualResourceDialog(category,providerId)}
-    .setNegativeButton("Cancel",null).show()
-  }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Could not fetch resources.")+"\nYou can still add IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
+    }.setNegativeButton("Cancel",null).show()
+  }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch failed").setMessage((e.message?: "Could not fetch resources.")+"\nCheck API key permissions and network, then retry.").setPositiveButton("Retry"){_,_->fetchAndChooseResources(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showEditResourceDialog(category:JarvisMediaApiStore.Category,providerId:String,item:JarvisMediaResourceCatalog.Resource){
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
