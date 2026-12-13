@@ -450,9 +450,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize()
                     )
                     Row(
-                        // Keep the chat page/background edge-to-edge behind the
-                        // status bar, but move toolbar controls below system icons.
-                        Modifier.align(Alignment.TopCenter).statusBarsPadding().fillMaxWidth().height(56.dp),
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
