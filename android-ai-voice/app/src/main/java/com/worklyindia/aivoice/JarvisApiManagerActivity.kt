@@ -342,11 +342,11 @@ class JarvisApiManagerActivity:Activity(){
    }
   }.setNegativeButton("Close",null).show()
  }
- private fun fetchAndChooseResources(category:JarvisMediaApiStore.Category,providerId:String){
+ private fun fetchAndChooseResources(category:JarvisMediaApiStore.Category,providerId:String,forceRefresh:Boolean=false){
   val entry=JarvisMediaApiStore.entries(this,category).firstOrNull{it.provider.id==providerId}?:return
   if(!JarvisMediaResourceCatalog.supportsAutomatic(providerId)){showManualResourceDialog(category,providerId);return}
-  Toast.makeText(this,"Fetching available resources…",Toast.LENGTH_SHORT).show()
-  Thread{runCatching{JarvisMediaResourceCatalog.fetch(entry)}.onSuccess{resources->runOnUiThread{
+  Toast.makeText(this,if(forceRefresh) "Refreshing available resources…" else "Loading saved resources…",Toast.LENGTH_SHORT).show()
+  Thread{runCatching{JarvisMediaResourceCatalog.fetch(this,entry,forceRefresh)}.onSuccess{resources->runOnUiThread{
    if(isFinishing)return@runOnUiThread
    val saved=JarvisMediaResourceCatalog.selected(this,providerId,category).associateBy{it.id}
    val checked=resources.associate{it.id to saved.containsKey(it.id)}.toMutableMap()
