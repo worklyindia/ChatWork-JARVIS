@@ -134,7 +134,7 @@ class JarvisApiManagerActivity:Activity(){
      text="＋ Manual Add · Multiple IDs"
      textSize=12f;setTextColor(0xFF2589FF.toInt());gravity=Gravity.END
      setPadding(0,dp(2),0,dp(8));isClickable=true
-     setOnClickListener{showManualResourceDialog(entry)}
+     setOnClickListener{showManualResourceDialog(category,entry.provider.id)}
     })
     card.isClickable=true
     card.isFocusable=true
