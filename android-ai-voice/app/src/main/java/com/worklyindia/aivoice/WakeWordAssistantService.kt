@@ -1270,12 +1270,14 @@ class WakeWordAssistantService : Service() {
         private const val CHANNEL_ID = "chatwork_wake_assistant"
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
-        private const val COMMAND_MAX_MS = 30_000L
-        private const val WAIT_FOR_COMMAND_MS = 12_000L
-        private const val SILENCE_AFTER_SPEECH_MS = 2_800L
-        // Lower threshold for quieter phone microphones; captureCommand keeps a pre-roll
-        // and still requires sustained speech before sending audio to STT.
-        private const val VOICE_RMS_THRESHOLD = 0.0055
+        // Allow longer spoken requests and natural pauses without cutting the user off.
+        // A bounded capture still prevents a permanently open command recorder.
+        private const val COMMAND_MAX_MS = 60_000L
+        private const val WAIT_FOR_COMMAND_MS = 15_000L
+        private const val SILENCE_AFTER_SPEECH_MS = 6_000L
+        // Lower energy gate accepts softer speech while retaining the pre-roll and
+        // a sustained-voice requirement to reduce accidental background activation.
+        private const val VOICE_RMS_THRESHOLD = 0.0030
         private const val PLAYBACK_COOLDOWN_MS = 700L
     }
 }
