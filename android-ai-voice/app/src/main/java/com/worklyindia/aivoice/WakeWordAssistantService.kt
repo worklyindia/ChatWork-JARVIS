@@ -1077,14 +1077,14 @@ class WakeWordAssistantService : Service() {
         val expanded = RemoteViews(packageName, R.layout.notification_jarvis_expanded).apply {
             setTextViewText(R.id.jarvis_notification_title, "JARVIS Active")
             setTextViewText(R.id.jarvis_notification_status, message)
-            setTextViewText(R.id.jarvis_wake_label, if (wakeOn) "Wake Word · ON" else "Wake Word · OFF")
-            setTextViewText(R.id.jarvis_continue_label, if (continuousConversation) "Continue · ON" else "Continue · OFF")
             setImageViewResource(R.id.jarvis_wake_icon, android.R.drawable.ic_btn_speak_now)
             setImageViewResource(R.id.jarvis_continue_icon, android.R.drawable.ic_media_play)
             setInt(R.id.jarvis_wake_icon, "setColorFilter", if (wakeOn) Color.rgb(52, 199, 89) else Color.GRAY)
             setInt(R.id.jarvis_continue_icon, "setColorFilter", if (continuousConversation) Color.rgb(52, 199, 89) else Color.GRAY)
-            setOnClickPendingIntent(R.id.jarvis_wake_control, wakeModeIntent)
-            setOnClickPendingIntent(R.id.jarvis_continue_control, continueModeIntent)
+            setContentDescription(R.id.jarvis_wake_icon, if (wakeOn) "Wake Word is ON. Tap to enable Wake Word mode." else "Wake Word is OFF. Tap to enable Wake Word mode.")
+            setContentDescription(R.id.jarvis_continue_icon, if (continuousConversation) "Continue mode is ON. Tap to enable Wake Word mode." else "Continue mode is OFF. Tap to enable continuous conversation.")
+            setOnClickPendingIntent(R.id.jarvis_wake_icon, wakeModeIntent)
+            setOnClickPendingIntent(R.id.jarvis_continue_icon, continueModeIntent)
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
             else Notification.Builder(this)
