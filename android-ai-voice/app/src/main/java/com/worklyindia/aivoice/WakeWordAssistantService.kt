@@ -76,16 +76,22 @@ class WakeWordAssistantService : Service() {
             JarvisSettingsStore.setActive(this, true)
             prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
         }
-        if (intent?.action == ACTION_TOGGLE_MODE) {
-            setConversationMode(!continuousConversation)
-            return START_STICKY
-        }
-        if (intent?.action == ACTION_SET_WAKE_MODE) {
+        if (intent?.action == ACTION_TOGGLE_MODE ||
+            intent?.action == ACTION_SET_WAKE_MODE ||
+            intent?.action == ACTION_SET_CONTINUOUS_MODE) {
+            // Continue / hands-free mode is disabled: Wake Word is always required.
             setConversationMode(false)
             return START_STICKY
         }
-        if (intent?.action == ACTION_SET_CONTINUOUS_MODE) {
-            setConversationMode(true)
+        if (intent?.action == ACTION_RESTORE_NOTIFICATION && persistedActivation && running.get()) {
+            val message = prefs.getString(KEY_STATUS_MESSAGE, "Wake Word listening").orEmpty()
+            val notification = buildNotification(message)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            updateNotification(message)
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
@@ -209,7 +215,7 @@ class WakeWordAssistantService : Service() {
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
             publishStatus(
                 STATUS_LISTENING,
-                if (continuousConversation) "Continuous conversation" else "Wake Word listening"
+                "Wake Word listening"
             )
             reachedListeningState = true
 
@@ -284,13 +290,10 @@ class WakeWordAssistantService : Service() {
                 }
                 if (queuedBargeIn == null && count == 0) continue
                 // Only the fixed English wake phrase can open a command turn.
-                val wakeDetected = if (queuedBargeIn == null && !continuousConversation) session.accept(buffer, count).orEmpty() else ""
-                val continuousVoiceDetected = queuedBargeIn == null && continuousConversation && hasVoice(buffer, count)
-                val detected = when {
-                    queuedBargeIn != null -> "BARGE_IN"
-                    continuousVoiceDetected -> "CONTINUOUS"
-                    else -> wakeDetected
-                }
+                // Every command turn requires the configured Wake Word.
+                // Barge-in is also gated by JarvisBargeInMonitor's Wake Word detector.
+                val wakeDetected = if (queuedBargeIn == null) session.accept(buffer, count).orEmpty() else ""
+                val detected = if (queuedBargeIn != null) "BARGE_IN" else wakeDetected
                 if (detected.isNotBlank()) {
                         session.reset()
                         clearVoicePreview()
@@ -329,7 +332,7 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = captureCommand(activeAudio, buffer, if (detected == "CONTINUOUS") count else 0)
+                            val commandSamples = captureCommand(activeAudio, buffer, 0)
                             if (commandSamples.isEmpty()) "" to sttLanguage else {
                                 updateNotification("Converting your speech offline…")
                                 transcribeSelectedLanguages(commandSamples, sttLanguages)
@@ -973,13 +976,11 @@ class WakeWordAssistantService : Service() {
         )
     }
 
-    private fun setConversationMode(continuous: Boolean) {
+    private fun setConversationMode(@Suppress("UNUSED_PARAMETER") continuous: Boolean) {
         if (!running.get()) return
-        continuousConversation = continuous
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CONTINUOUS_MODE, continuous).apply()
-        // Keep the foreground AudioRecord session running; the worker switches
-        // between wake-phrase spotting and speech-activity detection on its next frame.
-        val message = if (continuous) "Continuous conversation · speak without wake word" else "Wake-word mode · say ${JarvisSettingsStore.read(this).wakeWordPhrase} first"
+        continuousConversation = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CONTINUOUS_MODE, false).apply()
+        val message = "Wake Word listening"
         updateNotification(message)
         publishStatus(STATUS_LISTENING, message)
     }
@@ -1079,6 +1080,11 @@ class WakeWordAssistantService : Service() {
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val restoreIntent = PendingIntent.getBroadcast(
+            this, 7422,
+            Intent(this, WakeWordNotificationRestoreReceiver::class.java).setAction(ACTION_RESTORE_NOTIFICATION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         // Informational only: no CallStyle, action buttons, or custom action icons.
         // Android requires a small status-bar icon for every notification.
@@ -1087,6 +1093,7 @@ class WakeWordAssistantService : Service() {
             .setContentTitle("ChatWork")
             .setContentText(notificationStatus(message))
             .setContentIntent(openIntent)
+            .setDeleteIntent(restoreIntent)
             .setCategory(androidx.core.app.NotificationCompat.CATEGORY_SERVICE)
             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
             .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
@@ -1145,6 +1152,7 @@ class WakeWordAssistantService : Service() {
             // durable opt-in flags aligned for a possible sticky recreation.
             JarvisSettingsStore.setActive(this, true)
             prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+            WakeWordNotificationRestoreReceiver.scheduleRecovery(this)
         }
         JarvisCrashBreadcrumbs.recordStage(
             this,
@@ -1236,6 +1244,7 @@ class WakeWordAssistantService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        const val ACTION_RESTORE_NOTIFICATION = "com.worklyindia.aivoice.action.RESTORE_WAKE_NOTIFICATION"
         const val ACTION_STOP = "com.worklyindia.aivoice.action.STOP_WAKE_ASSISTANT"
         const val ACTION_TOGGLE_MODE = "com.worklyindia.aivoice.action.TOGGLE_CONVERSATION_MODE"
         const val ACTION_SET_WAKE_MODE = "com.worklyindia.aivoice.action.SET_WAKE_MODE"
