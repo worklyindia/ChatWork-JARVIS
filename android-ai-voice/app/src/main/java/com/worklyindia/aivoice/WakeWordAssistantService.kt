@@ -694,32 +694,57 @@ class WakeWordAssistantService : Service() {
     }
 
     /** Select a downloaded voice matching the script of the AI response. */
+    /**
+     * Start playback as soon as the first sentence WAV is ready. Keep the selected
+     * synthesis engine warm for the turn and generate later chunks without rebuilding it.
+     */
     private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String, responseLanguage: String, primaryLanguage: String, mood: JarvisMoodContinuity.Mood) {
         val language = responseLanguage.takeIf { it in languages } ?: primaryLanguage
-        if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
+        val chunks = splitSpeechIntoChunks(text)
+        if (chunks.isEmpty()) return
+        if (engine == "mobile") {
+            chunks.forEach { chunk ->
+                check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                MobileSpeechBridge.speak(this, chunk, language)
+            }
+            return
+        }
         when(model) {
             "indic" -> {
-                val output=java.io.File(cacheDir,"jarvis_indic_tts.wav")
+                val output = java.io.File(cacheDir, "jarvis_indic_tts.wav")
+                var playedAny = false
                 try {
-                    IndicTinyTtsEngine.create(this,language).use { it.synthesizeToWav(text,output,"female") }
+                    IndicTinyTtsEngine.create(this, language).use { tts ->
+                        chunks.forEach { chunk ->
+                            check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                            tts.synthesizeToWav(chunk, output, "female")
+                            playJarvisWav(output, mood)
+                            playedAny = true
+                        }
+                    }
                 } catch (error: Throwable) {
                     output.delete()
                     if (error is InterruptedException || JarvisInterruptionSignal.isRequested()) throw error
-                    // Indic character vocabularies are script-specific. If the AI
-                    // replies in Roman Hindi/Gujarati or includes an English app name,
-                    // do not let one unsupported Latin character silence the whole turn.
-                    runCatching { MobileSpeechBridge.speak(this, text, language) }
-                        .recoverCatching { MobileSpeechBridge.speak(this, text, "en-IN") }
-                        .getOrThrow()
-                    return
-                }
-                playJarvisWav(output, mood)
+                    if (playedAny) throw error
+                    // Fall back only before any local audio was played, avoiding duplicate speech.
+                    chunks.forEach { chunk ->
+                        runCatching { MobileSpeechBridge.speak(this, chunk, language) }
+                            .recoverCatching { MobileSpeechBridge.speak(this, chunk, "en-IN") }
+                            .getOrThrow()
+                    }
+                } finally { output.delete() }
             }
             "supertonic" -> {
                 if (language == "gu") {
-                    val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits("gu"))
+                    val vits = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits("gu"))
                     val output = java.io.File(cacheDir, "jarvis_supertonic_gujarati_fallback.wav")
-                    try { engine.synthesizeToWav(text, output); playJarvisWav(output, mood) } finally { engine.close(); output.delete() }
+                    try {
+                        chunks.forEach { chunk ->
+                            check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                            vits.synthesizeToWav(chunk, output)
+                            playJarvisWav(output, mood)
+                        }
+                    } finally { vits.close(); output.delete() }
                     return
                 }
                 check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
@@ -728,22 +753,64 @@ class WakeWordAssistantService : Service() {
                 val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
                 val output = java.io.File(cacheDir, "jarvis_supertonic_tts.wav")
                 try {
-                    SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).use { it.synthesizeToWav(text, language, voice, output) }
-                    playJarvisWav(output, mood)
+                    SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).use { tts ->
+                        chunks.forEach { chunk ->
+                            check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                            tts.synthesizeToWav(chunk, language, voice, output)
+                            playJarvisWav(output, mood)
+                        }
+                    }
                 } finally { JarvisRuntimeArbiter.releaseSpeech(); output.delete() }
             }
             else -> {
-                val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
+                val tts = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
                 val output = java.io.File(cacheDir, "jarvis_vits_tts.wav")
                 try {
-                    engine.synthesizeToWav(text, output)
-                    playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
+                    chunks.forEach { chunk ->
+                        check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                        tts.synthesizeToWav(chunk, output)
+                        playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
+                    }
                 } finally {
-                    engine.close()
+                    tts.close()
                     output.delete()
                 }
             }
         }
+    }
+
+    /** Split on sentence boundaries, with a bounded word-safe fallback for long sentences. */
+    private fun splitSpeechIntoChunks(value: String): List<String> {
+        val sentences = Regex("(?<=[.!?।])\\s+").split(value.trim()).filter { it.isNotBlank() }
+        if (sentences.isEmpty()) return emptyList()
+        val result = mutableListOf<String>()
+        var pending = StringBuilder()
+        for (sentence in sentences) {
+            val candidate = if (pending.isEmpty()) sentence else pending.toString() + " " + sentence
+            if (candidate.length <= 220) {
+                if (pending.isNotEmpty()) pending.append(' ')
+                pending.append(sentence)
+            } else {
+                if (pending.isNotEmpty()) result.add(pending.toString().trim())
+                pending = StringBuilder()
+                if (sentence.length <= 220) {
+                    pending.append(sentence)
+                } else {
+                    var part = StringBuilder()
+                    sentence.split(Regex("\\s+")).forEach { word ->
+                        if (part.isNotEmpty() && part.length + word.length + 1 > 220) {
+                            result.add(part.toString())
+                            part = StringBuilder()
+                        }
+                        if (part.isNotEmpty()) part.append(' ')
+                        part.append(word)
+                    }
+                    if (part.isNotEmpty()) result.add(part.toString())
+                }
+            }
+        }
+        if (pending.isNotEmpty()) result.add(pending.toString().trim())
+        return result
     }
 
     private fun playJarvisWav(file: java.io.File, mood: JarvisMoodContinuity.Mood) {
