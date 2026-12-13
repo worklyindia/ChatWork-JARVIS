@@ -40,13 +40,15 @@ object WakeWordEngineFactory {
     ) : WakeSession {
         override fun accept(samples: ShortArray, count: Int): String? {
             require(count in 1..samples.size) { "Invalid microphone sample count: $count" }
-            // Partial hypotheses are noisy and can hallucinate the wake phrase in
-            // ordinary nearby conversation. Only a completed Vosk utterance may
-            // open the command gate.
+            // Accept an exact partial wake phrase as soon as Vosk hears it. Waiting
+            // for end-of-utterance can merge "JARVIS" with the following command and
+            // reject the whole phrase, so the user never gets a command capture window.
+            // Equality is still strict: ordinary sentences or "JARVIS, do X" are not
+            // accepted as the wake token itself.
             val completed = recognizer.acceptWaveForm(samples, count)
-            if (!completed) return null
+            val hypothesis = if (completed) recognizer.result else recognizer.partialResult
             val text = runCatching {
-                JSONObject(recognizer.result).optString("text")
+                JSONObject(hypothesis).optString("text")
             }.getOrDefault("")
             return text.takeIf { matchesWakePhrase(it, wakePhrase) }
         }
