@@ -99,19 +99,108 @@ class JarvisMediaApiManagerActivity:Activity() {
   content.addView(TextView(this).apply{text="Free-plan note: free quotas can change and may be one-time signup credits, not a monthly reset. Check the provider dashboard before use.";textSize=12f;setTextColor(muted);setPadding(0,dp(14),0,0)})
  }
  private fun showManualResourceDialog(entry:JarvisMediaApiStore.Entry){
+  data class ManualRow(val name:EditText,val id:EditText,val container:LinearLayout)
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
-  val id=EditText(this).apply{hint="Paste multiple resource IDs · one per line or comma-separated";inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE;minLines=3;gravity=Gravity.TOP;setTextColor(ink);setHintTextColor(muted)}
-  val name=EditText(this).apply{hint="Display name (optional, for one ID)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
-  box.addView(id);box.addView(name)
-  AlertDialog.Builder(this).setTitle("Manual Add · Multiple IDs").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Add"){_,_->
-   runCatching{
-    val ids=id.text.toString().split(Regex("[\\r\\n,;]+")).map{it.trim()}.filter{it.isNotBlank()}.distinct()
-    require(ids.isNotEmpty()){"Enter at least one resource ID."}
-    ids.forEach{resourceId->JarvisMediaResourceCatalog.addManual(this,entry.provider.id,category,resourceId,if(ids.size==1)name.text.toString() else "")}
-    ids.size
-   }.onSuccess{count->renderContent();Toast.makeText(this,"Saved $count resource ID(s).",Toast.LENGTH_SHORT).show()}
-    .onFailure{Toast.makeText(this,it.message?: "Invalid resource ID",Toast.LENGTH_LONG).show()}
-  }.show()
+  val rows=mutableListOf<ManualRow>()
+  val scroll=ScrollView(this).apply{isFillViewport=false}
+  val rowList=LinearLayout(this).apply{orientation=1}
+  scroll.addView(rowList)
+  box.addView(scroll,LinearLayout.LayoutParams(-1,dp(420)))
+  fun makeRow():ManualRow{
+   val card=LinearLayout(this).apply{
+    orientation=1
+    setPadding(dp(12),dp(10),dp(12),dp(10))
+    background=GradientDrawable().apply{
+     setColor(surface)
+     setStroke(dp(1),if(dark)0xFF303640.toInt() else 0xFFE1E4E8.toInt())
+     cornerRadius=dp(12).toFloat()
+    }
+   }
+   val name=EditText(this).apply{
+    hint="Model name"
+    setSingleLine(true)
+    setTextColor(ink)
+    setHintTextColor(muted)
+   }
+   val id=EditText(this).apply{
+    hint="Model ID"
+    setSingleLine(true)
+    setTextColor(ink)
+    setHintTextColor(muted)
+   }
+   card.addView(name,LinearLayout.LayoutParams(-1,dp(54)))
+   card.addView(id,LinearLayout.LayoutParams(-1,dp(54)))
+   rowList.addView(card,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(10)})
+   return ManualRow(name,id,card)
+  }
+  fun renderRows(){
+   rows.forEachIndexed{index,row->
+    val card=row.container
+    // Rebuild only the action area so every earlier row has a full-width Delete,
+    // while the final row keeps Add and Delete side by side.
+    if(card.childCount>2)card.removeViewAt(2)
+    val actions=LinearLayout(this).apply{
+     orientation=0
+     gravity=Gravity.CENTER
+    }
+    if(index==rows.lastIndex){
+     actions.addView(Button(this).apply{
+      text="＋ Add"
+      isAllCaps=false
+      setOnClickListener{
+       rows.add(makeRow())
+       renderRows()
+       scroll.post{scroll.fullScroll(View.FOCUS_DOWN)}
+      }
+     },LinearLayout.LayoutParams(0,dp(46),1f).apply{marginEnd=dp(6)})
+     actions.addView(Button(this).apply{
+      text="Delete"
+      isAllCaps=false
+      setOnClickListener{
+       if(rows.size>1){rowList.removeView(row.container);rows.removeAt(index);renderRows()}
+       else{row.name.text.clear();row.id.text.clear()}
+      }
+     },LinearLayout.LayoutParams(0,dp(46),1f))
+    }else{
+     actions.addView(Button(this).apply{
+      text="Delete"
+      isAllCaps=false
+      setOnClickListener{
+       rowList.removeView(row.container)
+       rows.removeAt(index)
+       renderRows()
+      }
+     },LinearLayout.LayoutParams(-1,dp(44)))
+    }
+    card.addView(actions)
+   }
+  }
+  rows.add(makeRow())
+  renderRows()
+  AlertDialog.Builder(this).setTitle("Resource selection").setView(box)
+   .setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create().also{dialog->
+    dialog.setOnShowListener{
+     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+      val values=rows.map{it.name.text.toString().trim() to it.id.text.toString().trim()}
+       .filter{it.second.isNotBlank()}
+      if(values.isEmpty()){
+       Toast.makeText(this,"Enter at least one Model ID.",Toast.LENGTH_LONG).show()
+       return@setOnClickListener
+      }
+      runCatching{
+       values.forEach{(name,id)->JarvisMediaResourceCatalog.addManual(this,entry.provider.id,category,id,name)}
+       values.size
+      }.onSuccess{count->
+       dialog.dismiss()
+       renderContent()
+       Toast.makeText(this,"Saved $count resource(s).",Toast.LENGTH_SHORT).show()
+      }.onFailure{error->
+       Toast.makeText(this,error.message?: "Could not save resources.",Toast.LENGTH_LONG).show()
+      }
+     }
+    }
+    dialog.show()
+   }
  }
  private fun refreshResources(entry:JarvisMediaApiStore.Entry){
   Toast.makeText(this,"Fetching available resources…",Toast.LENGTH_SHORT).show()
