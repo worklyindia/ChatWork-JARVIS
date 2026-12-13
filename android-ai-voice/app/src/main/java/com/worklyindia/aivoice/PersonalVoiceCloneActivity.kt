@@ -371,6 +371,12 @@ class PersonalVoiceCloneActivity : Activity() {
                 check(fetched.any { it.id == voiceId }) { "The server did not return the newly enrolled voice profile." }
                 JarvisMediaResourceCatalog.selectDefault(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, voiceId)
                 JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, entry.id)
+                val config = JarvisSettingsStore.read(this)
+                JarvisSettingsStore.save(
+                    this, config.provider, config.apiKey, config.sttLanguages, listOf("hi", "gu", "en"),
+                    config.ttsModel, config.sttEngine, config.ttsEngine, config.wakeWordModel,
+                    config.primaryLanguage, config.typingLanguage, config.voiceGender
+                )
             }.onSuccess {
                 runOnUiThread {
                     if (!isFinishing) {
