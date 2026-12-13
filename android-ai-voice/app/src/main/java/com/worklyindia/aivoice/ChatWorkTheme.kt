@@ -35,45 +35,6 @@ internal object ChatWorkTheme {
         }
     }
 
-    private val statusBarScrims = WeakHashMap<View, android.graphics.drawable.GradientDrawable>()
-
-    private fun installStatusBarScrim(activity: Activity) {
-        val decor = activity.window.decorView
-        val color = if (isDark(activity)) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
-        fun shade(alpha: Int) = android.graphics.Color.argb(
-            alpha,
-            android.graphics.Color.red(color),
-            android.graphics.Color.green(color),
-            android.graphics.Color.blue(color)
-        )
-        val scrim = statusBarScrims[decor] ?: android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(shade(0x66), shade(0x33), android.graphics.Color.TRANSPARENT)
-        ).also {
-            statusBarScrims[decor] = it
-            decor.overlay.add(it)
-        }
-
-        fun updateBounds(topInset: Int) {
-            val height = topInset.coerceAtLeast((24 * activity.resources.displayMetrics.density).toInt())
-            scrim.setBounds(0, 0, decor.width, height + (6 * activity.resources.displayMetrics.density).toInt())
-            decor.invalidate()
-        }
-
-        decor.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
-            val top = insets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top
-                ?: (24 * activity.resources.displayMetrics.density).toInt()
-            updateBounds(top)
-        }
-        decor.post {
-            val top = androidx.core.view.ViewCompat.getRootWindowInsets(decor)
-                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top
-                ?: (24 * activity.resources.displayMetrics.density).toInt()
-            updateBounds(top)
-        }
-    }
-
     fun applyWindow(activity: Activity) {
         val dark = isDark(activity)
         val bar = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
@@ -90,7 +51,6 @@ internal object ChatWorkTheme {
             isAppearanceLightNavigationBars = !dark
         }
         activity.window.decorView.setBackgroundColor(bar)
-        installStatusBarScrim(activity)
     }
 
     /**
@@ -100,15 +60,7 @@ internal object ChatWorkTheme {
      * current and future Activity while preserving the full-screen background.
      */
     fun applyContentInsets(activity: Activity) {
-        val host = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        if (host.childCount == 0) return
-        // Apply safe-area padding to the page root, not the transparent Android
-        // content host. The root background then continues behind the transparent
-        // status bar while its actual controls remain below the system icons.
-        val content = host.getChildAt(0)
-        // Apply the same safe-area inset to ComposeView and native roots.
-        // This prevents Compose headers from sliding underneath the clock/network
-        // icons. The decor background and subtle scrim remain visible in the bar.
+        val content = activity.findViewById<View>(android.R.id.content) ?: return
         fun hideHorizontalScrollbars(view: View) {
             view.isHorizontalScrollBarEnabled = false
             if (view is ViewGroup) {
@@ -127,14 +79,9 @@ internal object ChatWorkTheme {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            // Compose draws its page surface edge-to-edge. Do not inset the
-            // ComposeView itself at the top: doing so leaves the decor's opaque
-            // window background behind the status bar instead of the live page.
-            // Compose screens inset their own toolbar/control rows instead.
-            val topInset = if (content is androidx.compose.ui.platform.ComposeView) 0 else bars.top
             view.setPadding(
                 initial[0] + bars.left,
-                initial[1] + topInset,
+                initial[1] + bars.top,
                 initial[2] + bars.right,
                 initial[3] + bars.bottom
             )
