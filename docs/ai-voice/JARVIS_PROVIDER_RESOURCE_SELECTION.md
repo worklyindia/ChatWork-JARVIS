@@ -40,7 +40,7 @@ For every provider, the Add API dialog now explains where to create/find its API
 - Groq Orpheus: create a Groq API key; select a built-in Orpheus voice ID. English/Arabic only.
 - ElevenLabs TTS: create an ElevenLabs API key; copy Voice ID from Voice Library / My Voices. If Automatic Fetch returns HTTP 401 due to missing `voices_read`, enable that permission or use Manual Add.
 - Deepgram Aura: create a Deepgram API key; enter a full Aura model/voice ID such as `aura-2-thalia-en`.
-- Sarvam Bulbul: create a Sarvam API key; choose a Bulbul v4 speaker ID. The current app adapter calls `bulbul:v4-flash`; v3 speaker IDs are incompatible and are excluded from the built-in list.
+- Sarvam Bulbul: create a Sarvam API key; choose a Bulbul v4 speaker ID. The current app adapter calls `bulbul:v4-flash`; only v4 speaker IDs are supported and v3 IDs are excluded from the built-in list.
 - Tavus: create a Tavus API key; Automatic Fetch lists account replicas, otherwise paste the `replica_id`.
 - HeyGen LiveAvatar: create a LiveAvatar API key; Automatic Fetch lists avatars, otherwise paste the `avatar_id`.
 - Simli: create a Simli API key; Automatic Fetch lists faces, otherwise paste the exact Face ID.
