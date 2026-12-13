@@ -391,7 +391,7 @@ class WakeWordAssistantService : Service() {
                             JarvisConversationDiagnostics.stage(this, diagnosticsSessionId,
                                 if (isPhoneCommand) "phone_action_route_selected" else "conversation_route_selected")
                             if (memoryResult == null && roleRulesResult == null && awayModeResult == null) {
-                                updateNotification(if (isPhoneCommand) "JARVIS is handling your phone command…" else "JARVIS is understanding your request…")
+                                updateNotification(if (isPhoneCommand) "Mobile action in progress" else "JARVIS is understanding your request…")
                             }
                             // Route app open/search/navigation commands directly; reserve specialist teams
                             // for non-phone tasks that genuinely need multi-step orchestration.
@@ -525,9 +525,8 @@ class WakeWordAssistantService : Service() {
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(
                                 when {
-                                    actionResult != null && JarvisConversationDiagnostics.isVerifiedActionResult(actionResult) ->
-                                        "JARVIS action verified"
-                                    actionResult != null -> "JARVIS action needs attention"
+                                    actionResult != null -> "Speaking..."
+
                                     awayModeResult != null -> "JARVIS setting updated"
                                     else -> "Speaking with ${jarvisConfig.ttsEngine} voice…"
                                 }
@@ -1062,6 +1061,9 @@ class WakeWordAssistantService : Service() {
                 status.contains("wake phrase") || status.contains("listening for") ||
                 status.contains("continuous conversation") ->
                 "♥️ Wake Word Listening..."
+            status.contains("mobile action") || status.contains("phone command") ||
+                status.contains("mobile control") || status.contains("device action") ->
+                "📱 Working..."
             status.contains("detected") || status.contains("speak now") ||
                 status.contains("recognized speech") || status.contains("listening again") ->
                 "😊 Listening..."
