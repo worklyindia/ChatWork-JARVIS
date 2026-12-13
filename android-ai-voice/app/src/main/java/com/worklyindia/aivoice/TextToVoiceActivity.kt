@@ -178,6 +178,7 @@ class TextToVoiceActivity : Activity() {
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }
         scroll.addView(content)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        content.addView(Button(this).apply { text = "Voice Cloning · Manage / Create"; setOnClickListener { startActivity(Intent(this@TextToVoiceActivity, VoiceCloneActivity::class.java)) } }, fieldParams())
         modelSpinner = Spinner(this).apply { adapter = adapter(models.map { it.name }) }
         val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)?.id
         val cfgModel = JarvisSettingsStore.read(this).let { if (it.ttsEngine == "mobile") "mobiletts" else it.ttsModel }
