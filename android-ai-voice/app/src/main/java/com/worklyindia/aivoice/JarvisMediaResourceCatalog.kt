@@ -11,7 +11,7 @@ import java.net.URL
  * Only resources explicitly selected by the user are persisted as active choices.
  */
 internal object JarvisMediaResourceCatalog {
-    data class Resource(val id:String,val name:String,val detail:String="",val previewUrl:String="")
+    data class Resource(val id:String,val name:String,val detail:String="",val previewUrl:String="",val imageUrl:String="",val videoUrl:String="",val metadata:String="")
 
     private const val PREF="chatwork_jarvis_media_resources_v1"
     private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
@@ -44,12 +44,13 @@ internal object JarvisMediaResourceCatalog {
                 var token:String?=null
                 var page=0
                 var more=true
-                while(page<20&&more){
+                val seenTokens=mutableSetOf<String>()
+                while(more){
                     val suffix=token?.let{"&next_page_token="+java.net.URLEncoder.encode(it,"UTF-8")}.orEmpty()
                     val root=getJson("$base/v2/voices?page_size=100"+suffix,entry.apiKey,"xi-api-key","")
                     all+=root.optJSONArray("voices").toResources("voice_id","name","preview_url")
                     token=root.optString("next_page_token").takeIf{it.isNotBlank()&&it!="null"}
-                    more=token!=null&&root.optBoolean("has_more")
+                    more=token!=null&&root.optBoolean("has_more")&&seenTokens.add(token)
                     page++
                 }
                 all
@@ -58,7 +59,7 @@ internal object JarvisMediaResourceCatalog {
                 val all=mutableListOf<Resource>()
                 var page=1
                 var more=true
-                while(page<=20&&more){
+                while(more){
                     val root=getJson("$base/v2/replicas?limit=100&page="+page,entry.apiKey,"x-api-key","")
                     val batch=(root.optJSONArray("data") ?: root.optJSONArray("replicas")).toResources("replica_id","replica_name")
                     all+=batch
@@ -68,10 +69,21 @@ internal object JarvisMediaResourceCatalog {
                 all
             }
             "heygen" -> {
-                val root=getJson("$base/v1/avatars",entry.apiKey,"X-API-KEY","")
-                val list=root.optJSONArray("avatars") ?: root.optJSONObject("data")?.optJSONArray("avatars")
-                    ?: root.optJSONArray("data")
-                list.toResources("avatar_id","avatar_name")
+                val all=mutableListOf<Resource>()
+                var token:String?=null
+                val seen=mutableSetOf<String>()
+                var more=true
+                while(more){
+                    val suffix=token?.let{"?page_token="+java.net.URLEncoder.encode(it,"UTF-8")}.orEmpty()
+                    val root=getJson("$base/v1/avatars"+suffix,entry.apiKey,"X-API-KEY","")
+                    val data=root.optJSONObject("data")
+                    val list=root.optJSONArray("avatars") ?: data?.optJSONArray("avatars") ?: root.optJSONArray("data")
+                    all+=list.toResources("avatar_id","avatar_name")
+                    token=(root.optString("next_page_token").takeIf{it.isNotBlank()&&it!="null"}
+                        ?: data?.optString("next_page_token")?.takeIf{it.isNotBlank()&&it!="null"})
+                    more=token!=null&&seen.add(token)
+                }
+                all
             }
             "simli" -> getJsonArray("$base/faces",entry.apiKey,"x-simli-api-key","")
                 .toResources("id","name")
@@ -120,7 +132,7 @@ internal object JarvisMediaResourceCatalog {
 
     fun saveSelected(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
         val a=JSONArray()
-        resources.distinctBy{it.id}.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("detail",it.detail).put("preview_url",it.previewUrl))}
+        resources.distinctBy{it.id}.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("detail",it.detail).put("preview_url",it.previewUrl).put("image_url",it.imageUrl).put("video_url",it.videoUrl).put("metadata",it.metadata))}
         check(prefs(c).edit().putString(key(providerId,category),a.toString()).commit()){"Could not save selected resources."}
     }
 
@@ -135,7 +147,7 @@ internal object JarvisMediaResourceCatalog {
             val a=JSONArray(prefs(c).getString(key(providerId,category),"[]") ?: "[]")
             (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->
                 val id=o.optString("id").trim()
-                if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"),o.optString("preview_url"))
+                if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"),o.optString("preview_url"),o.optString("image_url"),o.optString("video_url"),o.optString("metadata"))
             }}
         }.getOrDefault(emptyList())
 
@@ -205,7 +217,7 @@ internal object JarvisMediaResourceCatalog {
         return (0 until array.length()).mapNotNull{i->
             val o=array.optJSONObject(i) ?: return@mapNotNull null
             val id=o.optString(idField).trim()
-            if(id.isBlank()) null else Resource(id,o.optString(nameField).ifBlank{id},previewUrl=previewField?.let{o.optString(it)}.orEmpty())
+            if(id.isBlank()) null else Resource(id,o.optString(nameField).ifBlank{id},detail=buildString{listOf("description","gender","language","type","status").forEach{field->o.optString(field).takeIf{it.isNotBlank()&&it!="null"}?.let{if(isNotEmpty())append(" · ");append(it)}}},previewUrl=previewField?.let{o.optString(it)}.orEmpty().ifBlank{o.optString("preview_url")},imageUrl=listOf("image_url","thumbnail_url","preview_image_url","avatar_image_url","image").firstNotNullOfOrNull{field->o.optString(field).takeIf{it.startsWith("https://")}}.orEmpty(),videoUrl=listOf("video_url","preview_video_url","sample_video_url").firstNotNullOfOrNull{field->o.optString(field).takeIf{it.startsWith("https://")}}.orEmpty(),metadata=o.toString())
         }
     }
 }
