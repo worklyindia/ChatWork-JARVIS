@@ -64,7 +64,11 @@ class PersonalVoiceCloneActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
-        refreshVoices()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized) refreshVoices()
     }
 
     private fun buildUi() {
@@ -510,8 +514,6 @@ class PersonalVoiceCloneActivity : Activity() {
     override fun onDestroy() {
         recording.set(false)
         runCatching { recorder?.stop() }
-        runCatching { recorder?.release() }
-        recorder = null
         runCatching { player?.release() }
         player = null
         executor.shutdownNow()
