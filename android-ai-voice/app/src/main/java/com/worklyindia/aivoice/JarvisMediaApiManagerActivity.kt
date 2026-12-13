@@ -57,6 +57,11 @@ class JarvisMediaApiManagerActivity:Activity() {
    card.addView(TextView(this).apply{text="API key: ••••••••••••\\n"+entry.endpoint;textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(10))})
    val resources=JarvisMediaResourceCatalog.selected(this,entry.provider.id,category)
    card.addView(TextView(this).apply{text=if(resources.isEmpty())"No voice/model/avatar IDs saved yet" else "Available resources";textSize=13f;setTextColor(muted);setPadding(0,dp(4),0,dp(6))})
+   card.addView(TextView(this).apply{
+    text="＋ Manual Add · Multiple IDs";textSize=12f;gravity=Gravity.END
+    setTextColor(0xFF2589FF.toInt());setPadding(0,dp(2),0,dp(6));isClickable=true
+    setOnClickListener{showManualResourceDialog(entry)}
+   })
    resources.forEach{resource->
     val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
     row.addView(TextView(this@JarvisMediaApiManagerActivity).apply{text=resource.name+" · "+resource.id+(if(JarvisMediaResourceCatalog.default(this@JarvisMediaApiManagerActivity,entry.provider.id,category)?.id==resource.id)"  ✓" else "");textSize=13f;setTextColor(ink)},LinearLayout.LayoutParams(0,dp(40),1f))
