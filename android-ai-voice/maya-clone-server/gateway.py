@@ -6,12 +6,11 @@ import re
 import secrets
 import tempfile
 from pathlib import Path
-from typing import AsyncIterator
 
 import httpx
 import soundfile as sf
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import Response, JSONResponse
 
 ENGINE_URL = os.environ.get("MAYA_ENGINE_URL", "http://maya-engine:8080").rstrip("/")
 API_KEY = os.environ.get("CHATWORK_CLONE_API_KEY", "")
@@ -192,32 +191,41 @@ async def speech(payload: dict, _: None = Depends(require_key)):
         raise HTTPException(status_code=400, detail="Target language must be hi, en or gu.")
     if not payload.get("voice") or payload.get("voice") == "plain":
         raise HTTPException(status_code=400, detail="Select your saved personal voice ID.")
-
+    text = payload.get("input")
+    if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+        raise HTTPException(status_code=400, detail="Speech text must contain 1-4000 characters.")
+    request_body = dict(payload)
+    # Maya streams WAV with unknown RIFF sizes. Ask the engine for completed FLAC,
+    # then normalize it to a conventional WAV header for Android MediaPlayer.
+    request_body["response_format"] = "flac"
     try:
-        upstream = await client.send(
-            client.build_request("POST", f"{ENGINE_URL}/v1/audio/speech", json=payload),
-            stream=True,
-        )
+        upstream = await client.post(f"{ENGINE_URL}/v1/audio/speech", json=request_body)
     except httpx.HTTPError:
         raise HTTPException(status_code=503, detail="Voice inference server is unavailable.")
     if upstream.status_code >= 400:
-        body = await upstream.aread()
-        await upstream.aclose()
         try:
-            detail = json.loads(body.decode("utf-8"))
+            detail = upstream.json()
         except Exception:
             detail = {"detail": "Voice synthesis failed."}
         return JSONResponse(status_code=upstream.status_code, content=detail)
-
-    async def stream() -> AsyncIterator[bytes]:
-        try:
-            async for chunk in upstream.aiter_bytes():
-                yield chunk
-        finally:
-            await upstream.aclose()
-
-    headers = {"Cache-Control": "no-store"}
-    for name in ("X-Sample-Rate", "X-Channels", "X-Encoding", "X-Maya3-Language", "X-Maya3-Voice", "X-Request-Id"):
-        if name in upstream.headers:
-            headers[name] = upstream.headers[name]
-    return StreamingResponse(stream(), media_type=upstream.headers.get("content-type", "audio/wav"), headers=headers)
+    try:
+        audio, rate = sf.read(io.BytesIO(upstream.content), dtype="int16", always_2d=True)
+        if rate != 24000 or audio.shape[1] != 1 or audio.shape[0] == 0:
+            raise ValueError("Maya returned unexpected sample rate or channel count.")
+        output = io.BytesIO()
+        sf.write(output, audio[:, 0], rate, format="WAV", subtype="PCM_16")
+        wav_bytes = output.getvalue()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not normalize generated audio: {exc}")
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Sample-Rate": "24000",
+            "X-Channels": "1",
+            "X-Encoding": "pcm_s16le",
+            "X-Maya3-Language": payload["language"],
+            "X-Maya3-Voice": payload["voice"],
+        },
+    )
