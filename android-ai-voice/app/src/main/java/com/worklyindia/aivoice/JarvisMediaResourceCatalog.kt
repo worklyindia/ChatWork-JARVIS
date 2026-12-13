@@ -43,7 +43,7 @@ internal object JarvisMediaResourceCatalog {
     fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
         "elevenlabs", "groq-whisper", "tavus", "heygen", "simli",
         "groq-tts", "elevenlabs-stt", "sarvam-stt", "sarvam",
-        "deepgram-stt", "deepgram-tts"
+        "deepgram-stt", "deepgram-tts", "maya-clone"
     )
 
     fun modeLabel(providerId:String):String = when(providerId) {
@@ -53,6 +53,7 @@ internal object JarvisMediaResourceCatalog {
         "sarvam-stt" -> "Verified built-in Saaras model catalogue"
         "sarvam" -> "Verified built-in Bulbul v4 speaker catalogue"
         "deepgram-stt", "deepgram-tts" -> "Provider model catalogue · Automatic Fetch"
+        "maya-clone" -> "Saved personal voice profiles · Automatic Fetch"
         else -> "Automatic resource discovery unavailable"
     }
 
@@ -141,6 +142,17 @@ internal object JarvisMediaResourceCatalog {
                 array.toResources(field,field).ifEmpty {
                     val fallback=if(id=="deepgram-stt") listOf("nova-3","nova-2") else listOf("aura-2-thalia-en","aura-2-asteria-en")
                     fallback.map{Resource(it,it,"Provider-supported model catalogue")}
+                }
+            }
+            "maya-clone" -> {
+                val root=getJson("$base/v1/voices",entry.apiKey,"Authorization","Bearer ")
+                val array=root.optJSONArray("voices") ?: JSONArray()
+                (0 until array.length()).mapNotNull { index ->
+                    val item=array.optJSONObject(index) ?: return@mapNotNull null
+                    val voiceId=item.optString("id").trim()
+                    val mode=item.optString("mode")
+                    if(voiceId.isBlank() || mode !in setOf("spk","icl","icl_spk")) null
+                    else Resource(voiceId,voiceId,"Personal clone · "+item.optString("ref_lang").ifBlank{"Multilingual"})
                 }
             }
             "elevenlabs-stt" -> listOf(
