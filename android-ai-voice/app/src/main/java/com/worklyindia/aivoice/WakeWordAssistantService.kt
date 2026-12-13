@@ -1058,42 +1058,22 @@ class WakeWordAssistantService : Service() {
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val stopIntent = PendingIntent.getService(
-            this, 4, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val caller = androidx.core.app.Person.Builder()
-            .setName("JARVIS")
-            .setImportant(true)
-            .build()
 
-        val builder = androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+        // Keep JARVIS notification informational only: no CallStyle, no
+        // Stop/End action button, and no custom action icons.
+        // Android still requires a small status-bar icon for every notification.
+        return androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_phone)
             .setContentTitle("JARVIS Active")
             .setContentText(message)
             .setContentIntent(openIntent)
-            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_CALL)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_SERVICE)
             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
             .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)
-            .setColor(0xFF168A55.toInt())
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Use the same native Android CallStyle template as ChatWork's
-            // active SIM-call notification. Android owns the compact layout,
-            // icon placement and ongoing-call presentation.
-            builder.setStyle(
-                androidx.core.app.NotificationCompat.CallStyle.forOngoingCall(caller, stopIntent)
-            )
-        } else {
-            builder.setStyle(
-                androidx.core.app.NotificationCompat.BigTextStyle().bigText(message)
-            )
-        }
-
-        return builder.build()
+            .build()
     }
 
     /**
