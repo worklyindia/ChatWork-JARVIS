@@ -28,7 +28,7 @@ internal object JarvisMediaProviderGuide {
             "Nova model ID",
             "Use a model ID from Deepgram Models. The standard Nova model is selected by model ID in the transcription request.",
             "nova-3  or  nova-2",
-            "Manual Add",
+            "Automatic model catalogue + Manual Add",
             "Project ID is only needed for project-scoped endpoints; this app's model selection does not ask for it."
         )
         "elevenlabs-stt" -> Guide(
@@ -68,7 +68,7 @@ internal object JarvisMediaProviderGuide {
             "Aura model / voice ID",
             "Choose an Aura voice/model ID from Deepgram's Aura voice documentation. Paste the complete model ID.",
             "aura-2-thalia-en  or  aura-2-asteria-en",
-            "Manual Add",
+            "Automatic model catalogue + Manual Add",
             "No User ID is needed. This is a voice/model ID, not your API key."
         )
         "sarvam" -> Guide(
