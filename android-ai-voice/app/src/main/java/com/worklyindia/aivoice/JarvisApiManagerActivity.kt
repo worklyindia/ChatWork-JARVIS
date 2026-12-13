@@ -13,6 +13,10 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.VideoView
+import android.widget.MediaController
+import android.graphics.BitmapFactory
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -359,6 +363,24 @@ class JarvisApiManagerActivity:Activity(){
      val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(4),dp(8),dp(4),dp(8))}
      val check=android.widget.CheckBox(this).apply{text=resource.name+"\n"+resource.id+(resource.detail.takeIf{it.isNotBlank()}?.let{" · "+it}.orEmpty());textSize=13f;setTextColor(ink);isChecked=checked[resource.id]==true;setOnCheckedChangeListener{_,value->checked[resource.id]=value;count.text="${filtered.size} resources · ${checked.values.count{it}} selected"}}
      row.addView(check,LinearLayout.LayoutParams(0,-2,1f))
+     if(resource.imageUrl.startsWith("https://")){
+      val thumbnail=ImageView(this).apply{adjustViewBounds=true;scaleType=ImageView.ScaleType.CENTER_CROP;contentDescription=resource.name+" preview";layoutParams=LinearLayout.LayoutParams(dp(76),dp(76)).apply{marginStart=dp(8)}}
+      row.addView(thumbnail)
+      Thread{runCatching{
+       val connection=(java.net.URL(resource.imageUrl).openConnection() as java.net.HttpURLConnection).apply{connectTimeout=8000;readTimeout=10000}
+       try{connection.inputStream.use{BitmapFactory.decodeStream(it)}}finally{connection.disconnect()}
+      }.onSuccess{bitmap->runOnUiThread{if(!isFinishing)thumbnail.setImageBitmap(bitmap)}}}.start()
+     }
+     if(resource.videoUrl.startsWith("https://")){
+      val video=TextView(this).apply{text="▶ Video";textSize=12f;setTextColor(0xFF2589FF.toInt());setPadding(dp(8),dp(8),dp(8),dp(8));isClickable=true}
+      video.setOnClickListener{
+       val playerView=VideoView(this)
+       playerView.setVideoURI(android.net.Uri.parse(resource.videoUrl))
+       playerView.setMediaController(MediaController(this).apply{setAnchorView(playerView)})
+       AlertDialog.Builder(this).setTitle(resource.name+" preview").setView(playerView).setNegativeButton("Close"){_,_->playerView.stopPlayback()}.show().also{playerView.start()}
+      }
+      row.addView(video)
+     }
      if(resource.previewUrl.startsWith("https://")){
       val preview=TextView(this).apply{text="▶ Preview";textSize=12f;setTextColor(0xFF2589FF.toInt());setPadding(dp(8),dp(8),dp(8),dp(8));isClickable=true}
       preview.setOnClickListener{
