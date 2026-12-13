@@ -58,6 +58,7 @@ class JarvisApiManagerActivity:Activity(){
   "tavus"->"https://platform.tavus.io/"
   "heygen"->"https://app.liveavatar.com/"
   "simli"->"https://platform.simli.com/"
+  "maya-clone"->"https://github.com/MayaResearch/maya2-native"
   else->null
  }
  private fun addApiHelpLink(parent:LinearLayout,providerId:()->String,visible:()->Boolean={true}):TextView{
