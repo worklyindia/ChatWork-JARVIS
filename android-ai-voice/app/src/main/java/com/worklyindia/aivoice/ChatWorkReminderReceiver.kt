@@ -5,6 +5,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 
 class ChatWorkReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -37,22 +39,74 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
-                NotificationChannel("chatwork_reminders", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH)
+                NotificationChannel("chatwork_reminders_v2", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Incoming JARVIS reminder calls and reminder alerts"
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 700, 450, 700, 450, 1100)
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                }
             )
         }
+        fun callIntent(autoAnswer: Boolean = false, reject: Boolean = false) =
+            Intent(context, JarvisReminderCallActivity::class.java)
+                .putExtra(JarvisReminderCallActivity.EXTRA_ID, id)
+                .putExtra(JarvisReminderCallActivity.EXTRA_TITLE, title)
+                .putExtra(JarvisReminderCallActivity.EXTRA_AUTO_ANSWER, autoAnswer)
+                .putExtra(JarvisReminderCallActivity.EXTRA_REJECT, reject)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         val open = PendingIntent.getActivity(
-            context, id, Intent(context, OfflineAiChatActivity::class.java),
+            context, id, callIntent(),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val answer = PendingIntent.getActivity(
+            context, id + 100000, callIntent(autoAnswer = true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val decline = PendingIntent.getActivity(
+            context, id + 200000, callIntent(reject = true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         @Suppress("DEPRECATION")
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(context, "chatwork_reminders")
+            Notification.Builder(context, "chatwork_reminders_v2")
         } else {
             Notification.Builder(context)
         }
-        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title).setContentText("Reminder from ChatWork")
-            .setAutoCancel(true).setContentIntent(open).build()
+        builder
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setCategory(Notification.CATEGORY_CALL)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setContentTitle("JARVIS Reminder")
+            .setContentText(title)
+            .setSubText("Incoming reminder call")
+            .setTicker("Incoming JARVIS reminder")
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(open)
+            .setFullScreenIntent(open, true)
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            val caller = android.app.Person.Builder()
+                .setName("JARVIS Reminder")
+                .setImportant(true)
+                .build()
+            builder.setStyle(Notification.CallStyle.forIncomingCall(caller, decline, answer))
+        } else {
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Decline", decline)
+            builder.addAction(android.R.drawable.ic_menu_call, "Answer", answer)
+        }
+        val notification = builder.build()
         manager.notify(id, notification)
     }
     private fun rescheduleAfterBoot(context: Context) {

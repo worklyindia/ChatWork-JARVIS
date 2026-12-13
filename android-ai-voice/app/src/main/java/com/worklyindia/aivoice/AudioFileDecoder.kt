@@ -13,7 +13,7 @@ object AudioFileDecoder {
     private const val TARGET_RATE = OfflineSpeechRecognizer.SAMPLE_RATE
     private const val MAX_DURATION_US = 30L * 60L * 1_000_000L
 
-    fun decode(context: Context, uri: Uri): FloatArray {
+    fun decode(context: Context, uri: Uri, onProgress: (Int) -> Unit = {}): FloatArray {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -35,6 +35,16 @@ object AudioFileDecoder {
             codec.configure(sourceFormat, null, null, 0)
             codec.start()
 
+            val estimatedSeconds = (durationUs / 1_000_000L).coerceAtLeast(0L)
+            if (estimatedSeconds > 0L) {
+                val estimatedBytes = estimatedSeconds * TARGET_RATE * 4L
+                val runtime = Runtime.getRuntime()
+                val freeHeap = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+                require(estimatedBytes <= (freeHeap * 0.40).toLong()) {
+                    "This recording is too large for the phone's available memory. Choose a shorter audio file and try again."
+                }
+            }
+            var lastPercent = -1
             val output = FloatSamples()
             val info = MediaCodec.BufferInfo()
             var inputDone = false
@@ -49,6 +59,10 @@ object AudioFileDecoder {
                     if (inputIndex >= 0) {
                         val input = codec.getInputBuffer(inputIndex)!!
                         val size = extractor.readSampleData(input, 0)
+                        if (durationUs > 0L) {
+                            val percent = ((extractor.sampleTime.coerceAtLeast(0L) * 100L) / durationUs).toInt().coerceIn(0, 99)
+                            if (percent != lastPercent) { lastPercent = percent; onProgress(percent) }
+                        }
                         if (size < 0) {
                             codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
@@ -80,6 +94,7 @@ object AudioFileDecoder {
                     }
                 }
             }
+            onProgress(100)
             return output.toArray()
         } finally {
             runCatching { codec?.stop() }
@@ -90,7 +105,11 @@ object AudioFileDecoder {
 
     private fun decodePcm(buffer: java.nio.ByteBuffer, encoding: Int, channels: Int): FloatArray {
         val bytesPerSample = if (encoding == android.media.AudioFormat.ENCODING_PCM_FLOAT) 4 else 2
-        val frames = buffer.remaining() / (bytesPerSample * channels.coerceAtLeast(1))
+        require(channels in 1..8) { "The selected audio has an unsupported channel layout." }
+        require(encoding == android.media.AudioFormat.ENCODING_PCM_16BIT || encoding == android.media.AudioFormat.ENCODING_PCM_FLOAT) {
+            "The selected audio decoder returned an unsupported PCM format."
+        }
+        val frames = buffer.remaining() / (bytesPerSample * channels)
         val mono = FloatArray(frames)
         for (frame in 0 until frames) {
             var sum = 0f
@@ -159,13 +178,14 @@ object AudioFileDecoder {
         }
 
         private fun ensure(required: Int) {
-            if (required > data.size) data = data.copyOf(maxOf(required, data.size * 2))
+            if (required > data.size) data = data.copyOf(maxOf(required, data.size + data.size / 4))
         }
 
         fun toArray(): FloatArray {
             val last = previousSample
             if (last != null && nextSourcePosition < inputFrames.toDouble()) append(last)
-            return data.copyOf(size)
+            if (size != data.size) data = data.copyOf(size)
+            return data
         }
     }
 }

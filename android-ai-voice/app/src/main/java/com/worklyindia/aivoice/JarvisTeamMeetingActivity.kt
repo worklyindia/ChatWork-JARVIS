@@ -1,7 +1,11 @@
 package com.worklyindia.aivoice
 
 import android.Manifest
+import android.graphics.BitmapFactory
 import android.content.Intent
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
@@ -23,6 +27,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -58,6 +63,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.SideEffect
@@ -75,20 +83,21 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import com.worklyindia.aivoice.openuiphone.ui.theme.MyApplicationTheme
 
-private val RoomBg = Color(0xFF101116)
-private val RoomTile = Color(0xFF252A36)
 private val RoomBlue = Color(0xFF397BFF)
 private val RoomGreen = Color(0xFF20C997)
-private val RoomMuted = Color(0xFF9BA3B4)
 
 class JarvisTeamMeetingActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.worklyindia.aivoice.openuiphone.ui.theme.ThemeManager.init(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContent {
-            val dark = androidx.compose.foundation.isSystemInDarkTheme()
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            MyApplicationTheme {
                 TeamMeetingScreen(onBack = { finish() })
             }
         }
@@ -107,8 +116,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val utteranceAgents = remember { ConcurrentHashMap<String, String>() }
     var composer by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("READY") }
-    val historyStore = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
-    var transcript by remember { mutableStateOf(historyStore.getString("transcript", "") ?: "") }
+    val legacyHistory = remember { context.getSharedPreferences("jarvis_team_meeting_history", android.content.Context.MODE_PRIVATE) }
+    val historyStore = remember { JarvisTeamMeetingHistoryStore(context) }
+    var transcript by remember {
+        mutableStateOf(historyStore.loadOrMigrate(legacyHistory.getString("transcript", "") ?: ""))
+    }
     var speaking by remember { mutableStateOf("") }
     var activeUtteranceId by remember { mutableStateOf<String?>(null) }
     var meetingRoundFinished by remember { mutableStateOf(true) }
@@ -124,6 +136,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var profileVersion by remember { mutableStateOf(0) }
+    val meetingSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { profileVersion++ }
     var listening by remember { mutableStateOf(false) }
     var userSpeaking by remember { mutableStateOf(false) }
     var assistantAudioActive by remember { mutableStateOf(false) }
@@ -132,7 +146,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
 
     LaunchedEffect(transcript) {
-        historyStore.edit().putString("transcript", transcript.takeLast(24000)).apply()
+        withContext(Dispatchers.IO + NonCancellable) { historyStore.save(transcript) }
+        legacyHistory.edit().remove("transcript").apply()
     }
 
     LaunchedEffect(meetingStartedAt) {
@@ -145,6 +160,25 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
+    val supertonicSpeaker = remember(context, config.primaryLanguage) {
+        TeamMeetingSupertonicSpeaker(
+            context = context,
+            language = config.primaryLanguage,
+            onSpeaking = { name -> main.post { speaking = name } },
+            onProgress = { name, percent -> main.post { status = "Supertonic · " + name + " · " + percent + "%" } },
+            onQueueDrained = {
+                main.post {
+                    speaking = ""
+                    if (meetingRoundFinished && utteranceAgents.isEmpty()) {
+                        assistantAudioActive = false
+                        resumeMeetingMic?.invoke()
+                    }
+                }
+            },
+            onError = { message -> main.post { status = "Supertonic voice unavailable · " + message } }
+        )
+    }
+
     val engine = remember(providers) {
         JarvisTeamMeetingEngine(providers, object : JarvisTeamMeetingEngine.Listener {
             override fun onStatus(message: String) {
@@ -155,24 +189,28 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
             override fun onAgentReply(agent: JarvisTeamMeetingEngine.Agent, providerLabel: String, model: String, reply: String) {
                 main.post {
-                    val line = agent.name + "  ·  " + reply
-                    transcript = (transcript + "\n" + line).takeLast(24000)
+                    val displayName = TeamMeetingProfiles.displayName(context, agent.id, agent.name)
+                    val line = displayName + "  ·  " + reply
+                    transcript = (transcript + "\n" + line)
                     replies = (replies + line).takeLast(100)
                     currentSpokenReply = reply.take(5000)
                     meetingRoundFinished = false
                     assistantAudioActive = true
                     pauseMeetingMic?.invoke()
-                    if (ttsReady.value) {
+                    if (agent.id != "host" && supertonicSpeaker.isReady && TeamMeetingProfiles.voiceId(agent.id) != null) {
+                        supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech)
+                    } else if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
-                        utteranceAgents[utteranceId] = agent.name
-                        tts.speak(agent.name + ". " + reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                        utteranceAgents[utteranceId] = displayName
+                        tts.speak(reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     } else speaking = ""
                 }
             }
             override fun onAgentError(agent: JarvisTeamMeetingEngine.Agent, message: String) {
                 main.post {
-                    val line = agent.name + " unavailable: " + message
-                    transcript = (transcript + "\n" + line).takeLast(24000)
+                    val displayName = TeamMeetingProfiles.displayName(context, agent.id, agent.name)
+                    val line = displayName + " unavailable: " + message
+                    transcript = (transcript + "\n" + line)
                     replies = (replies + line).takeLast(100)
                     speaking = ""
                 }
@@ -182,7 +220,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     status = if (meetingStartedAt == null) "READY" else "LIVE"
                     queueMeetingSpeech = false
                     meetingRoundFinished = true
-                    if (utteranceAgents.isEmpty()) {
+                    if (utteranceAgents.isEmpty() && supertonicSpeaker.isIdle) {
                         assistantAudioActive = false
                         resumeMeetingMic?.invoke()
                     }
@@ -208,7 +246,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished && supertonicSpeaker.isIdle) {
                         assistantAudioActive = false
                         resumeMeetingMic?.invoke()
                     }
@@ -223,7 +261,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         activeUtteranceId = null
                         speaking = ""
                     }
-                    if (utteranceAgents.isEmpty() && meetingRoundFinished) {
+                    if (utteranceAgents.isEmpty() && meetingRoundFinished && supertonicSpeaker.isIdle) {
                         assistantAudioActive = false
                         resumeMeetingMic?.invoke()
                     }
@@ -247,7 +285,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         })
         onDispose { tts.setOnUtteranceProgressListener(null) }
     }
-    DisposableEffect(engine, tts) { onDispose { engine.close(); tts.stop(); tts.shutdown() } }
+    DisposableEffect(engine, tts, supertonicSpeaker) { onDispose { engine.close(); tts.stop(); tts.shutdown(); supertonicSpeaker.close() } }
 
     fun submitToTeam(message: String) {
         val clean = message.trim()
@@ -261,17 +299,17 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             else -> clean
         }
         try {
-            if (speaking.isNotBlank()) { engine.stop(); tts.stop(); speaking = ""; queueMeetingSpeech = false }
+            if (speaking.isNotBlank() || !supertonicSpeaker.isIdle) { engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; queueMeetingSpeech = false }
             currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
-            transcript = (transcript + "\nYou: " + clean).takeLast(24000)
+            transcript = (transcript + "\nYou: " + clean)
             replies = (replies + "You  ·  " + clean).takeLast(100)
             queueMeetingSpeech = meetingMode
             if (meetingMode) engine.startMeeting(topic, transcript) else engine.startRound(clean, transcript)
         } catch (error: Exception) {
             queueMeetingSpeech = false
             status = "READY"
-            transcript = (transcript + "\nJARVIS: " + (error.message ?: "Could not start the AI team.")).takeLast(24000)
+            transcript = (transcript + "\nJARVIS: " + (error.message ?: "Could not start the AI team."))
         }
     }
 
@@ -299,7 +337,16 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         if (micPermission) { listening = true; runCatching { continuousSpeech.start() }.onFailure { listening = false; status = it.message ?: "Microphone unavailable" } }
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    val participants = engine.agents.map { agent -> RoomPerson(agent.name, agent.role, providers.isNotEmpty()) }
+    val hostDisplayName = TeamMeetingProfiles.displayName(context, "host", "Host")
+    val managerDisplayName = TeamMeetingProfiles.displayName(context, "manager", "Manager")
+    val participants = engine.agents.map { agent ->
+        RoomPerson(TeamMeetingProfiles.displayName(context, agent.id, agent.name), agent.role, providers.isNotEmpty(), agent.id)
+    }
+    // The Host is permanent; the Manager and nine specialists complete the 11-person roster.
+    val allMeetingParticipants = listOf(
+        RoomPerson(hostDisplayName, "HOST", true, "host"),
+        RoomPerson(managerDisplayName, "Team Manager", providers.isNotEmpty(), "manager")
+    ) + participants
     val activeTransition = rememberInfiniteTransition(label = "speaker-pulse")
     val pulse by activeTransition.animateFloat(
         initialValue = 1f, targetValue = 1.12f,
@@ -307,11 +354,23 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         label = "speaker-pulse-scale"
     )
 
-    Surface(Modifier.fillMaxSize(), color = RoomBg) {
-        Box(Modifier.fillMaxSize()) {
-            // Reuse the same subtle moving particle constellation and ambient color fields
-            // as the AI chat screen, kept behind all meeting controls and labels.
-            ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
+    val meetingDark = isSystemInDarkTheme()
+    val meetingBackground = if (meetingDark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
+    val meetingView = LocalView.current
+    SideEffect {
+        val window = (meetingView.context as? android.app.Activity)?.window
+        if (window != null) {
+            @Suppress("DEPRECATION")
+            run {
+                window.statusBarColor = if (meetingDark) android.graphics.Color.rgb(14, 16, 19)
+                    else android.graphics.Color.rgb(242, 242, 239)
+            }
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !meetingDark
+        }
+    }
+    Surface(Modifier.fillMaxSize(), color = meetingBackground) {
+        Box(Modifier.fillMaxSize().background(meetingBackground)) {
+            ChatWorkAmbientBackground(dark = meetingDark, modifier = Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
                 val timerText = when {
@@ -321,21 +380,58 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
                 // Timer and LIVE badge sit in their own top row, directly below Android's status bar.
                 Row(Modifier.fillMaxWidth().heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(timerText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(timerText, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFD92D3A)).padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RoomAgentAvatar(RoomPerson("You", "HOST", true), userSpeaking, if (userSpeaking) pulse else 1f, micOn = listening && !assistantAudioActive)
-                    Spacer(Modifier.height(8.dp))
-                    Text("You · HOST", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        when { !listening -> "Mic off"; assistantAudioActive -> "AI speaking · Mic paused"; userSpeaking -> "Speaking"; else -> "Listening" },
-                        color = if (listening && (userSpeaking || assistantAudioActive)) RoomGreen else RoomMuted,
-                        fontSize = 11.sp
-                    )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        RoomAgentAvatar(
+                            RoomPerson(hostDisplayName, "HOST", true, "host"),
+                            userSpeaking,
+                            if (userSpeaking) pulse else 1f,
+                            avatarSize = 76.dp,
+                            micOn = listening && !assistantAudioActive,
+                            profileVersion = profileVersion
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("$hostDisplayName · HOST", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            when { !listening -> "Mic off"; assistantAudioActive -> "AI speaking · Mic paused"; userSpeaking -> "Speaking"; else -> "Listening" },
+                            color = if (listening && (userSpeaking || assistantAudioActive)) RoomGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val managerSpeaking = speaking == managerDisplayName
+                        RoomAgentAvatar(
+                            person = RoomPerson(managerDisplayName, "Team coordinator", providers.isNotEmpty(), "manager"),
+                            active = managerSpeaking,
+                            pulse = if (managerSpeaking) pulse else 1f,
+                            avatarSize = 76.dp,
+                            micOn = managerSpeaking,
+                            profileVersion = profileVersion
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(managerDisplayName, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (managerSpeaking) "Speaking" else "Listening",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp
+                        )
+                    }
                 }
             }
 
@@ -356,13 +452,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 person = person,
                                 active = active,
                                 pulse = if (active) pulse else 1f,
-                                avatarSize = 86.dp
+                                avatarSize = 86.dp,
+                                profileVersion = profileVersion
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(person.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 if (active) "Speaking" else "Listening",
-                                color = if (active) RoomGreen else RoomMuted, fontSize = 10.sp, maxLines = 1
+                                color = if (active) RoomGreen else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 1
                             )
                         }
                     }
@@ -393,10 +490,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
-                        onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
+                        onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
                         modifier = Modifier.size(48.dp).background(Color(0xFFE44848), CircleShape)
                     ) { Icon(Icons.Default.CallEnd, contentDescription = "End discussion", tint = Color.White, modifier = Modifier.size(23.dp)) }
-                    Text("End", color = RoomMuted, fontSize = 9.sp)
+                    Text("End", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
                 }
             }
             }
@@ -415,31 +512,33 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
             val dialogView = LocalView.current
             val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            val useLightStatusBarIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f
             SideEffect {
                 dialogWindow?.let { window ->
                     WindowCompat.setDecorFitsSystemWindows(window, false)
                     window.statusBarColor = android.graphics.Color.TRANSPARENT
                     window.navigationBarColor = android.graphics.Color.TRANSPARENT
                     window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = useLightStatusBarIcons
                 }
             }
-            Box(Modifier.fillMaxSize().background(RoomBg)) {
-                ChatWorkAmbientBackground(dark = true, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
                     Row(
                         Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 34.dp, showMicBadge = false)
+                        RoomAgentAvatar(RoomPerson(hostDisplayName, "HOST", true, "host"), false, 1f, 34.dp, showMicBadge = false, profileVersion = profileVersion)
                         Spacer(Modifier.width(10.dp))
-                        Text("Meeting Chat", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Meeting Chat", color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
+                    // Overlay layout: chat continues scrolling behind the fixed floating composer.
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = chatListState,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 2.dp)
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 104.dp)
                     ) {
                     items(lines) { line ->
                         val mine = line.startsWith("You:")
@@ -467,9 +566,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     if (mine) {
                                         Text(owner, color = RoomGreen, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         Spacer(Modifier.width(7.dp))
-                                        RoomAgentAvatar(RoomPerson("You", "HOST", true), false, 1f, 25.dp, showMicBadge = false)
+                                        RoomAgentAvatar(RoomPerson(hostDisplayName, "HOST", true, "host"), false, 1f, 25.dp, showMicBadge = false, profileVersion = profileVersion)
                                     } else {
-                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp, showMicBadge = false)
+                                        RoomAgentAvatar(RoomPerson(owner, owner, true), false, 1f, 25.dp, showMicBadge = false, profileVersion = profileVersion)
                                         Spacer(Modifier.width(7.dp))
                                         Text(owner, color = RoomBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -483,13 +582,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     } else {
                                         Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                                     },
-                                    color = Color.White, fontSize = 16.sp, lineHeight = 24.sp
+                                    color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 24.sp
                                 )
                             }
                         }
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Fixed floating composer overlays the message stream; only its own input capsule is filled.
+                BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Transparent)) {
                     val density = androidx.compose.ui.platform.LocalDensity.current
                     val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
                     val compactTextWidth = with(density) {
@@ -497,17 +597,16 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                     val expandedComposer = composer.contains('\n') || textMeasurer.measure(
                         text = androidx.compose.ui.text.AnnotatedString(composer),
-                        style = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                        style = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 22.sp),
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = compactTextWidth)
                     ).lineCount > 1
                     Layout(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
-                        // Transparent like the JARVIS chat page: only the outline is visible;
-                        // the meeting page/ambient background remains visible around and inside it.
-                        .background(Color.Transparent)
-                        .border(1.dp, Color(0xFF596273), RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
+                        // Solid inner surface keeps scrolling chat messages from showing through.
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
                         BasicTextField(
@@ -515,21 +614,25 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             onValueChange = { composer = it },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 132.dp)
                                 .padding(horizontal = 5.dp, vertical = 8.dp),
-                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp, lineHeight = 22.sp),
+                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 22.sp),
                             cursorBrush = androidx.compose.ui.graphics.SolidColor(RoomBlue),
                             maxLines = 6,
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
-                                    if (composer.isEmpty()) Text("Message the team…", color = RoomMuted, fontSize = 16.sp)
+                                    if (composer.isEmpty()) Text("Message the team…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
                                     inner()
                                 }
                             }
                         )
                         IconButton(
                             onClick = { status = "Meeting attachments are coming soon" },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(40.dp),
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = RoomMuted)
+                            Icon(Icons.Default.Add, contentDescription = "Attachments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(
                             onClick = {
@@ -540,6 +643,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                 }
                             },
                             enabled = composer.isNotBlank(),
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = Color.Transparent,
+                                contentColor = Color.White
+                            ),
                             modifier = Modifier.size(44.dp)
                                 .background(
                                     if (composer.isBlank()) Color(0xFF0A84FF) else Color(0xFFE4572E),
@@ -580,12 +687,13 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     }
                 }
                 }
+                    }
                 }
                 IconButton(
                     onClick = { showChat = false },
                     modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 4.dp, start = 4.dp).size(40.dp)
                 ) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = RoomMuted)
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
 
@@ -596,24 +704,25 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     if (showPeople || showInvite || showMore) {
         ModalBottomSheet(
             onDismissRequest = { showPeople = false; showInvite = false; showMore = false },
-            containerColor = RoomTile,
-            contentColor = Color.White
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp)) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People" }, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text(when { showInvite -> "Invite"; showMore -> "More"; else -> "People · " + allMeetingParticipants.size }, color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
                 if (showInvite) {
-                    Text("Coming soon", color = RoomMuted, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
+                    Text("Coming soon", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(vertical = 20.dp))
                 } else if (showMore) {
-                    listOf("Meeting transcript", "AI provider status", "End meeting").forEach { option ->
+                    listOf("Meeting Settings", "Meeting transcript", "AI provider status", "End meeting").forEach { option ->
                         TextButton(onClick = {
                             when (option) {
+                                "Meeting Settings" -> { showMore = false; meetingSettingsLauncher.launch(Intent(context, JarvisTeamMeetingSettingsActivity::class.java)) }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
                                 "AI provider status" -> { showMore = false; showPeople = true }
-                                else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
+                                else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text(option, color = Color.White) }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(option, color = MaterialTheme.colorScheme.onSurface) }
                     }
                 } else {
                     LazyColumn(
@@ -621,17 +730,18 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(participants) { person ->
+                        items(allMeetingParticipants) { person ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 RoomAgentAvatar(
                                     person,
-                                    speaking == person.name || (person.name == "You" && userSpeaking),
+                                    speaking == person.name || (person.id == "host" && userSpeaking),
                                     1f,
-                                    micOn = if (person.name == "You") listening else speaking == person.name
+                                    micOn = if (person.id == "host") listening else speaking == person.name,
+                                    profileVersion = profileVersion
                                 )
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(person.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = RoomMuted, fontSize = 10.sp)
+                                    Text(person.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(if (person.online) person.role else "Add/test a provider in JARVIS API settings", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                                 }
                                 Box(Modifier.size(8.dp).background(if (person.online) RoomGreen else Color.Gray, CircleShape))
                             }
@@ -644,7 +754,24 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
 }
 
-private data class RoomPerson(val name: String, val role: String, val online: Boolean)
+private data class RoomPerson(
+    val name: String,
+    val role: String,
+    val online: Boolean,
+    val id: String = when (name) {
+        "You", "Host" -> "host"
+        "Manager" -> "manager"
+        "Research" -> "research"
+        "Script" -> "script"
+        "Voice" -> "voice"
+        "Visual" -> "visual"
+        "Editor" -> "editor"
+        "SEO" -> "seo"
+        "Posting Time" -> "posting_time"
+        "Publishing" -> "publishing"
+        else -> "growth"
+    }
+)
 
 @Composable
 private fun RoomAgentAvatar(
@@ -653,32 +780,48 @@ private fun RoomAgentAvatar(
     pulse: Float,
     avatarSize: androidx.compose.ui.unit.Dp = 92.dp,
     micOn: Boolean = active,
-    showMicBadge: Boolean = true
+    showMicBadge: Boolean = true,
+    profileVersion: Int = 0
 ) {
-    val avatar = when (person.name) {
-        "You" -> R.drawable.team_avatar_you
-        "Research" -> R.drawable.team_avatar_research
-        "Script" -> R.drawable.team_avatar_script
-        "Voice" -> R.drawable.team_avatar_voice
-        "Visual" -> R.drawable.team_avatar_visual
-        "Editor" -> R.drawable.team_avatar_editor
-        "SEO" -> R.drawable.team_avatar_seo
-        "Posting Time" -> R.drawable.team_avatar_posting_time
-        "Publishing" -> R.drawable.team_avatar_publishing
+    val context = LocalContext.current
+    val customAvatar = remember(person.id, profileVersion) {
+        val file = TeamMeetingProfiles.avatarFile(context, person.id)
+        if (file.isFile) runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull() else null
+    }
+    val avatar = when (person.id) {
+        "host" -> R.drawable.team_avatar_you
+        "manager" -> R.drawable.team_avatar_manager
+        "research" -> R.drawable.team_avatar_research
+        "script" -> R.drawable.team_avatar_script
+        "voice" -> R.drawable.team_avatar_voice
+        "visual" -> R.drawable.team_avatar_visual
+        "editor" -> R.drawable.team_avatar_editor
+        "seo" -> R.drawable.team_avatar_seo
+        "posting_time" -> R.drawable.team_avatar_posting_time
+        "publishing" -> R.drawable.team_avatar_publishing
         else -> R.drawable.team_avatar_growth
     }
     Box(Modifier.size(avatarSize), contentAlignment = Alignment.Center) {
-        Image(
-            painter = painterResource(avatar),
-            contentDescription = person.name + " custom profile portrait",
-            modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
-                .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
-        )
+        if (customAvatar != null) {
+            Image(
+                bitmap = customAvatar,
+                contentDescription = person.name + " custom profile portrait",
+                modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
+                    .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
+            )
+        } else {
+            Image(
+                painter = painterResource(avatar),
+                contentDescription = person.name + " profile portrait",
+                modifier = Modifier.fillMaxSize().scale(pulse).clip(CircleShape)
+                    .border(if (active) 4.dp else 1.dp, if (active) RoomGreen else Color(0xFF3B4353), CircleShape)
+            )
+        }
         if (showMicBadge) {
             Box(
                 Modifier.align(Alignment.BottomEnd).size(if (avatarSize < 50.dp) 19.dp else 25.dp)
                     .background(if (micOn) RoomGreen else Color(0xFF596273), CircleShape)
-                    .border(2.dp, RoomBg, CircleShape),
+                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -699,6 +842,50 @@ private fun RoomControl(icon: androidx.compose.ui.graphics.vector.ImageVector, l
             onClick = onClick,
             modifier = Modifier.size(48.dp).background(if (selected) RoomBlue else Color(0xFF282D39), CircleShape)
         ) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(23.dp)) }
-        Text(label, color = RoomMuted, fontSize = 9.sp, maxLines = 1)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
+    }
+}
+
+/**
+ * Device-local, unbounded meeting transcript storage.
+ * Role contracts live in the app code; Host questions and team handoffs live here in SQLite.
+ */
+private class JarvisTeamMeetingHistoryStore(context: android.content.Context) :
+    SQLiteOpenHelper(context.applicationContext, "jarvis_team_meeting_history.db", null, 1) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS meeting_transcript (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                transcript TEXT NOT NULL,
+                updated_at INTEGER NOT NULL
+            )""".trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    fun loadOrMigrate(legacyTranscript: String): String {
+        val saved = readableDatabase.rawQuery(
+            "SELECT transcript FROM meeting_transcript WHERE id = 1",
+            null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        if (saved != null) return saved
+        save(legacyTranscript)
+        return legacyTranscript
+    }
+
+    fun save(transcript: String) {
+        val values = ContentValues().apply {
+            put("id", 1)
+            put("transcript", transcript)
+            put("updated_at", System.currentTimeMillis())
+        }
+        check(writableDatabase.insertWithOnConflict(
+            "meeting_transcript",
+            null,
+            values,
+            SQLiteDatabase.CONFLICT_REPLACE
+        ) != -1L) { "Could not save the local JARVIS meeting transcript." }
     }
 }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingStart="16dp" android:paddingEnd="16dp"
+    android:paddingTop="12dp" android:paddingBottom="12dp"
+    android:background="#20242B">
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/jarvis_notification_title"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="JARVIS Active" android:textColor="#FFFFFF"
+            android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/jarvis_notification_status"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp" android:text="Wake Word listening"
+            android:textColor="#D1D5DB" android:textSize="13sp"
+            android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+
+    <ImageView android:id="@+id/jarvis_wake_icon"
+        android:layout_width="36dp" android:layout_height="40dp"
+        android:layout_marginStart="8dp" android:padding="7dp"
+        android:contentDescription="Wake Word mode"
+        android:scaleType="centerInside" android:clickable="true"
+        android:focusable="true" />
+
+    <ImageView android:id="@+id/jarvis_continue_icon"
+        android:layout_width="36dp" android:layout_height="40dp"
+        android:layout_marginStart="4dp" android:padding="7dp"
+        android:contentDescription="Continue conversation mode"
+        android:scaleType="centerInside" android:clickable="true"
+        android:focusable="true" />
+</LinearLayout>

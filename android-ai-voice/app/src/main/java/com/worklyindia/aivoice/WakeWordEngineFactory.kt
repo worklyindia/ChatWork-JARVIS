@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
 
 /**
@@ -27,10 +28,17 @@ object WakeWordEngineFactory {
         fun reset()
     }
 
-    class Session internal constructor(private val delegate: WakeSession) : AutoCloseable {
+    class Session internal constructor(
+        private val delegate: WakeSession,
+        private val onClose: () -> Unit = {}
+    ) : AutoCloseable {
+        private val closed = AtomicBoolean(false)
         fun accept(samples: ShortArray, count: Int): String? = delegate.accept(samples, count)
         fun reset() = delegate.reset()
-        override fun close() = delegate.close()
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            try { delegate.close() } finally { onClose() }
+        }
     }
 
     private class VoskSession(
@@ -40,11 +48,15 @@ object WakeWordEngineFactory {
     ) : WakeSession {
         override fun accept(samples: ShortArray, count: Int): String? {
             require(count in 1..samples.size) { "Invalid microphone sample count: $count" }
+            // Accept an exact partial wake phrase as soon as Vosk hears it. Waiting
+            // for end-of-utterance can merge "JARVIS" with the following command and
+            // reject the whole phrase, so the user never gets a command capture window.
+            // Equality is still strict: ordinary sentences or "JARVIS, do X" are not
+            // accepted as the wake token itself.
             val completed = recognizer.acceptWaveForm(samples, count)
-            val json = if (completed) recognizer.result else recognizer.partialResult
+            val hypothesis = if (completed) recognizer.result else recognizer.partialResult
             val text = runCatching {
-                val result = JSONObject(json)
-                if (completed) result.optString("text") else result.optString("partial")
+                JSONObject(hypothesis).optString("text")
             }.getOrDefault("")
             return text.takeIf { matchesWakePhrase(it, wakePhrase) }
         }
@@ -94,9 +106,17 @@ object WakeWordEngineFactory {
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
             "Download the ${modelDisplayName(modelId)} wake-word model from Download Models first."
         }
-        return when (modelId) {
-            DEFAULT_MODEL_ID -> openVosk(manager, pack, normalizedPhrase)
-            else -> error("Unsupported JARVIS wake-word model.")
+        check(JarvisRuntimeArbiter.acquireWakeWord(app)) {
+            "JARVIS wake-word listening is paused because Android reports low memory or severe thermal pressure."
+        }
+        return try {
+            when (modelId) {
+                DEFAULT_MODEL_ID -> openVosk(manager, pack, normalizedPhrase)
+                else -> error("Unsupported JARVIS wake-word model.")
+            }
+        } catch (error: Throwable) {
+            JarvisRuntimeArbiter.releaseWakeWord()
+            throw error
         }
     }
 
@@ -114,7 +134,9 @@ object WakeWordEngineFactory {
         val model = Model(modelDir.absolutePath)
         return try {
             val grammar = org.json.JSONArray().put(phrase).put("[unk]").toString()
-            Session(VoskSession(model, Recognizer(model, SAMPLE_RATE.toFloat(), grammar), phrase))
+            Session(VoskSession(model, Recognizer(model, SAMPLE_RATE.toFloat(), grammar), phrase)) {
+                JarvisRuntimeArbiter.releaseWakeWord()
+            }
         } catch (error: Throwable) {
             model.close()
             throw error
@@ -124,11 +146,8 @@ object WakeWordEngineFactory {
     fun normalizePhrase(value: String): String =
         value.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
 
-    private fun matchesWakePhrase(text: String, wakePhrase: String): Boolean {
-        val normalized = normalizePhrase(text)
-        return normalized == wakePhrase || normalized.contains(" $wakePhrase ") ||
-            normalized.startsWith("$wakePhrase ") || normalized.endsWith(" $wakePhrase")
-    }
+    internal fun matchesWakePhrase(text: String, wakePhrase: String): Boolean =
+        normalizePhrase(text) == normalizePhrase(wakePhrase)
 
     private fun isCompatibleVoskDirectory(dir: File): Boolean =
         File(dir, "am/final.mdl").isFile &&

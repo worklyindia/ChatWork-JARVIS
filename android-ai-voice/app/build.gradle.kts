@@ -5,6 +5,9 @@ import java.net.HttpURLConnection
 import java.nio.file.Files
 import java.net.URL
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     id("com.android.application")
@@ -76,18 +79,24 @@ android {
             version = "3.22.1"
         }
     }
-    sourceSets.getByName("main").jniLibs.srcDirs(
+    // Put the app-pinned ONNX Runtime native library first. Duix SDK ships a
+    // different libonnxruntime.so; pickFirst must resolve to this matching 1.28.2 copy.
+    sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(
+        layout.buildDirectory.dir("generated/ort-jni"),
+        layout.projectDirectory.dir("src/main/jniLibs"),
         layout.buildDirectory.dir("generated/wan-jni"),
         layout.buildDirectory.dir("generated/qwen3-jni"),
-        layout.buildDirectory.dir("generated/qvac-jni")
-    )
+        layout.buildDirectory.dir("generated/qvac-jni"),
+        layout.buildDirectory.dir("generated/proot-jni")
+    ))
     packaging {
         jniLibs {
             // Wan is launched as a child process from nativeLibraryDir, so Android
             // must extract the executable instead of loading it only from the APK.
             useLegacyPackaging = true
-            // Sherpa and the ORT 1.28.2 AAR carry the same runtime version.
-            pickFirsts += setOf("**/libonnxruntime.so")
+            // duix-sdk also bundles ONNX Runtime. Keep one copy in each APK;
+            // the app's pinned 1.28.2 runtime is declared first below.
+            pickFirsts += "**/libonnxruntime.so"
         }
     }
     bundle {
@@ -124,6 +133,50 @@ fun jarvisGitBlobSha1(file: File): String {
         }
     }
     return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+
+// Pinned ARM64 PRoot runtime from oonid/pr. Verify upstream Git blob IDs before packaging.
+val embeddedProotCommit = "4ee28730225dddce0d942f84fbc2ad9431a68241"
+val embeddedProotJni = layout.buildDirectory.dir("generated/proot-jni/arm64-v8a")
+val embeddedProotBinaries = mapOf(
+    "libpr-cli.so" to "f8307abd1b3cdffc7b2afa11e87903bd07efb2de",
+    "libproot-loader.so" to "0d8e50e8a65be6029e3c65734b6ec1edb652708b",
+    "libproot.so" to "6364379b27b7217a993ae6d96ab5bbede2fed645"
+)
+val downloadEmbeddedProotRuntime by tasks.registering {
+    outputs.dir(embeddedProotJni)
+    doLast {
+        val targetDir = embeddedProotJni.get().asFile
+        targetDir.mkdirs()
+        for ((name, expectedBlob) in embeddedProotBinaries) {
+            val target = File(targetDir, name)
+            if (target.isFile && jarvisGitBlobSha1(target) == expectedBlob) continue
+            val partial = File(targetDir, "$name.part")
+            partial.delete()
+            val source = "https://raw.githubusercontent.com/oonid/pr/$embeddedProotCommit/android/proot-engine/src/main/jniLibs/arm64-v8a/$name"
+            val connection = URL(source).openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 240_000
+            }
+            try {
+                connection.getInputStream().buffered(1024 * 1024).use { input ->
+                    partial.outputStream().buffered(1024 * 1024).use { output -> input.copyTo(output) }
+                }
+            } finally {
+                (connection as? HttpURLConnection)?.disconnect()
+            }
+            check(jarvisGitBlobSha1(partial) == expectedBlob) {
+                "Pinned PRoot binary $name failed Git blob SHA-1 verification."
+            }
+            if (target.exists()) target.delete()
+            check(partial.renameTo(target)) { "Could not stage verified PRoot binary $name." }
+        }
+        logger.lifecycle("Downloaded and verified pinned ARM64 PRoot runtime binaries.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadEmbeddedProotRuntime)
 }
 
 fun verifyJarvisFemaleAvatar(file: File) {
@@ -249,6 +302,41 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadSherpaOnnxAar)
 }
 
+// The Sherpa 2.0.3 JNI binary and the ONNX Runtime Java bridge must resolve
+// against one identical libonnxruntime.so. Keep the verified 1.28.2 native
+// runtime from the ORT AAR as the sole owner; strip only Sherpa's duplicate
+// copy while retaining libsherpa-onnx-jni.so and all model/runtime assets.
+val sanitizedSherpaAar = layout.buildDirectory.file("generated/sherpa/sherpa-onnx-2.0.3-no-ort.aar")
+val sanitizeSherpaAar by tasks.registering {
+    dependsOn(downloadSherpaOnnxAar)
+    inputs.file(sherpaOnnxAar)
+    outputs.file(sanitizedSherpaAar)
+    doLast {
+        val source = sherpaOnnxAar.asFile
+        val target = sanitizedSherpaAar.get().asFile
+        target.parentFile.mkdirs()
+        ZipFile(source).use { input ->
+            ZipOutputStream(target.outputStream().buffered()).use { output ->
+                val entries = input.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    val isDuplicateOrtRuntime = Regex("""^jni/[^/]+/libonnxruntime\.so$""").matches(entry.name)
+                    if (!isDuplicateOrtRuntime) {
+                        output.putNextEntry(ZipEntry(entry.name))
+                        if (!entry.isDirectory) input.getInputStream(entry).use { it.copyTo(output) }
+                        output.closeEntry()
+                    }
+                }
+            }
+        }
+        check(target.isFile && target.length() > 0L) { "Could not create sanitized Sherpa-ONNX AAR." }
+        logger.lifecycle("Prepared Sherpa-ONNX AAR using the single verified ONNX Runtime 1.28.2 native library.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(sanitizeSherpaAar)
+}
+
 // Sherpa-ONNX 2.0.3 uses the matching ONNX Runtime 1.28.2 runtime. Fetch the exact
 // Android AAR bundle (Java classes + matching JNI/native libraries) from the
 // sherpa-onnx maintainer release repository and verify its published SHA-256.
@@ -299,12 +387,44 @@ val downloadOnnxRuntimeAar by tasks.registering {
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadOnnxRuntimeAar)
 }
+
+// Extract the exact native lib paired with ONNX Runtime 1.28.2's Java/JNI bridge.
+// This explicit first-party jniLibs source wins over the incompatible Duix copy.
+val extractPinnedOrtNative by tasks.registering {
+    dependsOn(downloadOnnxRuntimeAar)
+    val output = layout.buildDirectory.file("generated/ort-jni/arm64-v8a/libonnxruntime.so")
+    outputs.file(output)
+    doLast {
+        val target = output.get().asFile
+        target.parentFile.mkdirs()
+        ZipFile(onnxRuntimeAar.asFile).use { aar ->
+            val entry = aar.getEntry("jni/arm64-v8a/libonnxruntime.so")
+                ?: error("Pinned ONNX Runtime AAR has no arm64-v8a libonnxruntime.so")
+            aar.getInputStream(entry).use { input -> target.outputStream().buffered().use { input.copyTo(it) } }
+        }
+        check(target.isFile && target.length() > 0L) { "Could not extract pinned ONNX Runtime native library." }
+        logger.lifecycle("Extracted pinned ONNX Runtime 1.28.2 arm64 native library ahead of Duix SDK libraries.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(extractPinnedOrtNative)
+}
 dependencies {
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Declare the app-pinned ONNX Runtime before duix-sdk, which bundles a
+    // duplicate native libonnxruntime.so. packaging.pickFirst keeps one copy.
+    implementation(files("libs/onnxruntime-android-1.28.2.aar"))
     implementation(project(":duix-sdk"))
     implementation("com.google.android.exoplayer:exoplayer:2.14.2")
+    // Audio-only WebRTC media engine for ChatWork-owned VoIP calls (BSD-3-Clause upstream).
+    implementation("io.github.webrtc-sdk:android:150.7871.09")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
+    // OpenUI-Phone Compose dialer port: lifecycle-aware state and ViewModel APIs.
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
@@ -331,14 +451,13 @@ dependencies {
     implementation("com.airbnb.android:lottie:6.7.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.firebase:firebase-messaging:24.1.2")
-    // Keep the ORT Java API for Indic Tiny and Moss; Sherpa supplies the matching native ORT runtime.
+    // One pinned ONNX Runtime 1.28.2 dependency is declared first above.
     // Official Sherpa Android text frontend; embeds its own espeak-ng data.
     // Use the checksum-verified official Sherpa Android AAR downloaded by preBuild.
-    // The JitPack coordinate is intentionally removed; it is not published at the requested path.
-    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    implementation(files(sanitizedSherpaAar))
     // Piper phonemizer remains a separate Java/native dependency.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-    implementation(files("libs/onnxruntime-android-1.28.2.aar"))
+    implementation("commons-net:commons-net:3.11.1")
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Local PDF text extraction; no document bytes are uploaded.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")

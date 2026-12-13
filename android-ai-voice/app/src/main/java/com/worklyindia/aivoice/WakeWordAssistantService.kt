@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.Color
+import android.widget.RemoteViews
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -74,8 +76,22 @@ class WakeWordAssistantService : Service() {
             JarvisSettingsStore.setActive(this, true)
             prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
         }
-        if (intent?.action == ACTION_TOGGLE_MODE) {
-            setConversationMode(!continuousConversation)
+        if (intent?.action == ACTION_TOGGLE_MODE ||
+            intent?.action == ACTION_SET_WAKE_MODE ||
+            intent?.action == ACTION_SET_CONTINUOUS_MODE) {
+            // Continue / hands-free mode is disabled: Wake Word is always required.
+            setConversationMode(false)
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_RESTORE_NOTIFICATION && persistedActivation && running.get()) {
+            val message = prefs.getString(KEY_STATUS_MESSAGE, "Wake Word listening").orEmpty()
+            val notification = buildNotification(message)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            updateNotification(message)
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
@@ -87,8 +103,18 @@ class WakeWordAssistantService : Service() {
         // used by the sticky-service recreation path before launching the worker.
         if (intent != null) JarvisSettingsStore.setActive(this, true)
         stopRequested = false
-        continuousConversation = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CONTINUOUS_MODE, false)
-        if (!running.compareAndSet(false, true)) return START_STICKY
+        // Every explicit activation starts in Wake Word mode. Continuous mode is
+        // opt-in from the ongoing notification after JARVIS is already active.
+        continuousConversation = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_CONTINUOUS_MODE, false)
+            .apply()
+        if (!running.compareAndSet(false, true)) {
+            // Reconcile the visible notification when Activate is tapped while
+            // the microphone service is already running.
+            if (intent != null) updateNotification("Wake Word listening")
+            return START_STICKY
+        }
         JarvisCrashBreadcrumbs.recordStage(this, "service_started")
         isRunning = true
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, true)
@@ -153,8 +179,16 @@ class WakeWordAssistantService : Service() {
                 val pack = SpeechModelCatalog.indicConformer(code)
                 check(OfflineSpeechEngineFactory.isReady(this, pack)) { "Download AI4Bharat IndicConformer ${code.uppercase(Locale.ROOT)} first." }
             }
+            if (jarvisConfig.sttEngine == "shruti") sttLanguages.forEach { code ->
+                check(code == "hi" || code == "gu") { "Shruti supports Hindi and Gujarati packs in this ChatWork setup." }
+                val pack = SpeechModelCatalog.shruti(code)
+                check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
+                    pack.files.all { file -> java.io.File(speechManager.modelDirectory(pack), file.relativePath).let { it.isFile && it.length() > 0L } }) {
+                    "Download Shruti ${code.uppercase(Locale.ROOT)} first."
+                }
+            }
             if (jarvisConfig.ttsEngine == "offline") ttsLanguages.forEach { code ->
-                val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); else -> SpeechModelCatalog.itantraVits(code) }
+                val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); "supertonic" -> if (code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
             }
             val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
@@ -179,7 +213,10 @@ class WakeWordAssistantService : Service() {
             var activeAudio = createWakeWordRecorder()
             audio = activeAudio
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
-            publishStatus(STATUS_LISTENING, "JARVIS ready · ${if (continuousConversation) "Continuous conversation" else "Wake-word mode"} · ${WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel)} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
+            publishStatus(
+                STATUS_LISTENING,
+                "Wake Word listening"
+            )
             reachedListeningState = true
 
             val history = StringBuilder()
@@ -253,13 +290,10 @@ class WakeWordAssistantService : Service() {
                 }
                 if (queuedBargeIn == null && count == 0) continue
                 // Only the fixed English wake phrase can open a command turn.
-                val wakeDetected = if (queuedBargeIn == null && !continuousConversation) session.accept(buffer, count).orEmpty() else ""
-                val continuousVoiceDetected = queuedBargeIn == null && continuousConversation && hasVoice(buffer, count)
-                val detected = when {
-                    queuedBargeIn != null -> "BARGE_IN"
-                    continuousVoiceDetected -> "CONTINUOUS"
-                    else -> wakeDetected
-                }
+                // Every command turn requires the configured Wake Word.
+                // Barge-in is also gated by JarvisBargeInMonitor's Wake Word detector.
+                val wakeDetected = if (queuedBargeIn == null) session.accept(buffer, count).orEmpty() else ""
+                val detected = if (queuedBargeIn != null) "BARGE_IN" else wakeDetected
                 if (detected.isNotBlank()) {
                         session.reset()
                         clearVoicePreview()
@@ -298,10 +332,48 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = captureCommand(activeAudio, buffer, if (detected == "CONTINUOUS") count else 0)
-                            if (commandSamples.isEmpty()) "" to sttLanguage else {
-                                updateNotification("Converting your speech offline…")
-                                transcribeSelectedLanguages(commandSamples, sttLanguages)
+                            val realtimeStt = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
+                                ?.takeIf { it.provider.id == "sarvam-stt" }
+                            if (realtimeStt != null) {
+                                // Hand the microphone to the selected Sarvam WebSocket STT.
+                                // Its VAD finalizes the utterance after the user stops speaking,
+                                // while interim captions are published during the utterance.
+                                runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
+                                runCatching { releaseAudioEffects(); activeAudio.release() }
+                                recorder = null
+                                audio = null
+                                val liveText = try {
+                                    updateNotification("Live voice transcription · speak now")
+                                    JarvisRealtimeSttClient.transcribe(
+                                        this,
+                                        realtimeStt,
+                                        sttLanguage,
+                                        shouldContinue = { running.get() && !bargeInWakeDetected },
+                                        onRecorderReady = { liveRecorder -> recorder = liveRecorder },
+                                        onPartial = { partial ->
+                                            if (partial.isNotBlank()) {
+                                                publishVoicePreview("INPUT", partial)
+                                                updateNotification("Listening · live transcript updating")
+                                            }
+                                        }
+                                    )
+                                } catch (error: Throwable) {
+                                    updateNotification("Live STT unavailable · please repeat your command")
+                                    JarvisErrorReporter.report(this, error, "realtime_stt_turn")
+                                    ""
+                                } finally {
+                                    if (running.get()) {
+                                        activeAudio = createWakeWordRecorder()
+                                        audio = activeAudio
+                                    }
+                                }
+                                liveText to sttLanguage
+                            } else {
+                                val commandSamples = captureCommand(activeAudio, buffer, count)
+                                if (commandSamples.isEmpty()) "" to sttLanguage else {
+                                    updateNotification("Converting your speech offline…")
+                                    transcribeSelectedLanguages(commandSamples, sttLanguages)
+                                }
                             }
                         }
                         JarvisInterruptionSignal.clear()
@@ -360,7 +432,7 @@ class WakeWordAssistantService : Service() {
                             JarvisConversationDiagnostics.stage(this, diagnosticsSessionId,
                                 if (isPhoneCommand) "phone_action_route_selected" else "conversation_route_selected")
                             if (memoryResult == null && roleRulesResult == null && awayModeResult == null) {
-                                updateNotification(if (isPhoneCommand) "JARVIS is handling your phone command…" else "JARVIS is understanding your request…")
+                                updateNotification(if (isPhoneCommand) "Mobile action in progress" else "JARVIS is understanding your request…")
                             }
                             // Route app open/search/navigation commands directly; reserve specialist teams
                             // for non-phone tasks that genuinely need multi-step orchestration.
@@ -494,9 +566,8 @@ class WakeWordAssistantService : Service() {
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(
                                 when {
-                                    actionResult != null && JarvisConversationDiagnostics.isVerifiedActionResult(actionResult) ->
-                                        "JARVIS action verified"
-                                    actionResult != null -> "JARVIS action needs attention"
+                                    actionResult != null -> "Speaking..."
+
                                     awayModeResult != null -> "JARVIS setting updated"
                                     else -> "Speaking with ${jarvisConfig.ttsEngine} voice…"
                                 }
@@ -514,37 +585,24 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
-                        } else if (detected != "BARGE_IN" || userText.isBlank()) {
-                            // Never silently drop an empty/failed transcription, including a
-                            // barge-in interruption. Every detected voice attempt gets an
-                            // audible retry cue so the user knows JARVIS heard the attempt.
-                            val retryPrompt = "Sorry, I didn't catch that. Please say it again."
-                            publishVoicePreview("REPLY", retryPrompt)
-                            updateNotification("Didn't catch that · Please repeat")
-                            runCatching {
-                                withBargeInMonitor(activeAudio, session) {
-                                    val promptLanguage = JarvisSpeechText.responseLanguage(
-                                        retryPrompt, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
-                                    )
-                                    speakWithSelectedLanguage(
-                                        retryPrompt, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
-                                        promptLanguage, jarvisConfig.primaryLanguage,
-                                        JarvisMoodContinuity.current(this).mood
-                                    )
-                                }
-                            }.onFailure { failure ->
-                                JarvisErrorReporter.report(this, failure, "tts_retry_prompt")
-                                updateNotification("Voice playback unavailable · Listening continues")
-                            }
+                        } else {
+                            // Empty/failed STT is not a user command. Do not speak a retry
+                            // sentence on every false wake or failed decode: that creates a
+                            // self-triggering audible loop and masks the real recognition issue.
+                            // Keep the microphone session alive and wait for the next phrase.
+                            updateNotification(
+                                if (detected == "BARGE_IN") "Interruption not recognized · Listening again"
+                                else "No clear speech · Listening again"
+                            )
+                            JarvisConversationDiagnostics.stage(
+                                this, diagnosticsSessionId, "speech_not_recognized"
+                            )
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
-                            discardPlaybackAudio(activeAudio, buffer)
-                        } else {
-                            // A barge-in with no usable transcript should not terminate the
-                            // active task or claim it was executed. Resume listening cleanly.
-                            updateNotification("Interruption not recognized · Listening again")
+                            // No assistant audio was played, so do not drain the microphone:
+                            // the next user syllable must remain available to the wake/STT loop.
                         }
                         session.reset()
                         updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
@@ -629,11 +687,21 @@ class WakeWordAssistantService : Service() {
 
     /** Run each user-selected downloaded STT model and choose the transcript whose script matches its language. */
     private fun transcribeSelectedLanguages(samples: FloatArray, languages: List<String>): Pair<String, String> {
+        val sttEngine = JarvisSettingsStore.read(this).sttEngine
         val candidates = languages.mapNotNull { code ->
             runCatching {
-                val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, code)
-                val text = try { recognizer.transcribe(samples) } finally { recognizer.close() }
+                val text = if (sttEngine == "shruti") {
+                    val pack = SpeechModelCatalog.shruti(code)
+                    check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Shruti is paused by the shared RAM/thermal budget." }
+                    try { ShrutiEngine(SpeechPackDownloadManager(this).modelDirectory(pack), 2).use { it.decode(samples) } }
+                    finally { JarvisRuntimeArbiter.releaseSpeech() }
+                } else {
+                    val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, code)
+                    try { recognizer.transcribe(samples) } finally { recognizer.close() }
+                }
                 if (text.isBlank()) null else Triple(code, text, scriptMatchScore(code, text))
+            }.onFailure { error ->
+                JarvisErrorReporter.report(this, error, "speech_transcription_$code")
             }.getOrNull()
         }
         val best = candidates.maxByOrNull { it.third }
@@ -664,46 +732,163 @@ class WakeWordAssistantService : Service() {
     }
 
     /** Select a downloaded voice matching the script of the AI response. */
+    /**
+     * Start playback as soon as the first sentence WAV is ready. Keep the selected
+     * synthesis engine warm for the turn and generate later chunks without rebuilding it.
+     */
     private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String, responseLanguage: String, primaryLanguage: String, mood: JarvisMoodContinuity.Mood) {
         val language = responseLanguage.takeIf { it in languages } ?: primaryLanguage
-        if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
-        when(model) {
-            "indic" -> {
-                val output=java.io.File(cacheDir,"jarvis_indic_tts.wav")
-                try {
-                    IndicTinyTtsEngine.create(this,language).use { it.synthesizeToWav(text,output,"female") }
-                } catch (error: Throwable) {
-                    output.delete()
-                    if (error is InterruptedException || JarvisInterruptionSignal.isRequested()) throw error
-                    // Indic character vocabularies are script-specific. If the AI
-                    // replies in Roman Hindi/Gujarati or includes an English app name,
-                    // do not let one unsupported Latin character silence the whole turn.
-                    runCatching { MobileSpeechBridge.speak(this, text, language) }
-                        .recoverCatching { MobileSpeechBridge.speak(this, text, "en-IN") }
-                        .getOrThrow()
-                    return
+        val chunks = splitSpeechIntoChunks(text)
+        if (chunks.isEmpty()) return
+        if (engine == "mobile") {
+            chunks.forEach { chunk ->
+                check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                MobileSpeechBridge.speak(this, chunk, language)
+            }
+            return
+        }
+        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+            "Local speech synthesis is paused by the shared RAM/thermal budget. Close other local models and retry."
+        }
+        try {
+            when (model) {
+                "indic" -> {
+                    var playedAny = false
+                    var tts: IndicTinyTtsEngine? = null
+                    try {
+                        streamTtsChunks(chunks, mood, onChunkPlayed = { playedAny = true }) { chunk, output ->
+                            val active = tts ?: IndicTinyTtsEngine.create(this, language).also { tts = it }
+                            active.synthesizeToWav(chunk, output, "female")
+                        }
+                    } catch (error: Throwable) {
+                        if (error is InterruptedException || JarvisInterruptionSignal.isRequested() || playedAny) throw error
+                        chunks.forEach { chunk ->
+                            runCatching { MobileSpeechBridge.speak(this, chunk, language) }
+                                .recoverCatching { MobileSpeechBridge.speak(this, chunk, "en-IN") }
+                                .getOrThrow()
+                        }
+                    } finally { runCatching { tts?.close() } }
                 }
-                playJarvisWav(output, mood)
+                "supertonic" -> {
+                    if (language == "gu") {
+                        val pack = SpeechModelCatalog.itantraVits("gu")
+                        var tts: SherpaVitsTtsEngine? = null
+                        try {
+                            streamTtsChunks(chunks, mood) { chunk, output ->
+                                val active = tts ?: SherpaVitsTtsEngine.create(this, pack).also { tts = it }
+                                active.synthesizeToWav(chunk, output)
+                            }
+                        } finally { runCatching { tts?.close() } }
+                        return
+                    }
+                    val pack = SpeechModelCatalog.supertonic3()
+                    val voice = if (JarvisSettingsStore.read(this).voiceGender == "male") "M1" else "F1"
+                    val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
+                    var tts: SupertonicTtsEngine? = null
+                    try {
+                        streamTtsChunks(chunks, mood) { chunk, output ->
+                            val active = tts ?: SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).also { tts = it }
+                            active.synthesizeToWav(chunk, language, voice, output)
+                        }
+                    } finally { runCatching { tts?.close() } }
+                }
+                else -> {
+                    val pack = SpeechModelCatalog.itantraVits(language)
+                    var tts: SherpaVitsTtsEngine? = null
+                    try {
+                        streamTtsChunks(chunks, JarvisMoodContinuity.current(this).mood) { chunk, output ->
+                            val active = tts ?: SherpaVitsTtsEngine.create(this, pack).also { tts = it }
+                            active.synthesizeToWav(chunk, output)
+                        }
+                    } finally { runCatching { tts?.close() } }
+                }
             }
-            "kokoro" -> {
-                val pack=SpeechModelCatalog.kokoro82m()
-                val voice=if(language=="hi") "hf_alpha" else "af_heart"
-                val output=java.io.File(cacheDir,"jarvis_kokoro_tts.wav")
-                KokoroTtsEngine(this).use { it.synthesizeToWav(pack,SpeechPackDownloadManager(this).modelDirectory(pack),text,voice,output) }
-                playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
-            }
-            else -> {
-                val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
-                val output = java.io.File(cacheDir, "jarvis_vits_tts.wav")
-                try {
-                    engine.synthesizeToWav(text, output)
-                    playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
-                } finally {
-                    engine.close()
+        } finally {
+            JarvisRuntimeArbiter.releaseSpeech()
+        }
+    }
+
+    /**
+     * Producer synthesizes the next sentence while the playback thread speaks the
+     * current WAV. The first sentence starts as soon as its own WAV is ready.
+     */
+    private fun streamTtsChunks(
+        chunks: List<String>,
+        mood: JarvisMoodContinuity.Mood,
+        onChunkPlayed: () -> Unit = {},
+        synthesize: (String, java.io.File) -> Unit
+    ) {
+        val queue = java.util.concurrent.ArrayBlockingQueue<Any>(2)
+        val end = Any()
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val files = java.util.Collections.synchronizedList(mutableListOf<java.io.File>())
+        val producer = Thread({
+            try {
+                chunks.forEachIndexed { index, chunk ->
+                    check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                    val output = java.io.File(cacheDir, "jarvis_tts_stream_${System.nanoTime()}_${index}.wav")
+                    files.add(output)
                     output.delete()
+                    synthesize(chunk, output)
+                    check(output.isFile && output.length() > 44L) { "TTS did not generate audio for a reply sentence." }
+                    queue.put(output)
+                }
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                runCatching { queue.put(end) }
+            }
+        }, "JARVIS-TTS-Producer")
+        producer.start()
+        try {
+            while (true) {
+                val item = queue.take()
+                if (item === end) break
+                check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                playJarvisWav(item as java.io.File, mood)
+                onChunkPlayed()
+            }
+            producer.join()
+            failure.get()?.let { throw it }
+        } finally {
+            if (producer.isAlive) producer.interrupt()
+            synchronized(files) { files.forEach { runCatching { it.delete() } } }
+            producer.join(2_000L)
+        }
+    }
+
+    /** Split on sentence boundaries, with a bounded word-safe fallback for long sentences. */
+    private fun splitSpeechIntoChunks(value: String): List<String> {
+        val sentences = Regex("(?<=[.!?।])\\s+").split(value.trim()).filter { it.isNotBlank() }
+        if (sentences.isEmpty()) return emptyList()
+        val result = mutableListOf<String>()
+        var pending = StringBuilder()
+        for (sentence in sentences) {
+            val candidate = if (pending.isEmpty()) sentence else pending.toString() + " " + sentence
+            if (candidate.length <= 220) {
+                if (pending.isNotEmpty()) pending.append(' ')
+                pending.append(sentence)
+            } else {
+                if (pending.isNotEmpty()) result.add(pending.toString().trim())
+                pending = StringBuilder()
+                if (sentence.length <= 220) {
+                    pending.append(sentence)
+                } else {
+                    var part = StringBuilder()
+                    sentence.split(Regex("\\s+")).forEach { word ->
+                        if (part.isNotEmpty() && part.length + word.length + 1 > 220) {
+                            result.add(part.toString())
+                            part = StringBuilder()
+                        }
+                        if (part.isNotEmpty()) part.append(' ')
+                        part.append(word)
+                    }
+                    if (part.isNotEmpty()) result.add(part.toString())
                 }
             }
         }
+        if (pending.isNotEmpty()) result.add(pending.toString().trim())
+        return result
     }
 
     private fun playJarvisWav(file: java.io.File, mood: JarvisMoodContinuity.Mood) {
@@ -799,29 +984,51 @@ class WakeWordAssistantService : Service() {
             if (count < 0) break
         }
     }
-    /** Record the command after the wake phrase until 1.2 s of silence or 12 s maximum. */
+    /** Capture the command after the wake phrase, retaining a short pre-roll so quiet first syllables are not clipped. */
     private fun captureCommand(audio: AudioRecord, buffer: ShortArray, initialCount: Int = 0): FloatArray {
-        val samples = ArrayList<Float>(WakeWordEngineFactory.SAMPLE_RATE * 8)
+        val sampleRate = WakeWordEngineFactory.SAMPLE_RATE
+        val samples = ArrayList<Float>(sampleRate * 10)
+        val preRoll = ShortArray(sampleRate / 3)
+        var preRollSize = 0
+        var preRollWrite = 0
         val startedAt = SystemClock.elapsedRealtime()
         var lastVoiceAt = 0L
-        // A follow-up turn is detected from this already-read PCM buffer. Preserve it:
-        // otherwise the first syllable is discarded before the capture loop starts.
+        var voiceStarted = false
+
+        fun rememberPreRoll(count: Int) {
+            for (i in 0 until count) {
+                preRoll[preRollWrite] = buffer[i]
+                preRollWrite = (preRollWrite + 1) % preRoll.size
+                if (preRollSize < preRoll.size) preRollSize++
+            }
+        }
+        fun appendPreRoll() {
+            val first = if (preRollSize == preRoll.size) preRollWrite else 0
+            for (i in 0 until preRollSize) {
+                samples.add(preRoll[(first + i) % preRoll.size] / 32768.0f)
+            }
+        }
+
+        // A continuous-conversation trigger arrives with a buffer already read.
+        // Keep it in the pre-roll even when the first syllable is below the voice threshold.
         if (initialCount > 0) {
             val count = initialCount.coerceAtMost(buffer.size)
             var sum = 0.0
             for (i in 0 until count) {
                 val value = buffer[i] / 32768.0
                 sum += value * value
-                samples.add(value.toFloat())
             }
+            rememberPreRoll(count)
             if (sqrt(sum / count) >= VOICE_RMS_THRESHOLD) {
+                voiceStarted = true
                 lastVoiceAt = startedAt
+                appendPreRoll()
             }
         }
-        var voiceStarted = samples.isNotEmpty()
+
         while (running.get() && SystemClock.elapsedRealtime() - startedAt < COMMAND_MAX_MS) {
             val count = audio.read(buffer, 0, buffer.size)
-            if (count < 0) return samples.toFloatArray()
+            if (count < 0) break
             if (count == 0) continue
             var sum = 0.0
             for (i in 0 until count) {
@@ -830,15 +1037,19 @@ class WakeWordAssistantService : Service() {
             }
             val rms = sqrt(sum / count)
             val now = SystemClock.elapsedRealtime()
-            if (rms >= VOICE_RMS_THRESHOLD) {
-                voiceStarted = true
-                lastVoiceAt = now
-            }
-            if (voiceStarted) {
+            if (!voiceStarted) {
+                rememberPreRoll(count)
+                if (rms >= VOICE_RMS_THRESHOLD) {
+                    voiceStarted = true
+                    lastVoiceAt = now
+                    appendPreRoll()
+                } else if (now - startedAt >= WAIT_FOR_COMMAND_MS) {
+                    break
+                }
+            } else {
                 for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
+                if (rms >= VOICE_RMS_THRESHOLD) lastVoiceAt = now
                 if (now - lastVoiceAt >= SILENCE_AFTER_SPEECH_MS) break
-            } else if (now - startedAt >= WAIT_FOR_COMMAND_MS) {
-                break
             }
         }
         return samples.toFloatArray()
@@ -910,13 +1121,11 @@ class WakeWordAssistantService : Service() {
         )
     }
 
-    private fun setConversationMode(continuous: Boolean) {
+    private fun setConversationMode(@Suppress("UNUSED_PARAMETER") continuous: Boolean) {
         if (!running.get()) return
-        continuousConversation = continuous
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CONTINUOUS_MODE, continuous).apply()
-        // Keep the foreground AudioRecord session running; the worker switches
-        // between wake-phrase spotting and speech-activity detection on its next frame.
-        val message = if (continuous) "Continuous conversation · speak without wake word" else "Wake-word mode · say ${JarvisSettingsStore.read(this).wakeWordPhrase} first"
+        continuousConversation = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CONTINUOUS_MODE, false).apply()
+        val message = "Wake Word listening"
         updateNotification(message)
         publishStatus(STATUS_LISTENING, message)
     }
@@ -989,27 +1198,53 @@ class WakeWordAssistantService : Service() {
         }
     }
 
+    private fun notificationStatus(message: String): String {
+        val status = message.lowercase(Locale.ROOT)
+        return when {
+            status.contains("speaking") || status.contains("voice playback") ->
+                "🔊 Speaking..."
+            status.contains("wake word") || status.contains("wake-word") ||
+                status.contains("wake phrase") || status.contains("listening for") ||
+                status.contains("continuous conversation") ->
+                "♥️ Wake Word Listening..."
+            status.contains("mobile action") || status.contains("phone command") ||
+                status.contains("mobile control") || status.contains("device action") ->
+                "📱 Working..."
+            status.contains("detected") || status.contains("speak now") ||
+                status.contains("recognized speech") || status.contains("listening again") ->
+                "😊 Listening..."
+            status.contains("stopped") || status.contains("error") ||
+                status.contains("could not") || status.contains("unavailable") ->
+                message.take(64)
+            else -> "🤔 Thinking..."
+        }
+    }
+
     private fun buildNotification(message: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val micIntent = PendingIntent.getService(
-            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_TOGGLE_MODE),
+        val restoreIntent = PendingIntent.getBroadcast(
+            this, 7422,
+            Intent(this, WakeWordNotificationRestoreReceiver::class.java).setAction(ACTION_RESTORE_NOTIFICATION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
-            else Notification.Builder(this)
-        return builder
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("ChatWork · JARVIS")
-            .setContentText(message)
+
+        // Informational only: no CallStyle, action buttons, or custom action icons.
+        // Android requires a small status-bar icon for every notification.
+        return androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_phone)
+            .setContentTitle("ChatWork")
+            .setContentText(notificationStatus(message))
             .setContentIntent(openIntent)
+            .setDeleteIntent(restoreIntent)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
+            .setVisibility(androidx.core.app.NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .setCategory(Notification.CATEGORY_SERVICE)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_btn_speak_now, if (continuousConversation) "Wake-word mode" else "Continuous chat", micIntent).build())
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(false)
             .build()
     }
 
@@ -1062,6 +1297,7 @@ class WakeWordAssistantService : Service() {
             // durable opt-in flags aligned for a possible sticky recreation.
             JarvisSettingsStore.setActive(this, true)
             prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+            WakeWordNotificationRestoreReceiver.scheduleRecovery(this)
         }
         JarvisCrashBreadcrumbs.recordStage(
             this,
@@ -1131,6 +1367,7 @@ class WakeWordAssistantService : Service() {
             if (JarvisSettingsStore.read(this).active || prefs.getBoolean(KEY_ACTIVE, false)) {
                 JarvisSettingsStore.setActive(this, true)
                 prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+                WakeWordNotificationRestoreReceiver.scheduleRecovery(this)
             }
         }
         stopRequested = true
@@ -1153,8 +1390,11 @@ class WakeWordAssistantService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        const val ACTION_RESTORE_NOTIFICATION = "com.worklyindia.aivoice.action.RESTORE_WAKE_NOTIFICATION"
         const val ACTION_STOP = "com.worklyindia.aivoice.action.STOP_WAKE_ASSISTANT"
         const val ACTION_TOGGLE_MODE = "com.worklyindia.aivoice.action.TOGGLE_CONVERSATION_MODE"
+        const val ACTION_SET_WAKE_MODE = "com.worklyindia.aivoice.action.SET_WAKE_MODE"
+        const val ACTION_SET_CONTINUOUS_MODE = "com.worklyindia.aivoice.action.SET_CONTINUOUS_MODE"
         const val KEY_CONTINUOUS_MODE = "continuous_conversation_mode"
         const val PREFS = "chatwork_wake_word"
         const val KEY_ACTIVE = "active"
@@ -1175,10 +1415,14 @@ class WakeWordAssistantService : Service() {
         private const val CHANNEL_ID = "chatwork_wake_assistant"
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
-        private const val COMMAND_MAX_MS = 12_000L
-        private const val WAIT_FOR_COMMAND_MS = 5_000L
-        private const val SILENCE_AFTER_SPEECH_MS = 1_500L
-        private const val VOICE_RMS_THRESHOLD = 0.008
+        // Allow longer spoken requests and natural pauses without cutting the user off.
+        // A bounded capture still prevents a permanently open command recorder.
+        private const val COMMAND_MAX_MS = 60_000L
+        private const val WAIT_FOR_COMMAND_MS = 15_000L
+        private const val SILENCE_AFTER_SPEECH_MS = 6_000L
+        // Lower energy gate accepts softer speech while retaining the pre-roll and
+        // a sustained-voice requirement to reduce accidental background activation.
+        private const val VOICE_RMS_THRESHOLD = 0.0030
         private const val PLAYBACK_COOLDOWN_MS = 700L
     }
 }

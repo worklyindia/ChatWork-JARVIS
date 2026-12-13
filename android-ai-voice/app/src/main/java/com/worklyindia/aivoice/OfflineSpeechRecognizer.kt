@@ -20,22 +20,30 @@ class OfflineSpeechRecognizer private constructor(
 ) : AutoCloseable {
     @Volatile private var closed = false
 
-    fun transcribe(samples16kMono: FloatArray): String {
+    fun transcribe(samples16kMono: FloatArray, onProgress: (Int, Int, String) -> Unit = { _, _, _ -> }): String {
         require(samples16kMono.isNotEmpty()) { "No audio samples were supplied." }
         // Decode long recordings in bounded windows to limit native working memory.
         // A short overlap protects words that cross a segment boundary.
         val windowSamples = MAX_WINDOW_SECONDS * SAMPLE_RATE
-        if (samples16kMono.size <= windowSamples) return transcribeWindow(samples16kMono)
+        if (samples16kMono.size <= windowSamples) {
+            val result = transcribeWindow(samples16kMono)
+            onProgress(1, 1, result)
+            return result
+        }
         val overlapSamples = OVERLAP_SECONDS * SAMPLE_RATE
+        val total = ((samples16kMono.size - overlapSamples + windowSamples - 1) / (windowSamples - overlapSamples)).coerceAtLeast(1)
         val segments = ArrayList<String>()
         var start = 0
+        var completed = 0
         while (start < samples16kMono.size) {
             val end = minOf(samples16kMono.size, start + windowSamples)
             val part = samples16kMono.copyOfRange(start, end)
-            val recognized = transcribeWindow(part)
+            val recognized = try { transcribeWindow(part) } finally { part.fill(0f) }
             if (recognized.isNotBlank()) {
                 segments.add(if (segments.isEmpty()) recognized else removeOverlap(segments.last(), recognized))
             }
+            completed++
+            onProgress(completed, total, segments.joinToString(" ").replace(Regex("\\s+"), " ").trim())
             if (end == samples16kMono.size) break
             start = end - overlapSamples
         }

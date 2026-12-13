@@ -36,6 +36,19 @@ class OfflineAiEngine {
         if (!file.isFile || file.length() < MIN_VALID_MODEL_BYTES) {
             throw IllegalStateException("The offline AI model file is missing or incomplete.")
         }
+        if (loadedModelPath == file.absolutePath) {
+            runtimeContext = context?.applicationContext ?: runtimeContext
+            return true
+        }
+        // llama.cpp owns one process-wide native model. Unload the previous
+        // selection before admitting a different GGUF so two models never overlap.
+        if (loadedModelPath != null) {
+            nativeUnloadModel()
+            loadedModelPath = null
+            runtimeContext = null
+            JarvisRuntimeArbiter.releaseLocalLlm()
+            runCatching { System.gc(); System.runFinalization() }
+        }
         // Release the E5 ONNX session before loading a multi-GB local LLM.
         // The two runtimes must not compete for memory on 6 GB handsets.
         JarvisSemanticRuntime.close()

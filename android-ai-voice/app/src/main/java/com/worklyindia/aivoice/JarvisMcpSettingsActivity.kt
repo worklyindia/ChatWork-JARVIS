@@ -35,7 +35,7 @@ class JarvisMcpSettingsActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(18))
-            setBackgroundColor(if (dark) 0xFF171A1F.toInt() else 0xFFF8FAFC.toInt())
+            setBackgroundColor(if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt())
         }
         root.addView(TextView(this).apply {
             text = "JARVIS MCP Connections"

@@ -25,6 +25,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
@@ -46,46 +47,83 @@ class TextToVoiceActivity : Activity() {
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
     private var cachedTinyEngine: IndicTinyTtsEngine? = null
     private var cachedTinyLanguage: String? = null
-    private var cachedKokoroEngine: KokoroTtsEngine? = null
-    private var cachedKokoroModelPath: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
+    @Volatile private var conversionRunning = false
+    @Volatile private var activityStopped = false
+    private var speechLeaseHeld = false
+
+    @Synchronized
+    private fun ensureSpeechLease() {
+        if (speechLeaseHeld) return
+        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+            "Local text-to-voice is paused by the shared RAM/thermal budget. Close other local models and retry."
+        }
+        speechLeaseHeld = true
+    }
+
+    @Synchronized
+    private fun releaseCachedEnginesOnly() {
+        runCatching { cachedTinyEngine?.close() }
+        cachedTinyEngine = null
+        cachedTinyLanguage = null
+        runCatching { cachedVitsEngine?.close() }
+        cachedVitsEngine = null
+        cachedVitsPackId = null
+    }
+
+    @Synchronized
+    private fun releaseSpeechLeaseOnly() {
+        if (speechLeaseHeld) {
+            JarvisRuntimeArbiter.releaseSpeech()
+            speechLeaseHeld = false
+        }
+    }
+
+    @Synchronized
+    private fun releaseCachedSpeechEngines() {
+        releaseCachedEnginesOnly()
+        releaseSpeechLeaseOnly()
+    }
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
     private lateinit var voiceSpinner: Spinner
     private lateinit var modelStatus: TextView
-    private lateinit var downloadButton: Button
     private lateinit var convertButton: Button
+    private lateinit var conversionProgress: ProgressBar
     private lateinit var playButton: Button
     private lateinit var saveButton: Button
     private lateinit var textInput: EditText
-    private val models = listOf(
-        ModelChoice("Kokoro-82M", "kokoro"),
+    private val allModels = listOf(
         ModelChoice("Indic Tiny TTS", "indic"),
-        ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra")
+        ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra"),
+        ModelChoice("Supertonic V3 · 10 voices", "supertonic"),
+        ModelChoice("Mobile TTS · Phone voice", "mobiletts")
     )
+    private var models: List<ModelChoice> = emptyList()
     private val languages = mapOf(
         "indic" to listOf(
             Language("Gujarati", "gu", "નમસ્તે! આ ગુજરાતી ટેક્સ્ટ ટુ વૉઇસ પરીક્ષણ છે."),
             Language("Hindi", "hi", "नमस्ते! यह इंडिक टाइनी हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is an Indic Tiny English voice test.")
         ),
-        "kokoro" to listOf(
-            Language("English", "en-US", "Hello! This is a Kokoro English voice test."),
-            Language("Hindi", "hi", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।")
+        "supertonic" to listOf(
+            Language("Hindi", "hi", "नमस्ते! यह Supertonic V3 हिंदी आवाज़ का परीक्षण है।"),
+            Language("English", "en", "Hello! This is a Supertonic V3 English voice test.")
         ),
         "itantra" to listOf(
             Language("Gujarati", "gu", "નમસ્તે! આ iTantra ગુજરાતી અવાજની કસોટી છે."),
             Language("Hindi", "hi", "नमस्ते! यह iTantra हिंदी आवाज़ का परीक्षण है।"),
             Language("English", "en", "Hello! This is the iTantra English voice test.")
+        ),
+        "mobiletts" to listOf(
+            Language("Hindi", "hi", "नमस्ते! यह आपके फोन की हिंदी आवाज़ का परीक्षण है।"),
+            Language("Gujarati", "gu", "નમસ્તે! આ તમારા ફોનના ગુજરાતી અવાજની કસોટી છે."),
+            Language("English", "en", "Hello! This is your phone built-in voice test.")
         )
     )
-    private val kokoroVoices = mapOf(
-        "en-US" to listOf("af_heart · Female","af_bella · Female","af_nicole · Female","af_sarah · Female","af_sky · Female","am_adam · Male","am_michael · Male","am_puck · Male"),
-        "hi" to listOf("hf_alpha · Female","hf_beta · Female","hm_omega · Male","hm_psi · Male")
-    )
-    private val background get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
-    private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
+    private val background get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = background
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
 
@@ -95,8 +133,10 @@ class TextToVoiceActivity : Activity() {
         // Use the same stable, always-visible system bars as the Workly India app.
         // The page and its ScrollView are laid out below the status bar, never behind it.
         ChatWorkTheme.applyWindow(this)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window.statusBarColor = background
         window.navigationBarColor = background
+        models = downloadedModels()
         buildUi()
         updateModel()
     }
@@ -116,13 +156,15 @@ class TextToVoiceActivity : Activity() {
         }
         header.addView(TextView(this).apply {
             text = "‹"
-            textSize = 36f
+            textSize = 34f
             gravity = Gravity.CENTER
-            translationY = -dp(4).toFloat()
             setTextColor(primary)
             contentDescription = "Back"
+            background = null
+            isClickable = true
+            isFocusable = true
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
         header.addView(TextView(this).apply {
             text = "Text To Voice"
             textSize = 18f
@@ -132,35 +174,59 @@ class TextToVoiceActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(header)
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
-        val scroll=ScrollView(this)
-        val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(16),dp(18),dp(24)) }
+        val scroll=ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
+        val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }
         scroll.addView(content)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        content.addView(label("MODEL",12,secondary,true))
-        modelSpinner=Spinner(this)
-        modelSpinner.adapter=adapter(models.map { it.name })
-        content.addView(modelSpinner)
-        modelStatus=label("Checking model…",13,secondary,false)
+        modelSpinner = Spinner(this).apply { adapter = adapter(models.map { it.name }) }
+        val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)?.id
+        val cfgModel = JarvisSettingsStore.read(this).let { if (it.ttsEngine == "mobile") "mobiletts" else it.ttsModel }
+        val selectedModelKey = selectedCloudId?.let { "api:" + it } ?: cfgModel
+        val selectedModelIndex = models.indexOfFirst { it.id == selectedModelKey }
+        if (selectedModelIndex >= 0) modelSpinner.setSelection(selectedModelIndex, false)
+        languageSpinner = Spinner(this)
+        voiceSpinner = Spinner(this)
+        modelSpinner.onItemSelectedListener = selectionListener { updateModel() }
+        languageSpinner.onItemSelectedListener = selectionListener { updateLanguage() }
+        content.addView(label("MODEL SELECT",12,secondary,true))
+        content.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        content.addView(label("LANGUAGE SELECT",12,secondary,true))
+        content.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        content.addView(label("VOICE SELECT",12,secondary,true))
+        content.addView(voiceSpinner, LinearLayout.LayoutParams(-1, dp(52)))
+        modelStatus = label("Checking downloaded models…", 12, secondary, false)
+        modelStatus.isClickable = true
+        modelStatus.setOnClickListener { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
         content.addView(modelStatus)
-        downloadButton=Button(this).apply { text="Download Model"; isAllCaps=false; setOnClickListener { downloadSelected() } }
-        content.addView(downloadButton)
-        content.addView(label("LANGUAGE",12,secondary,true))
-        languageSpinner=Spinner(this)
-        content.addView(languageSpinner)
-        content.addView(label("VOICE",12,secondary,true))
-        voiceSpinner=Spinner(this)
-        content.addView(voiceSpinner)
         content.addView(label("TEXT",12,secondary,true))
-        textInput=EditText(this).apply { minLines=5; maxLines=10; gravity=Gravity.TOP; textSize=16f; hint="Type or paste text here"; setPadding(dp(12),dp(12),dp(12),dp(12)); setBackgroundColor(surface); setTextColor(primary); setHintTextColor(secondary) }
-        content.addView(textInput,LinearLayout.LayoutParams(-1,dp(150)))
+        textInput=EditText(this).apply {
+            minLines=5; maxLines=10; gravity=Gravity.TOP; textSize=16f; hint="Type or paste text here"
+            setPadding(dp(14),dp(14),dp(14),dp(14)); setTextColor(primary); setHintTextColor(secondary)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(surface)
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            isVerticalScrollBarEnabled = true
+            setOnFocusChangeListener { view, focused -> if (focused) scroll.postDelayed({ scrollFocusedEditor(scroll, view) }, 250L) }
+        }
+        content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
+        attachImeAwareScroll(scroll, textInput)
         val speakTextButton=Button(this).apply {
             text="Speak Text"
             isAllCaps=false
             setOnClickListener { startSpeechInput() }
         }
-        content.addView(speakTextButton,LinearLayout.LayoutParams(-1,dp(46)))
+        content.addView(JarvisUiStyle.styleButton(this, speakTextButton),LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin = dp(10) })
         convertButton=Button(this).apply { text="Convert To Voice"; isAllCaps=false; setOnClickListener { convert() } }
-        content.addView(convertButton,LinearLayout.LayoutParams(-1,dp(52)))
+        content.addView(JarvisUiStyle.styleButton(this, convertButton),LinearLayout.LayoutParams(-1,dp(52)).apply { bottomMargin = dp(8) })
+        conversionProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            visibility = View.GONE
+            isIndeterminate = true
+        }
+        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(12) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
         playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
         saveButton=Button(this).apply { text="Download Audio"; isAllCaps=false; setOnClickListener { saveOutput() } }
@@ -173,111 +239,178 @@ class TextToVoiceActivity : Activity() {
         setContentView(page)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::modelSpinner.isInitialized) refreshDownloadedModels()
+    }
+
     private lateinit var resultActions: LinearLayout
 
+    private fun packFor(model: String, language: String): SpeechModelCatalog.Pack = when (model) {
+        "indic" -> SpeechModelCatalog.indicTinyTts(language)
+        "itantra" -> SpeechModelCatalog.itantraVits(language)
+        "supertonic" -> SpeechModelCatalog.supertonic3()
+        else -> error("Unknown text-to-voice model.")
+    }
+
+    private fun isPackReady(pack: SpeechModelCatalog.Pack): Boolean = runCatching {
+        manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
+            pack.files.all { file -> File(manager.modelDirectory(pack), file.relativePath).let { it.isFile && it.length() > 0L } }
+    }.getOrDefault(false)
+
+    private fun downloadedModels(): List<ModelChoice> {
+        val cfg = JarvisSettingsStore.read(this)
+        val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+            .filter { entry -> JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.TTS).isNotEmpty() }
+            .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
+        val localModels = allModels.filter { model ->
+            model.id == "mobiletts" ||
+                (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
+        }
+        return cloudModels + localModels
+    }
+
+    private fun refreshDownloadedModels() {
+        if (!::modelSpinner.isInitialized || isFinishing) return
+        val previous = models.getOrNull(modelSpinner.selectedItemPosition)?.id
+        val available = downloadedModels()
+        if (available.map { it.id } != models.map { it.id }) {
+            models = available
+            modelSpinner.adapter = adapter(models.map { it.name })
+            val index = models.indexOfFirst { it.id == previous }
+            if (models.isNotEmpty()) modelSpinner.setSelection(if (index >= 0) index else 0)
+            else {
+                languageSpinner.adapter = adapter(emptyList<String>())
+                voiceSpinner.adapter = adapter(emptyList<String>())
+                modelStatus.text = "No downloaded text-to-voice model. Tap here to open Download Models."
+                convertButton.isEnabled = false
+            }
+        }
+        if (models.isNotEmpty()) updateModel()
+    }
+
     private fun updateModel() {
-        val key=models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        val list=languages[key] ?: emptyList()
-        languageSpinner.adapter=adapter(list.map { it.name })
+        if (models.isEmpty()) return
+        val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
+        val cfg = JarvisSettingsStore.read(this)
+        if (key.startsWith("api:")) {
+            val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == key.removePrefix("api:") }
+            JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, entry?.id)
+            val languageChoices = languages.getValue("mobiletts")
+            languageSpinner.adapter = adapter(languageChoices.map { it.name })
+            val languageIndex = languageChoices.indexOfFirst { it.code == cfg.primaryLanguage }
+            if (languageIndex >= 0) languageSpinner.setSelection(languageIndex)
+            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
+            voiceSpinner.onItemSelectedListener = null
+            voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
+            val savedDefault = entry?.let { JarvisMediaResourceCatalog.default(this, it.provider.id, JarvisMediaApiStore.Category.TTS)?.id }
+            val defaultIndex = voices.indexOfFirst { it.id == savedDefault }.let { if (it >= 0) it else 0 }
+            if (voices.isNotEmpty()) {
+                voiceSpinner.setSelection(defaultIndex, false)
+                if (savedDefault == null) JarvisMediaResourceCatalog.selectDefault(this, entry!!.provider.id, JarvisMediaApiStore.Category.TTS, voices.first().id)
+                voiceSpinner.onItemSelectedListener = selectionListener {
+                    val selectedVoice = voices.getOrNull(voiceSpinner.selectedItemPosition)
+                    if (selectedVoice != null) JarvisMediaResourceCatalog.selectDefault(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, selectedVoice.id)
+                    convertButton.isEnabled = selectedVoice != null
+                }
+            } else {
+                voiceSpinner.isEnabled = false
+                modelStatus.text = "No saved voice IDs. Add or fetch voices in API Manager."
+                modelStatus.visibility = View.VISIBLE
+            }
+            modelStatus.text = if (voices.isEmpty()) "No saved voice IDs. Add or fetch voices in API Manager." else ""
+            modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
+            modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = voices.isNotEmpty()
+            convertButton.isEnabled = entry != null && voices.isNotEmpty()
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
+        JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, null)
+        val availableLanguages = if (key == "mobiletts") languages.getValue("mobiletts") else
+            (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+        val list = availableLanguages.ifEmpty { languages[key] ?: emptyList() }
+        languageSpinner.adapter = adapter(list.map { it.name })
+        val configuredLanguage = list.indexOfFirst { it.code == cfg.primaryLanguage }
+        if (configuredLanguage >= 0) languageSpinner.setSelection(configuredLanguage)
+        modelSpinner.isEnabled = true
+        languageSpinner.isEnabled = true
+        voiceSpinner.isEnabled = true
+        val configuredVoice = if (cfg.voiceGender == "male") 0 else 5
+        if (key == "supertonic" && (voiceSpinner.adapter?.count ?: 0) > configuredVoice) voiceSpinner.setSelection(configuredVoice)
+        if (key == "indic" && (voiceSpinner.adapter?.count ?: 0) > 1) voiceSpinner.setSelection(if (cfg.voiceGender == "male") 1 else 0)
+        if (list.isEmpty()) {
+            languageSpinner.adapter = adapter(listOf("Language unavailable"))
+            voiceSpinner.adapter = adapter(listOf("Voice unavailable"))
+            modelStatus.text = "No language is configured for this model."
+            convertButton.isEnabled = false
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
         updateLanguage()
-        currentOutput=null
-        resultActions.visibility=View.GONE
-        val pack=selectedPack()
-        val snap=manager.snapshot(pack)
-        val ready=snap.state==SpeechPackDownloadManager.State.COMPLETE
-        modelStatus.text=if(ready) "Downloaded · Ready · %.0f MB".format(Locale.US,pack.totalBytes/1e6) else "Not downloaded · %.0f MB required".format(Locale.US,pack.totalBytes/1e6)
-        downloadButton.text=if(ready) "Model Downloaded" else "Download Model"
-        downloadButton.isEnabled=!ready
-        convertButton.isEnabled=ready
+        currentOutput = null
+        resultActions.visibility = View.GONE
     }
 
     private fun updateLanguage() {
-        val key=models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        val langs=languages[key] ?: emptyList()
-        if(langs.isEmpty()) return
-        val language=langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
-        val voices=when(key) {
-            "indic" -> listOf("Female","Male")
-            "kokoro" -> kokoroVoices[language.code] ?: emptyList()
+        if (models.isEmpty()) return
+        val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
+        val langs = if (key == "mobiletts") languages.getValue("mobiletts") else
+            (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+                .ifEmpty { languages[key] ?: emptyList() }
+        if (langs.isEmpty()) {
+            languageSpinner.adapter = adapter(listOf("Language unavailable"))
+            voiceSpinner.adapter = adapter(listOf("Voice unavailable"))
+            return
+        }
+        val language = langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
+        val voices = when (key) {
+            "indic" -> listOf("Female", "Male")
             "itantra" -> listOf("Default voice")
+            "supertonic" -> listOf("M1 · Male", "M2 · Male", "M3 · Male", "M4 · Male", "M5 · Male", "F1 · Female", "F2 · Female", "F3 · Female", "F4 · Female", "F5 · Female")
+            "mobiletts" -> listOf("Default phone voice")
             else -> emptyList()
         }
-        voiceSpinner.adapter=adapter(voices)
-        if(textInput.text.isNullOrBlank() || currentOutput==null) textInput.setText(language.sample)
-        currentOutput=null
-        if(::resultActions.isInitialized) resultActions.visibility=View.GONE
+        voiceSpinner.adapter = adapter(voices)
+        val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
+        val savedVoiceIndex = voices.indexOfFirst { it == savedVoice }
+        if (savedVoiceIndex >= 0) voiceSpinner.setSelection(savedVoiceIndex)
+        if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
+        currentOutput = null
+        if (::resultActions.isInitialized) resultActions.visibility = View.GONE
         updateStatusOnly()
     }
 
     private fun selectedPack(): SpeechModelCatalog.Pack {
-        val key=models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        val language=languages[key]!![languageSpinner.selectedItemPosition.coerceIn(languages[key]!!.indices)]
-        return when(key) {
-            "indic" -> SpeechModelCatalog.indicTinyTts(language.code)
-            "kokoro" -> SpeechModelCatalog.kokoro82m()
-            "itantra" -> SpeechModelCatalog.itantraVits(language.code)
-            else -> SpeechModelCatalog.indicTinyTts(language.code)
-        }
+        check(models.isNotEmpty()) { "No downloaded text-to-voice model is available." }
+        val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
+        val langs = (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+        check(langs.isNotEmpty()) { "No downloaded language is available for this model." }
+        val language = langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
+        return packFor(key, language.code)
     }
 
     private fun updateStatusOnly() {
-        if(!::modelStatus.isInitialized) return
-        val pack=selectedPack()
-        val ready=runCatching { manager.snapshot(pack).state==SpeechPackDownloadManager.State.COMPLETE }.getOrDefault(false)
-        modelStatus.text=if(ready) "Downloaded · Ready" else "Model not downloaded"
-        downloadButton.isEnabled=!ready
-        downloadButton.text=if(ready) "Model Downloaded" else "Download Model"
-        convertButton.isEnabled=ready
-    }
-
-    private fun downloadSelected() {
-        val pack=selectedPack()
-        AlertDialog.Builder(this).setTitle("Download ${pack.title}?")
-            .setMessage("Model size: %.0f MB. Wi-Fi is recommended. Allow mobile data?".format(Locale.US,pack.totalBytes/1e6))
-            .setNegativeButton("Wi-Fi only") { _,_ -> startDownload(pack,false) }
-            .setPositiveButton("Allow mobile data") { _,_ -> startDownload(pack,true) }
-            .show()
-    }
-
-    private fun startDownload(pack: SpeechModelCatalog.Pack, allowMobile: Boolean) {
-        downloadButton.isEnabled=false
-        modelStatus.text="Starting model download…"
-        executor.execute {
-            try {
-                manager.start(pack,allowMobile)
-                runOnUiThread { refreshDownload(pack) }
-            } catch(error:Throwable) {
-                runOnUiThread { modelStatus.text=error.message ?: "Download could not start."; downloadButton.isEnabled=true }
-            }
-        }
-    }
-
-    private fun refreshDownload(pack: SpeechModelCatalog.Pack) {
-        val snap=manager.snapshot(pack)
-        modelStatus.text=when(snap.state) {
-            SpeechPackDownloadManager.State.COMPLETE -> "Downloaded · Ready"
-            SpeechPackDownloadManager.State.RUNNING -> "Downloading · ${snap.percent}% · %.1f / %.1f MB".format(Locale.US,snap.downloadedBytes/1e6,snap.totalBytes/1e6)
-            SpeechPackDownloadManager.State.PENDING -> "Download queued"
-            SpeechPackDownloadManager.State.PAUSED -> "Download paused · waiting for network"
-            SpeechPackDownloadManager.State.FAILED -> "Download failed · tap Download Model to retry"
-            else -> "Not downloaded · %.0f MB".format(Locale.US,pack.totalBytes/1e6)
-        }
-        val ready=snap.state==SpeechPackDownloadManager.State.COMPLETE
-        downloadButton.text=if(ready) "Model Downloaded" else "Download Model"
-        downloadButton.isEnabled=!ready
-        convertButton.isEnabled=ready
-        if(!ready && (snap.state==SpeechPackDownloadManager.State.RUNNING || snap.state==SpeechPackDownloadManager.State.PENDING || snap.state==SpeechPackDownloadManager.State.PAUSED)) {
-            downloadButton.postDelayed({ refreshDownload(pack) },1000L)
-        }
+        if (!::modelStatus.isInitialized) return
+        val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
+        val ready = selectedModel == "mobiletts" || runCatching { isPackReady(selectedPack()) }.getOrDefault(false)
+        val showStatus = !ready
+        modelStatus.text = if (showStatus) "No downloaded model selected. Tap here to manage speech models." else ""
+        modelStatus.visibility = if (showStatus) View.VISIBLE else View.GONE
+        modelStatus.isClickable = showStatus
+        convertButton.isEnabled = ready
+        JarvisUiStyle.styleButton(this, convertButton)
     }
 
     private fun startSpeechInput() {
-        val language = languages[models[modelSpinner.selectedItemPosition].id]
-            ?.getOrNull(languageSpinner.selectedItemPosition)?.code ?: "en-US"
+        if (models.isEmpty()) { startActivity(Intent(this, SpeechDownloadsActivity::class.java)); return }
+        val modelId = models[modelSpinner.selectedItemPosition].id
+        val language = (if (modelId == "mobiletts") languages.getValue("mobiletts") else
+            (languages[modelId] ?: emptyList()).filter { isPackReady(packFor(modelId, it.code)) })
+            .getOrNull(languageSpinner.selectedItemPosition)?.code ?: "en"
         val locale = when (language) {
             "hi" -> "hi-IN"
             "gu" -> "gu-IN"
-            "en-US" -> "en-US"
+            "en", "en-US" -> "en-US"
             else -> language
         }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -310,22 +443,116 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun convert() {
-        val pack=selectedPack()
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
-        if(manager.snapshot(pack).state!=SpeechPackDownloadManager.State.COMPLETE) { updateStatusOnly(); return }
-        val model=models[modelSpinner.selectedItemPosition].id
-        val language=languages[model]!![languageSpinner.selectedItemPosition]
+        val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
+        val selectedApiId = selectedModelKey.removePrefix("api:").takeIf { selectedModelKey.startsWith("api:") }
+        val selectedApi = selectedApiId?.let { id -> JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == id } }
+        val selectedVoice = selectedApi?.let { entry ->
+            JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.TTS)
+                .getOrNull(voiceSpinner.selectedItemPosition)
+        }
+        val cloudEntry = selectedApi?.let { entry -> selectedVoice?.let { entry.copy(resourceId = it.id, resourceName = it.name) } }
+        if (cloudEntry != null) {
+            val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
+            val language = if (selectedModel == null || selectedModel.startsWith("api:") || selectedModel == "mobiletts") {
+                languages.getValue("mobiletts").getOrNull(languageSpinner.selectedItemPosition)?.code
+            } else {
+                selectedModel?.let { key -> (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
+                    .getOrNull(languageSpinner.selectedItemPosition)?.code }
+            } ?: JarvisSettingsStore.read(this).primaryLanguage
+            convertButton.isEnabled = false
+            convertButton.text = "Generating…"
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            modelStatus.visibility = View.VISIBLE
+            modelStatus.text = "Cloud voice · ${cloudEntry.provider.label} · connecting…"
+            executor.execute {
+                try {
+                    val requested = File(cacheDir, "cloud_voice_${System.currentTimeMillis()}.wav")
+                    val generated = JarvisCloudSpeechClient.synthesize(this, cloudEntry, text, language, requested)
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            currentOutput = generated
+                            resultActions.visibility = View.VISIBLE
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Cloud voice ready · ${cloudEntry.provider.label} · ${generated.length() / 1024} KB"
+                            convertButton.text = "Convert To Voice"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Cloud TTS failed · ${error.message ?: error.javaClass.simpleName}"
+                            convertButton.text = "Convert To Voice"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
+        val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
+        if (model == "mobiletts") {
+            val mobileLanguages = languages.getValue("mobiletts")
+            val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
+            convertButton.isEnabled = false
+            convertButton.text = "Converting…"
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            modelStatus.text = "Generating audio · preparing phone voice…"
+            executor.execute {
+                try {
+                    val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
+                    synthesizeWithSystemVoice(text, language.code, output) { percent ->
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent%" } }
+                    }
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            currentOutput = output
+                            resultActions.visibility = View.VISIBLE
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Voice ready · phone voice"
+                            convertButton.text = "Convert To Voice"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                } catch (error: Throwable) {
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Phone TTS failed: " + (error.message ?: error.javaClass.simpleName)
+                            convertButton.text = "Convert To Voice"
+                            convertButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            return
+        }
+        val pack = runCatching { selectedPack() }.getOrElse { modelStatus.text = it.message; return }
+        if(!isPackReady(pack)) { updateStatusOnly(); return }
+        val language=(languages[model] ?: emptyList()).filter { isPackReady(packFor(model, it.code)) }[languageSpinner.selectedItemPosition]
         val voice=voiceSpinner.selectedItem?.toString().orEmpty()
         convertButton.isEnabled=false
         convertButton.text="Converting…"
-        modelStatus.text="Generating audio offline…"
+        conversionProgress.visibility = View.VISIBLE
+        conversionProgress.isIndeterminate = true
+        conversionProgress.progress = 0
+        modelStatus.text="Preparing offline voice…"
         executor.execute {
-            val conversionStartedAt = SystemClock.elapsedRealtime()
+            conversionRunning = true
             try {
+                ensureSpeechLease()
+                val conversionStartedAt = SystemClock.elapsedRealtime()
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
                     "indic" -> {
+                        runCatching { cachedVitsEngine?.close() }
+                        cachedVitsEngine = null
+                        cachedVitsPackId = null
                         try {
                             val engine = if (cachedTinyLanguage == language.code && cachedTinyEngine != null) {
                                 cachedTinyEngine!!
@@ -339,25 +566,17 @@ class TextToVoiceActivity : Activity() {
                                 }
                             }
                             engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
-                                runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" }
+                                runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" } }
                             })
                         } catch (error: Throwable) {
-                            val reason = generateSequence(error as Throwable?) { it.cause }
-                                .mapNotNull { it.message }
-                                .joinToString(" ")
-                            val budgetBlocked = reason.contains("shared RAM/thermal budget", ignoreCase = true) ||
-                                reason.contains("low memory", ignoreCase = true) ||
-                                reason.contains("thermal", ignoreCase = true)
-                            if (!budgetBlocked) throw error
-                            // Preserve the device safety budget: do not force-load ONNX
-                            // while JARVIS/E5/Qwen/ASR owns the shared inference slot.
-                            // Generate this requested audio with Android's installed TTS engine.
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Using phone voice · shared AI model is busy…" }
-                            synthesizeWithSystemVoice(text, language.code, output)
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Phone voice fallback used · Indic Tiny paused for device safety" }
+                            throw IllegalStateException("Selected Indic Tiny TTS failed; no alternate voice will be used: " +
+                                (error.message ?: error.javaClass.simpleName), error)
                         }
                     }
                     "itantra" -> {
+                        runCatching { cachedTinyEngine?.close() }
+                        cachedTinyEngine = null
+                        cachedTinyLanguage = null
                         val packId = pack.id
                         val engine = if (cachedVitsPackId == packId && cachedVitsEngine != null) {
                             cachedVitsEngine!!
@@ -368,26 +587,32 @@ class TextToVoiceActivity : Activity() {
                                 cachedVitsPackId = packId
                             }
                         }
-                        engine.synthesizeToWav(text, output)
+                        engine.synthesizeToWav(text, output) { done, total ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
+                        }
                     }
-                    "kokoro" -> {
-                        val id = voice.substringBefore(" ·")
-                        val modelDirectory = manager.modelDirectory(pack)
-                        val modelPath = File(modelDirectory, "kokoro_int8_fp16.litertlm").absolutePath
-                        val engine = if (cachedKokoroModelPath == modelPath && cachedKokoroEngine != null) {
-                            cachedKokoroEngine!!
+
+                    "supertonic" -> {
+                        releaseCachedEnginesOnly()
+                        if (language.code == "gu") {
+                            val engine = SherpaVitsTtsEngine.create(this, pack)
+                            try {
+                                engine.synthesizeToWav(text, output) { done, total ->
+                                    runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
+                                }
+                            } finally { engine.close() }
                         } else {
-                            cachedKokoroEngine?.close()
-                            KokoroTtsEngine(this).also {
-                                cachedKokoroEngine = it
-                                cachedKokoroModelPath = modelPath
+                            val voiceId = voice.substringBefore(" ·")
+                            val modelDirectory = manager.modelDirectory(pack)
+                            SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
+                                engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                                    runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}%" } }
+                                }
                             }
                         }
-                        engine.synthesizeToWav(pack, modelDirectory, text, id, output, onProgress = { done, total ->
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" }
-                        })
                     }
                 }
+                if (model == "supertonic") releaseSpeechLeaseOnly()
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
                 ModelUsageTracker.record(
                     this,
@@ -401,18 +626,21 @@ class TextToVoiceActivity : Activity() {
                 )
                 runOnUiThread {
                     currentOutput=output
+                    conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
                     modelStatus.text="Voice ready · ${language.name} · ${output.length()/1024} KB"
                     resultActions.visibility=View.VISIBLE
                 }
             } catch(error:Throwable) {
+                releaseCachedSpeechEngines()
                 android.util.Log.e("ChatWorkTTS", "Voice conversion failed for model=$model language=${language.code}", error)
                 val details = generateSequence(error as Throwable?) { it.cause }
                     .map { "${it.javaClass.simpleName}: ${it.message ?: "No error message"}" }
                     .take(5)
                     .joinToString("\nCaused by: ")
                 runOnUiThread {
+                    conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
                     modelStatus.text="Conversion failed · see error details"
@@ -422,6 +650,9 @@ class TextToVoiceActivity : Activity() {
                         .setPositiveButton("OK", null)
                         .show()
                 }
+            } finally {
+                conversionRunning = false
+                if (activityStopped) releaseCachedSpeechEngines()
             }
         }
     }
@@ -430,7 +661,7 @@ class TextToVoiceActivity : Activity() {
      * Safe fallback when the shared RAM/thermal arbiter blocks an ONNX TTS load.
      * This uses Android's installed speech engine and never bypasses the model budget.
      */
-    private fun synthesizeWithSystemVoice(text: String, language: String, output: File) {
+    private fun synthesizeWithSystemVoice(text: String, language: String, output: File, onProgress: (Int) -> Unit = {}) {
         val initialized = CountDownLatch(1)
         val finished = CountDownLatch(1)
         val initStatus = AtomicInteger(Int.MIN_VALUE)
@@ -455,7 +686,10 @@ class TextToVoiceActivity : Activity() {
             }
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String?) = Unit
-                override fun onDone(id: String?) { if (id == utteranceId) finished.countDown() }
+                override fun onRangeStart(id: String?, start: Int, end: Int, frame: Int) {
+                    if (id == utteranceId && text.isNotEmpty()) onProgress((end * 100 / text.length).coerceIn(1, 99))
+                }
+                override fun onDone(id: String?) { if (id == utteranceId) { onProgress(100); finished.countDown() } }
                 @Deprecated("Deprecated in Android")
                 override fun onError(id: String?) {
                     if (id == utteranceId) {
@@ -499,8 +733,9 @@ class TextToVoiceActivity : Activity() {
         val file=currentOutput ?: return
         try {
             val values=ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME,"ChatWork_TTS_${System.currentTimeMillis()}.wav")
-                put(MediaStore.MediaColumns.MIME_TYPE,"audio/wav")
+                val extension = file.extension.ifBlank { "wav" }
+                put(MediaStore.MediaColumns.DISPLAY_NAME,"ChatWork_TTS_${System.currentTimeMillis()}.$extension")
+                put(MediaStore.MediaColumns.MIME_TYPE, if (extension.equals("mp3", true)) "audio/mpeg" else "audio/wav")
                 if(android.os.Build.VERSION.SDK_INT>=29) put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ChatWork")
             }
             val resolver=contentResolver
@@ -515,6 +750,32 @@ class TextToVoiceActivity : Activity() {
 
     private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
     private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
+    /** Keep the focused editor above the IME while allowing the page to scroll. */
+    private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
+        if (!editor.isShown || !editor.hasFocus()) return
+        val frame = android.graphics.Rect()
+        window.decorView.getWindowVisibleDisplayFrame(frame)
+        val rect = android.graphics.Rect()
+        editor.getGlobalVisibleRect(rect)
+        val bottom = frame.bottom - dp(18)
+        if (rect.bottom > bottom) scroll.smoothScrollBy(0, rect.bottom - bottom)
+    }
+
+    private fun attachImeAwareScroll(scroll: ScrollView, editor: View) {
+        scroll.clipToPadding = false
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!editor.hasFocus() || isFinishing || isDestroyed) return@addOnGlobalLayoutListener
+            val frame = android.graphics.Rect()
+            window.decorView.getWindowVisibleDisplayFrame(frame)
+            val imeHeight = (resources.displayMetrics.heightPixels - frame.bottom).coerceAtLeast(0)
+            val extra = if (imeHeight > dp(120)) imeHeight + dp(24) else dp(24)
+            if (scroll.paddingBottom != extra) scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, extra)
+            scroll.post { if (editor.hasFocus()) scrollFocusedEditor(scroll, editor) }
+        }
+    }
+
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
+
     private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
 
     companion object { private const val REQUEST_SPEECH_INPUT = 1401 }
@@ -522,5 +783,18 @@ class TextToVoiceActivity : Activity() {
         override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
         override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
     }
-    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedKokoroEngine?.close() }; cachedKokoroEngine=null; cachedKokoroModelPath=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; super.onDestroy() }
+    override fun onStart() { super.onStart(); activityStopped = false }
+    override fun onStop() {
+        activityStopped = true
+        if (!conversionRunning) releaseCachedSpeechEngines()
+        super.onStop()
+    }
+    override fun onDestroy() {
+        activityStopped = true
+        player?.release()
+        player = null
+        executor.shutdownNow()
+        if (!conversionRunning) releaseCachedSpeechEngines()
+        super.onDestroy()
+    }
 }

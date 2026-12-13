@@ -25,17 +25,26 @@ class SherpaVitsTtsEngine private constructor(
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
 
-    fun synthesizeToWav(text: String, output: File, speed: Float = 1.0f): File {
+    fun synthesizeToWav(text: String, output: File, speed: Float = 1.0f, onProgress: (Int, Int) -> Unit = { _, _ -> }): File {
         check(!closed.get()) { "VITS voice engine is closed." }
         require(text.isNotBlank()) { "Enter text to speak." }
         require(speed in 0.5f..2.0f) { "Speech speed must be between 0.5x and 2x." }
         val voice = tts.lang().takeIf { it.isNotBlank() } ?: packLanguageFallback
-        val phonemes = phonemize(text, voice)
-        val generationConfig = GenerationConfig(sid = 0, speed = speed)
-        generationConfig.phonemeCodepoints = phonemes
-        val audio = tts.generateWithConfig(text = "", config = generationConfig)
-        require(audio.samples.isNotEmpty() && audio.sampleRate > 0) { "The VITS model returned empty audio." }
-        writeWav(output, audio.samples, audio.sampleRate)
+        val sentences = phonemize(text, voice)
+        val allSamples = ArrayList<Float>()
+        var sampleRate = 0
+        sentences.forEachIndexed { index, sentence ->
+            val generationConfig = GenerationConfig(sid = 0, speed = speed)
+            generationConfig.phonemeCodepoints = arrayOf(sentence)
+            val audio = tts.generateWithConfig(text = "", config = generationConfig)
+            require(audio.samples.isNotEmpty() && audio.sampleRate > 0) { "The VITS model returned empty audio." }
+            if (sampleRate == 0) sampleRate = audio.sampleRate
+            require(sampleRate == audio.sampleRate) { "VITS sample rate changed between sentences." }
+            audio.samples.forEach { allSamples.add(it) }
+            onProgress(index + 1, sentences.size)
+        }
+        require(allSamples.isNotEmpty()) { "The VITS model returned empty audio." }
+        writeWav(output, allSamples.toFloatArray(), sampleRate)
         return output
     }
 

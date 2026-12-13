@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingStart="16dp" android:paddingEnd="16dp"
+    android:paddingTop="10dp" android:paddingBottom="10dp"
+    android:background="#20242B">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/jarvis_notification_title"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="JARVIS Active" android:textColor="#FFFFFF"
+            android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/jarvis_notification_status"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="3dp" android:text="Wake Word listening"
+            android:textColor="#D1D5DB" android:textSize="13sp"
+            android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <ImageView android:id="@+id/jarvis_notification_status_icon"
+        android:layout_width="28dp" android:layout_height="28dp"
+        android:layout_marginStart="12dp" android:contentDescription="Wake Word listening status"
+        android:scaleType="centerInside" />
+</LinearLayout>

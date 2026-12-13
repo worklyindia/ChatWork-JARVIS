@@ -23,6 +23,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
 import android.widget.LinearLayout
+import android.widget.ImageView
+import android.graphics.BitmapFactory
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Spinner
@@ -30,6 +32,7 @@ import android.widget.ArrayAdapter
 import android.widget.TextView
 import java.util.Locale
 import java.io.File
+import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
@@ -45,21 +48,35 @@ class SpeechDownloadsActivity : Activity() {
     private var activeMossPlayer: MediaPlayer? = null
     private var pendingWakeWordTest = false
     private var pendingWakeWordPack: SpeechModelCatalog.Pack? = null
+    private val linuxRunner by lazy { JarvisLinuxCommandRunner(this) }
+    private var linuxRuntimeStatus: TextView? = null
+    private var linuxRuntimeProgress: ProgressBar? = null
+    private var linuxRuntimeAction: Button? = null
+    @Volatile private var linuxRuntimeInstalling = false
     private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val updateStatus: TextView? = null, val refresh: () -> Unit)
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
+    private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
-    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; if (rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
+    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); val pendingAvatar = getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE).getStringSet("pending_downloads", emptySet())?.isNotEmpty() == true; if (pendingAvatar || linuxRuntimeInstalling || rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Migrate an in-flight download from the previous single-avatar preference format.
+        val legacyAvatarId = avatarPrefs.getString("pending_id","").orEmpty()
+        val legacyDownloadId = avatarPrefs.getLong("download_id",-1L)
+        if (legacyAvatarId.isNotBlank() && legacyDownloadId > 0L) {
+            saveAvatarPending(avatarPendingEntries() + ("$legacyDownloadId|$legacyAvatarId"))
+            avatarPrefs.edit().remove("pending_id").remove("download_id").remove("replace_id").remove("downloaded_id").apply()
+        }
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         availableRam = info.availMem
         // Remove only the exact legacy Qwen GGUF files; keep all speech packs and user files.
         runCatching { qwenManager.removeLegacyModels() }
+        // Retire Kokoro-82M and remove any old downloaded pack from this phone.
+        runCatching { speechManager.delete(SpeechModelCatalog.kokoro82m()); ModelUsageTracker.clear(this, "kokoro-82m") }
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(true)
         window.statusBarColor = bg; window.navigationBarColor = bg
@@ -88,40 +105,87 @@ class SpeechDownloadsActivity : Activity() {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(14), dp(12), dp(28)) }
+        val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(24), dp(12), dp(28)) }
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        list.addView(label("AI AVATAR · OFFLINE DIGITAL HUMAN",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(4),dp(2),dp(8)) })
-        list.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Choose & Download One Human Avatar"; setOnClickListener { startActivity(Intent(this@SpeechDownloadsActivity, AvatarModelDownloadsActivity::class.java)) } }), LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin=dp(12) })
-        list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
-        addSpeechPack(list,"JARVIS · Vosk English Wake Word","Default offline English engine · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
-        list.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        qwenManager.models.forEach { addQwenCard(list,it) }
-        list.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        val recognitionLanguages = listOf(
-            "as" to "Assamese", "bn" to "Bengali", "brx" to "Bodo", "doi" to "Dogri",
-            "gu" to "Gujarati", "hi" to "Hindi", "kn" to "Kannada", "kok" to "Konkani",
-            "ks" to "Kashmiri", "mai" to "Maithili", "ml" to "Malayalam", "mni" to "Manipuri",
-            "mr" to "Marathi", "ne" to "Nepali", "or" to "Odia", "pa" to "Punjabi",
-            "sa" to "Sanskrit", "sat" to "Santali", "sd" to "Sindhi", "ta" to "Tamil",
-            "te" to "Telugu", "ur" to "Urdu", "en" to "English"
-        )
-        recognitionLanguages.forEach { (code, language) ->
-            addSpeechPack(list,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
+        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR", "CODING")
+        val categoryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val categoryScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(categoryStrip) }
+        val categoryContainers = linkedMapOf<String, LinearLayout>()
+        val categoryChips = linkedMapOf<String, TextView>()
+        fun styleCategoryChip(chip: TextView, selected: Boolean) {
+            chip.setTextColor(if (selected) 0xFFFFFFFF.toInt() else primary)
+            chip.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(18).toFloat()
+                setColor(if (selected) 0xFF315F9D.toInt() else surface)
+                setStroke(dp(1), if (selected) 0xFF315F9D.toInt() else if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt())
+            }
         }
-        list.addView(label("TEXT TO VOICE",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
-        addSpeechPack(list,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
-        addSpeechPack(list,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
-        addSpeechPack(list,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
-        addSpeechPack(list,"iTantra VITS · Gujarati","Sherpa-ONNX · Mimic3/CMU-Indic · offline voice",SpeechModelCatalog.itantraVits("gu"))
-        addSpeechPack(list,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
-        addSpeechPack(list,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
-        addSpeechPack(list,"Kokoro-82M · Hindi & English","Hindi and English · selectable female and male voices · approximately 295 MB · offline LiteRT",SpeechModelCatalog.kokoro82m())
-        
-        list.addView(label("ON-DEVICE AI · MOBILE ONLY",16,primary,true).apply { setPadding(dp(2),dp(22),dp(2),dp(8)) })
-        addLocalOnlyCard(list,"Image Generation","No verified lightweight image model is configured for this phone. Image generation stays unavailable until a compatible on-device model is integrated.")
-        addLocalOnlyCard(list,"Wan 2.1 Text-to-Video 1.3B","Not supported on this phone: Wan needs a multi-gigabyte model pack and substantially more RAM. Download is disabled to prevent storage and memory failures.")
-        addLocalOnlyCard(list,"Offline Translation · ML Kit","Lightweight language packs are downloaded to this phone on first use (about 30 MB per language). Translation runs on-device; no translation server is used.")
+        categories.forEach { category ->
+            val chip = TextView(this).apply {
+                text = category; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(16), dp(10), dp(16), dp(10)); isClickable = true
+                setOnClickListener {
+                    categoryContainers.forEach { (name, section) -> section.visibility = if (name == category) View.VISIBLE else View.GONE }
+                    categoryChips.forEach { (name, item) -> styleCategoryChip(item, name == category) }
+                    categoryStrip.tag = category
+                }
+            }
+            categoryChips[category] = chip
+            styleCategoryChip(chip, category == "WAKE WORD")
+            categoryStrip.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(8) })
+        }
+        list.addView(categoryScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(18) })
+        fun section(name: String): LinearLayout {
+            val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (name == "WAKE WORD") View.VISIBLE else View.GONE }
+            categoryContainers[name] = container
+            list.addView(container)
+            return container
+        }
+        val wakeSection = section("WAKE WORD")
+        val sttSection = section("STT")
+        val ttsSection = section("TTS")
+        val aiSection = section("AI")
+        val avatarSection = section("AVATAR")
+        val codingSection = section("CODING")
+        addInlineAvatarCatalog(avatarSection)
+        val linuxCard = card(codingSection, "Debian ARM64", "")
+        val linuxStatus = label("", 12, secondary, false).apply { visibility = View.GONE }
+        val linuxProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        val linuxAction = JarvisUiStyle.styleButton(this, Button(this).apply {
+            isAllCaps = false
+            minHeight = dp(42)
+            text = "Download Model · size varies"
+            setOnClickListener { confirmLinuxDownload() }
+        })
+        linuxCard.addView(linuxStatus)
+        linuxCard.addView(linuxProgress, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+        linuxCard.addView(linuxAction)
+        linuxRuntimeStatus = linuxStatus
+        linuxRuntimeProgress = linuxProgress
+        linuxRuntimeAction = linuxAction
+        refreshLinuxRuntimeCard()
+        val wakePhraseLabel = JarvisSettingsStore.read(this).wakeWordPhrase.trim().ifBlank { "JARVIS" }
+        addSpeechPack(wakeSection,"$wakePhraseLabel · Vosk English Wake Word","",SpeechModelCatalog.chatWorkWakeWord())
+        addSpeechPack(sttSection,"Shruti Hindi · English · Hinglish","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("hi"))
+        addSpeechPack(sttSection,"Shruti Gujarati · English","Official Shruti sherpa-onnx Moonshine pack · approximately 54 MB · offline automatic language detection",SpeechModelCatalog.shruti("gu"))
+        val recognitionLanguages = listOf("gu" to "Gujarati", "hi" to "Hindi", "en" to "English")
+        recognitionLanguages.forEach { (code, language) ->
+            addSpeechPack(sttSection,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
+        }
+        addSpeechPack(ttsSection,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
+        addSpeechPack(ttsSection,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
+        addSpeechPack(ttsSection,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
+        addSpeechPack(ttsSection,"iTantra VITS · Gujarati","Sherpa-ONNX · Mimic3/CMU-Indic · offline voice",SpeechModelCatalog.itantraVits("gu"))
+        addSpeechPack(ttsSection,"iTantra VITS · Hindi","Sherpa-ONNX · Piper Pratham · offline voice",SpeechModelCatalog.itantraVits("hi"))
+        addSpeechPack(ttsSection,"iTantra VITS · English","Sherpa-ONNX · Piper Lessac · offline voice",SpeechModelCatalog.itantraVits("en"))
+        addSpeechPack(ttsSection,"Supertonic V3 · Hindi & English · 10 voices","31-language model · Hindi and English supported · 5 male + 5 female preset voices · approximately 402 MB · offline ONNX. Gujarati remains on the existing Gujarati TTS engine.",SpeechModelCatalog.supertonic3())
+        // Keep the speech models near the top so they are easy to find without scrolling through chat-model cards.
+        qwenManager.models.forEach { addQwenCard(aiSection,it) }
+
         
         setContentView(page)
     }
@@ -170,7 +234,7 @@ class SpeechDownloadsActivity : Activity() {
         }))
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
-        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · memory-mapped GGUF · run Test Model before selection")
+        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", "")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -180,7 +244,7 @@ class SpeechDownloadsActivity : Activity() {
             visibility = View.GONE
         }
         val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
-        val test = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Test Model"; visibility = View.GONE })
+        val test = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
         val updateStatus = label("", 12, secondary, false).apply { visibility = View.GONE; maxLines = 2 }
         val updateAction = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
         modelCard.addView(status)
@@ -196,14 +260,14 @@ class SpeechDownloadsActivity : Activity() {
             val supported = storageOk && ramOk
             progress.progress = snapshot.progressPercent
             progress.visibility = if (snapshot.state == QwenModelManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (snapshot.state == QwenModelManager.State.READY) View.VISIBLE else View.GONE
+            test.visibility = View.GONE
             val updateText = qwenManager.updateStatus(model)
             updateStatus.text = updateText
             updateStatus.visibility = if (snapshot.state == QwenModelManager.State.READY && updateText != "Automatic model updates check daily using mobile data.") View.VISIBLE else View.GONE
             val updateDownloaded = qwenManager.updateDownloadComplete(model)
             val updateTested = qwenManager.updateTested(model)
             updateAction.visibility = if (snapshot.state == QwenModelManager.State.READY && updateDownloaded) View.VISIBLE else View.GONE
-            updateAction.text = if (updateTested) "Install Update" else "Test Update"
+            updateAction.text = if (updateTested) "Install Update" else "Verify & Install"
             updateAction.setOnClickListener {
                 if (updateTested) {
                     if (WakeWordAssistantService.isRunning) {
@@ -249,7 +313,7 @@ class SpeechDownloadsActivity : Activity() {
                             }
                             .show()
                     }
-                    test.setOnClickListener { runQwenModelTest(model, status, test, action) }
+                    test.setOnClickListener { }
                 }
                 QwenModelManager.State.NEEDS_TEST -> {
                     status.visibility = View.VISIBLE
@@ -262,7 +326,7 @@ class SpeechDownloadsActivity : Activity() {
                     if (!previousFailure.isNullOrBlank()) {
                         status.setTextColor(if (deferred) android.graphics.Color.rgb(205, 145, 35) else android.graphics.Color.rgb(190, 45, 45))
                     }
-                    action.text = "Test Model"
+                    action.text = "Download"
                     action.isEnabled = true
                     action.setOnClickListener { runQwenModelTest(model, status, action, test) }
                 }
@@ -365,39 +429,44 @@ class SpeechDownloadsActivity : Activity() {
         val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
-        val isKokoro = pack.id == "kokoro-82m"
+        val isSupertonic = pack.id == "supertonic-v3"
+        val isShruti = pack.id.startsWith("shruti-")
+        val displaySize = when { pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
-        val test = JarvisUiStyle.styleButton(this, Button(this).apply {
-            text = "Test Model"
-            visibility = View.GONE
-        })
-        val editWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply {
-            text = "Edit Voice Command"
-            visibility = if (isWakeWord) View.VISIBLE else View.GONE
-        })
+        val test = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
+        val wakeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val editWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Edit Voice Command"; visibility = View.GONE })
+        val deleteWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Delete"; visibility = View.GONE })
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
-        modelCard.addView(test)
-        if (isWakeWord) modelCard.addView(editWakePhrase)
+        if (isWakeWord) { wakeActions.addView(editWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) }); wakeActions.addView(deleteWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) }); modelCard.addView(wakeActions) }
         test.setOnClickListener {
             when {
-                isKokoro -> showKokoroTest(pack)
+                isShruti -> startActivity(Intent(this, VoiceToTextActivity::class.java))
+                isSupertonic -> startActivity(Intent(this, TextToVoiceActivity::class.java))
                 isSherpaVits -> showSherpaVitsTest(pack)
                 isWakeWord -> showWakeWordTest(pack)
                 else -> showTtsTest(pack)
             }
         }
         editWakePhrase.setOnClickListener { showWakePhraseEditor() }
+        deleteWakePhrase.setOnClickListener { action.performClick() }
         val row = DownloadRow(status, progress, action) {
             val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull() ?: return@DownloadRow
             val supportedReason = speechPackSupportReason(pack)
             val installed = snapshot.state == SpeechPackDownloadManager.State.COMPLETE
             progress.progress = snapshot.percent
             progress.visibility = if (snapshot.state == SpeechPackDownloadManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (installed && (isTts || isSherpaVits || isKokoro || isWakeWord)) View.VISIBLE else View.GONE
+            test.visibility = View.GONE
+            editWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
+            deleteWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
+            if (isWakeWord) {
+                (modelCard.getChildAt(0) as? TextView)?.text = "${JarvisSettingsStore.read(this).wakeWordPhrase} · Vosk English Wake Word"
+            }
             if (installed) {
                 status.visibility = View.GONE
+                action.visibility = if (isWakeWord) View.GONE else View.VISIBLE
                 action.text = "Delete"
                 action.isEnabled = true
                 action.setOnClickListener {
@@ -428,6 +497,7 @@ class SpeechDownloadsActivity : Activity() {
                         .show()
                 }
             } else {
+                action.visibility = View.VISIBLE
                 status.text = when {
                     supportedReason != null -> supportedReason
                     snapshot.state == SpeechPackDownloadManager.State.RUNNING -> "Downloading · ${snapshot.percent}%"
@@ -446,8 +516,8 @@ class SpeechDownloadsActivity : Activity() {
                     snapshot.state == SpeechPackDownloadManager.State.RUNNING -> "Downloading · ${snapshot.percent}%"
                     snapshot.state == SpeechPackDownloadManager.State.PENDING -> "Waiting…"
                     snapshot.state == SpeechPackDownloadManager.State.PAUSED -> "Paused"
-                    snapshot.state == SpeechPackDownloadManager.State.FAILED -> "Retry · ${formatModelSize(pack.totalBytes)}"
-                    else -> "Download · ${formatModelSize(pack.totalBytes)}"
+                    snapshot.state == SpeechPackDownloadManager.State.FAILED -> "Retry · $displaySize"
+                    else -> "Download · $displaySize"
                 }
                 action.isEnabled = snapshot.state != SpeechPackDownloadManager.State.RUNNING &&
                     snapshot.state != SpeechPackDownloadManager.State.PENDING &&
@@ -480,10 +550,11 @@ class SpeechDownloadsActivity : Activity() {
             return "Not supported on this phone · Requires ${formatModelSize(requiredStorage)} free storage; available ${formatModelSize(freeStorage)}."
         }
         val requiredRam = when {
-            pack.id == "kokoro-82m" -> 1_200L * 1024L * 1024L
             pack.id.startsWith("indicconformer-") -> 512L * 1024L * 1024L
             pack.id.startsWith("indic-tiny-tts-") -> 512L * 1024L * 1024L
             pack.id.startsWith("itantra-vits-") -> 512L * 1024L * 1024L
+            pack.id.startsWith("shruti-") -> 512L * 1024L * 1024L
+            pack.id == "supertonic-v3" -> 768L * 1024L * 1024L
             else -> 1_000L * 1024L * 1024L
         }
         if (availableRam < requiredRam) {
@@ -679,131 +750,6 @@ class SpeechDownloadsActivity : Activity() {
             .show()
     }
 
-    private data class KokoroVoice(val id: String, val label: String)
-    private data class KokoroLanguage(val label: String, val code: String, val sample: String, val voices: List<KokoroVoice>)
-
-    private val kokoroLanguages by lazy {
-        listOf(
-            KokoroLanguage("English", "en-IN", "Hello! This is an English Kokoro offline voice test.", listOf(
-                KokoroVoice("af_heart", "Heart · Female"), KokoroVoice("af_alloy", "Alloy · Female"),
-                KokoroVoice("af_aoede", "Aoede · Female"), KokoroVoice("af_bella", "Bella · Female"),
-                KokoroVoice("af_jessica", "Jessica · Female"), KokoroVoice("af_kore", "Kore · Female"),
-                KokoroVoice("af_nicole", "Nicole · Female"), KokoroVoice("af_nova", "Nova · Female"),
-                KokoroVoice("af_river", "River · Female"), KokoroVoice("af_sarah", "Sarah · Female"),
-                KokoroVoice("af_sky", "Sky · Female"), KokoroVoice("am_adam", "Adam · Male"),
-                KokoroVoice("am_echo", "Echo · Male"), KokoroVoice("am_eric", "Eric · Male"),
-                KokoroVoice("am_fenrir", "Fenrir · Male"), KokoroVoice("am_liam", "Liam · Male"),
-                KokoroVoice("am_michael", "Michael · Male"), KokoroVoice("am_onyx", "Onyx · Male"),
-                KokoroVoice("am_puck", "Puck · Male"), KokoroVoice("am_santa", "Santa · Male")
-            )),
-            KokoroLanguage("Hindi", "hi-IN", "नमस्ते! यह कोकोरो हिंदी आवाज़ का परीक्षण है।", listOf(
-                KokoroVoice("hf_alpha", "Alpha · Female"), KokoroVoice("hf_beta", "Beta · Female"),
-                KokoroVoice("hm_omega", "Omega · Male"), KokoroVoice("hm_psi", "Psi · Male")
-            ))
-        )
-    }
-
-    private fun showKokoroTest(pack: SpeechModelCatalog.Pack) {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(4))
-        }
-        layout.addView(label("LANGUAGE", 12, secondary, true))
-        val languageSpinner = Spinner(this)
-        languageSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, kokoroLanguages.map { it.label }).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
-        layout.addView(languageSpinner)
-        layout.addView(label("VOICE · AVAILABLE MODEL VOICES", 12, secondary, true))
-        val voiceSpinner = Spinner(this)
-        layout.addView(voiceSpinner)
-        val input = EditText(this).apply {
-            minLines = 3
-            maxLines = 6
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-        layout.addView(label("TEST TEXT", 12, secondary, true))
-        layout.addView(input)
-
-        fun updateLanguage(position: Int) {
-            val language = kokoroLanguages[position]
-            voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, language.voices.map { it.label }).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            input.setText(language.sample)
-        }
-        languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                updateLanguage(position)
-            }
-        }
-        updateLanguage(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("Test Kokoro-82M · Hindi & English Voices")
-            .setMessage("Choose Hindi or English and a voice, then generate speech offline. Gujarati voice is provided by Indic Tiny TTS.")
-            .setView(layout)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Generate & Play") { _, _ ->
-                val selectedLanguage = kokoroLanguages[languageSpinner.selectedItemPosition]
-                val selectedVoice = selectedLanguage.voices[voiceSpinner.selectedItemPosition]
-                val text = input.text.toString().trim()
-                if (text.isBlank()) {
-                    Toast.makeText(this, "Enter text to test.", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-                statusToast("Generating " + selectedLanguage.label + " · " + selectedVoice.label + " offline…")
-                ttsExecutor.execute {
-                    val startedAt = SystemClock.elapsedRealtime()
-                    try {
-                        val output = KokoroTtsEngine(this).use { engine ->
-                            engine.synthesizeToWav(
-                                pack = pack,
-                                modelDirectory = speechManager.modelDirectory(pack),
-                                text = text,
-                                voiceId = selectedVoice.id,
-                                outputFile = java.io.File(cacheDir, "kokoro_tts_test.wav")
-                            )
-                        }
-                        ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length, output.length())
-                        runOnUiThread {
-                            try {
-                                activeMossPlayer?.release()
-                                activeMossPlayer = MediaPlayer().apply {
-                                    setDataSource(output.absolutePath)
-                                    setOnCompletionListener { player ->
-                                        player.release()
-                                        if (activeMossPlayer === player) activeMossPlayer = null
-                                    }
-                                    setOnErrorListener { player, _, _ ->
-                                        player.release()
-                                        if (activeMossPlayer === player) activeMossPlayer = null
-                                        Toast.makeText(this@SpeechDownloadsActivity, "Kokoro audio playback failed.", Toast.LENGTH_LONG).show()
-                                        true
-                                    }
-                                    setOnPreparedListener { it.start() }
-                                    prepareAsync()
-                                }
-                                Toast.makeText(this, "Playing " + selectedLanguage.label + " · " + selectedVoice.label, Toast.LENGTH_LONG).show()
-                            } catch (error: Throwable) {
-                                Toast.makeText(this, error.message ?: "Could not play Kokoro audio.", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    } catch (error: Throwable) {
-                        runOnUiThread {
-                            AlertDialog.Builder(this)
-                                .setTitle("Kokoro voice test failed")
-                                .setMessage(error.message ?: "Could not load or run the selected Kokoro voice.")
-                                .setPositiveButton("OK", null)
-                                .show()
-                        }
-                    }
-                }
-            }
-            .show()
-    }
-
     private fun showTtsTest(pack: SpeechModelCatalog.Pack) {
         val language = pack.languageCode
         val sample = when (language) {
@@ -819,7 +765,7 @@ class SpeechDownloadsActivity : Activity() {
         layout.addView(label(when (language) { "hi" -> "Hindi"; "gu" -> "Gujarati"; else -> "English" }, 15, primary, true))
         layout.addView(label("VOICE", 12, secondary, true))
         val voiceSpinner = Spinner(this)
-        voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listOf("Female voice", "Male voice")).also {
+        voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, listOf("Female voice")).also {
             it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         layout.addView(voiceSpinner)
@@ -832,7 +778,7 @@ class SpeechDownloadsActivity : Activity() {
             .setNegativeButton("Cancel",null)
             .setPositiveButton("Generate & Play") { _,_ ->
                 val text=input.text.toString().trim()
-                val voice = if (voiceSpinner.selectedItemPosition == 1) "male" else "female"
+                val voice = "female"
                 if(text.isBlank()) { Toast.makeText(this,"Enter text to test.",Toast.LENGTH_SHORT).show(); return@setPositiveButton }
                 statusToast("Generating " + voice + " voice offline…")
                 ttsExecutor.execute {
@@ -1089,6 +1035,223 @@ class SpeechDownloadsActivity : Activity() {
             .show()
     }
 
+    private data class InlineAvatar(val id: String, val name: String, val sizeMb: Int, val url: String)
+    private val inlineAvatars = listOf(
+        InlineAvatar("yiyao","Yi Yao",271,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"),
+        InlineAvatar("sophie","Sophie",45,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"),
+        InlineAvatar("murongxiao","Mu Rong Xiao",397,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"),
+        InlineAvatar("coldflame","Cold Flame",149,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193451931/lengyan_20240407.zip"),
+        InlineAvatar("amelia","Amelia",408,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193625986/amelia_20240411.zip"),
+        InlineAvatar("zhaoya","Zhao Ya",111,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194234727/zhaoya_20240411.zip"),
+        InlineAvatar("xinyan","Xin Yan",401,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194373660/xinyan_20240411.zip"),
+        InlineAvatar("xiaoxuan","Xiao Xuan",356,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194313414/xiaoxuan_20240418.zip"),
+        InlineAvatar("siyao","Si Yao",410,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194450521/siyao_20240418.zip"),
+        InlineAvatar("shiya","Shi Ya",61,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194516880/shiya_20240409.zip"),
+        InlineAvatar("dearsister","Dear Sister",58,"https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194007931/bendi1_0329.zip")
+    )
+    private val avatarPrefs by lazy { getSharedPreferences("chatwork_avatar_models", MODE_PRIVATE) }
+    private val avatarStates = linkedMapOf<String, TextView>()
+    private val avatarActions = linkedMapOf<String, Button>()
+    private fun avatarFile(id: String) = File(getExternalFilesDir("avatar_models"), "$id.zip")
+
+    private fun addInlineAvatarCatalog(parent: LinearLayout) {
+        inlineAvatars.forEachIndexed { index, avatar ->
+            val item = card(parent, "", "")
+            val infoRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val portrait = ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    setColor(if (dark) 0xFF29384D.toInt() else 0xFFE7ECF3.toInt())
+                }
+                clipToOutline = true
+                contentDescription = "${avatar.name} avatar preview"
+            }
+            infoRow.addView(portrait, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(14) })
+            Thread {
+                val bitmap = runCatching {
+                    URL("https://raw.githubusercontent.com/SolvAI/PocketCompanion/main/app/src/main/assets/avatars/${avatar.id}.jpg")
+                        .openConnection().apply { connectTimeout = 4500; readTimeout = 4500 }.getInputStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+                if (bitmap != null) runOnUiThread {
+                    if (!isFinishing && !isDestroyed && portrait.isAttachedToWindow) portrait.setImageBitmap(bitmap)
+                }
+            }.start()
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(label(avatar.name, 16, primary, true))
+            details.addView(label("${avatar.sizeMb} MB · Offline avatar", 13, secondary, false))
+            infoRow.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(infoRow)
+            val state = label("",12,secondary,false)
+            val action = JarvisUiStyle.styleButton(this, Button(this).apply { isAllCaps = false; minHeight = dp(46) })
+            avatarStates[avatar.id] = state
+            avatarActions[avatar.id] = action
+            item.addView(state)
+            item.addView(action,LinearLayout.LayoutParams(-1,dp(46)))
+            action.setOnClickListener { onInlineAvatarAction(avatar) }
+        }
+        refreshInlineAvatarCards()
+    }
+
+    private inner class AvatarMarkView(context: android.content.Context, private val variant: Int) : View(context) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val colors = intArrayOf(0xFF5479B8.toInt(),0xFF9B6BB0.toInt(),0xFFB77961.toInt(),0xFF4F9A91.toInt(),0xFFB47C9A.toInt(),0xFF7189A8.toInt())
+            val color = colors[variant % colors.size]
+            val radius = minOf(w, h) * 0.48f
+            paint.shader = android.graphics.LinearGradient(0f, 0f, w, h, color, (color and 0x00FFFFFF) or 0xFF263B58.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(w / 2f, h / 2f, radius, paint)
+            paint.shader = null
+            val cx = w / 2f
+            val skin = intArrayOf(0xFFF0C7A7.toInt(),0xFFE5B995.toInt(),0xFFD6A47F.toInt(),0xFFF2D0B4.toInt(),0xFFC98F70.toInt(),0xFFE8BFA0.toInt())[variant % 6]
+            val hair = intArrayOf(0xFF29232A.toInt(),0xFF3B2924.toInt(),0xFF171A22.toInt(),0xFF4B3027.toInt(),0xFF30252D.toInt(),0xFF5A4034.toInt())[variant % 6]
+            val face = android.graphics.RectF(cx - radius * 0.34f, h * 0.19f, cx + radius * 0.34f, h * 0.69f)
+            paint.color = hair
+            canvas.drawOval(android.graphics.RectF(face.left - radius * 0.10f, face.top - radius * 0.12f, face.right + radius * 0.10f, face.bottom + radius * 0.10f), paint)
+            paint.color = skin
+            canvas.drawOval(face, paint)
+            paint.color = hair
+            val fringe = android.graphics.Path().apply {
+                moveTo(face.left, face.top + radius * 0.28f)
+                quadTo(cx, face.top - radius * 0.22f, face.right, face.top + radius * 0.25f)
+                lineTo(face.right, face.top + radius * 0.04f)
+                quadTo(cx, face.top - radius * 0.02f, face.left, face.top + radius * 0.16f)
+                close()
+            }
+            canvas.drawPath(fringe, paint)
+            paint.color = 0xFF453B3A.toInt()
+            canvas.drawCircle(cx - radius * 0.12f, h * 0.43f, (1.2f * resources.displayMetrics.density), paint)
+            canvas.drawCircle(cx + radius * 0.12f, h * 0.43f, (1.2f * resources.displayMetrics.density), paint)
+            paint.color = 0xFF9B5D59.toInt()
+            paint.strokeWidth = (1.4f * resources.displayMetrics.density)
+            paint.style = android.graphics.Paint.Style.STROKE
+            canvas.drawArc(android.graphics.RectF(cx - radius * 0.10f, h * 0.47f, cx + radius * 0.10f, h * 0.57f), 15f, 150f, false, paint)
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.color = intArrayOf(0xFF31547D.toInt(),0xFF75466F.toInt(),0xFF315E59.toInt(),0xFF6E493F.toInt())[variant % 4]
+            val shoulders = android.graphics.RectF(w * 0.12f, h * 0.70f, w * 0.88f, h * 1.08f)
+            canvas.drawRoundRect(shoulders, radius * 0.42f, radius * 0.42f, paint)
+        }
+    }
+
+    private fun avatarPendingEntries(): Set<String> =
+        avatarPrefs.getStringSet("pending_downloads", emptySet())?.toSet() ?: emptySet()
+
+    private fun saveAvatarPending(entries: Set<String>) {
+        avatarPrefs.edit().putStringSet("pending_downloads", entries).apply()
+    }
+
+    private fun onInlineAvatarAction(avatar: InlineAvatar) {
+        val file = avatarFile(avatar.id)
+        val active = avatarPrefs.getString("active_id","").orEmpty()
+        if (file.isFile && file.length() > 10_000L) {
+            confirmDeleteInlineAvatar(avatar)
+            return
+        }
+        if (avatarPendingEntries().any { it.substringAfter("|","") == avatar.id }) {
+            Toast.makeText(this, "${avatar.name} is already downloading.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Download ${avatar.name}?")
+            .setMessage("Download ${avatar.name} (${avatar.sizeMb} MB)? You can keep other downloads and choose a downloaded avatar from JARVIS Setup.")
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Download") { _,_ ->
+                val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+                val request = android.app.DownloadManager.Request(Uri.parse(avatar.url)).apply {
+                    setTitle("ChatWork Avatar · ${avatar.name}")
+                    setDescription("Downloading avatar model")
+                    setAllowedOverMetered(true); setAllowedOverRoaming(false)
+                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+                    setDestinationInExternalFilesDir(this@SpeechDownloadsActivity,"avatar_models","${avatar.id}.zip")
+                }
+                val id = manager.enqueue(request)
+                saveAvatarPending(avatarPendingEntries() + ("$id|${avatar.id}"))
+                refreshInlineAvatarCards()
+                handler.removeCallbacks(poll); handler.post(poll)
+            }.show()
+    }
+
+    private fun refreshInlineAvatarCards() {
+        if (avatarStates.isEmpty()) return
+        val manager = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val pendingEntries = avatarPendingEntries()
+        pendingEntries.forEach { entry ->
+            val id = entry.substringBefore("|").toLongOrNull() ?: -1L
+            val avatarId = entry.substringAfter("|","")
+            val status = if (id > 0L) runCatching {
+                manager.query(android.app.DownloadManager.Query().setFilterById(id)).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) else -1
+                }
+            }.getOrDefault(-1) else -1
+            if (status == android.app.DownloadManager.STATUS_SUCCESSFUL || status == android.app.DownloadManager.STATUS_FAILED) {
+                val avatar = inlineAvatars.firstOrNull { it.id == avatarId }
+                if (status == android.app.DownloadManager.STATUS_SUCCESSFUL && avatarFile(avatarId).isFile && avatarFile(avatarId).length() > 10_000L) {
+                    Toast.makeText(this, "${avatar?.name ?: "Avatar"} downloaded. Open JARVIS Setup to choose it.", Toast.LENGTH_LONG).show()
+                } else if (status == android.app.DownloadManager.STATUS_FAILED) {
+                    Toast.makeText(this, "${avatar?.name ?: "Avatar"} download failed. Please retry.", Toast.LENGTH_LONG).show()
+                }
+                saveAvatarPending(avatarPendingEntries() - entry)
+            }
+        }
+        val currentPending = avatarPendingEntries()
+        inlineAvatars.forEach { avatar ->
+            val fileReady = avatarFile(avatar.id).isFile && avatarFile(avatar.id).length() > 10_000L
+            val state = avatarStates[avatar.id] ?: return@forEach
+            val button = avatarActions[avatar.id] ?: return@forEach
+            val entry = currentPending.firstOrNull { it.substringAfter("|","") == avatar.id }
+            val downloadId = entry?.substringBefore("|")?.toLongOrNull() ?: -1L
+            val downloadStatus = if (downloadId > 0L) runCatching {
+                manager.query(android.app.DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) else -1
+                }
+            }.getOrDefault(-1) else -1
+            val running = downloadStatus == android.app.DownloadManager.STATUS_RUNNING || downloadStatus == android.app.DownloadManager.STATUS_PENDING
+            val percent = if (running) runCatching {
+                manager.query(android.app.DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val total = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        val got = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                        if (total > 0L) (got * 100L / total).toInt() else 0
+                    } else 0
+                }
+            }.getOrDefault(0) else 0
+            state.text = when {
+                running -> if (downloadStatus == android.app.DownloadManager.STATUS_PENDING) "Waiting to download" else "Downloading · $percent%"
+                fileReady -> "Downloaded · Available in JARVIS Setup"
+                entry != null -> "Download queued"
+                else -> "Not downloaded"
+            }
+            button.text = when {
+                running -> "Downloading · $percent%"
+                entry != null -> "Queued…"
+                fileReady -> "Delete"
+                else -> "Download · ${avatar.sizeMb} MB"
+            }
+            button.isEnabled = entry == null
+            button.setOnClickListener {
+                if (fileReady) confirmDeleteInlineAvatar(avatar) else onInlineAvatarAction(avatar)
+            }
+        }
+    }
+
+    private fun confirmDeleteInlineAvatar(avatar: InlineAvatar) {
+        AlertDialog.Builder(this).setTitle("Delete ${avatar.name}?")
+            .setMessage("This removes only the downloaded avatar model from this phone. Other downloaded models remain safe.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                if (avatarPrefs.getString("active_id", "") == avatar.id) avatarPrefs.edit().putString("active_id", "").apply()
+                avatarFile(avatar.id).delete()
+                File(filesDir, "avatar_models/${avatar.id}").deleteRecursively()
+                refreshInlineAvatarCards()
+                Toast.makeText(this, "${avatar.name} deleted.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
     private fun statusToast(message:String) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show() }
 
     private fun withNetworkChoice(action:(Boolean)->Unit) {
@@ -1098,7 +1261,125 @@ class SpeechDownloadsActivity : Activity() {
             .edit().putBoolean("allow_mobile_data", true).apply()
         action(true)
     }
-    private fun refreshAll() { rows.forEach { it.refresh() }; handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
+    private fun refreshAll() { rows.forEach { it.refresh() }; refreshInlineAvatarCards(); refreshLinuxRuntimeCard(); handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
+
+    private fun refreshLinuxRuntimeCard() {
+        val status = linuxRuntimeStatus ?: return
+        val progress = linuxRuntimeProgress ?: return
+        val action = linuxRuntimeAction ?: return
+        val installed = runCatching { linuxRunner.isDebianInstalled() }.getOrDefault(false)
+        when {
+            linuxRuntimeInstalling -> {
+                status.visibility = View.VISIBLE
+                status.text = "Installing Debian ARM64 inside ChatWork…"
+                progress.visibility = View.VISIBLE
+                progress.isIndeterminate = true
+                action.text = "Installing…"
+                action.isEnabled = false
+            }
+            installed -> {
+                status.visibility = View.GONE
+                progress.visibility = View.GONE
+                action.text = "Delete"
+                action.isEnabled = true
+                action.setOnClickListener { confirmDeleteLinuxRuntime() }
+            }
+            android.os.Build.VERSION.SDK_INT < 28 -> {
+                status.visibility = View.VISIBLE
+                status.text = "Requires Android 9 or later."
+                progress.visibility = View.GONE
+                action.text = "Not supported on this Android version"
+                action.isEnabled = false
+            }
+            else -> {
+                status.visibility = View.GONE
+                progress.visibility = View.GONE
+                action.text = "Download Model · size varies"
+                action.isEnabled = true
+                action.setOnClickListener { confirmLinuxDownload() }
+            }
+        }
+    }
+
+    private fun confirmDeleteLinuxRuntime() {
+        if (linuxRuntimeInstalling) return
+        AlertDialog.Builder(this)
+            .setTitle("Delete Debian ARM64?")
+            .setMessage("This removes the Debian environment and its Linux coding workspace. Other downloaded models and ChatWork settings stay untouched.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                ttsExecutor.execute {
+                    val result = runCatching { linuxRunner.deleteDebian() }
+                    runOnUiThread {
+                        result.onSuccess {
+                            linuxRuntimeProgress?.progress = 0
+                            refreshLinuxRuntimeCard()
+                            Toast.makeText(this, "Debian ARM64 deleted.", Toast.LENGTH_LONG).show()
+                        }.onFailure {
+                            Toast.makeText(this, it.message ?: "Could not delete Debian ARM64.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun confirmLinuxDownload() {
+        if (linuxRuntimeInstalling) return
+        if (runCatching { linuxRunner.isDebianInstalled() }.getOrDefault(false)) {
+            refreshLinuxRuntimeCard()
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT < 28) {
+            Toast.makeText(this, "Embedded Linux requires Android 9 or later.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Download Debian ARM64?")
+            .setMessage("ChatWork will install the Linux runtime into its private app storage. Internet and additional free storage are required. Mobile data charges may apply.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download") { _, _ -> installLinuxRuntime() }
+            .show()
+    }
+
+    private fun installLinuxRuntime() {
+        if (linuxRuntimeInstalling) return
+        linuxRuntimeInstalling = true
+        refreshLinuxRuntimeCard()
+        statusToast("Debian download and installation started.")
+        handler.removeCallbacks(poll)
+        handler.post(poll)
+        ttsExecutor.execute {
+            val result = runCatching {
+                linuxRunner.installDebian({ line ->
+                    runOnUiThread {
+                        val percent = Regex("\\b(\\d{1,3})%").find(line)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                        linuxRuntimeProgress?.let { bar ->
+                            if (percent != null) {
+                                bar.isIndeterminate = false
+                                bar.progress = percent.coerceIn(0, 100)
+                            }
+                        }
+                        linuxRuntimeStatus?.text = line.trim().takeLast(240).ifBlank { "Installing Debian ARM64…" }
+                    }
+                })
+            }
+            runOnUiThread {
+                linuxRuntimeInstalling = false
+                result.onSuccess {
+                    linuxRuntimeStatus?.text = "Installed · Debian ARM64 verified. Go to AI Chat and describe your app, website or software."
+                    Toast.makeText(this, "Linux environment installed.", Toast.LENGTH_LONG).show()
+                }.onFailure {
+                    linuxRuntimeStatus?.text = "Installation failed: ${it.message ?: it.javaClass.simpleName}"
+                    linuxRuntimeProgress?.visibility = View.GONE
+                    Toast.makeText(this, "Linux installation failed. You can retry.", Toast.LENGTH_LONG).show()
+                }
+                refreshLinuxRuntimeCard()
+                handler.removeCallbacks(poll)
+                handler.postDelayed(poll, 1000L)
+            }
+        }
+    }
     private fun card(parent:LinearLayout,title:String,subtitle:String):LinearLayout {
         val stroke = if (dark) 0xFF34465F.toInt() else 0xFFDCE5F0.toInt()
         val c=LinearLayout(this).apply {

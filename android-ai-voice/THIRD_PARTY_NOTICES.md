@@ -102,3 +102,55 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+## OpenUI-Phone (One UI-inspired dialer)
+
+- Upstream project: https://github.com/Open-UI-Project/OpenUI-Phone
+- Upstream licence: GNU General Public License v3.0 (GPL-3.0)
+- Ported source location: `app/src/main/java/com/worklyindia/aivoice/openuiphone/`
+- Ported components include the Compose dialer, call history, contacts/contact details, floating island navigation, incoming/active call UI, Telecom service, repositories and theme components.
+- ChatWork adaptations include a package namespace change, `opui_`-prefixed string resources, ChatWork app branding, and manifest integration.
+- The upstream project describes itself as inspired by Samsung One UI 8.5. It is not Samsung software and does not contain Samsung proprietary UI assets.
+- Full upstream licence text: `third_party/OpenUI-Phone/LICENSE`.
+
+This derivative integration must be distributed in compliance with GPL-3.0, including applicable source-code and licence-notice obligations.
+
+## Supertonic V3
+
+The Supertonic 3 ONNX inference implementation is adapted from the official reference implementation:
+
+- Project: https://github.com/supertone-oss-archive/supertonic
+- Copyright: Copyright (c) 2025 Supertone Inc.
+- Code license: MIT
+- Model weights and voice-style data: BigScience OpenRAIL-M. These are downloaded by the user on demand from https://huggingface.co/supertone-oss-archive/supertonic-3 and are not bundled in the APK. Review the model license before use.
+
+### MIT License
+
+Copyright (c) 2025 Supertone Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Shruti speech recognition
+
+- Project: https://github.com/udgamlabs/shruti
+- Model packs: https://huggingface.co/udgamlabs/Shruti-ONNX
+- License: Apache-2.0. The app downloads Hindi and Gujarati sherpa-onnx model files on demand; they are not bundled in the APK.
+- The Android Moonshine adapter follows the project's published Android integration sample. Preserve upstream notices when redistributing model assets.
+
