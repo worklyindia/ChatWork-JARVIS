@@ -19,7 +19,8 @@ object JarvisRuntimeArbiter {
         val embeddingSessionActive: Boolean,
         val speechModelActive: Boolean,
         val ocrActive: Boolean,
-        val localLlmActive: Boolean
+        val localLlmActive: Boolean,
+        val wakeWordModelActive: Boolean = false
     ) {
         val totalRamMb: Long get() = totalRamBytes / MB
         val availableRamMb: Long get() = availableRamBytes / MB
@@ -32,6 +33,7 @@ object JarvisRuntimeArbiter {
     private var ocrActive = false
     private var llmLoading = false
     private var llmActive = false
+    private var wakeWordActive = false
 
     fun profile(context: Context): DeviceProfile {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -44,9 +46,23 @@ object JarvisRuntimeArbiter {
         } else 0
         return synchronized(lock) {
             DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
-                embeddingActive, speechActive, ocrActive, llmActive || llmLoading)
+                embeddingActive, speechActive, ocrActive, llmActive || llmLoading, wakeWordActive)
         }
     }
+
+    /** Track the lightweight always-on Vosk model without blocking command STT/TTS. */
+    fun acquireWakeWord(context: Context): Boolean = synchronized(lock) {
+        if (wakeWordActive) return true
+        val profile = profileOutsideLock(context)
+        if (profile.lowMemory ||
+            profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
+            profile.availableRamBytes < 256L * MB
+        ) return false
+        wakeWordActive = true
+        true
+    }
+
+    fun releaseWakeWord() = synchronized(lock) { wakeWordActive = false }
 
     fun acquireEmbedding(context: Context): Boolean = synchronized(lock) {
         if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
@@ -145,7 +161,7 @@ object JarvisRuntimeArbiter {
     // Caller already owns lock; avoid reacquiring it through profile().
     private fun profileOutsideLock(context: Context): DeviceProfile {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, speechActive, ocrActive, llmActive || llmLoading)
+            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, speechActive, ocrActive, llmActive || llmLoading, wakeWordActive)
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
         val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -153,6 +169,6 @@ object JarvisRuntimeArbiter {
             runCatching { power?.currentThermalStatus ?: 0 }.getOrDefault(0)
         } else 0
         return DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
-            embeddingActive, speechActive, ocrActive, llmActive || llmLoading)
+            embeddingActive, speechActive, ocrActive, llmActive || llmLoading, wakeWordActive)
     }
 }
