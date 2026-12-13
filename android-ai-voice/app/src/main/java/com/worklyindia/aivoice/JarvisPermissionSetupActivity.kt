@@ -76,6 +76,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ChatWorkTheme.applyWindow(this)
         render()
     }
 
@@ -112,15 +113,15 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun render() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, dp(16))
+            setPadding(0, 0, 0, dp(12))
             setBackgroundColor(if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt())
         }
         root = page
         page.addView(TextView(this).apply {
             text = "‹   JARVIS System Permissions"
-            textSize = 21f
+            textSize = 18f
             setTextColor(ink)
-            setPadding(dp(20), dp(12), dp(20), dp(18))
+            setPadding(dp(20), dp(6), dp(20), dp(6))
             setOnClickListener { finish() }
         })
          val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
@@ -183,7 +184,7 @@ class JarvisPermissionSetupActivity : Activity() {
         page.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Done"
             setOnClickListener { finish() }
-        }), LinearLayout.LayoutParams(-1, dp(48)).apply {
+        }), LinearLayout.LayoutParams(-1, dp(44)).apply {
             marginStart = dp(20); marginEnd = dp(20); topMargin = dp(12)
         })
         setContentView(page)
