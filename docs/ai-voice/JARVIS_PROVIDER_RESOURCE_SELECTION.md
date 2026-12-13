@@ -1,6 +1,6 @@
 # JARVIS Provider Resource Selection
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-13
 
 ## Purpose
 
@@ -15,19 +15,38 @@ Only resources the user checks and saves appear in the saved-resource list. Refr
 
 ## Provider capability matrix
 
-| Category | Provider | Resource discovery | Notes |
+| Category | Provider | Resource discovery | What the user enters |
 |---|---|---|---|
-| TTS | ElevenLabs | Automatic Fetch: `GET /v2/voices?page_size=100` | Account voice library access can depend on plan. If the API rejects listing, use Manual Add. |
-| TTS | Groq Orpheus | Built-in catalogue | Six English and six Arabic voice IDs from Groq's Orpheus documentation. Not an account-specific API list. |
-| TTS | Deepgram Aura | Manual Add | Choose an Aura model/voice ID such as `aura-2-asteria-en`; no authenticated REST voice-list endpoint is wired into this Android app. |
-| TTS | Sarvam Bulbul | Manual Add | Enter the speaker name/ID from Sarvam's current Voices documentation. Sarvam documents fixed speaker names rather than a voice-discovery API. |
-| STT | Groq Whisper | Automatic Fetch: `GET /models` filtered to Whisper IDs | The model endpoint returns account-available models; only Whisper entries are shown for this category. |
-| STT | Deepgram Nova | Manual Add | Enter a supported model ID from Deepgram's model documentation. |
-| STT | ElevenLabs Scribe | Manual Add | Enter the supported Scribe model ID. |
-| STT | Sarvam Saaras | Built-in catalogue | Saaras v4 is listed as the recommended current speech-to-text model. |
-| Avatar | Tavus | Automatic Fetch: `GET /v2/replicas?limit=100&page=1` | Lists replicas created by the account API key. |
-| Avatar | HeyGen LiveAvatar | Automatic Fetch: `GET /v1/avatars` | Uses the configured LiveAvatar API host. If the account/endpoint does not expose this list, Manual Add remains available. |
-| Avatar | Simli | Automatic Fetch: `GET /faces` | Lists account faces; names fall back to the face ID when the API response does not include a display name. Manual Add is also available. |
+| TTS | ElevenLabs | Automatic Fetch + Manual Add | Voice ID copied from Voice Library / My Voices; `voice_id` not display name. |
+| TTS | Groq Orpheus | Built-in voice catalogue + Manual Add | One Orpheus voice ID (e.g. `autumn`); app selects English/Arabic model from voice. |
+| TTS | Deepgram Aura | Model catalogue + Manual Add | Full Aura model/voice ID (e.g. `aura-2-thalia-en`). |
+| TTS | Sarvam Bulbul | Built-in Bulbul v4 speakers + Manual Add | Bulbul v4 speaker ID (e.g. `shubh_enhi_ads`); current adapter uses `bulbul:v4-flash`, so v3 speaker IDs must not be offered. |
+| STT | Groq Whisper | Automatic Fetch + Manual Add | Whisper model ID (e.g. `whisper-large-v3-turbo`). |
+| STT | Deepgram Nova | Model catalogue + Manual Add | Nova model ID (e.g. `nova-3`). |
+| STT | ElevenLabs Scribe | Built-in model catalogue + Manual Add | Scribe model ID (`scribe_v2` or `scribe_v2_realtime`), not a Voice ID. |
+| STT | Sarvam Saaras | Built-in model catalogue + Manual Add | Saaras model ID `saaras:v4`. |
+| Avatar | Tavus | Automatic Fetch + Manual Add | Account replica ID (`replica_id`), not replica display name. |
+| Avatar | HeyGen LiveAvatar | Automatic Fetch + Manual Add | LiveAvatar `avatar_id`, not display name. |
+| Avatar | Simli | Automatic Fetch + Manual Add | Face ID (`id`), not face display name. |
+
+## User setup instructions shown in the app
+
+For every provider, the Add API dialog now explains where to create/find its API key, which exact resource identifier is required, where to copy it, example values, and whether resources come from an API endpoint or a built-in catalogue. The Manual Add dialog repeats the provider-specific identifier label, copy instructions and examples beside the ID input.
+
+- Groq Whisper: create an API key in Groq Console → API Keys; enter a Whisper model ID. No User ID or Project ID.
+- Deepgram Nova: create a Deepgram API key; enter a Nova model ID such as `nova-3`. Project ID is not required by the app's model selector.
+- ElevenLabs Scribe: create an ElevenLabs API key; enter `scribe_v2` or `scribe_v2_realtime`. This is a model ID, not a Voice ID.
+- Sarvam Saaras: create a Sarvam API key; select `saaras:v4`.
+- Groq Orpheus: create a Groq API key; select a built-in Orpheus voice ID. English/Arabic only.
+- ElevenLabs TTS: create an ElevenLabs API key; copy Voice ID from Voice Library / My Voices. If Automatic Fetch returns HTTP 401 due to missing `voices_read`, enable that permission or use Manual Add.
+- Deepgram Aura: create a Deepgram API key; enter a full Aura model/voice ID such as `aura-2-thalia-en`.
+- Sarvam Bulbul: create a Sarvam API key; choose a Bulbul v4 speaker ID. The current app adapter calls `bulbul:v4-flash`; v3 speaker IDs are incompatible and are excluded from the built-in list.
+- Tavus: create a Tavus API key; Automatic Fetch lists account replicas, otherwise paste the `replica_id`.
+- HeyGen LiveAvatar: create a LiveAvatar API key; Automatic Fetch lists avatars, otherwise paste the `avatar_id`.
+- Simli: create a Simli API key; Automatic Fetch lists faces, otherwise paste the exact Face ID.
+
+**Identifier rule:** API key and resource ID are different values. Paste the secret only in the API Key field and paste the voice/model/speaker/replica/avatar/face identifier only in the resource ID field. There is no shared User ID field. A resource ID does not imply that an Avatar live session is implemented or active.
+
 
 ## Runtime selection
 
