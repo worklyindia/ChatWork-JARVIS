@@ -102,6 +102,11 @@ class JarvisMediaApiManagerActivity:Activity() {
   data class ManualRow(val name:EditText,val id:EditText,val container:LinearLayout)
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val rows=mutableListOf<ManualRow>()
+  val guide=JarvisMediaProviderGuide.forProvider(entry.provider.id)
+  box.addView(TextView(this).apply{
+   text=guide.resourceLabel+"\\n"+guide.resourceWhere+"\\nExample: "+guide.examples+"\\n"+guide.extra
+   textSize=12f;setTextColor(muted);setPadding(0,dp(4),0,dp(12))
+  })
   val scroll=ScrollView(this).apply{isFillViewport=false}
   val rowList=LinearLayout(this).apply{orientation=1}
   scroll.addView(rowList)
@@ -117,13 +122,13 @@ class JarvisMediaApiManagerActivity:Activity() {
     }
    }
    val name=EditText(this).apply{
-    hint="Model name"
+    hint="Display name (optional)"
     setSingleLine(true)
     setTextColor(ink)
     setHintTextColor(muted)
    }
    val id=EditText(this).apply{
-    hint="Model ID"
+    hint=guide.resourceLabel+" · paste exact ID"
     setSingleLine(true)
     setTextColor(ink)
     setHintTextColor(muted)
@@ -226,14 +231,24 @@ class JarvisMediaApiManagerActivity:Activity() {
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val platform=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisMediaApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,providers.map{it.label});isEnabled=existing==null;if(existing!=null)setSelection(providers.indexOf(existing))}
   val endpoint=EditText(this).apply{hint="API base URL (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);setText(endpointValue?:existing?.endpoint?:providers.first().endpoint);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI}
+  val guideText=TextView(this).apply{
+   textSize=12f;setTextColor(muted);setPadding(0,dp(8),0,dp(8))
+  }
+  fun updateGuide(){
+   val selectedProvider=providers.getOrNull(platform.selectedItemPosition)?:providers.first()
+   val guide=JarvisMediaProviderGuide.forProvider(selectedProvider.id)
+   guideText.text="API KEY\\n"+guide.apiKeyWhere+"\\n\\n"+guide.resourceLabel+"\\n"+guide.resourceWhere+"\\nExamples: "+guide.examples+"\\n\\nResource discovery: "+guide.automatic+"\\n"+guide.extra+"\\n\\nNo common User ID is required unless this provider explicitly asks for one."
+  }
+  updateGuide()
   platform.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
     if(existing==null){val selected=providers.getOrNull(position)?:return;endpoint.setText(selected.endpoint)}
+    updateGuide()
    }
   }
-  val key=EditText(this).apply{hint=if(existing==null)"API key / token" else "New API key (blank keeps current)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
-  box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform);box.addView(TextView(this).apply{text="API base URL";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(endpoint);box.addView(TextView(this).apply{text="API key";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(key)
+  val key=EditText(this).apply{hint=if(existing==null)"Paste provider API key / token" else "New API key (blank keeps current)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD}
+  box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(platform);box.addView(guideText);box.addView(TextView(this).apply{text="API base URL";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(endpoint);box.addView(TextView(this).apply{text="API key";setTextColor(ink);setPadding(0,dp(8),0,0)});box.addView(key)
   val dialog=AlertDialog.Builder(this).setTitle(if(existing==null)"Add API" else "Edit API").setView(box).setNegativeButton("Cancel",null).setPositiveButton(if(existing==null)"Add API" else "Update API",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    val p=providers.getOrNull(platform.selectedItemPosition)?:return@setOnClickListener
