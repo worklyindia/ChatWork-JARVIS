@@ -133,6 +133,7 @@ async def register_voice(
         sample_path = VOICE_DIR / f"{voice_id}{suffix}"
         temp_path = sample_path.with_suffix(sample_path.suffix + ".tmp")
         temp_path.write_bytes(audio)
+        registered = False
         try:
             response = await client.post(
                 f"{ENGINE_URL}/v1/voices",
@@ -143,6 +144,7 @@ async def register_voice(
             if response.status_code >= 400:
                 temp_path.unlink(missing_ok=True)
                 return JSONResponse(status_code=response.status_code, content=payload)
+            registered = True
             os.replace(temp_path, sample_path)
             items.append({
                 "voice_id": voice_id,
@@ -158,6 +160,11 @@ async def register_voice(
             sample_path.unlink(missing_ok=True)
             raise HTTPException(status_code=503, detail="Voice inference server is unavailable; enrollment was not completed.")
         except Exception:
+            if registered:
+                try:
+                    await client.delete(f"{ENGINE_URL}/v1/voices/{voice_id}")
+                except httpx.HTTPError:
+                    pass
             temp_path.unlink(missing_ok=True)
             sample_path.unlink(missing_ok=True)
             raise
