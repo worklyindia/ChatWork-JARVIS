@@ -110,6 +110,9 @@ async def register_voice(
     transcript = ref_text.strip()
     if not transcript or len(transcript) > 1200:
         raise HTTPException(status_code=400, detail="Enter the exact transcript of the recording (1-1200 characters).")
+    filename = (ref_audio.filename or "").lower()
+    if not (filename.endswith(".wav") or filename.endswith(".flac")):
+        raise HTTPException(status_code=415, detail="Upload a WAV or FLAC voice sample.")
     if ref_audio.content_type not in {"audio/wav", "audio/x-wav", "audio/flac", "audio/x-flac", "application/octet-stream"}:
         raise HTTPException(status_code=415, detail="Upload a WAV or FLAC voice sample.")
     audio = await ref_audio.read(MAX_UPLOAD_BYTES + 1)
@@ -127,7 +130,7 @@ async def register_voice(
         if any(item.get("voice_id") == voice_id for item in items):
             raise HTTPException(status_code=409, detail="That saved voice ID already exists.")
         VOICE_DIR.mkdir(parents=True, exist_ok=True)
-        suffix = ".flac" if ref_audio.filename and ref_audio.filename.lower().endswith(".flac") else ".wav"
+        suffix = ".flac" if filename.endswith(".flac") else ".wav"
         sample_path = VOICE_DIR / f"{voice_id}{suffix}"
         temp_path = sample_path.with_suffix(sample_path.suffix + ".tmp")
         temp_path.write_bytes(audio)
@@ -151,6 +154,10 @@ async def register_voice(
             })
             write_manifest(items)
             return JSONResponse(status_code=201, content=payload)
+        except httpx.HTTPError:
+            temp_path.unlink(missing_ok=True)
+            sample_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=503, detail="Voice inference server is unavailable; enrollment was not completed.")
         except Exception:
             temp_path.unlink(missing_ok=True)
             sample_path.unlink(missing_ok=True)
