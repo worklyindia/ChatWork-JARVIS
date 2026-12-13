@@ -89,7 +89,7 @@ class JarvisApiManagerActivity:Activity(){
     setStroke(dp(1),if(active)0xFF64758A.toInt() else if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF303640.toInt() else 0xFFE1E4E8.toInt())
     cornerRadius=dp(13).toFloat()
    };setOnClickListener{if(selectedCategory!=item){selectedCategory=item;render()}}}
-   val glyph=when(item){"AI"->"✦";"STT"->"≋";"TTS"->"♫";else->"◉"}
+   val glyph=when(item){"AI"->"✦";"STT"->"≋";"TTS"->"♫";else->"☺"}
    tile.addView(TextView(this).apply{text=glyph;textSize=19f;typeface=android.graphics.Typeface.DEFAULT;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);background=GradientDrawable().apply{setColor(if(active)0xFF526174.toInt() else surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(32),dp(32)))
    tile.addView(TextView(this).apply{text=item;textSize=11f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);setPadding(0,dp(4),0,0)})
    tabs.addView(tile,LinearLayout.LayoutParams(0,dp(70),1f).apply{marginEnd=dp(5)})
@@ -202,7 +202,7 @@ class JarvisApiManagerActivity:Activity(){
     icon("×","Remove API from this phone"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage("This removes the locally encrypted API key and its fallback entry from this phone.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisApiStore.remove(this,item.id);refreshList();Toast.makeText(this,"API removed from this phone.",Toast.LENGTH_SHORT).show()}.show()}
     card.addView(actions)
    }
-   val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
+   val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(16);list.addView(card,lp)
   }
  }
 
@@ -346,16 +346,19 @@ class JarvisApiManagerActivity:Activity(){
  }
  private fun showManualResourceDialog(category:JarvisMediaApiStore.Category,providerId:String){
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
-  val name=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice name" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar name" else "Model name";setSingleLine(true)}
-  val id=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice ID" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar / Replica ID" else "Model ID";setSingleLine(true)}
+  val name=EditText(this).apply{hint=if(category==JarvisMediaApiStore.Category.TTS)"Voice name (optional, for one ID)" else if(category==JarvisMediaApiStore.Category.AVATAR)"Avatar name (optional, for one ID)" else "Model name (optional, for one ID)";setSingleLine(true)}
+  val id=EditText(this).apply{hint="Paste multiple IDs · one per line or comma-separated";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE;minLines=3;gravity=android.view.Gravity.TOP}
   box.addView(name);box.addView(id)
-  AlertDialog.Builder(this).setTitle("Add Manual Resource").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
-   runCatching{JarvisMediaResourceCatalog.addManual(this,providerId,category,id.text.toString(),name.text.toString())}
-    .onSuccess{Toast.makeText(this,"Resource saved.",Toast.LENGTH_SHORT).show();render()}
+  AlertDialog.Builder(this).setTitle("Manual Add · Multiple IDs").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+   runCatching{
+    val ids=id.text.toString().split(Regex("[\\r\\n,;]+")).map{it.trim()}.filter{it.isNotBlank()}.distinct()
+    require(ids.isNotEmpty()){"Enter at least one resource ID."}
+    ids.forEach{resourceId->JarvisMediaResourceCatalog.addManual(this,providerId,category,resourceId,if(ids.size==1)name.text.toString() else "")}
+    ids.size
+   }.onSuccess{count->Toast.makeText(this,"Saved $count resource ID(s).",Toast.LENGTH_SHORT).show();render()}
     .onFailure{Toast.makeText(this,it.message?: "Could not save resource.",Toast.LENGTH_LONG).show()}
   }.show()
  }
-
  private fun moveFallbackRow(rows:List<String>,from:Int,delta:Int){
   val to=from+delta
   if(to !in rows.indices)return
