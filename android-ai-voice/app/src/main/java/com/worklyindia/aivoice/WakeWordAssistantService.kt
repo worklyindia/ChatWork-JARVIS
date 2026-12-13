@@ -1053,19 +1053,37 @@ class WakeWordAssistantService : Service() {
         }
     }
 
+    private fun notificationStatus(message: String): String {
+        val status = message.lowercase(Locale.ROOT)
+        return when {
+            status.contains("speaking") || status.contains("voice playback") ->
+                "🔊 Speaking...."
+            status.contains("wake word") || status.contains("wake-word") ||
+                status.contains("wake phrase") || status.contains("listening for") ||
+                status.contains("continuous conversation") ->
+                "❤️ Wake Word listening..."
+            status.contains("detected") || status.contains("speak now") ||
+                status.contains("recognized speech") || status.contains("listening again") ->
+                "😊 Listening...."
+            status.contains("stopped") || status.contains("error") ||
+                status.contains("could not") || status.contains("unavailable") ->
+                message.take(64)
+            else -> "🤔 Thinking...."
+        }
+    }
+
     private fun buildNotification(message: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Keep JARVIS notification informational only: no CallStyle, no
-        // Stop/End action button, and no custom action icons.
-        // Android still requires a small status-bar icon for every notification.
+        // Informational only: no CallStyle, action buttons, or custom action icons.
+        // Android requires a small status-bar icon for every notification.
         return androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_phone)
-            .setContentTitle("JARVIS Active")
-            .setContentText(message)
+            .setContentTitle("ChatWork")
+            .setContentText(notificationStatus(message))
             .setContentIntent(openIntent)
             .setCategory(androidx.core.app.NotificationCompat.CATEGORY_SERVICE)
             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
