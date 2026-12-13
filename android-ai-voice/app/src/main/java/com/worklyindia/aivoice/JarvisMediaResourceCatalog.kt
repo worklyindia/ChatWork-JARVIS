@@ -18,16 +18,20 @@ internal object JarvisMediaResourceCatalog {
     private fun key(providerId:String,category:JarvisMediaApiStore.Category)="${category.id}_${providerId}"
 
     /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
-    fun supportsAutomatic(providerId:String):Boolean = JarvisMediaApiStore.providers.any{it.id==providerId}
+    fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
+        "elevenlabs", "groq-whisper", "tavus", "heygen", "simli",
+        "groq-tts", "elevenlabs-stt", "sarvam-stt", "sarvam",
+        "deepgram-stt", "deepgram-tts"
+    )
 
     fun modeLabel(providerId:String):String = when(providerId) {
-        "elevenlabs", "groq-whisper", "tavus", "heygen", "simli" -> "Automatic Fetch + Manual Add"
-        "groq-tts" -> "Built-in voice catalogue + Manual Add"
-        "elevenlabs-stt" -> "Built-in model catalogue + Manual Add"
-        "sarvam-stt" -> "Built-in model catalogue + Manual Add"
-        "sarvam" -> "Built-in Bulbul v4 speakers + Manual Add"
-        "deepgram-stt", "deepgram-tts" -> "Automatic model catalogue + Manual Add"
-        else -> "Manual Add only"
+        "elevenlabs", "groq-whisper", "tavus", "heygen", "simli" -> "Account resources · Automatic Fetch"
+        "groq-tts" -> "Verified built-in Orpheus voice catalogue"
+        "elevenlabs-stt" -> "Verified built-in Scribe model catalogue"
+        "sarvam-stt" -> "Verified built-in Saaras model catalogue"
+        "sarvam" -> "Verified built-in Bulbul v4 speaker catalogue"
+        "deepgram-stt", "deepgram-tts" -> "Provider model catalogue · Automatic Fetch"
+        else -> "Automatic resource discovery unavailable"
     }
 
     fun fetch(entry:JarvisMediaApiStore.Entry):List<Resource> {
