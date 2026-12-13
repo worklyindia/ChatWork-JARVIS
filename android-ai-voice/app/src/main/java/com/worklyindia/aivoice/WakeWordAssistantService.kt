@@ -747,73 +747,98 @@ class WakeWordAssistantService : Service() {
             }
             return
         }
-        when(model) {
+        when (model) {
             "indic" -> {
-                val output = java.io.File(cacheDir, "jarvis_indic_tts.wav")
                 var playedAny = false
                 try {
-                    IndicTinyTtsEngine.create(this, language).use { tts ->
-                        chunks.forEach { chunk ->
-                            check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
-                            tts.synthesizeToWav(chunk, output, "female")
-                            playJarvisWav(output, mood)
-                            playedAny = true
-                        }
+                    streamTtsChunks(chunks, mood, onChunkPlayed = { playedAny = true }) { chunk, output ->
+                        IndicTinyTtsEngine.create(this, language).use { it.synthesizeToWav(chunk, output, "female") }
                     }
                 } catch (error: Throwable) {
-                    output.delete()
-                    if (error is InterruptedException || JarvisInterruptionSignal.isRequested()) throw error
-                    if (playedAny) throw error
-                    // Fall back only before any local audio was played, avoiding duplicate speech.
+                    if (error is InterruptedException || JarvisInterruptionSignal.isRequested() || playedAny) throw error
+                    // Fall back only if the local model failed before any audio was played.
                     chunks.forEach { chunk ->
                         runCatching { MobileSpeechBridge.speak(this, chunk, language) }
                             .recoverCatching { MobileSpeechBridge.speak(this, chunk, "en-IN") }
                             .getOrThrow()
                     }
-                } finally { output.delete() }
+                }
             }
             "supertonic" -> {
                 if (language == "gu") {
-                    val vits = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits("gu"))
-                    val output = java.io.File(cacheDir, "jarvis_supertonic_gujarati_fallback.wav")
-                    try {
-                        chunks.forEach { chunk ->
-                            check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
-                            vits.synthesizeToWav(chunk, output)
-                            playJarvisWav(output, mood)
-                        }
-                    } finally { vits.close(); output.delete() }
+                    val pack = SpeechModelCatalog.itantraVits("gu")
+                    streamTtsChunks(chunks, mood) { chunk, output ->
+                        SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(chunk, output) }
+                    }
                     return
                 }
                 check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
                 val pack = SpeechModelCatalog.supertonic3()
                 val voice = if (JarvisSettingsStore.read(this).voiceGender == "male") "M1" else "F1"
                 val directory = SpeechPackDownloadManager(this).modelDirectory(pack)
-                val output = java.io.File(cacheDir, "jarvis_supertonic_tts.wav")
                 try {
-                    SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).use { tts ->
-                        chunks.forEach { chunk ->
-                            check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
-                            tts.synthesizeToWav(chunk, language, voice, output)
-                            playJarvisWav(output, mood)
+                    streamTtsChunks(chunks, mood) { chunk, output ->
+                        SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voice.json")).use {
+                            it.synthesizeToWav(chunk, language, voice, output)
                         }
                     }
-                } finally { JarvisRuntimeArbiter.releaseSpeech(); output.delete() }
+                } finally { JarvisRuntimeArbiter.releaseSpeech() }
             }
             else -> {
-                val tts = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
-                val output = java.io.File(cacheDir, "jarvis_vits_tts.wav")
-                try {
-                    chunks.forEach { chunk ->
-                        check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
-                        tts.synthesizeToWav(chunk, output)
-                        playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
-                    }
-                } finally {
-                    tts.close()
-                    output.delete()
+                val pack = SpeechModelCatalog.itantraVits(language)
+                streamTtsChunks(chunks, JarvisMoodContinuity.current(this).mood) { chunk, output ->
+                    SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(chunk, output) }
                 }
             }
+        }
+    }
+
+    /**
+     * Producer synthesizes the next sentence while the playback thread speaks the
+     * current WAV. The first sentence starts as soon as its own WAV is ready.
+     */
+    private fun streamTtsChunks(
+        chunks: List<String>,
+        mood: JarvisMoodContinuity.Mood,
+        onChunkPlayed: () -> Unit = {},
+        synthesize: (String, java.io.File) -> Unit
+    ) {
+        val queue = java.util.concurrent.ArrayBlockingQueue<Any>(2)
+        val end = Any()
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val files = java.util.Collections.synchronizedList(mutableListOf<java.io.File>())
+        val producer = Thread({
+            try {
+                chunks.forEachIndexed { index, chunk ->
+                    check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                    val output = java.io.File(cacheDir, "jarvis_tts_stream_${System.nanoTime()}_${index}.wav")
+                    files.add(output)
+                    output.delete()
+                    synthesize(chunk, output)
+                    check(output.isFile && output.length() > 44L) { "TTS did not generate audio for a reply sentence." }
+                    queue.put(output)
+                }
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                runCatching { queue.put(end) }
+            }
+        }, "JARVIS-TTS-Producer")
+        producer.start()
+        try {
+            while (true) {
+                val item = queue.take()
+                if (item === end) break
+                check(!JarvisInterruptionSignal.isRequested()) { "Voice reply interrupted." }
+                playJarvisWav(item as java.io.File, mood)
+                onChunkPlayed()
+            }
+            producer.join()
+            failure.get()?.let { throw it }
+        } finally {
+            if (producer.isAlive) producer.interrupt()
+            synchronized(files) { files.forEach { runCatching { it.delete() } } }
+            producer.join(2_000L)
         }
     }
 
