@@ -34,7 +34,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   head.addView(Button(this).apply{text="＋ Add";isAllCaps=false;minWidth=dp(76);setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-2,dp(40)))
   root.addView(head)
   val tabs=LinearLayout(this).apply{orientation=0;setPadding(dp(10),dp(4),dp(10),dp(8))}
-  JarvisMediaApiStore.Category.values().forEach{item->tabs.addView(Button(this).apply{text=when(item){JarvisMediaApiStore.Category.STT->"STT";JarvisMediaApiStore.Category.TTS->"TTS";else->"AVATAR"};isAllCaps=false;setOnClickListener{category=item;renderContent()}},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})}
+  JarvisMediaApiStore.Category.values().forEach{item->tabs.addView(Button(this).apply{text=when(item){JarvisMediaApiStore.Category.STT->"STT";JarvisMediaApiStore.Category.TTS->"TTS";else->"☺ AVATAR"};isAllCaps=false;setOnClickListener{category=item;renderContent()}},LinearLayout.LayoutParams(0,dp(44),1f).apply{marginEnd=dp(5)})}
   root.addView(tabs)
   val scroll=ScrollView(this);content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))};scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   setContentView(root);renderContent()
@@ -95,11 +95,17 @@ class JarvisMediaApiManagerActivity:Activity() {
  }
  private fun showManualResourceDialog(entry:JarvisMediaApiStore.Entry){
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
-  val id=EditText(this).apply{hint="Resource ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
-  val name=EditText(this).apply{hint="Display name (optional)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  val id=EditText(this).apply{hint="Paste multiple resource IDs · one per line or comma-separated";inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE;minLines=3;gravity=Gravity.TOP;setTextColor(ink);setHintTextColor(muted)}
+  val name=EditText(this).apply{hint="Display name (optional, for one ID)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
   box.addView(id);box.addView(name)
-  AlertDialog.Builder(this).setTitle("Add multiple resources").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Add"){_,_->
-   runCatching{JarvisMediaResourceCatalog.addManual(this,entry.provider.id,category,id.text.toString(),name.text.toString())}.onSuccess{renderContent()}.onFailure{Toast.makeText(this,it.message?: "Invalid resource ID",Toast.LENGTH_LONG).show()}
+  AlertDialog.Builder(this).setTitle("Manual Add · Multiple IDs").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Add"){_,_->
+   runCatching{
+    val ids=id.text.toString().split(Regex("[\\r\\n,;]+")).map{it.trim()}.filter{it.isNotBlank()}.distinct()
+    require(ids.isNotEmpty()){"Enter at least one resource ID."}
+    ids.forEach{resourceId->JarvisMediaResourceCatalog.addManual(this,entry.provider.id,category,resourceId,if(ids.size==1)name.text.toString() else "")}
+    ids.size
+   }.onSuccess{count->renderContent();Toast.makeText(this,"Saved $count resource ID(s).",Toast.LENGTH_SHORT).show()}
+    .onFailure{Toast.makeText(this,it.message?: "Invalid resource ID",Toast.LENGTH_LONG).show()}
   }.show()
  }
  private fun refreshResources(entry:JarvisMediaApiStore.Entry){
