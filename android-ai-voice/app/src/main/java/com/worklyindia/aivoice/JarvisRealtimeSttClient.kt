@@ -52,8 +52,11 @@ internal object JarvisRealtimeSttClient {
     ): String {
         require(entry.provider.id == "sarvam-stt") { "Realtime captions require Sarvam Saaras selected in JARVIS Setup." }
         val lang = when (language) { "hi" -> "hi-IN"; "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "auto" }
-        val url = entry.endpoint.trimEnd('/') + "/speech-to-text-realtime/ws?model=saaras%3Av4&language_code=" +
-            URLEncoder.encode(lang, "UTF-8") + "&stream_type=fast&mode=transcribe&endpointing=vad&encoding=linear16&sample_rate=16000&silence_duration_ms=550&min_speech_duration_ms=250"
+        val socketBase = entry.endpoint.trimEnd('/')
+            .replaceFirst("https://", "wss://")
+            .replaceFirst("http://", "ws://")
+        val url = socketBase + "/speech-to-text-realtime/ws?model=saaras%3Av4&language_code=" +
+            URLEncoder.encode(lang, "UTF-8") + "&stream_type=fast&mode=transcribe&endpointing=vad&encoding=linear16&sample_rate=16000&threshold=0.3&silence_duration_ms=700&prefix_padding_ms=300&min_speech_duration_ms=250"
         val minBuffer = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minBuffer > 0) { "16 kHz microphone capture is not supported on this phone." }
         val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, FRAME_SAMPLES * 4))
@@ -69,16 +72,36 @@ internal object JarvisRealtimeSttClient {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val msg = JSONObject(text)
-                    when (msg.optString("event")) {
-                        "transcript.partial" -> msg.optString("text").trim().takeIf { it.isNotBlank() }?.let(onPartial)
-                        "transcript.final" -> { transcript.set(msg.optString("text").trim()); completed.countDown() }
-                        "error" -> { failure.set(IllegalStateException(msg.optString("message", "Sarvam realtime STT error"))); completed.countDown() }
+                    val event = msg.optString("event").ifBlank { msg.optString("type") }
+                    val data = msg.optJSONObject("data")
+                    val text = msg.optString("transcript")
+                        .takeIf { it.isNotBlank() && it != "null" }
+                        ?: msg.optString("text").takeIf { it.isNotBlank() && it != "null" }
+                        ?: data?.optString("transcript")?.takeIf { it.isNotBlank() && it != "null" }
+                        ?: data?.optString("text")?.takeIf { it.isNotBlank() && it != "null" }
+                        ?: ""
+                    when (event) {
+                        "transcript.partial" -> text.trim().takeIf { it.isNotBlank() }?.let(onPartial)
+                        "transcript.final" -> {
+                            if (text.isNotBlank()) transcript.set(text.trim())
+                            completed.countDown()
+                        }
+                        "error" -> {
+                            val message = msg.optString("message")
+                                .takeIf { it.isNotBlank() && it != "null" }
+                                ?: data?.optString("message").orEmpty()
+                            failure.set(IllegalStateException(message.ifBlank { "Sarvam realtime STT error" }))
+                            completed.countDown()
+                        }
                         "session.end" -> completed.countDown()
                     }
                 } catch (error: Throwable) { failure.set(error); completed.countDown() }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                failure.set(IllegalStateException(response?.message?.takeIf { it.isNotBlank() } ?: t.message ?: "Sarvam WebSocket disconnected."))
+                failure.set(IllegalStateException(
+                    response?.let { "Sarvam realtime connection failed · HTTP " + it.code }
+                        ?: t.message ?: "Sarvam WebSocket disconnected."
+                ))
                 opened.countDown(); completed.countDown()
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
