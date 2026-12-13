@@ -47,7 +47,7 @@ class WakeWordNotificationRestoreReceiver : BroadcastReceiver() {
                 context, REQUEST_CODE, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val triggerAt = SystemClock.elapsedRealtime() + 20_000L
+            val triggerAt = SystemClock.elapsedRealtime() + 1_000L
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
                     alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
