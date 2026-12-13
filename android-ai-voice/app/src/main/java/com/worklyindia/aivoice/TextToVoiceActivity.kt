@@ -49,6 +49,32 @@ class TextToVoiceActivity : Activity() {
     private var cachedTinyLanguage: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
+    @Volatile private var conversionRunning = false
+    @Volatile private var activityStopped = false
+    private var speechLeaseHeld = false
+
+    @Synchronized
+    private fun ensureSpeechLease() {
+        if (speechLeaseHeld) return
+        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+            "Local text-to-voice is paused by the shared RAM/thermal budget. Close other local models and retry."
+        }
+        speechLeaseHeld = true
+    }
+
+    @Synchronized
+    private fun releaseCachedSpeechEngines() {
+        runCatching { cachedTinyEngine?.close() }
+        cachedTinyEngine = null
+        cachedTinyLanguage = null
+        runCatching { cachedVitsEngine?.close() }
+        cachedVitsEngine = null
+        cachedVitsPackId = null
+        if (speechLeaseHeld) {
+            JarvisRuntimeArbiter.releaseSpeech()
+            speechLeaseHeld = false
+        }
+    }
     private lateinit var modelSpinner: Spinner
     private lateinit var languageSpinner: Spinner
     private lateinit var voiceSpinner: Spinner
@@ -507,8 +533,10 @@ class TextToVoiceActivity : Activity() {
         conversionProgress.progress = 0
         modelStatus.text="Preparing offline voice…"
         executor.execute {
-            val conversionStartedAt = SystemClock.elapsedRealtime()
+            conversionRunning = true
             try {
+                ensureSpeechLease()
+                val conversionStartedAt = SystemClock.elapsedRealtime()
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
                     "indic" -> {
@@ -557,18 +585,12 @@ class TextToVoiceActivity : Activity() {
                             } finally { engine.close() }
                         } else {
                             val voiceId = voice.substringBefore(" ·")
-                            val modelDirectory = manager.modelDirectory(pack)
-                            check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget. Close other local models and retry." }
-                            try {
+                            val modelDirectory = manager.modelDirectory(pack)                            try {
                                 SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
                                     engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
                                         runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}%" } }
                                     }
-                                }
-                            } finally {
-                                JarvisRuntimeArbiter.releaseSpeech()
-                            }
-                        }
+                                }                        }
                     }
                 }
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
@@ -591,6 +613,7 @@ class TextToVoiceActivity : Activity() {
                     resultActions.visibility=View.VISIBLE
                 }
             } catch(error:Throwable) {
+                releaseCachedSpeechEngines()
                 android.util.Log.e("ChatWorkTTS", "Voice conversion failed for model=$model language=${language.code}", error)
                 val details = generateSequence(error as Throwable?) { it.cause }
                     .map { "${it.javaClass.simpleName}: ${it.message ?: "No error message"}" }
@@ -607,6 +630,9 @@ class TextToVoiceActivity : Activity() {
                         .setPositiveButton("OK", null)
                         .show()
                 }
+            } finally {
+                conversionRunning = false
+                if (activityStopped) releaseCachedSpeechEngines()
             }
         }
     }
@@ -737,5 +763,18 @@ class TextToVoiceActivity : Activity() {
         override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
         override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
     }
-    override fun onDestroy() { player?.release(); player=null; executor.shutdownNow(); runCatching { cachedTinyEngine?.close() }; cachedTinyEngine=null; cachedTinyLanguage=null; runCatching { cachedVitsEngine?.close() }; cachedVitsEngine=null; cachedVitsPackId=null; super.onDestroy() }
+    override fun onStart() { super.onStart(); activityStopped = false }
+    override fun onStop() {
+        activityStopped = true
+        if (!conversionRunning) releaseCachedSpeechEngines()
+        super.onStop()
+    }
+    override fun onDestroy() {
+        activityStopped = true
+        player?.release()
+        player = null
+        executor.shutdownNow()
+        if (!conversionRunning) releaseCachedSpeechEngines()
+        super.onDestroy()
+    }
 }
