@@ -62,6 +62,14 @@ internal object JarvisCloudSpeechClient {
                     entry.apiKey, "xi-api-key", "", body)
                 extension = "mp3"
             }
+            "maya-clone" -> {
+                require(language in setOf("hi", "en", "gu")) { "Maya personal voice supports Hindi, English and Gujarati only." }
+                val voiceId = entry.resourceId.ifBlank { error("Enroll and select your saved personal voice in Personal Voice Clone.") }
+                val body = JSONObject().put("model", "maya3").put("input", text)
+                    .put("language", language).put("voice", voiceId).put("response_format", "wav").toString()
+                bytes = requestBytes("$base/v1/audio/speech", entry.apiKey, "Authorization", "Bearer ", body)
+                extension = "wav"
+            }
             "sarvam" -> {
                 val lang = when (language) { "hi" -> "hi-IN"; "gu" -> "gu-IN"; else -> "en-IN" }
                 val body = JSONObject().put("text", text).put("target_language_code", lang)
