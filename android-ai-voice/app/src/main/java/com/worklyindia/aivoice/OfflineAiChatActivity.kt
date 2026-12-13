@@ -523,14 +523,12 @@ class OfflineAiChatActivity : ComponentActivity() {
             scrim.layoutParams = layoutParams
         }
 
-        val insetListener: (android.view.View, androidx.core.view.WindowInsetsCompat) -> androidx.core.view.WindowInsetsCompat =
-            { _, insets ->
-                applyStatusBarHeight(
-                    insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
-                )
-                insets
-            }
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content, insetListener)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(content) { _, insets ->
+            applyStatusBarHeight(
+                insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top
+            )
+            insets
+        }
         androidx.core.view.ViewCompat.requestApplyInsets(content)
         content.post {
             androidx.core.view.ViewCompat.getRootWindowInsets(content)?.let { insets ->
