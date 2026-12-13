@@ -11,7 +11,7 @@ import java.net.URL
  * Only resources explicitly selected by the user are persisted as active choices.
  */
 internal object JarvisMediaResourceCatalog {
-    data class Resource(val id:String,val name:String,val detail:String="")
+    data class Resource(val id:String,val name:String,val detail:String="",val previewUrl:String="")
 
     private const val PREF="chatwork_jarvis_media_resources_v1"
     private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
@@ -47,7 +47,7 @@ internal object JarvisMediaResourceCatalog {
                 while(page<20&&more){
                     val suffix=token?.let{"&next_page_token="+java.net.URLEncoder.encode(it,"UTF-8")}.orEmpty()
                     val root=getJson("$base/v2/voices?page_size=100"+suffix,entry.apiKey,"xi-api-key","")
-                    all+=root.optJSONArray("voices").toResources("voice_id","name")
+                    all+=root.optJSONArray("voices").toResources("voice_id","name","preview_url")
                     token=root.optString("next_page_token").takeIf{it.isNotBlank()&&it!="null"}
                     more=token!=null&&root.optBoolean("has_more")
                     page++
@@ -120,7 +120,7 @@ internal object JarvisMediaResourceCatalog {
 
     fun saveSelected(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
         val a=JSONArray()
-        resources.distinctBy{it.id}.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("detail",it.detail))}
+        resources.distinctBy{it.id}.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("detail",it.detail).put("preview_url",it.previewUrl))}
         check(prefs(c).edit().putString(key(providerId,category),a.toString()).commit()){"Could not save selected resources."}
     }
 
@@ -135,7 +135,7 @@ internal object JarvisMediaResourceCatalog {
             val a=JSONArray(prefs(c).getString(key(providerId,category),"[]") ?: "[]")
             (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->
                 val id=o.optString("id").trim()
-                if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"))
+                if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"),o.optString("preview_url"))
             }}
         }.getOrDefault(emptyList())
 
@@ -200,12 +200,12 @@ internal object JarvisMediaResourceCatalog {
         }finally{connection.disconnect()}
     }
 
-    private fun JSONArray?.toResources(idField:String,nameField:String):List<Resource> {
+    private fun JSONArray?.toResources(idField:String,nameField:String,previewField:String?=null):List<Resource> {
         val array=this ?: return emptyList()
         return (0 until array.length()).mapNotNull{i->
             val o=array.optJSONObject(i) ?: return@mapNotNull null
             val id=o.optString(idField).trim()
-            if(id.isBlank()) null else Resource(id,o.optString(nameField).ifBlank{id})
+            if(id.isBlank()) null else Resource(id,o.optString(nameField).ifBlank{id},previewUrl=previewField?.let{o.optString(it)}.orEmpty())
         }
     }
 }
