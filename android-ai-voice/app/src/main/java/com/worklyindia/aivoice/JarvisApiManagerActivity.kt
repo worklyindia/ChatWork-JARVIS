@@ -433,7 +433,7 @@ class JarvisApiManagerActivity:Activity(){
    }}
    dialog.setOnDismissListener{player?.release();player=null}
    dialog.show();dialog.window?.setLayout(-1,-1)
-  }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch failed").setMessage((e.message?: "Could not fetch resources.")+"\n\nFor ElevenLabs TTS, enable the voices_read permission for this API key. Other providers may require their resource-list/read permission. Check the key and network, then retry or add IDs manually.").setPositiveButton("Retry"){_,_->fetchAndChooseResources(category,providerId)}.setNeutralButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
+  }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch failed").setMessage((e.message?: "Could not fetch resources.")+"\n\nFor ElevenLabs TTS, enable the voices_read permission for this API key. Other providers may require their resource-list/read permission. Check the key and network, then retry or add IDs manually.").setPositiveButton("Retry"){_,_->fetchAndChooseResources(category,providerId,true)}.setNeutralButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showEditResourceDialog(category:JarvisMediaApiStore.Category,providerId:String,item:JarvisMediaResourceCatalog.Resource){
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
