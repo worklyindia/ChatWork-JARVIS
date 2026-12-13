@@ -26,7 +26,7 @@ The existing PR #29 implementation is ElevenLabs cloud cloning and does not sati
 
 NekoSpeak's current project documentation identifies:
 - Pocket-TTS: local recording-based cloning, but English-only; it must not be presented as Hindi/Gujarati cloning.
-- Reverb-TTS: recording plus transcript for multilingual cloning; its exact language coverage, model/license terms, runtime compatibility and memory profile must be verified before adoption.
+- Reverb-TTS: recording plus transcript, but its verified seven languages are English, German, French, Spanish, Italian, Polish and Portuguese (not Hindi/Gujarati); its weights are CC-BY-NC-4.0 non-commercial. It is not a general Hindi/Gujarati clone path and is unsuitable for commercial use without separate rights review.
 
 Do not silently upload recordings or fall back to a cloud clone. No local clone engine is considered selected until its language coverage and Android resource requirements are verified. If a selected local engine does not support a requested language, show that limitation clearly rather than pretending the clone is multilingual.
 
