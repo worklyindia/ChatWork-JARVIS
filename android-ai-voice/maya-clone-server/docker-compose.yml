@@ -1,0 +1,49 @@
+services:
+  maya-engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.maya
+    command:
+      - python
+      - -m
+      - maya3.server
+      - --ckpt
+      - maya-research/maya2-native
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --max-seats
+      - "1"
+      - --voices
+      - /data/voices.json
+    environment:
+      HF_HOME: /models/huggingface
+      HF_HUB_CACHE: /models/huggingface/hub
+    volumes:
+      - maya-model-cache:/models
+      - clone-voice-data:/data
+    gpus: all
+    restart: unless-stopped
+    expose:
+      - "8080"
+
+  voice-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    environment:
+      MAYA_ENGINE_URL: http://maya-engine:8080
+      CHATWORK_CLONE_API_KEY: ${CHATWORK_CLONE_API_KEY:?Set a long random API key in .env}
+      VOICE_DATA_DIR: /data
+    volumes:
+      - clone-voice-data:/data
+    ports:
+      - "7861:7861"
+    depends_on:
+      - maya-engine
+    restart: unless-stopped
+
+volumes:
+  maya-model-cache:
+  clone-voice-data:
