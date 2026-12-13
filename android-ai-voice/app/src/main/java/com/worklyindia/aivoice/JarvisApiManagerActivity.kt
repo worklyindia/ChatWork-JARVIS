@@ -74,7 +74,7 @@ class JarvisApiManagerActivity:Activity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
  private fun render(){
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
-  val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),0,dp(16),0);minimumHeight=dp(56)}
+  val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),0,dp(16),0);minimumHeight=dp(52)}
   header.addView(TextView(this).apply{text="‹";textSize=30f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription="Back";setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(40),dp(44)))
   header.addView(TextView(this).apply{text="API Manager";textSize=20f;gravity=Gravity.CENTER_VERTICAL;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD},LinearLayout.LayoutParams(0,dp(44),1f))
   header.addView(TextView(this).apply{
@@ -82,7 +82,7 @@ class JarvisApiManagerActivity:Activity(){
    background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());cornerRadius=dp(12).toFloat()}
    setOnClickListener{when(selectedCategory){"AI"->showAddDialog();"STT"->showSpeechApiDialog(JarvisMediaApiStore.Category.STT);"TTS"->showSpeechApiDialog(JarvisMediaApiStore.Category.TTS);else->showSpeechApiDialog(JarvisMediaApiStore.Category.AVATAR)}}
   },LinearLayout.LayoutParams(dp(44),dp(40)))
-  root.addView(header,LinearLayout.LayoutParams(-1,dp(56)))
+  root.addView(header,LinearLayout.LayoutParams(-1,dp(52)))
   root.addView(View(this).apply{setBackgroundColor(if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt())},LinearLayout.LayoutParams(-1,dp(1)))
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -317,7 +317,7 @@ class JarvisApiManagerActivity:Activity(){
    }}.onFailure{error->runOnUiThread{button.isEnabled=true;button.text="Test & Save";Toast.makeText(this,error.message?:"API test failed; nothing saved.",Toast.LENGTH_LONG).show()}}}.start()
   }}
   dialog.show()
-  dialog.window?.setLayout(-1,-1)
+  dialog.window?.apply{setLayout(-1,-1);setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg));setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)}
  }
  private fun manageResources(category:JarvisMediaApiStore.Category){
   val api=JarvisMediaApiStore.selected(this,category)
@@ -432,7 +432,7 @@ class JarvisApiManagerActivity:Activity(){
     Toast.makeText(this,chosen.size.toString()+" resources saved.",Toast.LENGTH_LONG).show();render()
    }}
    dialog.setOnDismissListener{player?.release();player=null}
-   dialog.show();dialog.window?.setLayout(-1,-1)
+   dialog.show();dialog.window?.apply{setLayout(-1,-1);setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg));setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)}
   }}.onFailure{e->runOnUiThread{if(!isFinishing)AlertDialog.Builder(this).setTitle("Automatic Fetch failed").setMessage((e.message?: "Could not fetch resources.")+"\n\nFor ElevenLabs TTS, enable the voices_read permission for this API key. Other providers may require their resource-list/read permission. Check the key and network, then retry or add IDs manually.").setPositiveButton("Retry"){_,_->fetchAndChooseResources(category,providerId,true)}.setNeutralButton("Manual Add"){_,_->showManualResourceDialog(category,providerId)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showEditResourceDialog(category:JarvisMediaApiStore.Category,providerId:String,item:JarvisMediaResourceCatalog.Resource){

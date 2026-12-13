@@ -151,7 +151,7 @@ class TextToVoiceActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(14), 0, dp(14), 0)
             setBackgroundColor(this@TextToVoiceActivity.background)
         }
         header.addView(TextView(this).apply {
@@ -164,7 +164,7 @@ class TextToVoiceActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
         header.addView(TextView(this).apply {
             text = "Text To Voice"
             textSize = 18f
@@ -172,7 +172,7 @@ class TextToVoiceActivity : Activity() {
             setTextColor(primary)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(header)
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(52)))
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         val scroll=ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }

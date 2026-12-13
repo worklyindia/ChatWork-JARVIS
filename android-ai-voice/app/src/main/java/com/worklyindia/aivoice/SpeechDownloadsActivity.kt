@@ -93,10 +93,10 @@ class SpeechDownloadsActivity : Activity() {
 
     private fun buildUi() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(bg) }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(10)); setBackgroundColor(bg) }
-        header.addView(TextView(this).apply { text = "‹"; textSize = 36f; gravity = android.view.Gravity.CENTER; translationY = -dp(4).toFloat(); setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(48)))
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(14), 0, dp(14), 0); setBackgroundColor(bg) }
+        header.addView(TextView(this).apply { text = "‹"; textSize = 36f; gravity = android.view.Gravity.CENTER; translationY = -dp(4).toFloat(); setTextColor(primary); setOnClickListener { finish() } }, LinearLayout.LayoutParams(dp(42), dp(44)))
         header.addView(TextView(this).apply { text = "Download Models"; textSize = 18f; typeface = android.graphics.Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER_VERTICAL; setTextColor(primary) }, LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(header)
+        page.addView(header, LinearLayout.LayoutParams(-1, dp(52)))
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         ensureCommunityWorkerEnabled()
         val scroll=ScrollView(this).apply {
