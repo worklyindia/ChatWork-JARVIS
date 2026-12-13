@@ -224,8 +224,8 @@ class VoiceToTextActivity : Activity() {
                     activeRecorder = null
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            modelSpinner.isEnabled = false
-                            languageSpinner.isEnabled = false
+                            modelSpinner.isEnabled = true
+                            languageSpinner.isEnabled = true
                             convertButton.isEnabled = selectedAudio != null
                             if (resultText.text.isNotBlank()) copyButton.isEnabled = true
                         }
