@@ -21,7 +21,7 @@ class JarvisMediaProviderGuideTest {
     fun sarvamGuideMatchesTheV4OnlyRuntimeAdapter() {
         val guide = JarvisMediaProviderGuide.forProvider("sarvam")
         assertTrue(guide.resourceWhere.contains("Bulbul model version"))
-        assertTrue(guide.extra.contains("v3"))
+        assertTrue(guide.extra.contains("v4"))
         assertTrue(guide.examples.contains("shubh_enhi_ads"))
     }
 
