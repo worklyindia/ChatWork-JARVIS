@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
 
 /**
@@ -27,10 +28,17 @@ object WakeWordEngineFactory {
         fun reset()
     }
 
-    class Session internal constructor(private val delegate: WakeSession) : AutoCloseable {
+    class Session internal constructor(
+        private val delegate: WakeSession,
+        private val onClose: () -> Unit = {}
+    ) : AutoCloseable {
+        private val closed = AtomicBoolean(false)
         fun accept(samples: ShortArray, count: Int): String? = delegate.accept(samples, count)
         fun reset() = delegate.reset()
-        override fun close() = delegate.close()
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            try { delegate.close() } finally { onClose() }
+        }
     }
 
     private class VoskSession(
@@ -98,9 +106,17 @@ object WakeWordEngineFactory {
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
             "Download the ${modelDisplayName(modelId)} wake-word model from Download Models first."
         }
-        return when (modelId) {
-            DEFAULT_MODEL_ID -> openVosk(manager, pack, normalizedPhrase)
-            else -> error("Unsupported JARVIS wake-word model.")
+        check(JarvisRuntimeArbiter.acquireWakeWord(app)) {
+            "JARVIS wake-word listening is paused because Android reports low memory or severe thermal pressure."
+        }
+        return try {
+            when (modelId) {
+                DEFAULT_MODEL_ID -> openVosk(manager, pack, normalizedPhrase)
+                else -> error("Unsupported JARVIS wake-word model.")
+            }
+        } catch (error: Throwable) {
+            JarvisRuntimeArbiter.releaseWakeWord()
+            throw error
         }
     }
 
@@ -118,7 +134,9 @@ object WakeWordEngineFactory {
         val model = Model(modelDir.absolutePath)
         return try {
             val grammar = org.json.JSONArray().put(phrase).put("[unk]").toString()
-            Session(VoskSession(model, Recognizer(model, SAMPLE_RATE.toFloat(), grammar), phrase))
+            Session(VoskSession(model, Recognizer(model, SAMPLE_RATE.toFloat(), grammar), phrase)) {
+                JarvisRuntimeArbiter.releaseWakeWord()
+            }
         } catch (error: Throwable) {
             model.close()
             throw error
