@@ -151,7 +151,7 @@ class TextToVoiceActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(14), 0, dp(14), 0)
             setBackgroundColor(this@TextToVoiceActivity.background)
         }
         header.addView(TextView(this).apply {
@@ -164,7 +164,7 @@ class TextToVoiceActivity : Activity() {
             isClickable = true
             isFocusable = true
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginEnd = dp(10) })
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(8) })
         header.addView(TextView(this).apply {
             text = "Text To Voice"
             textSize = 18f
