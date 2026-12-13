@@ -223,7 +223,7 @@ class JarvisMediaApiManagerActivity:Activity() {
   Thread{runCatching{JarvisMediaResourceCatalog.fetch(entry)}.onSuccess{items->
    JarvisMediaResourceCatalog.mergeFetched(this,entry.provider.id,category,items)
    runOnUiThread{renderContent();Toast.makeText(this,"Fetched "+items.size+" resources. Manual IDs preserved.",Toast.LENGTH_LONG).show()}
-  }.onFailure{e->runOnUiThread{AlertDialog.Builder(this).setTitle("Automatic Fetch unavailable").setMessage((e.message?: "Fetch failed.")+"\nYou can still add any number of IDs manually.").setPositiveButton("Manual Add"){_,_->showManualResourceDialog(entry)}.setNegativeButton("Close",null).show()}}}.start()
+  }.onFailure{e->runOnUiThread{AlertDialog.Builder(this).setTitle("Automatic Fetch failed").setMessage((e.message?: "Fetch failed.")+"\nCheck the API key, permissions and network, then retry. Manual resource entry is disabled.").setPositiveButton("Retry"){_,_->refreshResources(entry)}.setNegativeButton("Close",null).show()}}}.start()
  }
  private fun showAddDialog(existingId:String?=null,endpointValue:String?=null){
   val providers=JarvisMediaApiStore.providers.filter{it.category==category}
