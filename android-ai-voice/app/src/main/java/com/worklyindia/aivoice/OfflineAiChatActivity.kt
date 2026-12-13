@@ -450,7 +450,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize()
                     )
                     Row(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().height(56.dp),
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { scope.launch { drawerState.open() } }) {
