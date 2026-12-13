@@ -173,6 +173,14 @@ class TextToVoiceActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(header)
+        val cloneButton = Button(this).apply {
+            text = "Personal Voice Clone · Hindi / English / Gujarati"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@TextToVoiceActivity, PersonalVoiceCloneActivity::class.java)) }
+        }
+        page.addView(JarvisUiStyle.styleButton(this, cloneButton), LinearLayout.LayoutParams(-1, dp(46)).apply {
+            leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(8)
+        })
         page.addView(View(this).apply { setBackgroundColor(if (dark) 0xFF29384D.toInt() else 0x2234475E) }, LinearLayout.LayoutParams(-1, dp(1)))
         val scroll=ScrollView(this).apply { isFillViewport = true; clipToPadding = false; isVerticalScrollBarEnabled = false }
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }
