@@ -74,10 +74,10 @@ internal object JarvisMediaProviderGuide {
         "sarvam" -> Guide(
             "Sarvam AI Dashboard → API Keys",
             "Bulbul speaker ID",
-            "Open Sarvam Text-to-Speech → Voices and copy the speaker name/ID. Use a speaker that belongs to the Bulbul model version you select.",
-            "Bulbul v4: shubh_enhi_ads, simran_en_customer · Bulbul v3: anushka, abhilash",
+            "Open Sarvam Text-to-Speech → Voices and copy a Bulbul v4 speaker ID. ChatWork currently sends bulbul:v4-flash.",
+            "Bulbul v4: shubh_enhi_ads, simran_en_customer",
             "Built-in catalogue + Manual Add",
-            "Bulbul v3 and v4 speaker IDs are not interchangeable. For Hindi/Gujarati, choose a supported Indian-language speaker. No User ID is needed."
+            "ChatWork currently supports Bulbul v4 speaker IDs only; do not enter Bulbul v3 IDs. Choose a speaker whose language matches your speech. No User ID is needed."
         )
         "tavus" -> Guide(
             "Tavus Developer Platform → API Keys",
