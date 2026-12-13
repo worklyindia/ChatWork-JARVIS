@@ -48,7 +48,7 @@ internal object ChatWorkTheme {
         )
         val scrim = statusBarScrims[decor] ?: android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(shade(0x33), shade(0x14), android.graphics.Color.TRANSPARENT)
+            intArrayOf(shade(0x66), shade(0x33), android.graphics.Color.TRANSPARENT)
         ).also {
             statusBarScrims[decor] = it
             decor.overlay.add(it)
