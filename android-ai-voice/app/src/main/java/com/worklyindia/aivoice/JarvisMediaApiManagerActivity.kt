@@ -44,9 +44,9 @@ class JarvisMediaApiManagerActivity:Activity() {
   val entries=JarvisMediaApiStore.entries(this,category)
   content.addView(TextView(this).apply{text=category.title;textSize=19f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
   content.addView(TextView(this).apply{text=when(category){
-   JarvisMediaApiStore.Category.STT->"Add an API key to verify a real transcription request and automatically fetch supported speech models."
-   JarvisMediaApiStore.Category.TTS->"Add an API key to generate a real test audio response and automatically fetch supported voices/models."
-   JarvisMediaApiStore.Category.AVATAR->"Add an API key to verify access and automatically fetch available avatars. Live video session is checked when you start a call."
+   JarvisMediaApiStore.Category.STT->"Add a provider API key, then refresh the supported speech-model catalogue and select the models you want."
+   JarvisMediaApiStore.Category.TTS->"Add a provider API key, then refresh the supported voice/model catalogue and select the voices you want."
+   JarvisMediaApiStore.Category.AVATAR->"Add a provider API key, then refresh the avatars available to that account. Live video session is checked separately when you start a call."
   };textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(12))})
 
   val selected=JarvisMediaApiStore.selected(this,category)
@@ -58,11 +58,10 @@ class JarvisMediaApiManagerActivity:Activity() {
    val resources=JarvisMediaResourceCatalog.selected(this,entry.provider.id,category)
    card.addView(TextView(this).apply{text=JarvisMediaResourceCatalog.modeLabel(entry.provider.id);textSize=11f;setTextColor(muted);setPadding(0,dp(4),0,dp(2))})
    card.addView(TextView(this).apply{text=if(resources.isEmpty())"No voice/model/avatar IDs saved yet" else "Available resources";textSize=13f;setTextColor(muted);setPadding(0,dp(2),0,dp(6))})
-   card.addView(TextView(this).apply{
-    text="＋ Manual Add · Multiple IDs";textSize=12f;gravity=Gravity.END
-    setTextColor(0xFF2589FF.toInt());setPadding(0,dp(2),0,dp(6));isClickable=true
-    setOnClickListener{showManualResourceDialog(entry)}
-   })
+   card.addView(Button(this).apply{
+    text="↻ Refresh Available Resources";isAllCaps=false
+    setOnClickListener{refreshResources(entry)}
+   },LinearLayout.LayoutParams(-1,dp(42)).apply{bottomMargin=dp(6)})
    resources.forEach{resource->
     val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
     row.addView(TextView(this@JarvisMediaApiManagerActivity).apply{text=resource.name+" · "+resource.id+(if(JarvisMediaResourceCatalog.default(this@JarvisMediaApiManagerActivity,entry.provider.id,category)?.id==resource.id)"  ✓" else "");textSize=13f;setTextColor(ink)},LinearLayout.LayoutParams(0,dp(40),1f))
