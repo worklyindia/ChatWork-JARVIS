@@ -103,6 +103,9 @@ class PersonalVoiceCloneActivity : Activity() {
 
         content.addView(label("One saved voice · Hindi · English · Gujarati", 15, ink, true))
         content.addView(label("Your voice sample is registered once. The same saved voice profile can then speak in all three languages.", 13, muted, false))
+        content.addView(actionButton("Open API Manager · Connect Maya Server") {
+            startActivity(Intent(this, JarvisApiManagerActivity::class.java))
+        }, matchButton())
         content.addView(label("VOICE PROFILE ID", 12, muted, true))
         voiceIdInput = EditText(this).apply {
             setSingleLine(true)
