@@ -21,7 +21,14 @@ object JarvisSemanticRuntime {
     /** Hold the shared RAM lease for the full resident lifetime of the E5 session. */
     @Synchronized
     private fun getOrLoadEmbedder(context: Context): JarvisE5OnnxEmbedder {
-        embedder?.let { return it }
+        embedder?.let { active ->
+            val budgetFailure = JarvisRuntimeArbiter.embeddingBudgetFailure(context)
+            if (budgetFailure != null) {
+                close()
+                throw IllegalStateException(budgetFailure)
+            }
+            return active
+        }
         check(JarvisRuntimeArbiter.acquireEmbedding(context)) {
             JarvisRuntimeArbiter.embeddingBudgetFailure(context)
                 ?: "E5 semantic inference is waiting for the shared device memory budget."
