@@ -35,6 +35,49 @@ internal object ChatWorkTheme {
         }
     }
 
+    private val statusBarScrims = WeakHashMap<View, android.graphics.drawable.GradientDrawable>()
+
+    private fun installStatusBarScrim(activity: Activity) {
+        val decor = activity.window.decorView
+        val color = if (isDark(activity)) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+        fun shade(alpha: Int) = android.graphics.Color.argb(
+            alpha,
+            android.graphics.Color.red(color),
+            android.graphics.Color.green(color),
+            android.graphics.Color.blue(color)
+        )
+        val scrim = statusBarScrims[decor] ?: android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(shade(0x66), shade(0x29), android.graphics.Color.TRANSPARENT)
+        ).also {
+            statusBarScrims[decor] = it
+            decor.overlay.add(it)
+        }
+
+        fun updateBounds(topInset: Int) {
+            val height = topInset.coerceAtLeast((24 * activity.resources.displayMetrics.density).toInt())
+            scrim.setBounds(0, 0, decor.width, height + (6 * activity.resources.displayMetrics.density).toInt())
+            decor.invalidate()
+        }
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(decor) { view, insets ->
+            updateBounds(insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top)
+            insets
+        }
+        decor.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+            val top = insets?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top
+                ?: (24 * activity.resources.displayMetrics.density).toInt()
+            updateBounds(top)
+        }
+        decor.post {
+            val top = androidx.core.view.ViewCompat.getRootWindowInsets(decor)
+                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top
+                ?: (24 * activity.resources.displayMetrics.density).toInt()
+            updateBounds(top)
+        }
+    }
+
     fun applyWindow(activity: Activity) {
         val dark = isDark(activity)
         val bar = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
@@ -51,6 +94,7 @@ internal object ChatWorkTheme {
             isAppearanceLightNavigationBars = !dark
         }
         activity.window.decorView.setBackgroundColor(bar)
+        installStatusBarScrim(activity)
     }
 
     /**
