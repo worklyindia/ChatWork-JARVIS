@@ -103,7 +103,10 @@ class VoiceCloneActivity : Activity() {
                     val id=JSONObject(raw).optString("voice_id")
                     check(id.isNotBlank()){"Provider did not return a voice ID."}
                     prefs.edit().putString("selected_id",id).putString("selected_name",name.text.toString()).putBoolean("jarvis_enabled",false).apply()
-                    refresh()
+                    file.delete()
+                    sample = null
+                    runOnUiThread { status.text = "Clone created. Original sample deleted from this device cache." }
+                    runOnUiThread { refresh() }
                     "Voice clone created: ${name.text} · $id"
                 } finally {conn.disconnect()}
             }}
