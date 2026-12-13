@@ -91,7 +91,7 @@ class JarvisApiLogsActivity : Activity() {
         header.addView(text("API Logs", 20f, ink, true).apply { setPadding(dp(12), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(outlinedButton("↓") { downloadCompleteReport() }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(52)))
         root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
 
         val scroll = ScrollView(this).apply {
