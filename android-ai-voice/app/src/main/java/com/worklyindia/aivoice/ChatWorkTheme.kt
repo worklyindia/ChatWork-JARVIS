@@ -127,9 +127,14 @@ internal object ChatWorkTheme {
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            // Compose draws its page surface edge-to-edge. Do not inset the
+            // ComposeView itself at the top: doing so leaves the decor's opaque
+            // window background behind the status bar instead of the live page.
+            // Compose screens inset their own toolbar/control rows instead.
+            val topInset = if (content is androidx.compose.ui.platform.ComposeView) 0 else bars.top
             view.setPadding(
                 initial[0] + bars.left,
-                initial[1] + bars.top,
+                initial[1] + topInset,
                 initial[2] + bars.right,
                 initial[3] + bars.bottom
             )
