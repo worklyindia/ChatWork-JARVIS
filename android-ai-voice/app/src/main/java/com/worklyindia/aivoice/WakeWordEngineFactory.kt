@@ -40,11 +40,13 @@ object WakeWordEngineFactory {
     ) : WakeSession {
         override fun accept(samples: ShortArray, count: Int): String? {
             require(count in 1..samples.size) { "Invalid microphone sample count: $count" }
+            // Partial hypotheses are noisy and can hallucinate the wake phrase in
+            // ordinary nearby conversation. Only a completed Vosk utterance may
+            // open the command gate.
             val completed = recognizer.acceptWaveForm(samples, count)
-            val json = if (completed) recognizer.result else recognizer.partialResult
+            if (!completed) return null
             val text = runCatching {
-                val result = JSONObject(json)
-                if (completed) result.optString("text") else result.optString("partial")
+                JSONObject(recognizer.result).optString("text")
             }.getOrDefault("")
             return text.takeIf { matchesWakePhrase(it, wakePhrase) }
         }
@@ -124,11 +126,8 @@ object WakeWordEngineFactory {
     fun normalizePhrase(value: String): String =
         value.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
 
-    private fun matchesWakePhrase(text: String, wakePhrase: String): Boolean {
-        val normalized = normalizePhrase(text)
-        return normalized == wakePhrase || normalized.contains(" $wakePhrase ") ||
-            normalized.startsWith("$wakePhrase ") || normalized.endsWith(" $wakePhrase")
-    }
+    internal fun matchesWakePhrase(text: String, wakePhrase: String): Boolean =
+        normalizePhrase(text) == normalizePhrase(wakePhrase)
 
     private fun isCompatibleVoskDirectory(dir: File): Boolean =
         File(dir, "am/final.mdl").isFile &&
