@@ -225,6 +225,7 @@ class TextToVoiceActivity : Activity() {
     private fun downloadedModels(): List<ModelChoice> {
         val cfg = JarvisSettingsStore.read(this)
         val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+            .filter { entry -> JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.TTS).isNotEmpty() }
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
             model.id == "mobiletts" ||
@@ -264,14 +265,26 @@ class TextToVoiceActivity : Activity() {
             val languageIndex = languageChoices.indexOfFirst { it.code == cfg.primaryLanguage }
             if (languageIndex >= 0) languageSpinner.setSelection(languageIndex)
             val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
-            voiceSpinner.adapter = adapter(voices.map { it.name + " · " + it.id })
-            voiceSpinner.onItemSelectedListener = selectionListener {
-                val selectedVoice = voices.getOrNull(voiceSpinner.selectedItemPosition)
-                JarvisMediaResourceCatalog.selectDefault(this, entry?.provider?.id.orEmpty(), JarvisMediaApiStore.Category.TTS, selectedVoice?.id)
+            voiceSpinner.onItemSelectedListener = null
+            voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
+            val savedDefault = entry?.let { JarvisMediaResourceCatalog.default(this, it.provider.id, JarvisMediaApiStore.Category.TTS)?.id }
+            val defaultIndex = voices.indexOfFirst { it.id == savedDefault }.let { if (it >= 0) it else 0 }
+            if (voices.isNotEmpty()) {
+                voiceSpinner.setSelection(defaultIndex, false)
+                if (savedDefault == null) JarvisMediaResourceCatalog.selectDefault(this, entry!!.provider.id, JarvisMediaApiStore.Category.TTS, voices.first().id)
+                voiceSpinner.onItemSelectedListener = selectionListener {
+                    val selectedVoice = voices.getOrNull(voiceSpinner.selectedItemPosition)
+                    if (selectedVoice != null) JarvisMediaResourceCatalog.selectDefault(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, selectedVoice.id)
+                    convertButton.isEnabled = selectedVoice != null
+                }
+            } else {
+                voiceSpinner.isEnabled = false
+                modelStatus.text = "No saved voice IDs. Add or fetch voices in API Manager."
+                modelStatus.visibility = View.VISIBLE
             }
-            modelStatus.text = ""
-            modelStatus.visibility = View.GONE
-            modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = true
+            modelStatus.text = if (voices.isEmpty()) "No saved voice IDs. Add or fetch voices in API Manager." else ""
+            modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
+            modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = voices.isNotEmpty()
             convertButton.isEnabled = entry != null && voices.isNotEmpty()
             JarvisUiStyle.styleButton(this, convertButton)
             return
@@ -396,7 +409,14 @@ class TextToVoiceActivity : Activity() {
     private fun convert() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
-        val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)
+        val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
+        val selectedApiId = selectedModelKey.removePrefix("api:").takeIf { selectedModelKey.startsWith("api:") }
+        val selectedApi = selectedApiId?.let { id -> JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == id } }
+        val selectedVoice = selectedApi?.let { entry ->
+            JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.TTS)
+                .getOrNull(voiceSpinner.selectedItemPosition)
+        }
+        val cloudEntry = selectedApi?.let { entry -> selectedVoice?.let { entry.copy(resourceId = it.id, resourceName = it.name) } }
         if (cloudEntry != null) {
             val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
             val language = if (selectedModel == null || selectedModel.startsWith("api:") || selectedModel == "mobiletts") {
