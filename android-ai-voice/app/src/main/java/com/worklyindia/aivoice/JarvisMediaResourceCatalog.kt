@@ -14,8 +14,30 @@ internal object JarvisMediaResourceCatalog {
     data class Resource(val id:String,val name:String,val detail:String="",val previewUrl:String="",val imageUrl:String="",val videoUrl:String="",val metadata:String="")
 
     private const val PREF="chatwork_jarvis_media_resources_v1"
+    private const val FETCH_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
     private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
     private fun key(providerId:String,category:JarvisMediaApiStore.Category)="${category.id}_${providerId}"
+
+    private fun encodeResources(resources:List<Resource>):String {
+        val array=JSONArray()
+        resources.distinctBy{it.id}.forEach{array.put(JSONObject()
+            .put("id",it.id).put("name",it.name).put("detail",it.detail)
+            .put("preview_url",it.previewUrl).put("image_url",it.imageUrl)
+            .put("video_url",it.videoUrl).put("metadata",it.metadata))}
+        return array.toString()
+    }
+
+    private fun decodeResources(raw:String?):List<Resource> = runCatching {
+        val array=JSONArray(raw ?: "[]")
+        (0 until array.length()).mapNotNull{i->array.optJSONObject(i)?.let{o->
+            val id=o.optString("id").trim()
+            if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"),
+                o.optString("preview_url"),o.optString("image_url"),o.optString("video_url"),o.optString("metadata"))
+        }}
+    }.getOrDefault(emptyList())
+
+    fun cachedFetched(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
+        decodeResources(prefs(c).getString("fetched_${key(providerId,category)}",null))
 
     /** True only when the provider has a documented list endpoint or a curated built-in catalogue. */
     fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
@@ -34,9 +56,16 @@ internal object JarvisMediaResourceCatalog {
         else -> "Automatic resource discovery unavailable"
     }
 
-    fun fetch(entry:JarvisMediaApiStore.Entry):List<Resource> {
+    fun fetch(context:Context,entry:JarvisMediaApiStore.Entry,forceRefresh:Boolean=false):List<Resource> {
         val id=entry.provider.id
         val category=entry.provider.category
+        val cachePrefs=prefs(context)
+        val cacheKey="fetched_${key(id,category)}"
+        val cached=decodeResources(cachePrefs.getString(cacheKey,null))
+        val cachedAt=cachePrefs.getLong("${cacheKey}_at",0L)
+        if(!forceRefresh && cached.isNotEmpty() && System.currentTimeMillis()-cachedAt in 0..FETCH_CACHE_TTL_MS) {
+            return cached
+        }
         val base=entry.endpoint.trimEnd('/')
         val fetched=when(id) {
             "elevenlabs" -> {
@@ -127,13 +156,17 @@ internal object JarvisMediaResourceCatalog {
             "sarvam-stt" -> listOf(Resource("saaras:v4","Saaras v4","Speech recognition · 23 languages"))
             else -> error("Automatic Fetch is not available for this provider. Use Manual Add.")
         }
-        return fetched.distinctBy{it.id}.also { check(it.isNotEmpty()){"Provider returned no selectable resources."} }
+        val result=fetched.distinctBy{it.id}
+        check(result.isNotEmpty()){"Provider returned no selectable resources."}
+        cachePrefs.edit()
+            .putString(cacheKey,encodeResources(result))
+            .putLong("${cacheKey}_at",System.currentTimeMillis())
+            .apply()
+        return result
     }
 
     fun saveSelected(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
-        val a=JSONArray()
-        resources.distinctBy{it.id}.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("detail",it.detail).put("preview_url",it.previewUrl).put("image_url",it.imageUrl).put("video_url",it.videoUrl).put("metadata",it.metadata))}
-        check(prefs(c).edit().putString(key(providerId,category),a.toString()).commit()){"Could not save selected resources."}
+        check(prefs(c).edit().putString(key(providerId,category),encodeResources(resources)).commit()){"Could not save selected resources."}
     }
 
     fun mergeFetched(c:Context,providerId:String,category:JarvisMediaApiStore.Category,resources:List<Resource>) {
@@ -143,13 +176,7 @@ internal object JarvisMediaResourceCatalog {
     }
 
     fun selected(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
-        runCatching {
-            val a=JSONArray(prefs(c).getString(key(providerId,category),"[]") ?: "[]")
-            (0 until a.length()).mapNotNull{i->a.optJSONObject(i)?.let{o->
-                val id=o.optString("id").trim()
-                if(id.isBlank()) null else Resource(id,o.optString("name",id),o.optString("detail"),o.optString("preview_url"),o.optString("image_url"),o.optString("video_url"),o.optString("metadata"))
-            }}
-        }.getOrDefault(emptyList())
+        decodeResources(prefs(c).getString(key(providerId,category),"[]"))
 
     fun addManual(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String,name:String) {
         val cleanId=id.trim()
