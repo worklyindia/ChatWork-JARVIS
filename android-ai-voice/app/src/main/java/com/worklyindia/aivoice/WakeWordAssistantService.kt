@@ -1057,18 +1057,18 @@ class WakeWordAssistantService : Service() {
         val status = message.lowercase(Locale.ROOT)
         return when {
             status.contains("speaking") || status.contains("voice playback") ->
-                "🔊 Speaking...."
+                "🔊 Speaking..."
             status.contains("wake word") || status.contains("wake-word") ||
                 status.contains("wake phrase") || status.contains("listening for") ||
                 status.contains("continuous conversation") ->
-                "❤️ Wake Word listening..."
+                "♥️ Wake Word Listening..."
             status.contains("detected") || status.contains("speak now") ||
                 status.contains("recognized speech") || status.contains("listening again") ->
-                "😊 Listening...."
+                "😊 Listening..."
             status.contains("stopped") || status.contains("error") ||
                 status.contains("could not") || status.contains("unavailable") ->
                 message.take(64)
-            else -> "🤔 Thinking...."
+            else -> "🤔 Thinking..."
         }
     }
 
