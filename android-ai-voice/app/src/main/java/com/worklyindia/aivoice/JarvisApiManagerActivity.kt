@@ -89,7 +89,7 @@ class JarvisApiManagerActivity:Activity(){
     setStroke(dp(1),if(active)0xFF64758A.toInt() else if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF303640.toInt() else 0xFFE1E4E8.toInt())
     cornerRadius=dp(13).toFloat()
    };setOnClickListener{if(selectedCategory!=item){selectedCategory=item;render()}}}
-   val glyph=when(item){"AI"->"✦";"STT"->"≋";"TTS"->"♫";else->"☺"}
+   val glyph=when(item){"AI"->"✦";"STT"->"≋";"TTS"->"♫";else->"☺︎"}
    tile.addView(TextView(this).apply{text=glyph;textSize=19f;typeface=android.graphics.Typeface.DEFAULT;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);background=GradientDrawable().apply{setColor(if(active)0xFF526174.toInt() else surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}},LinearLayout.LayoutParams(dp(32),dp(32)))
    tile.addView(TextView(this).apply{text=item;textSize=11f;gravity=Gravity.CENTER;setTextColor(if(active)0xFFFFFFFF.toInt() else ink);setPadding(0,dp(4),0,0)})
    tabs.addView(tile,LinearLayout.LayoutParams(0,dp(70),1f).apply{marginStart=dp(5);marginEnd=dp(5)})
@@ -200,7 +200,7 @@ class JarvisApiManagerActivity:Activity(){
     val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
     fun icon(label:String,description:String,enabled:Boolean=true,run:()->Unit){
      val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=18f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;minHeight=dp(44);minWidth=dp(44);setOnClickListener{run()};background=GradientDrawable().apply{setColor(surface);setStroke(dp(1),if(ChatWorkTheme.isDark(this@JarvisApiManagerActivity))0xFF343A43.toInt() else 0xFFE3E3DE.toInt());shape=GradientDrawable.OVAL}}
-     actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
+     actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f).apply{marginStart=dp(5);marginEnd=dp(5)})
     }
     icon("↑","Move up",position>0){moveFallbackRow(rows,position,-1)}
     icon("↓","Move down",position<rows.lastIndex){moveFallbackRow(rows,position,1)}
