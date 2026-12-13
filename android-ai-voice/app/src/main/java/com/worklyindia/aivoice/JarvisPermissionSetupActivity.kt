@@ -76,7 +76,6 @@ class JarvisPermissionSetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ChatWorkTheme.applyWindow(this)
         render()
     }
 
