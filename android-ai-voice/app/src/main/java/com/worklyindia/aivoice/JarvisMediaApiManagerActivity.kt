@@ -143,7 +143,17 @@ class JarvisMediaApiManagerActivity:Activity() {
      orientation=0
      gravity=Gravity.CENTER
     }
-    if(index==rows.lastIndex){
+    if(index==rows.lastIndex && rows.size==1){
+     actions.addView(Button(this).apply{
+      text="＋ Add"
+      isAllCaps=false
+      setOnClickListener{
+       rows.add(makeRow())
+       renderRows()
+       scroll.post{scroll.fullScroll(View.FOCUS_DOWN)}
+      }
+     },LinearLayout.LayoutParams(-1,dp(46)))
+    }else if(index==rows.lastIndex){
      actions.addView(Button(this).apply{
       text="＋ Add"
       isAllCaps=false
@@ -157,8 +167,9 @@ class JarvisMediaApiManagerActivity:Activity() {
       text="Delete"
       isAllCaps=false
       setOnClickListener{
-       if(rows.size>1){rowList.removeView(row.container);rows.removeAt(index);renderRows()}
-       else{row.name.text.clear();row.id.text.clear()}
+       rowList.removeView(row.container)
+       rows.removeAt(index)
+       renderRows()
       }
      },LinearLayout.LayoutParams(0,dp(46),1f))
     }else{
