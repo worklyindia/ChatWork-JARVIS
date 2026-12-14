@@ -405,7 +405,8 @@ object JarvisDeviceContext {
     }
 
 
-    /** Daily device-wide mobile/Wi-Fi byte totals from Android network history; never substitutes since-boot counters for today's totals. */
+
+    /** Daily device-wide mobile/Wi-Fi byte totals from Android network history; no since-boot counter is presented as today's usage. */
     private fun readNetworkUsage(c: Context, now: Long, phoneStateGranted: Boolean, usageAccess: Boolean): String {
         if (!usageAccess) {
             val mobileRx = TrafficStats.getMobileRxBytes()
@@ -417,33 +418,21 @@ object JarvisDeviceContext {
         }
         val manager = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
         val start = startOfDay(now)
-        fun query(type: Int, subscriberId: String?): String? {
-            var stats: NetworkStats? = null
-            return try {
-                stats = manager.querySummaryForDevice(type, subscriberId, start, now)
-                val bucket = NetworkStats.Bucket()
-                var rx = 0L
-                var tx = 0L
-                while (stats.hasNextBucket()) {
-                    if (!stats.getNextBucket(bucket)) break
-                    rx += bucket.rxBytes
-                    tx += bucket.txBytes
-                }
-                "received \${bytes(rx)}, sent \${bytes(tx)}, total \${bytes(rx + tx)}"
-            } catch (_: SecurityException) {
-                null
-            } catch (_: Exception) {
-                null
-            } finally {
-                runCatching { stats?.close() }
-            }
+        fun query(type: Int, subscriberId: String?): String? = try {
+            val bucket = manager.querySummaryForDevice(type, subscriberId, start, now)
+            "received \${bytes(bucket.rxBytes)}, sent \${bytes(bucket.txBytes)}, total \${bytes(bucket.rxBytes + bucket.txBytes)}"
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
         }
+        // Android 10+ restricts subscriber-ID access. Passing null is the documented way to request all mobile networks.
         val mobileSubscriber = if (phoneStateGranted) runCatching {
             (c.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).subscriberId
         }.getOrNull() else null
-        val mobile = if (mobileSubscriber != null) query(ConnectivityManager.TYPE_MOBILE, mobileSubscriber) else null
+        val mobile = query(ConnectivityManager.TYPE_MOBILE, mobileSubscriber)
         val wifi = query(ConnectivityManager.TYPE_WIFI, null)
-        val mobileText = mobile ?: if (!phoneStateGranted) "Unavailable; READ_PHONE_STATE permission required for SIM usage" else "Unavailable; carrier/Android did not expose subscriber usage"
+        val mobileText = mobile ?: "Unavailable; Android/carrier did not expose mobile usage history"
         val wifiText = wifi ?: "Unavailable; Android did not expose Wi-Fi usage history"
         return "Mobile data: $mobileText. Wi-Fi: $wifiText. Device-wide Android network history for today since local midnight; may be delayed or restricted by carrier/OEM."
     }
