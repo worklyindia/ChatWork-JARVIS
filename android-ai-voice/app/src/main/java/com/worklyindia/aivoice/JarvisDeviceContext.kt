@@ -24,6 +24,9 @@ import android.location.LocationManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.app.usage.NetworkStats
+import android.app.usage.NetworkStatsManager
+import android.net.TrafficStats
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -110,6 +113,7 @@ object JarvisDeviceContext {
         }.getOrDefault(emptyList())
 
         val usage = if (hasUsageAccess(app)) runCatching { readUsage(app, now) }.getOrNull() else null
+        val networkUsage = readNetworkUsage(app, now, app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED, hasUsageAccess(app))
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
         val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
@@ -267,6 +271,7 @@ object JarvisDeviceContext {
             appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; low-memory state: ${memory.lowMemory}; low-memory threshold: ${memory.threshold / MB} MB; memory available to this app: ${Runtime.getRuntime().maxMemory() / MB} MB")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
             appendLine("SIM/mobile network: $simNetwork")
+            appendLine("Today's network data usage: $networkUsage")
             appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; data saver: $dataSaver; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}; downstream bandwidth: ${caps?.linkDownstreamBandwidthKbps ?: 0} Kbps; upstream bandwidth: ${caps?.linkUpstreamBandwidthKbps ?: 0} Kbps")
             appendLine("Radios/system: airplane mode ${airplane?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Bluetooth $bluetooth; NFC $nfc; location services ${locationEnabled?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Do Not Disturb $dnd")
             appendLine("Ringer mode: $ringer")
@@ -397,6 +402,50 @@ object JarvisDeviceContext {
         }.getOrNull()
         val accuracy = if (fix.hasAccuracy()) String.format(Locale.US, "%.0f m", fix.accuracy) else "unknown"
         return "lat ${String.format(Locale.US, "%.6f", fix.latitude)}, lon ${String.format(Locale.US, "%.6f", fix.longitude)}; accuracy $accuracy; fix age ${ageSeconds}s; provider ${fix.provider ?: "unknown"}; address ${address ?: "not resolved"}"
+    }
+
+
+    /** Daily device-wide mobile/Wi-Fi byte totals from Android network history; never substitutes since-boot counters for today's totals. */
+    private fun readNetworkUsage(c: Context, now: Long, phoneStateGranted: Boolean, usageAccess: Boolean): String {
+        if (!usageAccess) {
+            val mobileRx = TrafficStats.getMobileRxBytes()
+            val mobileTx = TrafficStats.getMobileTxBytes()
+            val sinceBoot = if (mobileRx >= 0L && mobileTx >= 0L) {
+                " Mobile since-boot counters: received \${bytes(mobileRx)}, sent \${bytes(mobileTx)} (not today's total)."
+            } else ""
+            return "Today's mobile/Wi-Fi history unavailable; enable Usage Access in Android Settings.$sinceBoot"
+        }
+        val manager = c.getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
+        val start = startOfDay(now)
+        fun query(type: Int, subscriberId: String?): String? {
+            var stats: NetworkStats? = null
+            return try {
+                stats = manager.querySummaryForDevice(type, subscriberId, start, now)
+                val bucket = NetworkStats.Bucket()
+                var rx = 0L
+                var tx = 0L
+                while (stats.hasNextBucket()) {
+                    if (!stats.getNextBucket(bucket)) break
+                    rx += bucket.rxBytes
+                    tx += bucket.txBytes
+                }
+                "received \${bytes(rx)}, sent \${bytes(tx)}, total \${bytes(rx + tx)}"
+            } catch (_: SecurityException) {
+                null
+            } catch (_: Exception) {
+                null
+            } finally {
+                runCatching { stats?.close() }
+            }
+        }
+        val mobileSubscriber = if (phoneStateGranted) runCatching {
+            (c.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager).subscriberId
+        }.getOrNull() else null
+        val mobile = if (mobileSubscriber != null) query(ConnectivityManager.TYPE_MOBILE, mobileSubscriber) else null
+        val wifi = query(ConnectivityManager.TYPE_WIFI, null)
+        val mobileText = mobile ?: if (!phoneStateGranted) "Unavailable; READ_PHONE_STATE permission required for SIM usage" else "Unavailable; carrier/Android did not expose subscriber usage"
+        val wifiText = wifi ?: "Unavailable; Android did not expose Wi-Fi usage history"
+        return "Mobile data: $mobileText. Wi-Fi: $wifiText. Device-wide Android network history for today since local midnight; may be delayed or restricted by carrier/OEM."
     }
 
     private fun hasUsageAccess(c: Context): Boolean {
