@@ -281,6 +281,20 @@ object JarvisDeviceContext {
             }
             "${info.versionName ?: "unknown"} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
         }.getOrDefault("Unavailable")
+        val appSdkInfo = "target SDK ${app.applicationInfo.targetSdkVersion}; min SDK ${if (Build.VERSION.SDK_INT >= 24) app.applicationInfo.minSdkVersion else "Unavailable on this Android version"}"
+        val installSource = runCatching {
+            val installer = if (Build.VERSION.SDK_INT >= 30) {
+                app.packageManager.getInstallSourceInfo(app.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION") app.packageManager.getInstallerPackageName(app.packageName)
+            }
+            when (installer) {
+                "com.android.vending" -> "Google Play Store"
+                "com.google.android.packageinstaller", "com.android.packageinstaller" -> "Android package installer"
+                null, "" -> "Unknown / sideloaded"
+                else -> installer
+            }
+        }.getOrDefault("Unavailable")
 
         return buildString {
             appendLine("LIVE DEVICE CONTEXT (fresh local snapshot; do not guess unavailable values):")
@@ -290,6 +304,7 @@ object JarvisDeviceContext {
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); build: ${Build.DISPLAY}; security patch: ${Build.VERSION.SECURITY_PATCH}")
             appendLine("Hardware: product ${Build.PRODUCT}; board ${Build.BOARD}; hardware ${Build.HARDWARE}; CPU $cpu")
             appendLine("ChatWork version: $appVersion; $appInstallInfo")
+            appendLine("ChatWork Android compatibility: $appSdkInfo; install source: $installSource")
             appendLine("System clock format: $clockFormat; Android boot count since factory reset (if exposed): $bootCount")
             val batteryHealth = when (battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) ?: -1) {
                 BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
