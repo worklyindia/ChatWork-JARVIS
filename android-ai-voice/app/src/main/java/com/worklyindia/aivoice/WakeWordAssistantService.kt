@@ -753,7 +753,15 @@ class WakeWordAssistantService : Service() {
         try {
             when (model) {
                 "mithi" -> {
-                    val voiceId = "mithi:" + language + ":charvi"
+                    val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE)
+                        .getString("tts_voice", "Charvi").orEmpty()
+                    val selectedSpeaker = savedVoice.substringBefore(" ·").trim().lowercase()
+                    val speaker = selectedSpeaker.takeIf {
+                        it in setOf("satvik", "anirban", "nakul", "vasant", "siddhant", "charvi", "ahana", "vaidehi", "malini", "jahnavi")
+                    } ?: "charvi"
+                    val langCode = language.trim().lowercase().substringBefore('-')
+                        .takeIf { it in setOf("hi", "gu", "en") } ?: "en"
+                    val voiceId = "mithi:" + langCode + ":" + speaker
                     var tts: MithiTtsEngine? = null
                     try {
                         streamTtsChunks(chunks, mood) { chunk, output ->
