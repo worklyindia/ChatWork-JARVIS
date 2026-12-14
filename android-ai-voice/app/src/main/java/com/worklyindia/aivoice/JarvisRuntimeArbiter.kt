@@ -70,7 +70,7 @@ object JarvisRuntimeArbiter {
         val profile = profileOutsideLock(context)
         // Speech packs here are compact CPU models (ASR/TTS), not the multi-GB local LLM.
         // Permit them when at least 768 MB is available while still respecting Android's
-        // low-memory signal, severe thermal pressure and exclusive model ownership.
+        // low-memory signal and exclusive model ownership.
         if (profile.lowMemory || profile.availableRamBytes < 768L * MB) return false
         speechActive = true
         true
@@ -80,9 +80,8 @@ object JarvisRuntimeArbiter {
     fun acquireMithiSpeech(context: Context): Boolean = synchronized(lock) {
         if (speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
-        // Mithi admission intentionally does not consult Android thermal status:
-        // some devices report a stale/severe status and incorrectly block this compact
-        // offline CPU voice. Preserve Android low-memory protection and exclusive slots.
+        // Mithi uses its compact-model memory floor while preserving Android low-memory
+        // protection and exclusive inference-slot ownership.
         if (profile.lowMemory || profile.availableRamBytes < 384L * MB) return false
         speechActive = true
         true
