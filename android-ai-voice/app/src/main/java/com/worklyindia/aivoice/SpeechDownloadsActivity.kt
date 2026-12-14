@@ -402,13 +402,11 @@ class SpeechDownloadsActivity : Activity() {
                 }
             } else {
                 val failureMessage = (result.exceptionOrNull()?.message ?: "The model returned an empty response.").replace(Regex("\\s+"), " ").take(260)
-                val thermalDeferred = failureMessage.contains("severe thermal pressure", ignoreCase = true)
                 if (isUpdate) qwenManager.markUpdateTested(model, false)
-                else if (thermalDeferred) qwenManager.markTestDeferred(model, failureMessage)
                 else qwenManager.markTested(model, false, failureMessage)
                 runOnUiThread {
-                    status.text = if (thermalDeferred) "Test paused · $failureMessage" else "Test failed · $failureMessage"
-                    status.setTextColor(if (thermalDeferred) android.graphics.Color.rgb(205, 145, 35) else android.graphics.Color.rgb(190, 45, 45))
+                    status.text = "Test failed · $failureMessage"
+                    status.setTextColor(android.graphics.Color.rgb(190, 45, 45))
                     trigger.isEnabled = true
                     other.isEnabled = true
                     refreshAll()
