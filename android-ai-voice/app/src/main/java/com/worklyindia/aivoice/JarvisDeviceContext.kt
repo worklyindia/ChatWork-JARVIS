@@ -236,7 +236,27 @@ object JarvisDeviceContext {
                 else -> "Unknown"
             }
         }.getOrDefault("Unavailable")
-        val cpu = "cores ${Runtime.getRuntime().availableProcessors()}; ABIs ${Build.SUPPORTED_ABIS.joinToString(", ")}"
+        val cpuRuntime = Runtime.getRuntime()
+        val cpu = "cores ${cpuRuntime.availableProcessors()}; supported ABIs ${Build.SUPPORTED_ABIS.joinToString(", ")}; 64-bit ABIs ${Build.SUPPORTED_64_BIT_ABIS.joinToString(", ").ifBlank { "None reported" }}; app process ${if (Build.VERSION.SDK_INT >= 23) if (Process.is64Bit()) "64-bit" else "32-bit" else "unknown bitness"}"
+        val appHeapUsed = (cpuRuntime.totalMemory() - cpuRuntime.freeMemory()).coerceAtLeast(0L)
+        val appHeapMax = cpuRuntime.maxMemory()
+        val nativeHeapUsed = android.os.Debug.getNativeHeapAllocatedSize()
+        val processPssKb = runCatching {
+            (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+                .getProcessMemoryInfo(intArrayOf(Process.myPid())).firstOrNull()?.totalPss
+        }.getOrNull()
+        val appInstallInfo = runCatching {
+            val info = if (Build.VERSION.SDK_INT >= 33) app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0)) else {
+                @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0)
+            }
+            "first installed ${DateFormat.getDateTimeInstance().format(Date(info.firstInstallTime))}; last updated ${DateFormat.getDateTimeInstance().format(Date(info.lastUpdateTime))}"
+        }.getOrDefault("Unavailable")
+        val bootCount = if (Build.VERSION.SDK_INT >= 24) runCatching {
+            Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT).toString()
+        }.getOrDefault("Unavailable") else "Not exposed on this Android version"
+        val clockFormat = runCatching {
+            if (Settings.System.getString(app.contentResolver, Settings.System.TIME_12_24) == "24") "24-hour" else "12-hour"
+        }.getOrDefault("Unavailable")
         val appVersion = runCatching {
             val info = if (Build.VERSION.SDK_INT >= 33) app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0)) else {
                 @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0)
@@ -251,7 +271,8 @@ object JarvisDeviceContext {
             appendLine("Manufacturer/model: ${Build.MANUFACTURER} ${Build.MODEL}; device: ${Build.DEVICE}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); build: ${Build.DISPLAY}; security patch: ${Build.VERSION.SECURITY_PATCH}")
             appendLine("Hardware: product ${Build.PRODUCT}; board ${Build.BOARD}; hardware ${Build.HARDWARE}; CPU $cpu")
-            appendLine("ChatWork version: $appVersion")
+            appendLine("ChatWork version: $appVersion; $appInstallInfo")
+            appendLine("System clock format: $clockFormat; Android boot count since factory reset (if exposed): $bootCount")
             val batteryHealth = when (battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) ?: -1) {
                 BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
                 BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
@@ -268,7 +289,8 @@ object JarvisDeviceContext {
             appendLine("Phone powered-off duration today: ${duration(poweredOffMs)} (clean shutdown/reboot intervals only; unexpected power loss may not be recorded)")
             appendLine("Battery electrical data: charge counter ${chargeCounterUah?.let { "$it µAh" } ?: "Unavailable"}; current now ${currentNowUa?.let { String.format(Locale.US, "%.0f mA", it / 1000.0) } ?: "Unavailable"}; average current ${currentAverageUa?.let { String.format(Locale.US, "%.0f mA", it / 1000.0) } ?: "Unavailable"}; energy counter ${energyNwh?.let { String.format(Locale.US, "%.2f mWh", it / 1_000_000.0) } ?: "Unavailable"}; estimated full-charge time ${chargeEtaMs?.let { duration(it) } ?: "Unavailable"}")
             appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}; device idle/doze: ${runCatching { power.isDeviceIdleMode }.getOrNull()?.let { if (it) "Yes" else "No" } ?: "Unavailable"}; uptime since boot: ${duration(uptimeMs)}; elapsed since boot incl. sleep: ${duration(elapsedMs)}; estimated deep-sleep time: ${duration((elapsedMs - uptimeMs).coerceAtLeast(0))}")
-            appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; low-memory state: ${memory.lowMemory}; low-memory threshold: ${memory.threshold / MB} MB; memory available to this app: ${Runtime.getRuntime().maxMemory() / MB} MB")
+            appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; low-memory state: ${memory.lowMemory}; low-memory threshold: ${memory.threshold / MB} MB")
+            appendLine("ChatWork process memory: PSS ${processPssKb?.let { "$it KB" } ?: "Unavailable"}; Java heap used ${bytes(appHeapUsed)} / max ${bytes(appHeapMax)}; native heap allocated ${bytes(nativeHeapUsed)}")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
             appendLine("SIM/mobile network: $simNetwork")
             appendLine("Today's network data usage: $networkUsage")
@@ -412,7 +434,7 @@ object JarvisDeviceContext {
             val mobileRx = TrafficStats.getMobileRxBytes()
             val mobileTx = TrafficStats.getMobileTxBytes()
             val sinceBoot = if (mobileRx >= 0L && mobileTx >= 0L) {
-                " Mobile since-boot counters: received \${bytes(mobileRx)}, sent \${bytes(mobileTx)} (not today's total)."
+                " Mobile since-boot counters: received ${bytes(mobileRx)}, sent ${bytes(mobileTx)} (not today's total)."
             } else ""
             return "Today's mobile/Wi-Fi history unavailable; enable Usage Access in Android Settings.$sinceBoot"
         }
@@ -420,7 +442,7 @@ object JarvisDeviceContext {
         val start = startOfDay(now)
         fun query(type: Int, subscriberId: String?): String? = try {
             val bucket = manager.querySummaryForDevice(type, subscriberId, start, now)
-            "received \${bytes(bucket.rxBytes)}, sent \${bytes(bucket.txBytes)}, total \${bytes(bucket.rxBytes + bucket.txBytes)}"
+            "received ${bytes(bucket.rxBytes)}, sent ${bytes(bucket.txBytes)}, total ${bytes(bucket.rxBytes + bucket.txBytes)}"
         } catch (_: SecurityException) {
             null
         } catch (_: Exception) {
