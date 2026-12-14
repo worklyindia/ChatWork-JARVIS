@@ -329,7 +329,7 @@ object JarvisDeviceContext {
             }
             val steps = (total - baseline).coerceAtLeast(0L)
             val distanceKm = steps * 0.75 / 1000.0
-            "Detected activity: $activityState. Steps since ChatWork's first sensor reading today: $steps; estimated distance: \${String.format(Locale.US, "%.2f km", distanceKm)} (0.75 m/step estimate). Daily count may be incomplete until first reading; sensor resets/reboots can affect totals. Standing vs sitting is not reliably detectable from step counter alone."
+            "Detected activity: $activityState. Steps since ChatWork's first sensor reading today: $steps; estimated distance: ${String.format(Locale.US, "%.2f km", distanceKm)} (0.75 m/step estimate). Daily count may be incomplete until first reading; sensor resets/reboots can affect totals. Standing vs sitting is not reliably detectable from step counter alone."
         } catch (_: SecurityException) {
             "Unavailable; Android denied Activity Recognition access."
         } catch (_: Exception) {
@@ -360,7 +360,7 @@ object JarvisDeviceContext {
         val timestamp = prefs.getLong("activity_timestamp", 0L)
         val ageMs = (SystemClock.elapsedRealtime() - timestamp).coerceAtLeast(0L)
         if (timestamp <= 0L || ageMs > 15L * 60L * 1000L) return "stale; waiting for a fresh activity update"
-        return "$label (confidence \${prefs.getInt("activity_confidence", 0)}%; updated \${ageMs / 1000}s ago)"
+        return "$label (confidence ${prefs.getInt("activity_confidence", 0)}%; updated ${ageMs / 1000}s ago)"
     }
 
     /** Returns only the freshest Android last-known fix; does not create a background tracking history. */
@@ -381,7 +381,7 @@ object JarvisDeviceContext {
             geocoder.getFromLocation(fix.latitude, fix.longitude, 1)?.firstOrNull()?.getAddressLine(0)
         }.getOrNull()
         val accuracy = if (fix.hasAccuracy()) String.format(Locale.US, "%.0f m", fix.accuracy) else "unknown"
-        return "lat \${String.format(Locale.US, "%.6f", fix.latitude)}, lon \${String.format(Locale.US, "%.6f", fix.longitude)}; accuracy $accuracy; fix age \${ageSeconds}s; provider \${fix.provider ?: "unknown"}; address \${address ?: "not resolved"}"
+        return "lat ${String.format(Locale.US, "%.6f", fix.latitude)}, lon ${String.format(Locale.US, "%.6f", fix.longitude)}; accuracy $accuracy; fix age ${ageSeconds}s; provider ${fix.provider ?: "unknown"}; address ${address ?: "not resolved"}"
     }
 
     private fun hasUsageAccess(c: Context): Boolean {
