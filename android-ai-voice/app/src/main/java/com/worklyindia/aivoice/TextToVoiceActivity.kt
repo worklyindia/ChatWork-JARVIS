@@ -102,7 +102,7 @@ class TextToVoiceActivity : Activity() {
         ModelChoice("Indic Tiny TTS", "indic"),
         ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra"),
         ModelChoice("Supertonic V3 · 10 voices", "supertonic"),
-        ModelChoice("Mithi v1 Edge · 10 voices · Runtime pending", "mithi"),
+        ModelChoice("Mithi v1 Edge · 10 voices · Offline CPU", "mithi"),
         ModelChoice("Mobile TTS · Phone voice", "mobiletts")
     )
     private var models: List<ModelChoice> = emptyList()
