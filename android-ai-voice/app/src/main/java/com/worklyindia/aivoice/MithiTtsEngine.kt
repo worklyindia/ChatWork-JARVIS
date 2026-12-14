@@ -119,8 +119,9 @@ private class Phonemizer(private val context: Context) {
         return runs.findAll(text).map { it.value.trim() }.filter { it.isNotEmpty() }.map { value ->
             when {
                 value.length == 1 && value[0] in setOf(',', '.', ';', ':', '!', '?', '—', '…', '“', '”', '"', '(', ')') -> value
-                value.first() in 'A'..'Z' || value.first() in 'a'..'z' -> phonemize(value, "en-us")
-                else -> phonemize(value, language).let {
+                value.first() in 'A'..'Z' || value.first() in 'a'..'z' ->
+                    EspeakG2pMapping.english(phonemize(value, "en-us"), british = false)
+                else -> EspeakG2pMapping.generic(phonemize(value, language), version2 = false).let {
                     if (language == "hi") it.replace("r.", "ɽ").replace(".", "") else it
                 }
             }
