@@ -591,7 +591,7 @@ class SpeechDownloadsActivity : Activity() {
                             engine.synthesizeToWav(text, "mithi:" + language.code + ":" + voice, output)
                         }
                         check(output.isFile && output.length() > 44L) { "Mithi did not generate a valid WAV file." }
-                        ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length, output.length())
+                        ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length)
                         runOnUiThread {
                             runCatching { activeMossPlayer?.release() }
                             activeMossPlayer = MediaPlayer().apply {
