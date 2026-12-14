@@ -100,17 +100,17 @@ private class Phonemizer(private val context: Context) {
         } finally { result.close() }
     }
     fun mithiPhones(text: String, language: String): String {
-        val runs = Regex("""[A-Za-z][A-Za-z']*(?:\\s+[A-Za-z][A-Za-z']*)*|[,.;:!?—…“”"()]|[^A-Za-z,.;:!?—…“”"()]+""")
+        val runs = Regex("""[A-Za-z][A-Za-z']*(?:\s+[A-Za-z][A-Za-z']*)*|[,.;:!?—…“”"()]|[^A-Za-z,.;:!?—…“”"()]+""")
         return runs.findAll(text).map { it.value.trim() }.filter { it.isNotEmpty() }.map { value ->
             when {
-                value.length == 1 && value[0] in ",.;:!?—…“”\\"()" -> value
+                value.length == 1 && value[0] in setOf(',', '.', ';', ':', '!', '?', '—', '…', '“', '”', '"', '(', ')') -> value
                 value.first() in 'A'..'Z' || value.first() in 'a'..'z' -> phonemize(value, "en-us")
                 else -> phonemize(value, language).let {
                     if (language == "hi") it.replace("r.", "ɽ").replace(".", "") else it
                 }
             }
         }.joinToString(" ")
-            .replace(Regex("""\\s+([,.;:!?])"""), "$1")
+            .replace(Regex("""\s+([,.;:!?])"""), "$1")
             .replace("ɭ", "l").replace("ʉ", "u").replace("̩", "").replace("+", "")
     }
 }
