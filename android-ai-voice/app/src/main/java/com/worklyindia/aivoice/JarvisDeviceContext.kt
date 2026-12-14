@@ -108,7 +108,7 @@ object JarvisDeviceContext {
         val weather = if (includeWeather) readWeather(app) else null
         val sensors = runCatching {
             (app.getSystemService(Context.SENSOR_SERVICE) as SensorManager).getSensorList(SensorManager.TYPE_ALL)
-                .map { sensor -> "\${sensor.name} (\${sensor.vendor}, \${sensor.stringType})" }.distinct().sorted()
+                .map { sensor -> "${sensor.name} (${sensor.vendor}, ${sensor.stringType})" }.distinct().sorted()
         }.getOrDefault(emptyList())
         val features = runCatching {
             app.packageManager.systemAvailableFeatures.mapNotNull { it.name }.distinct().sorted()
@@ -118,7 +118,7 @@ object JarvisDeviceContext {
         val refreshRate = runCatching { @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate }.getOrNull()
         val externalStorage = runCatching {
             val external = StatFs(Environment.getExternalStorageDirectory().absolutePath)
-            "used \${bytes(external.totalBytes - external.availableBytes)} / \${bytes(external.totalBytes)} total; free \${bytes(external.availableBytes)}"
+            "used ${bytes(external.totalBytes - external.availableBytes)} / ${bytes(external.totalBytes)} total; free ${bytes(external.availableBytes)}"
         }.getOrNull() ?: "Unavailable"
         val bluetooth = runCatching { BluetoothAdapter.getDefaultAdapter()?.isEnabled?.let { if (it) "On" else "Off" } ?: "Not supported" }.getOrDefault("Permission/status unavailable")
         val nfc = runCatching { NfcAdapter.getDefaultAdapter(app)?.isEnabled?.let { if (it) "On" else "Off" } ?: "Not supported" }.getOrDefault("Unavailable")
