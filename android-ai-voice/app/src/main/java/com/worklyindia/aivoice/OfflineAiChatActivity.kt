@@ -1286,7 +1286,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (codingTask) {
             addMessage(
                 "Samajh gaya. Aapka task: " + prompt.take(220) +
-                    "\\n\\nMain pehle requirements aur workspace samjhunga, phir checklist ke hisaab se files update, tests/build aur final verification karunga. Har verified step ka progress yahin dikhega; incomplete kaam ko complete nahi bolunga.",
+                    "\n\nMain pehle requirements aur workspace samjhunga, phir checklist ke hisaab se files update, tests/build aur final verification karunga. Har verified step ka progress yahin dikhega; incomplete kaam ko complete nahi bolunga.",
                 fromUser = false,
                 showAssistantActions = false
             )
@@ -1342,10 +1342,10 @@ class OfflineAiChatActivity : ComponentActivity() {
             val startedAt = SystemClock.elapsedRealtime()
             val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामान|ગરમી|વરસાદ").containsMatchIn(prompt)
             val liveDeviceContext = JarvisDeviceContext.snapshot(this@OfflineAiChatActivity, includeWeather = asksWeather)
-            val contextPrompt = systemInstructions + "\\n\\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\\n" + liveDeviceContext + "\\n\\n" + fileContext + (if (conversationHistory.isEmpty()) {
-                "User: $prompt\\nAssistant:"
+            val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
+                "User: $prompt\nAssistant:"
             } else {
-                "Previous conversation:\\n$conversationHistory\\nUser: $prompt\\nAssistant:"
+                "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
             })
             val screenContext = if (JarvisScreenInspectionIntent.isInspectionRequest(prompt)) {
                 statusOnUiThread("Inspecting your phone screen locally…")
