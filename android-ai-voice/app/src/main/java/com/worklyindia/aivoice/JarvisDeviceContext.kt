@@ -181,6 +181,8 @@ object JarvisDeviceContext {
         val location: Location = runCatching {
             lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
         }.getOrNull() ?: return null
+        // Do not attach weather to an old or stale location fix.
+        if (System.currentTimeMillis() - location.time > 6L * 60L * 60L * 1000L) return null
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto"
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 2500
