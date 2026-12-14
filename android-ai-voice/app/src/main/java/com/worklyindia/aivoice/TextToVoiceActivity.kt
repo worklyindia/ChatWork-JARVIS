@@ -56,9 +56,13 @@ class TextToVoiceActivity : Activity() {
     @Volatile private var apiVoiceFetchInFlight = false
 
     @Synchronized
-    private fun ensureSpeechLease() {
+    private fun ensureSpeechLease(modelId: String) {
+        // Mithi must not compete with a cached Tiny/VITS session left by an earlier selection.
+        if (modelId == "mithi") releaseCachedEnginesOnly()
         if (speechLeaseHeld) return
-        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+        val admitted = if (modelId == "mithi") JarvisRuntimeArbiter.acquireMithiSpeech(this)
+            else JarvisRuntimeArbiter.acquireSpeech(this)
+        check(admitted) {
             "Local text-to-voice is paused by the shared RAM/thermal budget. Close other local models and retry."
         }
         speechLeaseHeld = true
@@ -648,7 +652,7 @@ class TextToVoiceActivity : Activity() {
         executor.execute {
             conversionRunning = true
             try {
-                ensureSpeechLease()
+                ensureSpeechLease(model)
                 val conversionStartedAt = SystemClock.elapsedRealtime()
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
@@ -710,6 +714,8 @@ class TextToVoiceActivity : Activity() {
                         val voiceId = "mithi:" + language.code + ":" + speaker
                         val engine = cachedMithiEngine ?: MithiTtsEngine.create(this).also { cachedMithiEngine = it }
                         engine.synthesizeToWav(text, voiceId, output)
+                        // A real user-requested offline synthesis is the readiness check; no separate Download Models test button.
+                        SpeechPackDownloadManager(this).markModelTested(pack, true)
                     }
                     "supertonic" -> {
                         runCatching { cachedMithiEngine?.close() }
