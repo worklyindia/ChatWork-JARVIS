@@ -76,7 +76,6 @@ class TextToVoiceActivity : Activity() {
             val p = JarvisRuntimeArbiter.profile(this)
             val reason = when {
                 p.lowMemory -> "Android is reporting low memory."
-                p.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> "The phone is too hot; wait for it to cool."
                 p.localLlmActive -> "Close the active local AI model first."
                 p.embeddingSessionActive -> "Close the active semantic-memory model first."
                 p.speechModelActive -> "Another speech model is still active. Close it and retry."
