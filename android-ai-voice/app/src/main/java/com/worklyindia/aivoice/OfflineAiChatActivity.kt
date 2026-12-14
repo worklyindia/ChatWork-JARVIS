@@ -533,9 +533,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                 true
             }
             menu.add("My phone status · Live device details").setOnMenuItemClickListener {
-                AlertDialog.Builder(this@OfflineAiChatActivity)
+                val detailsDialog = AlertDialog.Builder(this@OfflineAiChatActivity)
                     .setTitle("JARVIS · Live device context")
-                    .setMessage(JarvisDeviceContext.snapshot(this@OfflineAiChatActivity))
+                    .setMessage("Collecting live device details…")
                     .setPositiveButton("Usage Access") { _, _ ->
                         runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                     }
@@ -543,7 +543,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                         requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), 8871)
                     }
                     .setNegativeButton("Close", null)
-                    .show()
+                    .create()
+                detailsDialog.show()
+                Thread {
+                    val details = runCatching { JarvisDeviceContext.snapshot(this@OfflineAiChatActivity) }
+                        .getOrElse { "Some device details are unavailable: ${it.message ?: it.javaClass.simpleName}" }
+                    runOnUiThread { if (detailsDialog.isShowing) detailsDialog.setMessage(details) }
+                }.start()
                 true
             }
             menu.add("Attach a photo").setOnMenuItemClickListener {
