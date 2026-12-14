@@ -591,7 +591,6 @@ class SpeechDownloadsActivity : Activity() {
                             engine.synthesizeToWav(text, "mithi:" + language.code + ":" + voice, output)
                         }
                         check(output.isFile && output.length() > 44L) { "Mithi did not generate a valid WAV file." }
-                        SpeechPackDownloadManager(this).markModelTested(pack, true)
                         ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length)
                         runOnUiThread {
                             runCatching { activeMossPlayer?.release() }
@@ -656,6 +655,11 @@ class SpeechDownloadsActivity : Activity() {
                                     check(riff == "RIFF" && wave == "WAVE" && rate == 24_000) {
                                         "Invalid WAV header/sample rate for $failedCase."
                                     }
+                                    check(wav.length() > 2_092L) { "WAV payload is too short for $failedCase." }
+                                    wav.seek(44L)
+                                    val pcm = ByteArray(minOf(4_096L, wav.length() - 44L).toInt())
+                                    wav.readFully(pcm)
+                                    check(pcm.any { it.toInt() != 0 }) { "Silent audio output for $failedCase." }
                                 }
                                 completed++
                                 if (completed % 5 == 0) runOnUiThread {
