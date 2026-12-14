@@ -89,9 +89,21 @@ private object VoiceDefinitions {
     }
 }
 
+/** Shared process-wide initialization for the native Piper/eSpeak phonemizer. */
+internal object PiperPhonemizerRuntime {
+    @Volatile private var initialized = false
+    private val lock = Any()
+    fun initialize(context: Context) = synchronized(lock) {
+        if (!initialized) {
+            piperPhonemizeInitialize(context.applicationContext)
+            initialized = true
+        }
+    }
+}
+
 /** Mithi phoneme front-end using ChatWork's already bundled offline Piper/eSpeak native library. */
 private class Phonemizer(private val context: Context) {
-    suspend fun load() { piperPhonemizeInitialize(context.applicationContext) }
+    suspend fun load() { PiperPhonemizerRuntime.initialize(context) }
     private fun phonemize(text: String, language: String): String {
         val result = piperPhonemizeText(text, language)
             ?: throw IllegalArgumentException("Could not phonemize Mithi text for $language.")
