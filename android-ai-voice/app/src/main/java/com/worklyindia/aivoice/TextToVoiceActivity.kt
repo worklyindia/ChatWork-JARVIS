@@ -52,6 +52,7 @@ class TextToVoiceActivity : Activity() {
     @Volatile private var conversionRunning = false
     @Volatile private var activityStopped = false
     private var speechLeaseHeld = false
+    @Volatile private var apiVoiceFetchInFlight = false
 
     @Synchronized
     private fun ensureSpeechLease() {
@@ -300,7 +301,9 @@ class TextToVoiceActivity : Activity() {
             languageSpinner.adapter = adapter(languageChoices.map { it.name })
             val languageIndex = languageChoices.indexOfFirst { it.code == cfg.primaryLanguage }
             if (languageIndex >= 0) languageSpinner.setSelection(languageIndex)
-            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
+            var voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
+            // API-backed models use the app's supported language list; do not let the
+            // generic local-model language listener replace it with "Language unavailable".
             voiceSpinner.onItemSelectedListener = null
             voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
             val savedDefault = entry?.let { JarvisMediaResourceCatalog.default(this, it.provider.id, JarvisMediaApiStore.Category.TTS)?.id }
@@ -318,11 +321,33 @@ class TextToVoiceActivity : Activity() {
                 modelStatus.text = "No saved voice IDs. Add or fetch voices in API Manager."
                 modelStatus.visibility = View.VISIBLE
             }
-            modelStatus.text = if (voices.isEmpty()) "No saved voice IDs. Add or fetch voices in API Manager." else ""
+            modelStatus.text = if (voices.isEmpty()) "Fetching ElevenLabs voices…" else ""
             modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
             modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = voices.isNotEmpty()
             convertButton.isEnabled = entry != null && voices.isNotEmpty()
             JarvisUiStyle.styleButton(this, convertButton)
+            if (entry != null && voices.isEmpty() && entry.provider.id == "elevenlabs" && !apiVoiceFetchInFlight) {
+                apiVoiceFetchInFlight = true
+                executor.execute {
+                    val result = runCatching {
+                        JarvisMediaResourceCatalog.fetch(this, entry, forceRefresh = false).also {
+                            JarvisMediaResourceCatalog.mergeFetched(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, it)
+                        }
+                    }
+                    runOnUiThread {
+                        apiVoiceFetchInFlight = false
+                        if (!isFinishing && !isDestroyed) {
+                            if (result.isSuccess) updateModel()
+                            else {
+                                modelStatus.text = "ElevenLabs voice fetch failed · ${result.exceptionOrNull()?.message ?: "Check API key"}"
+                                modelStatus.visibility = View.VISIBLE
+                                voiceSpinner.isEnabled = false
+                                convertButton.isEnabled = false
+                            }
+                        }
+                    }
+                }
+            }
             return
         }
         JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, null)
@@ -354,7 +379,7 @@ class TextToVoiceActivity : Activity() {
     private fun updateLanguage() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        val langs = if (key == "mobiletts") languages.getValue("mobiletts") else
+        val langs = if (key.startsWith("api:") || key == "mobiletts") languages.getValue("mobiletts") else
             (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
                 .ifEmpty { languages[key] ?: emptyList() }
         if (langs.isEmpty()) {
