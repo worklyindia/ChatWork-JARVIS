@@ -735,7 +735,6 @@ class TextToVoiceActivity : Activity() {
                 }
                 if (model == "supertonic") releaseSpeechLeaseOnly()
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
-                if (model == "mithi") manager.markModelTested(pack, true)
                 ModelUsageTracker.record(
                     this,
                     pack.id,
