@@ -137,7 +137,8 @@ object JarvisDeviceContext {
     private fun readUsage(c: Context, now: Long): Triple<Long, Int, List<String>> {
         val start = startOfDay(now)
         val manager = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val events = manager.queryEvents(start, now)
+        // Read the previous day too, so the state at local midnight is known when Android retains it.
+        val events = manager.queryEvents((start - 24L * 60L * 60L * 1000L).coerceAtLeast(0), now)
         val event = UsageEvents.Event()
         var interactive = false
         var last = start
@@ -145,10 +146,18 @@ object JarvisDeviceContext {
         var unlocks = 0
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
+            val timestamp = event.timeStamp
             when (event.eventType) {
-                UsageEvents.Event.SCREEN_INTERACTIVE -> { if (!interactive) on += (event.timeStamp - last).coerceAtLeast(0); interactive = true; last = event.timeStamp }
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> { if (interactive) on += (event.timeStamp - last).coerceAtLeast(0); interactive = false; last = event.timeStamp }
-                UsageEvents.Event.KEYGUARD_HIDDEN -> unlocks++
+                UsageEvents.Event.SCREEN_INTERACTIVE -> {
+                    if (timestamp >= start && !interactive) last = timestamp
+                    interactive = true
+                }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                    if (timestamp >= start && interactive) on += (timestamp - last).coerceAtLeast(0)
+                    interactive = false
+                    if (timestamp >= start) last = timestamp
+                }
+                UsageEvents.Event.KEYGUARD_HIDDEN -> if (timestamp >= start) unlocks++
             }
         }
         if (interactive) on += (now - last).coerceAtLeast(0)
