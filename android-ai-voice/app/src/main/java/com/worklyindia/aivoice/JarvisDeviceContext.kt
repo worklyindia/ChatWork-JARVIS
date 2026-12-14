@@ -1,83 +1,219 @@
 package com.worklyindia.aivoice
 
 import android.app.ActivityManager
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
+import android.os.StatFs
+import android.provider.Settings
+import android.Manifest
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * A fresh, permission-light snapshot of local time and this Android device.
- * No location, contacts, call logs, identifiers, or microphone data are read.
- */
+/** Fresh Android device context. Usage history requires explicit Usage Access; weather is opt-in per query and requires location permission. */
 object JarvisDeviceContext {
-    fun snapshot(context: Context, now: Long = System.currentTimeMillis()): String {
+    fun snapshot(context: Context, now: Long = System.currentTimeMillis(), includeWeather: Boolean = false): String {
+        val app = context.applicationContext
         val locale = Locale.getDefault()
-        val calendar = Calendar.getInstance().apply { timeInMillis = now }
-        val hour = calendar.get(Calendar.HOUR_OF_DAY)
-        val part = when (hour) {
-            in 5..11 -> "Morning / subah"
-            in 12..16 -> "Afternoon / dopahar"
-            in 17..20 -> "Evening / shaam"
-            else -> "Night / raat"
-        }
         val date = DateFormat.getDateInstance(DateFormat.FULL, locale).format(Date(now))
         val time = DateFormat.getTimeInstance(DateFormat.LONG, locale).format(Date(now))
         val zone = TimeZone.getDefault()
-        val zoneName = zone.getDisplayName(zone.inDaylightTime(Date(now)), TimeZone.SHORT, locale)
+        val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+        val part = when (hour) { in 5..11 -> "Morning"; in 12..16 -> "Afternoon"; in 17..20 -> "Evening"; else -> "Night" }
 
-        val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else null
-        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
-        val chargingText = when {
+        val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val temp = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val charging = when {
             status == BatteryManager.BATTERY_STATUS_FULL -> "Full"
-            charging -> "Charging"
+            status == BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
             plugged != 0 -> "Connected to power"
             status == BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
-            else -> "Not charging / unknown"
+            else -> "Unknown"
         }
 
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val memory = ActivityManager.MemoryInfo()
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val active = connectivity.activeNetwork
-        val caps = active?.let { connectivity.getNetworkCapabilities(it) }
+        val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val memory = ActivityManager.MemoryInfo().also { (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
         val network = when {
-            caps == null -> "Offline / unknown"
+            caps == null -> "Offline/unknown"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
             else -> "Connected"
         }
 
+        val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        fun volume(stream: Int): String {
+            val max = audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+            val current = audio.getStreamVolume(stream)
+            return "$current/$max (${current * 100 / max}%)"
+        }
+        val ringer = when (audio.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> "Silent"
+            AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+            else -> "Ring"
+        }
+        val brightness = runCatching { Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS) * 100 / 255 }.getOrNull()
+        val autoBrightness = runCatching { Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC }.getOrNull()
+        val timeout = runCatching { Settings.System.getInt(app.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT) / 1000 }.getOrNull()
+        val stat = StatFs(app.filesDir.absolutePath)
+        val totalStorage = stat.totalBytes
+        val freeStorage = stat.availableBytes
+        val apps = runCatching {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val matches = if (Build.VERSION.SDK_INT >= 33) app.packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0)) else {
+                @Suppress("DEPRECATION") app.packageManager.queryIntentActivities(intent, 0)
+            }
+            matches.mapNotNull { it.activityInfo?.applicationInfo }.distinctBy { it.packageName }
+                .mapNotNull { info -> runCatching { app.packageManager.getApplicationLabel(info).toString() }.getOrNull() }.sorted()
+        }.getOrDefault(emptyList())
+
+        val usage = if (hasUsageAccess(app)) readUsage(app, now) else null
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
+        val weather = if (includeWeather) readWeather(app) else null
+
         return buildString {
-            appendLine("LIVE DEVICE CONTEXT (sampled now; use this instead of guessing):")
-            appendLine("Local date: $date")
-            appendLine("Local time: $time")
-            appendLine("Time zone: ${zone.id} (${zoneName})")
-            appendLine("Day period: $part")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("LIVE DEVICE CONTEXT (fresh local snapshot; do not guess unavailable values):")
+            appendLine("Date/time: $date, $time; timezone: ${zone.id}; period: $part")
+            appendLine("Device name: ${deviceName(app)}")
+            appendLine("Manufacturer/model: ${Build.MANUFACTURER} ${Build.MODEL}; device: ${Build.DEVICE}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $chargingText")
-            appendLine("Power saver: ${if (powerManager.isPowerSaveMode) "On" else "Off"}")
-            appendLine("Physical RAM available: ${memory.availMem / (1024L * 1024L)} MB of ${memory.totalMem / (1024L * 1024L)} MB (Android system RAM; storage-backed RAM expansion is not included)")
+            appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $charging; temperature: ${if (temp >= 0) String.format(Locale.US, "%.1f°C", temp / 10.0) else "Unavailable"}")
+            appendLine("Charger connections recorded today by ChatWork: $chargeCount (tracking begins after feature installation)")
+            appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}")
+            appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; Android low-memory: ${memory.lowMemory}")
+            appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
             appendLine("Network: $network")
-            append("Privacy: approximate device context only; no GPS/location, personal contacts, or microphone state is collected here.")
+            appendLine("Ringer mode: $ringer")
+            appendLine("Volumes current/max: media ${volume(AudioManager.STREAM_MUSIC)}; ringtone ${volume(AudioManager.STREAM_RING)}; notifications ${volume(AudioManager.STREAM_NOTIFICATION)}; alarm ${volume(AudioManager.STREAM_ALARM)}; calls ${volume(AudioManager.STREAM_VOICE_CALL)}")
+            appendLine("Display: brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
+            appendLine("Installed launchable apps: ${apps.size}; ${apps.take(100).joinToString(", ")}${if (apps.size > 100) " (first 100)" else ""}")
+            if (usage == null) appendLine("Screen/app usage history: unavailable; enable ChatWork Usage Access in Android Settings.")
+            else {
+                appendLine("Today: screen-on ${duration(usage.first)}; screen-off since midnight ${duration((now - startOfDay(now) - usage.first).coerceAtLeast(0))}; unlock events ${usage.second}")
+                appendLine("Most-used apps today: ${usage.third.ifEmpty { listOf("No usage recorded") }.joinToString("; ")}")
+            }
+            if (includeWeather) appendLine("Current weather: ${weather ?: "Unavailable; location permission and internet are required."}")
+            append("Privacy: app usage is read locally only after Usage Access; weather uses last-known location only when location permission is already granted.")
         }
     }
+
+    private fun hasUsageAccess(c: Context): Boolean {
+        val ops = c.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), c.packageName) else {
+            @Suppress("DEPRECATION") ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), c.packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun readUsage(c: Context, now: Long): Triple<Long, Int, List<String>> {
+        val start = startOfDay(now)
+        val manager = c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val events = manager.queryEvents(start, now)
+        val event = UsageEvents.Event()
+        var interactive = false
+        var last = start
+        var on = 0L
+        var unlocks = 0
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            when (event.eventType) {
+                UsageEvents.Event.SCREEN_INTERACTIVE -> { if (!interactive) on += (event.timeStamp - last).coerceAtLeast(0); interactive = true; last = event.timeStamp }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> { if (interactive) on += (event.timeStamp - last).coerceAtLeast(0); interactive = false; last = event.timeStamp }
+                UsageEvents.Event.KEYGUARD_HIDDEN -> unlocks++
+            }
+        }
+        if (interactive) on += (now - last).coerceAtLeast(0)
+        val top = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now).orEmpty()
+            .filter { it.totalTimeInForeground > 0 }.sortedByDescending { it.totalTimeInForeground }.take(8).mapNotNull { s ->
+                runCatching {
+                    val info = if (Build.VERSION.SDK_INT >= 33) c.packageManager.getApplicationInfo(s.packageName, PackageManager.ApplicationInfoFlags.of(0)) else {
+                        @Suppress("DEPRECATION") c.packageManager.getApplicationInfo(s.packageName, 0)
+                    }
+                    "${c.packageManager.getApplicationLabel(info)} ${duration(s.totalTimeInForeground)}"
+                }.getOrNull()
+            }
+        return Triple(on, unlocks, top)
+    }
+
+    private fun readWeather(c: Context): String? {
+        val fine = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) return null
+        val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val location: Location = runCatching {
+            lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        }.getOrNull() ?: return null
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto"
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 2500
+        connection.readTimeout = 2500
+        return try {
+            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val current = json.optJSONObject("current") ?: return null
+            val units = json.optJSONObject("current_units")
+            val code = current.optInt("weather_code", -1)
+            val condition = when (code) {
+                0 -> "Clear"; 1, 2 -> "Mostly clear/partly cloudy"; 3 -> "Overcast"; 45, 48 -> "Fog"
+                51, 53, 55 -> "Drizzle"; 61, 63, 65 -> "Rain"; 71, 73, 75 -> "Snow"
+                80, 81, 82 -> "Rain showers"; 95, 96, 99 -> "Thunderstorm"; else -> "Weather code $code"
+            }
+            val place = runCatching {
+                val geocoder = android.location.Geocoder(c, Locale.getDefault())
+                @Suppress("DEPRECATION") geocoder.getFromLocation(location.latitude, location.longitude, 1)?.firstOrNull()?.locality
+            }.getOrNull() ?: "Current location"
+            "$place: ${current.optDouble("temperature_2m")} ${units?.optString("temperature_2m", "°C")}; feels like ${current.optDouble("apparent_temperature")}°; humidity ${current.optInt("relative_humidity_2m")}% ; wind ${current.optDouble("wind_speed_10m")} ${units?.optString("wind_speed_10m", "km/h")}; $condition"
+        } catch (_: Exception) { null } finally { connection.disconnect() }
+    }
+
+    private fun deviceName(c: Context): String =
+        if (Build.VERSION.SDK_INT >= 25) runCatching { Settings.Global.getString(c.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+        else "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    private fun startOfDay(now: Long): Long = Calendar.getInstance().apply {
+        timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    private fun duration(ms: Long): String {
+        val mins = ms.coerceAtLeast(0) / 60_000
+        return "${mins / 60}h ${mins % 60}m"
+    }
+
+    private fun bytes(value: Long): String {
+        val gb = value / (1024.0 * 1024.0 * 1024.0)
+        return if (gb >= 1) String.format(Locale.US, "%.2f GB", gb) else "${value / MB} MB"
+    }
+
+    const val PREFS = "jarvis_device_context"
+    const val KEY_CHARGE_DATE = "charge_date"
+    const val KEY_CHARGE_COUNT = "charge_count"
+    private const val MB = 1024L * 1024L
 }
