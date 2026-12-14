@@ -317,8 +317,14 @@ class TextToVoiceActivity : Activity() {
             if (selectedLanguage >= 0) languageSpinner.setSelection(selectedLanguage, false)
             voiceSpinner.adapter = adapter(listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi"))
             voiceSpinner.isEnabled = true
-            val ready = isPackReady(SpeechModelCatalog.mithiV1Edge())
-            modelStatus.text = if (ready) "Mithi v1 Edge ready · offline CPU · 24 kHz" else "Download the complete Mithi v1 Edge pack to enable offline synthesis."
+            val pack = SpeechModelCatalog.mithiV1Edge()
+            val ready = isPackReady(pack)
+            val tested = ready && manager.isModelTested(pack)
+            modelStatus.text = when {
+                !ready -> "Download the complete Mithi v1 Edge pack to enable offline synthesis."
+                tested -> "Mithi v1 Edge tested · offline CPU · 24 kHz"
+                else -> "Mithi pack downloaded · Generate & Play to verify native synthesis."
+            }
             modelStatus.visibility = View.VISIBLE
             convertButton.isEnabled = ready
             JarvisUiStyle.styleButton(this, convertButton)
@@ -729,6 +735,7 @@ class TextToVoiceActivity : Activity() {
                 }
                 if (model == "supertonic") releaseSpeechLeaseOnly()
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
+                if (model == "mithi") manager.markModelTested(pack, true)
                 ModelUsageTracker.record(
                     this,
                     pack.id,
