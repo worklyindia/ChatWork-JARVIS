@@ -647,9 +647,9 @@ class SpeechDownloadsActivity : Activity() {
                                 engine.synthesizeToWav(sample, "mithi:${languageCode}:${voice}", output)
                                 check(output.isFile && output.length() > 44L) { "Empty WAV output for $failedCase." }
                                 java.io.RandomAccessFile(output, "r").use { wav ->
-                                    val riff = ByteArray(4).also(wav::readFully).toString(Charsets.US_ASCII)
+                                    val riff = ByteArray(4).also { wav.readFully(it) }.toString(Charsets.US_ASCII)
                                     wav.seek(8L)
-                                    val wave = ByteArray(4).also(wav::readFully).toString(Charsets.US_ASCII)
+                                    val wave = ByteArray(4).also { wav.readFully(it) }.toString(Charsets.US_ASCII)
                                     wav.seek(24L)
                                     val rate = Integer.reverseBytes(wav.readInt())
                                     check(riff == "RIFF" && wave == "WAVE" && rate == 24_000) {
