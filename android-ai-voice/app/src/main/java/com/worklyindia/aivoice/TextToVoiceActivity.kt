@@ -86,7 +86,7 @@ class TextToVoiceActivity : Activity() {
             throw IllegalStateException("Mithi cannot start: $reason")
         }
         check(admitted) {
-            "Local text-to-voice is paused by the shared RAM/thermal budget. Close other local models and retry."
+            "Local text-to-voice is paused by the available-memory budget. Close other local models and retry."
         }
         speechLeaseHeld = true
     }
@@ -808,7 +808,7 @@ class TextToVoiceActivity : Activity() {
     }
 
     /**
-     * Safe fallback when the shared RAM/thermal arbiter blocks an ONNX TTS load.
+     * Safe fallback when the shared memory arbiter blocks an ONNX TTS load.
      * This uses Android's installed speech engine and never bypasses the model budget.
      */
     private fun synthesizeWithSystemVoice(text: String, language: String, output: File, onProgress: (Int) -> Unit = {}) {
