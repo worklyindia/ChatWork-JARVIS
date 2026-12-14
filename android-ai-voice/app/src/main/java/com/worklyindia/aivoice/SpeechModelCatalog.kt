@@ -11,6 +11,36 @@ package com.worklyindia.aivoice
  * validated. Model loading/inference is handled by the engine adapters.
  */
 object SpeechModelCatalog {
+
+    /**
+     * Official Mithi v1 Edge source metadata.
+     *
+     * This is intentionally source metadata, NOT a downloadable Android pack:
+     * the upstream safetensors package requires a native runtime/weight adapter.
+     * Do not expose it as READY or route it through SpeechPackDownloadManager
+     * until the Android inference adapter and its complete asset manifest exist.
+     */
+    data class ModelSource(
+        val id: String,
+        val title: String,
+        val repository: String,
+        val url: String,
+        val languages: List<String>,
+        val voices: List<String>,
+        val license: String
+    )
+
+    fun mithiV1EdgeSource(): ModelSource = ModelSource(
+        id = "mithi-v1-edge",
+        title = "Mithi v1 Edge",
+        repository = "Oomni/mithi-v1-edge",
+        url = "https://huggingface.co/Oomni/mithi-v1-edge",
+        languages = listOf("Hindi", "Gujarati", "English"),
+        voices = listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi"),
+        license = "Apache-2.0"
+    )
+
+
     data class ModelFile(
         val relativePath: String,
         val url: String,
