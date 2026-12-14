@@ -261,8 +261,11 @@ class TextToVoiceActivity : Activity() {
 
     private fun downloadedModels(): List<ModelChoice> {
         val cfg = JarvisSettingsStore.read(this)
+        // Show every configured TTS API, even before its voice catalogue has been
+        // fetched. Previously an API with zero saved voices was filtered out here,
+        // so updateModel() could never run its automatic voice discovery.
         val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
-            .filter { entry -> JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.TTS).isNotEmpty() }
+            .filter { it.apiKey.isNotBlank() }
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
             model.id == "mobiletts" ||
@@ -321,16 +324,23 @@ class TextToVoiceActivity : Activity() {
                 modelStatus.text = "No saved voice IDs. Add or fetch voices in API Manager."
                 modelStatus.visibility = View.VISIBLE
             }
-            modelStatus.text = if (voices.isEmpty()) "Fetching ElevenLabs voices…" else ""
+            val canAutoFetch = entry != null && JarvisMediaResourceCatalog.supportsAutomatic(entry.provider.id)
+            modelStatus.text = when {
+                voices.isNotEmpty() -> ""
+                canAutoFetch -> "Fetching ${entry!!.provider.label} voices/models…"
+                else -> "No saved voices. Open API Manager and use Manual Add for this provider."
+            }
             modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
             modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = voices.isNotEmpty()
             convertButton.isEnabled = entry != null && voices.isNotEmpty()
             JarvisUiStyle.styleButton(this, convertButton)
-            if (entry != null && voices.isEmpty() && entry.provider.id == "elevenlabs" && !apiVoiceFetchInFlight) {
+            // Fetch every provider whose API Manager card advertises Automatic Fetch,
+            // not just ElevenLabs. Manual-only providers remain available after Manual Add.
+            if (canAutoFetch && voices.isEmpty() && !apiVoiceFetchInFlight) {
                 apiVoiceFetchInFlight = true
                 executor.execute {
                     val result = runCatching {
-                        JarvisMediaResourceCatalog.fetch(this, entry, forceRefresh = false).also {
+                        JarvisMediaResourceCatalog.fetch(this, entry!!, forceRefresh = false).also {
                             JarvisMediaResourceCatalog.mergeFetched(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, it)
                         }
                     }
@@ -339,7 +349,7 @@ class TextToVoiceActivity : Activity() {
                         if (!isFinishing && !isDestroyed) {
                             if (result.isSuccess) updateModel()
                             else {
-                                modelStatus.text = "ElevenLabs voice fetch failed · ${result.exceptionOrNull()?.message ?: "Check API key"}"
+                                modelStatus.text = "${entry!!.provider.label} voice fetch failed · ${result.exceptionOrNull()?.message ?: "Check API key"}"
                                 modelStatus.visibility = View.VISIBLE
                                 voiceSpinner.isEnabled = false
                                 convertButton.isEnabled = false
