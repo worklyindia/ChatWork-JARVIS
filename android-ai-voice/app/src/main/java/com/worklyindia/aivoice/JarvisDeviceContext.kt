@@ -106,6 +106,39 @@ object JarvisDeviceContext {
         val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
         val poweredOffMs = if (prefs.getString(KEY_POWERED_OFF_DATE, "") == today) prefs.getLong(KEY_POWERED_OFF_MS, 0L) else 0L
         val weather = if (includeWeather) readWeather(app) else null
+        val batteryManager = app.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        fun batteryProperty(property: Int): Int? = batteryManager.getIntProperty(property).takeIf { it != Int.MIN_VALUE && it >= 0 }
+        val chargeCounterUah = batteryProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+        val currentNowUa = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).takeIf { it != Int.MIN_VALUE }
+        val currentAverageUa = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE).takeIf { it != Int.MIN_VALUE }
+        val energyNwh = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER).takeIf { it > 0L }
+        val chargeEtaMs = if (Build.VERSION.SDK_INT >= 28) runCatching { batteryManager.computeChargeTimeRemaining() }.getOrNull()?.takeIf { it > 0L } else null
+        val elapsedMs = android.os.SystemClock.elapsedRealtime()
+        val uptimeMs = android.os.SystemClock.uptimeMillis()
+        val supportedRefreshRates = runCatching {
+            @Suppress("DEPRECATION") windowManager.defaultDisplay.supportedModes
+                .map { String.format(Locale.US, "%.1f", it.refreshRate) }.distinct().sorted()
+        }.getOrDefault(emptyList())
+        val dataSaver = when (connectivity.restrictBackgroundStatus) {
+            ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED -> "On"
+            ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED -> "Off"
+            ConnectivityManager.RESTRICT_BACKGROUND_STATUS_WHITELISTED -> "Whitelisted"
+            else -> "Unavailable"
+        }
+        fun permissionState(permission: String): String =
+            if (app.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) "Granted" else "Not granted"
+        val notificationPermission = if (Build.VERSION.SDK_INT >= 33) permissionState(Manifest.permission.POST_NOTIFICATIONS) else "Not required on this Android version"
+        val appPermissions = listOf(
+            "Microphone" to Manifest.permission.RECORD_AUDIO,
+            "Camera" to Manifest.permission.CAMERA,
+            "Fine location" to Manifest.permission.ACCESS_FINE_LOCATION,
+            "Coarse location" to Manifest.permission.ACCESS_COARSE_LOCATION,
+            "Phone state" to Manifest.permission.READ_PHONE_STATE,
+            "Contacts" to Manifest.permission.READ_CONTACTS,
+            "Calendar" to Manifest.permission.READ_CALENDAR,
+            "Call log" to Manifest.permission.READ_CALL_LOG,
+            "Activity recognition" to Manifest.permission.ACTIVITY_RECOGNITION
+        ).joinToString("; ") { "${it.first}: ${permissionState(it.second)}" }
         val sensors = runCatching {
             (app.getSystemService(Context.SENSOR_SERVICE) as SensorManager).getSensorList(SensorManager.TYPE_ALL)
                 .map { sensor -> "${sensor.name} (${sensor.vendor}, ${sensor.stringType})" }.distinct().sorted()
@@ -164,15 +197,16 @@ object JarvisDeviceContext {
             appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $charging; health: $batteryHealth; voltage: ${if (voltageMv > 0) "$voltageMv mV" else "Unavailable"}; chemistry: $batteryType; cycle count: ${if (cycleCount >= 0) cycleCount.toString() else "Not exposed by Android build"}")
             appendLine("Charger connections recorded today by ChatWork: $chargeCount (tracking begins after feature installation)")
             appendLine("Phone powered-off duration today: ${duration(poweredOffMs)} (clean shutdown/reboot intervals only; unexpected power loss may not be recorded)")
-            appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}")
+            appendLine("Battery electrical data: charge counter ${chargeCounterUah?.let { "$it µAh" } ?: "Unavailable"}; current now ${currentNowUa?.let { String.format(Locale.US, "%.0f mA", it / 1000.0) } ?: "Unavailable"}; average current ${currentAverageUa?.let { String.format(Locale.US, "%.0f mA", it / 1000.0) } ?: "Unavailable"}; energy counter ${energyNwh?.let { String.format(Locale.US, "%.2f mWh", it / 1_000_000.0) } ?: "Unavailable"}; estimated full-charge time ${chargeEtaMs?.let { duration(it) } ?: "Unavailable"}")
+            appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}; device idle/doze: ${runCatching { power.isDeviceIdleMode }.getOrNull()?.let { if (it) "Yes" else "No" } ?: "Unavailable"}; uptime since boot: ${duration(uptimeMs)}; elapsed since boot incl. sleep: ${duration(elapsedMs)}; estimated deep-sleep time: ${duration((elapsedMs - uptimeMs).coerceAtLeast(0))}")
             appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; Android low-memory: ${memory.lowMemory}")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
-            appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}")
+            appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; data saver: $dataSaver; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}; downstream bandwidth: ${caps?.linkDownstreamBandwidthKbps ?: 0} Kbps; upstream bandwidth: ${caps?.linkUpstreamBandwidthKbps ?: 0} Kbps")
             appendLine("Radios/system: airplane mode ${airplane?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Bluetooth $bluetooth; NFC $nfc; location services ${locationEnabled?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Do Not Disturb $dnd")
             appendLine("Ringer mode: $ringer")
             appendLine("Audio: microphone mute ${audio.isMicrophoneMute}; speakerphone ${audio.isSpeakerphoneOn}; music active ${audio.isMusicActive}; audio mode ${audio.mode}")
             appendLine("Volumes current/max: media ${volume(AudioManager.STREAM_MUSIC)}; ringtone ${volume(AudioManager.STREAM_RING)}; notifications ${volume(AudioManager.STREAM_NOTIFICATION)}; alarm ${volume(AudioManager.STREAM_ALARM)}; calls ${volume(AudioManager.STREAM_VOICE_CALL)}")
-            appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; density ${display.densityDpi} dpi; refresh ${refreshRate?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "Unavailable"}; brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
+            appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; density ${display.densityDpi} dpi; refresh ${refreshRate?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "Unavailable"}; supported refresh rates: ${supportedRefreshRates.joinToString(", ").ifBlank { "Unavailable" }} Hz; brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
             appendLine("External/shared storage: $externalStorage")
             appendLine("Available device sensors (${sensors.size}): ${sensors.joinToString("; ").ifBlank { "Unavailable" }}")
             appendLine("Android hardware/software features (${features.size}): ${features.joinToString(", ").ifBlank { "Unavailable" }}")
@@ -182,8 +216,9 @@ object JarvisDeviceContext {
                 appendLine("Today (UsageStats estimate): screen-on ${duration(usage.first)}; screen-off ${duration((now - startOfDay(now) - usage.first).coerceAtLeast(0))}; unlock events ${usage.second}")
                 appendLine("Most-used apps today: ${usage.third.ifEmpty { listOf("No usage recorded") }.joinToString("; ")}")
             }
+            appendLine("ChatWork permissions: $appPermissions; notifications: $notificationPermission; Usage Access: ${if (hasUsageAccess(app)) "Granted" else "Not granted"}; Modify system settings: ${if (Settings.System.canWrite(app)) "Granted" else "Not granted"}")
             if (includeWeather) appendLine("Current weather: ${weather ?: "Unavailable; location permission and internet are required."}")
-            append("Privacy: app usage is read locally only after Usage Access; weather uses last-known location only when location permission is already granted.")
+            append("Privacy: device details are read locally; app usage is read only after Usage Access; weather uses last-known location only when location permission is already granted. Android/OEM restrictions can hide some metrics.")
         }
     }
 
