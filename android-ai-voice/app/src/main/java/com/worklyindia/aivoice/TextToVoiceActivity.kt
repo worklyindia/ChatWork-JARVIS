@@ -264,7 +264,9 @@ class TextToVoiceActivity : Activity() {
         // Show every configured TTS API, even before its voice catalogue has been
         // fetched. Previously an API with zero saved voices was filtered out here,
         // so updateModel() could never run its automatic voice discovery.
-        val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+        val configuredTtsApis = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+        configuredTtsApis.forEach { JarvisMediaResourceCatalog.ensureLegacyEntryResource(this, it) }
+        val cloudModels = configuredTtsApis
             .filter { it.apiKey.isNotBlank() }
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
