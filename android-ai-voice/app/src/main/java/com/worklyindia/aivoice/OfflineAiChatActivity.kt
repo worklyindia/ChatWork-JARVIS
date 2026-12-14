@@ -1343,6 +1343,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
             Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
+            For ChatWork update questions, use the supplied live ChatWork update status. Say “ChatWork update ready hai”, “ChatWork update karna baaki hai”, “ChatWork successfully updated hai”, or “ChatWork up to date hai” as supported by the version comparison. Never say “website latest version” or describe the release source as a website. Never claim an update was installed unless the installed package versionCode confirms it. If the update check failed, clearly say the update status could not be checked.
             Format longer answers with short headings or numbered steps. Avoid generic filler and answer the exact question.
         """.trimIndent()
         worker.execute {
@@ -1350,7 +1351,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             val startedAt = SystemClock.elapsedRealtime()
             val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामान|ગરમી|વરસાદ").containsMatchIn(prompt)
             val liveDeviceContext = JarvisDeviceContext.snapshot(this@OfflineAiChatActivity, includeWeather = asksWeather)
-            val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
+            val updateQuestion = Regex("(?i)\\b(update|updated|up-to-date|version|install|new build|release)\\b|अपडेट|વર્ઝન|અપડેટ").containsMatchIn(prompt)
+            val chatWorkUpdateContext = JarvisChatWorkUpdateContext.snapshot(this@OfflineAiChatActivity, forceRefresh = updateQuestion)
+            val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\nChatWork update status (published release vs actually installed version):\n" + chatWorkUpdateContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
                 "User: $prompt\nAssistant:"
             } else {
                 "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
