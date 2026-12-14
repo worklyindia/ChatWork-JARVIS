@@ -53,9 +53,6 @@ class SherpaVitsTtsEngine private constructor(
     }
 
     companion object {
-        private val phonemizerLock = Any()
-        private val phonemizerInitialized = AtomicBoolean(false)
-
         private fun phonemize(text: String, voice: String): Array<IntArray> {
             val result = piperPhonemizeText(text, voice)
                 ?: throw IllegalArgumentException("Could not convert text into $voice phonemes.")
@@ -95,12 +92,7 @@ class SherpaVitsTtsEngine private constructor(
                     provider = "cpu"
                 )
             )
-            synchronized(phonemizerLock) {
-                if (!phonemizerInitialized.get()) {
-                    piperPhonemizeInitialize(context.applicationContext)
-                    phonemizerInitialized.set(true)
-                }
-            }
+            PiperPhonemizerRuntime.initialize(context.applicationContext)
             return SherpaVitsTtsEngine(
                 OfflineTts(assetManager = null, config = config),
                 when (pack.languageCode) { "gu" -> "gu"; "hi" -> "hi"; else -> "en-us" }
