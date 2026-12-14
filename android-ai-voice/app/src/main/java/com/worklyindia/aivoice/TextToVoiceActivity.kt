@@ -391,7 +391,28 @@ class TextToVoiceActivity : Activity() {
     private fun updateLanguage() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        val langs = if (key.startsWith("api:") || key == "mobiletts") languages.getValue("mobiletts") else
+        if (key.startsWith("api:")) {
+            val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+                .firstOrNull { it.id == key.removePrefix("api:") }
+            entry?.let { JarvisMediaResourceCatalog.ensureLegacyEntryResource(this, it) }
+            val languageChoices = languages.getValue("mobiletts")
+            val language = languageChoices.getOrNull(languageSpinner.selectedItemPosition)
+                ?: languageChoices.first()
+            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
+            // Do not replace the cloud provider's voice catalogue with the local
+            // model voice list when the language spinner changes.
+            voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
+            voiceSpinner.isEnabled = voices.isNotEmpty()
+            convertButton.isEnabled = entry != null && voices.isNotEmpty()
+            if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
+            currentOutput = null
+            if (::resultActions.isInitialized) resultActions.visibility = View.GONE
+            modelStatus.text = if (voices.isEmpty()) "No saved voices. Fetch or add voices in API Manager." else ""
+            modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
+        val langs = if (key == "mobiletts") languages.getValue("mobiletts") else
             (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
                 .ifEmpty { languages[key] ?: emptyList() }
         if (langs.isEmpty()) {
@@ -429,6 +450,19 @@ class TextToVoiceActivity : Activity() {
     private fun updateStatusOnly() {
         if (!::modelStatus.isInitialized) return
         val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
+        if (selectedModel?.startsWith("api:") == true) {
+            val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+                .firstOrNull { it.id == selectedModel.removePrefix("api:") }
+            entry?.let { JarvisMediaResourceCatalog.ensureLegacyEntryResource(this, it) }
+            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
+            val ready = entry != null && voices.isNotEmpty()
+            modelStatus.text = if (ready) "" else "No saved voices. Fetch or add voices in API Manager."
+            modelStatus.visibility = if (ready) View.GONE else View.VISIBLE
+            modelStatus.isClickable = !ready
+            convertButton.isEnabled = ready
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
         val ready = selectedModel == "mobiletts" || runCatching { isPackReady(selectedPack()) }.getOrDefault(false)
         val showStatus = !ready
         modelStatus.text = if (showStatus) "No downloaded model selected. Tap here to manage speech models." else ""
