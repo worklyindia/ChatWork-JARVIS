@@ -531,11 +531,17 @@ class OfflineAiChatActivity : ComponentActivity() {
                     .show()
                 true
             }
-            menu.add("My phone status · Time / Battery / RAM").setOnMenuItemClickListener {
+            menu.add("My phone status · Live device details").setOnMenuItemClickListener {
                 AlertDialog.Builder(this@OfflineAiChatActivity)
-                    .setTitle("JARVIS · Live device status")
+                    .setTitle("JARVIS · Live device context")
                     .setMessage(JarvisDeviceContext.snapshot(this@OfflineAiChatActivity))
-                    .setPositiveButton("OK", null)
+                    .setPositiveButton("Usage Access") { _, _ ->
+                        runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    }
+                    .setNeutralButton("Allow location") { _, _ ->
+                        requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), 8871)
+                    }
+                    .setNegativeButton("Close", null)
                     .show()
                 true
             }
