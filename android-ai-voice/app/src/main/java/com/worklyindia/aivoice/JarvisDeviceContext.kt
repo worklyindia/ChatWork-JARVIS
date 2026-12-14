@@ -218,7 +218,7 @@ object JarvisDeviceContext {
             "Activity recognition" to Manifest.permission.ACTIVITY_RECOGNITION
         ).joinToString("; ") { "${it.first}: ${permissionState(it.second)}" }
         val sensors = runCatching {
-            (app.getSystemService(Context.SENSOR_SERVICE) as SensorManager).getSensorList(SensorManager.TYPE_ALL)
+            (app.getSystemService(Context.SENSOR_SERVICE) as SensorManager).getSensorList(Sensor.TYPE_ALL)
                 .map { sensor -> "${sensor.name} (${sensor.vendor}, ${sensor.stringType})" }.distinct().sorted()
         }.getOrDefault(emptyList())
         val features = runCatching {
