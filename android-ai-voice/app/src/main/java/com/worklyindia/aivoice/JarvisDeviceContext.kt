@@ -193,6 +193,16 @@ object JarvisDeviceContext {
             app.packageManager.systemAvailableFeatures.mapNotNull { it.name }.distinct().sorted()
         }.getOrDefault(emptyList())
         val display = DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }
+        val displayRotation = runCatching { @Suppress("DEPRECATION") windowManager.defaultDisplay.rotation }.getOrNull()?.let {
+            when (it) { 0 -> "Portrait/default"; 1 -> "Landscape"; 2 -> "Reverse portrait"; 3 -> "Reverse landscape"; else -> "Unknown" }
+        } ?: "Unavailable"
+        val fontScale = runCatching { app.resources.configuration.fontScale }.getOrNull()
+        val locales = if (Build.VERSION.SDK_INT >= 24) app.resources.configuration.locales.toLanguageTags() else Locale.getDefault().toLanguageTag()
+        val uiMode = when (app.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) {
+            android.content.res.Configuration.UI_MODE_NIGHT_YES -> "Dark"
+            android.content.res.Configuration.UI_MODE_NIGHT_NO -> "Light"
+            else -> "System/default"
+        }
         val refreshRate = runCatching { @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate }.getOrNull()
         val externalStorage = runCatching {
             val external = StatFs(Environment.getExternalStorageDirectory().absolutePath)
@@ -244,7 +254,7 @@ object JarvisDeviceContext {
             appendLine("Phone powered-off duration today: ${duration(poweredOffMs)} (clean shutdown/reboot intervals only; unexpected power loss may not be recorded)")
             appendLine("Battery electrical data: charge counter ${chargeCounterUah?.let { "$it µAh" } ?: "Unavailable"}; current now ${currentNowUa?.let { String.format(Locale.US, "%.0f mA", it / 1000.0) } ?: "Unavailable"}; average current ${currentAverageUa?.let { String.format(Locale.US, "%.0f mA", it / 1000.0) } ?: "Unavailable"}; energy counter ${energyNwh?.let { String.format(Locale.US, "%.2f mWh", it / 1_000_000.0) } ?: "Unavailable"}; estimated full-charge time ${chargeEtaMs?.let { duration(it) } ?: "Unavailable"}")
             appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}; device idle/doze: ${runCatching { power.isDeviceIdleMode }.getOrNull()?.let { if (it) "Yes" else "No" } ?: "Unavailable"}; uptime since boot: ${duration(uptimeMs)}; elapsed since boot incl. sleep: ${duration(elapsedMs)}; estimated deep-sleep time: ${duration((elapsedMs - uptimeMs).coerceAtLeast(0))}")
-            appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; Android low-memory: ${memory.lowMemory}")
+            appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; low-memory state: ${memory.lowMemory}; low-memory threshold: ${memory.threshold / MB} MB; memory available to this app: ${Runtime.getRuntime().maxMemory() / MB} MB")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
             appendLine("SIM/mobile network: $simNetwork")
             appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; data saver: $dataSaver; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}; downstream bandwidth: ${caps?.linkDownstreamBandwidthKbps ?: 0} Kbps; upstream bandwidth: ${caps?.linkUpstreamBandwidthKbps ?: 0} Kbps")
@@ -252,7 +262,7 @@ object JarvisDeviceContext {
             appendLine("Ringer mode: $ringer")
             appendLine("Audio: microphone mute ${audio.isMicrophoneMute}; speakerphone ${audio.isSpeakerphoneOn}; music active ${audio.isMusicActive}; audio mode ${audio.mode}")
             appendLine("Volumes current/max: media ${volume(AudioManager.STREAM_MUSIC)}; ringtone ${volume(AudioManager.STREAM_RING)}; notifications ${volume(AudioManager.STREAM_NOTIFICATION)}; alarm ${volume(AudioManager.STREAM_ALARM)}; calls ${volume(AudioManager.STREAM_VOICE_CALL)}")
-            appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; density ${display.densityDpi} dpi; refresh ${refreshRate?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "Unavailable"}; supported refresh rates: ${supportedRefreshRates.joinToString(", ").ifBlank { "Unavailable" }} Hz; brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
+            appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; orientation $displayRotation; font scale ${fontScale?.let { String.format(Locale.US, "%.2f", it) } ?: "Unavailable"}; UI theme $uiMode; locales $locales; density ${display.densityDpi} dpi; refresh ${refreshRate?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "Unavailable"}; supported refresh rates: ${supportedRefreshRates.joinToString(", ").ifBlank { "Unavailable" }} Hz; brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
             appendLine("External/shared storage: $externalStorage")
             appendLine("Available device sensors (${sensors.size}): ${sensors.joinToString("; ").ifBlank { "Unavailable" }}")
             appendLine("Android hardware/software features (${features.size}): ${features.joinToString(", ").ifBlank { "Unavailable" }}")
