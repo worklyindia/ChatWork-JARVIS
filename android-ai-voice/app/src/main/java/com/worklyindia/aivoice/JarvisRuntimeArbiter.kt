@@ -88,12 +88,15 @@ object JarvisRuntimeArbiter {
         true
     }
 
-    /** Mithi Edge is a compact CPU TTS pack; keep exclusive ownership and thermal/low-memory guards, but use a 512 MiB admission floor. */
+    /** Mithi uses a smaller runtime budget than the general-purpose speech packs. */
     fun acquireMithiSpeech(context: Context): Boolean = synchronized(lock) {
-        if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
+        if (speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
+        // Keep Android's emergency low-memory and severe-thermal protections. Mithi's
+        // compact 38 MB pack gets a 384 MiB runtime floor after other cached TTS engines
+        // have been closed by TextToVoiceActivity.
         if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
-            profile.availableRamBytes < 512L * MB
+            profile.availableRamBytes < 384L * MB
         ) return false
         speechActive = true
         true
