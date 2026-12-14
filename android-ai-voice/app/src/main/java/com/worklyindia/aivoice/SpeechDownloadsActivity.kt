@@ -591,6 +591,7 @@ class SpeechDownloadsActivity : Activity() {
                             engine.synthesizeToWav(text, "mithi:" + language.code + ":" + voice, output)
                         }
                         check(output.isFile && output.length() > 44L) { "Mithi did not generate a valid WAV file." }
+                        SpeechPackDownloadManager(this).markModelTested(pack, true)
                         ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length)
                         runOnUiThread {
                             runCatching { activeMossPlayer?.release() }
@@ -603,6 +604,7 @@ class SpeechDownloadsActivity : Activity() {
                             Toast.makeText(this, "Mithi voice generated · " + language.label + " · " + voice.replaceFirstChar { it.uppercase() }, Toast.LENGTH_LONG).show()
                         }
                     } catch (error: Throwable) {
+                        SpeechPackDownloadManager(this).markModelTested(pack, false)
                         runOnUiThread { AlertDialog.Builder(this).setTitle("Mithi voice test failed").setMessage(error.message ?: error.javaClass.simpleName).setPositiveButton("OK", null).show() }
                     } finally {
                         if (leased) JarvisRuntimeArbiter.releaseSpeech()
