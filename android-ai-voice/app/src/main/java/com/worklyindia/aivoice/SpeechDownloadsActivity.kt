@@ -176,7 +176,7 @@ class SpeechDownloadsActivity : Activity() {
         recognitionLanguages.forEach { (code, language) ->
             addSpeechPack(sttSection,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
         }
-        addSpeechPack(ttsSection, "Mithi v1 Edge · 10 voices", "Hindi, Gujarati and English · 24 kHz · Apache-2.0. Downloads checksum-verified ONNX assets; native voice synthesis is not enabled until the Android engine passes tests.", SpeechModelCatalog.mithiV1Edge())
+        addSpeechPack(ttsSection, "Mithi v1 Edge · 10 voices", "Hindi, Gujarati and English · 24 kHz · Apache-2.0. Checksum-verified ONNX pack for on-device CPU synthesis.", SpeechModelCatalog.mithiV1Edge())
         addSpeechPack(ttsSection,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
         addSpeechPack(ttsSection,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
         addSpeechPack(ttsSection,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
