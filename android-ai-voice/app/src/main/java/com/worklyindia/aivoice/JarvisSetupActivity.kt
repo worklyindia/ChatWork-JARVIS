@@ -254,7 +254,9 @@ class JarvisSetupActivity:Activity(){
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
   val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
-  val ttsApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
+  val configuredTtsApis=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS)
+  configuredTtsApis.forEach{JarvisMediaResourceCatalog.ensureLegacyEntryResource(this,it)}
+  val ttsApiEntries=configuredTtsApis.filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
   val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} +
    listOf("mobile" to "Mobile TTS · Phone voice") +
    ttsApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
