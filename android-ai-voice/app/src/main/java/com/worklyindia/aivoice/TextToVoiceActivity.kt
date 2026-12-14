@@ -99,6 +99,7 @@ class TextToVoiceActivity : Activity() {
         ModelChoice("Indic Tiny TTS", "indic"),
         ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra"),
         ModelChoice("Supertonic V3 · 10 voices", "supertonic"),
+        ModelChoice("Mithi v1 Edge · 10 voices · Runtime pending", "mithi"),
         ModelChoice("Mobile TTS · Phone voice", "mobiletts")
     )
     private var models: List<ModelChoice> = emptyList()
@@ -121,6 +122,11 @@ class TextToVoiceActivity : Activity() {
             Language("Hindi", "hi", "नमस्ते! यह आपके फोन की हिंदी आवाज़ का परीक्षण है।"),
             Language("Gujarati", "gu", "નમસ્તે! આ તમારા ફોનના ગુજરાતી અવાજની કસોટી છે."),
             Language("English", "en", "Hello! This is your phone built-in voice test.")
+        ),
+        "mithi" to listOf(
+            Language("Hindi", "hi", "नमस्ते! यह Mithi v1 Edge हिंदी वॉइस चयन परीक्षण है।"),
+            Language("Gujarati", "gu", "નમસ્તે! આ Mithi v1 Edge ગુજરાતી વૉઇસ પસંદગી પરીક્ષણ છે."),
+            Language("English", "en", "Hello! This is the Mithi v1 Edge English voice selection test.")
         )
     )
     private val background get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
@@ -251,6 +257,7 @@ class TextToVoiceActivity : Activity() {
         "indic" -> SpeechModelCatalog.indicTinyTts(language)
         "itantra" -> SpeechModelCatalog.itantraVits(language)
         "supertonic" -> SpeechModelCatalog.supertonic3()
+        "mithi" -> SpeechModelCatalog.mithiV1Edge()
         else -> error("Unknown text-to-voice model.")
     }
 
@@ -271,6 +278,7 @@ class TextToVoiceActivity : Activity() {
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
             model.id == "mobiletts" ||
+                (model.id == "mithi" && isPackReady(SpeechModelCatalog.mithiV1Edge())) ||
                 (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
         }
         return cloudModels + localModels
@@ -299,6 +307,19 @@ class TextToVoiceActivity : Activity() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
         val cfg = JarvisSettingsStore.read(this)
+        if (key == "mithi") {
+            val choices = languages.getValue("mithi")
+            languageSpinner.adapter = adapter(choices.map { it.name })
+            val selectedLanguage = choices.indexOfFirst { it.code == cfg.primaryLanguage }
+            if (selectedLanguage >= 0) languageSpinner.setSelection(selectedLanguage, false)
+            voiceSpinner.adapter = adapter(listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi"))
+            voiceSpinner.isEnabled = true
+            modelStatus.text = "Mithi assets downloaded · language and voice choices are visible. Native synthesis engine is not integrated yet; Convert is disabled."
+            modelStatus.visibility = View.VISIBLE
+            convertButton.isEnabled = false
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
         if (key.startsWith("api:")) {
             val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == key.removePrefix("api:") }
             JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, entry?.id)
@@ -422,6 +443,7 @@ class TextToVoiceActivity : Activity() {
         }
         val language = langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
         val voices = when (key) {
+            "mithi" -> listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")
             "indic" -> listOf("Female", "Male")
             "itantra" -> listOf("Default voice")
             "supertonic" -> listOf("M1 · Male", "M2 · Male", "M3 · Male", "M4 · Male", "M5 · Male", "F1 · Female", "F2 · Female", "F3 · Female", "F4 · Female", "F5 · Female")
@@ -460,6 +482,13 @@ class TextToVoiceActivity : Activity() {
             modelStatus.visibility = if (ready) View.GONE else View.VISIBLE
             modelStatus.isClickable = !ready
             convertButton.isEnabled = ready
+            JarvisUiStyle.styleButton(this, convertButton)
+            return
+        }
+        if (selectedModel == "mithi") {
+            modelStatus.text = "Mithi model files are downloaded. Native inference engine is pending; choose another model to generate audio."
+            modelStatus.visibility = View.VISIBLE
+            convertButton.isEnabled = false
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
@@ -566,6 +595,11 @@ class TextToVoiceActivity : Activity() {
             return
         }
         val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
+        if (model == "mithi") {
+            modelStatus.text = "Mithi v1 Edge assets are downloaded, but native synthesis is not ready. No audio has been generated."
+            convertButton.isEnabled = false
+            return
+        }
         if (model == "mobiletts") {
             val mobileLanguages = languages.getValue("mobiletts")
             val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
