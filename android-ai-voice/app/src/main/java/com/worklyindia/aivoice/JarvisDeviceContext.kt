@@ -106,6 +106,41 @@ object JarvisDeviceContext {
         val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
         val poweredOffMs = if (prefs.getString(KEY_POWERED_OFF_DATE, "") == today) prefs.getLong(KEY_POWERED_OFF_MS, 0L) else 0L
         val weather = if (includeWeather) readWeather(app) else null
+        val sensors = runCatching {
+            (app.getSystemService(Context.SENSOR_SERVICE) as SensorManager).getSensorList(SensorManager.TYPE_ALL)
+                .map { sensor -> "\${sensor.name} (\${sensor.vendor}, \${sensor.stringType})" }.distinct().sorted()
+        }.getOrDefault(emptyList())
+        val features = runCatching {
+            app.packageManager.systemAvailableFeatures.mapNotNull { it.name }.distinct().sorted()
+        }.getOrDefault(emptyList())
+        val windowManager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val display = DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }
+        val refreshRate = runCatching { @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate }.getOrNull()
+        val externalStorage = runCatching {
+            val external = StatFs(Environment.getExternalStorageDirectory().absolutePath)
+            "used \${bytes(external.totalBytes - external.availableBytes)} / \${bytes(external.totalBytes)} total; free \${bytes(external.availableBytes)}"
+        }.getOrNull() ?: "Unavailable"
+        val bluetooth = runCatching { BluetoothAdapter.getDefaultAdapter()?.isEnabled?.let { if (it) "On" else "Off" } ?: "Not supported" }.getOrDefault("Permission/status unavailable")
+        val nfc = runCatching { NfcAdapter.getDefaultAdapter(app)?.isEnabled?.let { if (it) "On" else "Off" } ?: "Not supported" }.getOrDefault("Unavailable")
+        val airplane = runCatching { Settings.Global.getInt(app.contentResolver, Settings.Global.AIRPLANE_MODE_ON) == 1 }.getOrNull()
+        val locationEnabled = runCatching { (app.getSystemService(Context.LOCATION_SERVICE) as LocationManager).isLocationEnabled }.getOrNull()
+        val notificationManager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val dnd = runCatching {
+            when (notificationManager.currentInterruptionFilter) {
+                NotificationManager.INTERRUPTION_FILTER_ALL -> "Off"
+                NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "Priority only"
+                NotificationManager.INTERRUPTION_FILTER_NONE -> "Total silence"
+                NotificationManager.INTERRUPTION_FILTER_ALARMS -> "Alarms only"
+                else -> "Unknown"
+            }
+        }.getOrDefault("Unavailable")
+        val cpu = "cores \${Runtime.getRuntime().availableProcessors()}; ABIs \${Build.SUPPORTED_ABIS.joinToString(", ")}"
+        val appVersion = runCatching {
+            val info = if (Build.VERSION.SDK_INT >= 33) app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0)) else {
+                @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0)
+            }
+            "\${info.versionName ?: "unknown"} (\${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
+        }.getOrDefault("Unavailable")
 
         return buildString {
             appendLine("LIVE DEVICE CONTEXT (fresh local snapshot; do not guess unavailable values):")
