@@ -341,7 +341,7 @@ class TextToVoiceActivity : Activity() {
                 executor.execute {
                     val result = runCatching {
                         JarvisMediaResourceCatalog.fetch(this, entry!!, forceRefresh = false).also {
-                            JarvisMediaResourceCatalog.mergeFetched(this, entry.provider.id, JarvisMediaApiStore.Category.TTS, it)
+                            JarvisMediaResourceCatalog.mergeFetched(this, entry!!.provider.id, JarvisMediaApiStore.Category.TTS, it)
                         }
                     }
                     runOnUiThread {
