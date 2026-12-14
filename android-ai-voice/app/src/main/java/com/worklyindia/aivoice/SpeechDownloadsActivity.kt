@@ -428,7 +428,6 @@ class SpeechDownloadsActivity : Activity() {
             visibility = View.GONE
         }
         val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
-        val isMithi = pack.id == "mithi-v1-edge"
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isSupertonic = pack.id == "supertonic-v3"
