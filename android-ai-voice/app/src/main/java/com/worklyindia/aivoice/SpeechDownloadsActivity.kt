@@ -176,7 +176,7 @@ class SpeechDownloadsActivity : Activity() {
         recognitionLanguages.forEach { (code, language) ->
             addSpeechPack(sttSection,"IndicConformer · $language","AI4Bharat IndicConformer INT8 · $language offline speech-to-text",SpeechModelCatalog.indicConformer(code))
         }
-        addServerModelCard(ttsSection, "Mithi v1 Edge · 10 voices", "Official model source · Hindi, Gujarati and English · Apache-2.0. Native Android inference integration is not ready yet; this opens the official model page and does not install a working TTS engine.", SpeechModelCatalog.mithiV1EdgeSource().url)
+        addSpeechPack(ttsSection, "Mithi v1 Edge · 10 voices", "Hindi, Gujarati and English · 24 kHz · Apache-2.0. Downloads checksum-verified ONNX assets; native voice synthesis is not enabled until the Android engine passes tests.", SpeechModelCatalog.mithiV1Edge())
         addSpeechPack(ttsSection,"Indic Tiny TTS · Gujarati","Gujarati offline text-to-speech",SpeechModelCatalog.indicTinyTts("gu"))
         addSpeechPack(ttsSection,"Indic Tiny TTS · Hindi","Hindi offline text-to-speech",SpeechModelCatalog.indicTinyTts("hi"))
         addSpeechPack(ttsSection,"Indic Tiny TTS · English","English offline text-to-speech",SpeechModelCatalog.indicTinyTts("en"))
@@ -418,7 +418,7 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun addSpeechPack(parent: LinearLayout, title: String, subtitle: String, pack: SpeechModelCatalog.Pack) {
-        val modelCard = card(parent, title, "")
+        val modelCard = card(parent, title, subtitle)
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -428,11 +428,12 @@ class SpeechDownloadsActivity : Activity() {
             visibility = View.GONE
         }
         val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
+        val isMithi = pack.id == "mithi-v1-edge"
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isSupertonic = pack.id == "supertonic-v3"
         val isShruti = pack.id.startsWith("shruti-")
-        val displaySize = when { pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
+        val displaySize = when { pack.id == "mithi-v1-edge" -> "~38 MB"; pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
         val test = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
         val wakeActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -556,6 +557,7 @@ class SpeechDownloadsActivity : Activity() {
             pack.id.startsWith("itantra-vits-") -> 512L * 1024L * 1024L
             pack.id.startsWith("shruti-") -> 512L * 1024L * 1024L
             pack.id == "supertonic-v3" -> 768L * 1024L * 1024L
+            pack.id == "mithi-v1-edge" -> 1_000L * 1024L * 1024L
             else -> 1_000L * 1024L * 1024L
         }
         if (availableRam < requiredRam) {
