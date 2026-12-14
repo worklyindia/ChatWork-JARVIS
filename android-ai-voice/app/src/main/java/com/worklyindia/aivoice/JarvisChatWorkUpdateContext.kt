@@ -32,16 +32,22 @@ internal object JarvisChatWorkUpdateContext {
         val cacheFresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < cacheTtlMs
 
         var effectiveCheckedAt = checkedAt
+        var refreshFailed = false
         val release = if (!forceRefresh && cacheFresh && !cached.isNullOrBlank()) {
             runCatching { JSONObject(cached) }.getOrNull()
         } else {
-            fetchPublishedRelease(app)?.also { fresh ->
+            val fresh = fetchPublishedRelease(app)
+            if (fresh == null) {
+                refreshFailed = true
+                cached?.let { runCatching { JSONObject(it) }.getOrNull() }
+            } else {
                 effectiveCheckedAt = System.currentTimeMillis()
                 prefs.edit()
                     .putString(KEY_RELEASE, fresh.toString())
                     .putLong(KEY_CHECKED_AT, effectiveCheckedAt)
                     .apply()
-            } ?: cached?.let { runCatching { JSONObject(it) }.getOrNull() }
+                fresh
+            }
         }
 
         if (release == null) {
@@ -51,7 +57,7 @@ internal object JarvisChatWorkUpdateContext {
 
         val latestCode = release.optLong("version_code", 0L)
         val latestName = release.optString("version_name", "").ifBlank { latestCode.toString() }
-        val checkedText = if (effectiveCheckedAt > 0L && (System.currentTimeMillis() - effectiveCheckedAt >= cacheTtlMs)) {
+        val checkedText = if (refreshFailed || (effectiveCheckedAt > 0L && (System.currentTimeMillis() - effectiveCheckedAt >= cacheTtlMs))) {
             " Cached status; latest refresh attempt failed."
         } else ""
 
@@ -69,7 +75,8 @@ internal object JarvisChatWorkUpdateContext {
                     "the published ChatWork update is already installed."
             else ->
                 "Installed ChatWork version ${installed.name} (versionCode ${installed.code}) is newer than the " +
-                    "newest published release record $latestName (versionCode $latestCode). No update is pending."
+                    "newest published release record $latestName (versionCode $latestCode). No newer published update is listed; " +
+                    "do not claim the release feed itself is current."
         }
         val notes = release.optString("release_notes", "").trim().take(500)
         return buildString {
