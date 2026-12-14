@@ -130,7 +130,7 @@ private class Phonemizer(private val context: Context) {
     }
 }
 
-/** Public app-facing adapter. One instance owns the five ONNX sessions until close(). */
+/** Public app-facing adapter. One CPU-only instance owns five ONNX sessions (capped at two intra-op threads) until close(). */
 class MithiTtsEngine private constructor(private val engine: MithiEngine) : AutoCloseable {
     fun synthesizeToWav(text: String, voiceId: String, output: File, speed: Float = 1.0f): File {
         require(text.isNotBlank()) { "Enter text to speak." }
