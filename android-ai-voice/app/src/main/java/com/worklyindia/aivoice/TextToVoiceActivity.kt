@@ -57,11 +57,35 @@ class TextToVoiceActivity : Activity() {
 
     @Synchronized
     private fun ensureSpeechLease(modelId: String) {
-        // Mithi must not compete with a cached Tiny/VITS session left by an earlier selection.
-        if (modelId == "mithi") releaseCachedEnginesOnly()
+        // Mithi must not compete with cached Tiny/VITS sessions from an earlier selection.
+        if (modelId == "mithi") {
+            releaseCachedEnginesOnly()
+            // ONNX/eSpeak native allocations are released by close(); ask ART to reclaim
+            // their Java-side wrappers before measuring the available device budget.
+            System.runFinalization()
+            System.gc()
+            try { Thread.sleep(150L) } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException("Mithi loading was interrupted.")
+            }
+        }
         if (speechLeaseHeld) return
         val admitted = if (modelId == "mithi") JarvisRuntimeArbiter.acquireMithiSpeech(this)
             else JarvisRuntimeArbiter.acquireSpeech(this)
+        if (!admitted && modelId == "mithi") {
+            val p = JarvisRuntimeArbiter.profile(this)
+            val reason = when {
+                p.lowMemory -> "Android is reporting low memory."
+                p.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> "The phone is too hot; wait for it to cool."
+                p.localLlmActive -> "Close the active local AI model first."
+                p.embeddingSessionActive -> "Close the active semantic-memory model first."
+                p.speechModelActive -> "Another speech model is still active. Close it and retry."
+                p.ocrActive -> "Wait for screen OCR to finish."
+                p.availableRamBytes < 384L * 1024L * 1024L -> "Only ${p.availableRamMb} MB RAM is currently free; Mithi needs 384 MB."
+                else -> "Another local inference task is holding the shared model slot."
+            }
+            throw IllegalStateException("Mithi cannot start: $reason")
+        }
         check(admitted) {
             "Local text-to-voice is paused by the shared RAM/thermal budget. Close other local models and retry."
         }
