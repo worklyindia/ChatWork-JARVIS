@@ -188,7 +188,7 @@ class WakeWordAssistantService : Service() {
                 }
             }
             if (jarvisConfig.ttsEngine == "offline") ttsLanguages.forEach { code ->
-                val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); "supertonic" -> if (code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3(); else -> SpeechModelCatalog.itantraVits(code) }
+                val pack = when(ttsModel) { "mithi" -> SpeechModelCatalog.mithiV1Edge(); "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); "supertonic" -> if (code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
             }
             val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
@@ -752,6 +752,16 @@ class WakeWordAssistantService : Service() {
         }
         try {
             when (model) {
+                "mithi" -> {
+                    val voiceId = "mithi:" + language + ":charvi"
+                    var tts: MithiTtsEngine? = null
+                    try {
+                        streamTtsChunks(chunks, mood) { chunk, output ->
+                            val active = tts ?: MithiTtsEngine.create(this).also { tts = it }
+                            active.synthesizeToWav(chunk, voiceId, output)
+                        }
+                    } finally { runCatching { tts?.close() } }
+                }
                 "indic" -> {
                     var playedAny = false
                     var tts: IndicTinyTtsEngine? = null
