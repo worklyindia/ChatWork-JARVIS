@@ -122,19 +122,24 @@ private class Phonemizer(private val context: Context) {
 class MithiTtsEngine private constructor(private val engine: MithiEngine) : AutoCloseable {
     fun synthesizeToWav(text: String, voiceId: String, output: File, speed: Float = 1.0f): File {
         require(text.isNotBlank()) { "Enter text to speak." }
-        val chunks = ArrayList<Float>()
+        val chunks = ArrayList<FloatArray>()
+        var sampleCount = 0
         runBlocking(Dispatchers.IO) {
             engine.synthesize(SynthesisRequest(text = text, voice = voiceId, speed = speed), object : TtsAudioSink {
                 override fun onAudioAvailable(samples: FloatArray): Boolean {
-                    chunks.addAll(samples.asList())
+                    chunks.add(samples.copyOf())
+                    sampleCount += samples.size
                     return true
                 }
                 override fun isCancelled(): Boolean = false
                 override fun getSampleRate(): Int = 24000
             })
         }
-        check(chunks.isNotEmpty()) { "Mithi returned empty audio." }
-        writeWav(output, chunks.toFloatArray())
+        check(sampleCount > 0) { "Mithi returned empty audio." }
+        val audio = FloatArray(sampleCount)
+        var offset = 0
+        chunks.forEach { chunk -> chunk.copyInto(audio, offset); offset += chunk.size }
+        writeWav(output, audio)
         return output
     }
 
