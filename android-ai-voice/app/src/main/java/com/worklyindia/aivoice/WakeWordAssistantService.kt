@@ -190,9 +190,6 @@ class WakeWordAssistantService : Service() {
             if (jarvisConfig.ttsEngine == "offline") ttsLanguages.forEach { code ->
                 val pack = when(ttsModel) { "mithi" -> SpeechModelCatalog.mithiV1Edge(); "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); "supertonic" -> if (code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
-                if (ttsModel == "mithi") check(speechManager.isModelTested(pack)) {
-                    "Run Test Mithi Voice and complete a successful offline synthesis before activating JARVIS with Mithi."
-                }
             }
             val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
             check(WakeWordEngineFactory.isReady(this, jarvisConfig.wakeWordModel)) { "Download the selected JARVIS wake-word model first." }
@@ -750,7 +747,9 @@ class WakeWordAssistantService : Service() {
             }
             return
         }
-        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+        val speechAdmitted = if (model == "mithi") JarvisRuntimeArbiter.acquireMithiSpeech(this)
+            else JarvisRuntimeArbiter.acquireSpeech(this)
+        check(speechAdmitted) {
             "Local speech synthesis is paused by the shared RAM/thermal budget. Close other local models and retry."
         }
         try {
