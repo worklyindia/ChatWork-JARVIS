@@ -326,7 +326,7 @@ class JarvisSetupActivity:Activity(){
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
   sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
-  if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text += " · Mithi files downloaded; native synthesis engine pending."
+  if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = ttsSummary.text.toString() + " · Mithi files downloaded; native synthesis engine pending."
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
    selectedTtsEngine=="offline"&&selectedTtsModel=="mithi"->"Mithi v1 Edge files are downloaded and selectable. Native synthesis is not integrated yet, so JARVIS cannot activate with Mithi."
