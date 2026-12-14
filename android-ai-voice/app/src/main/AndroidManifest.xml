@@ -162,7 +162,6 @@
         <activity android:name=".JarvisTeamMeetingActivity" android:exported="false" />
         <activity android:name=".JarvisTeamMeetingSettingsActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
-        <activity android:name=".PersonalVoiceCloneActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".TextToVoiceActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".VoiceToTextActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".DataCollectionActivity" android:exported="false" />
