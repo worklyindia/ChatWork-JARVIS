@@ -462,7 +462,7 @@ class SpeechDownloadsActivity : Activity() {
             val installed = snapshot.state == SpeechPackDownloadManager.State.COMPLETE
             progress.progress = snapshot.percent
             progress.visibility = if (snapshot.state == SpeechPackDownloadManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = if (installed && isMithi) View.VISIBLE else View.GONE
+            test.visibility = View.GONE
             editWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             deleteWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             if (isWakeWord) {
@@ -610,7 +610,6 @@ class SpeechDownloadsActivity : Activity() {
                     }
                 }
             }
-            .setNeutralButton("Test All 30 Voices") { _, _ -> runMithiMatrixTest(pack) }
             .show()
     }
 
