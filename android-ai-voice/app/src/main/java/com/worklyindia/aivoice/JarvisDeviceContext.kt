@@ -98,6 +98,7 @@ object JarvisDeviceContext {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
         val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
+        val poweredOffMs = if (prefs.getString(KEY_POWERED_OFF_DATE, "") == today) prefs.getLong(KEY_POWERED_OFF_MS, 0L) else 0L
         val weather = if (includeWeather) readWeather(app) else null
 
         return buildString {
@@ -108,6 +109,7 @@ object JarvisDeviceContext {
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $charging; temperature: ${if (temp >= 0) String.format(Locale.US, "%.1f°C", temp / 10.0) else "Unavailable"}")
             appendLine("Charger connections recorded today by ChatWork: $chargeCount (tracking begins after feature installation)")
+            appendLine("Phone powered-off duration today: ${duration(poweredOffMs)} (clean shutdown/reboot intervals only; unexpected power loss may not be recorded)")
             appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}")
             appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; Android low-memory: ${memory.lowMemory}")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
@@ -226,5 +228,8 @@ object JarvisDeviceContext {
     const val PREFS = "jarvis_device_context"
     const val KEY_CHARGE_DATE = "charge_date"
     const val KEY_CHARGE_COUNT = "charge_count"
+    const val KEY_LAST_SHUTDOWN_AT = "last_shutdown_at"
+    const val KEY_POWERED_OFF_DATE = "powered_off_date"
+    const val KEY_POWERED_OFF_MS = "powered_off_ms"
     private const val MB = 1024L * 1024L
 }
