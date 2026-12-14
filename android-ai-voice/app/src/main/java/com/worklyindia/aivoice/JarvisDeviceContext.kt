@@ -94,7 +94,7 @@ object JarvisDeviceContext {
                 .mapNotNull { info -> runCatching { app.packageManager.getApplicationLabel(info).toString() }.getOrNull() }.sorted()
         }.getOrDefault(emptyList())
 
-        val usage = if (hasUsageAccess(app)) readUsage(app, now) else null
+        val usage = if (hasUsageAccess(app)) runCatching { readUsage(app, now) }.getOrNull() else null
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
         val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
@@ -118,7 +118,7 @@ object JarvisDeviceContext {
             appendLine("Installed launchable apps: ${apps.size}; ${apps.take(100).joinToString(", ")}${if (apps.size > 100) " (first 100)" else ""}")
             if (usage == null) appendLine("Screen/app usage history: unavailable; enable ChatWork Usage Access in Android Settings.")
             else {
-                appendLine("Today: screen-on ${duration(usage.first)}; screen-off since midnight ${duration((now - startOfDay(now) - usage.first).coerceAtLeast(0))}; unlock events ${usage.second}")
+                appendLine("Today (UsageStats estimate): screen-on ${duration(usage.first)}; screen-off ${duration((now - startOfDay(now) - usage.first).coerceAtLeast(0))}; unlock events ${usage.second}")
                 appendLine("Most-used apps today: ${usage.third.ifEmpty { listOf("No usage recorded") }.joinToString("; ")}")
             }
             if (includeWeather) appendLine("Current weather: ${weather ?: "Unavailable; location permission and internet are required."}")
