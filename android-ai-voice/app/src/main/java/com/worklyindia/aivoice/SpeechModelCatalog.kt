@@ -15,10 +15,8 @@ object SpeechModelCatalog {
     /**
      * Official Mithi v1 Edge source metadata.
      *
-     * This is intentionally source metadata, NOT a downloadable Android pack:
-     * the upstream safetensors package requires a native runtime/weight adapter.
-     * Do not expose it as READY or route it through SpeechPackDownloadManager
-     * until the Android inference adapter and its complete asset manifest exist.
+     * Reference metadata for the published Mithi v1 Edge model card. The downloadable
+     * ONNX pack and native Android inference adapter are defined below.
      */
     data class ModelSource(
         val id: String,
@@ -42,8 +40,8 @@ object SpeechModelCatalog {
 
     /**
      * Pinned native-Android ONNX asset set from the NekoSpeak Mithi Edge reference.
-     * Files are downloaded and checksum-verified only; this does NOT mean the TTS
-     * inference adapter is installed or usable yet.
+     * The ChatWork Android Mithi Edge adapter consumes this pinned ONNX asset set.
+     * Runtime readiness is confirmed by engine initialization and a real synthesis test.
      */
     fun mithiV1Edge(): Pack {
         val base = "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee"
