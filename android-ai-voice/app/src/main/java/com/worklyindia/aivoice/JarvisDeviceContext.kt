@@ -4,6 +4,9 @@ import android.app.ActivityManager
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.hardware.SensorManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
 import android.nfc.NfcAdapter
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -37,6 +40,8 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Fresh Android device context. Usage history requires explicit Usage Access; weather is opt-in per query and requires location permission. */
 object JarvisDeviceContext {
@@ -107,6 +112,8 @@ object JarvisDeviceContext {
         val chargeCount = if (prefs.getString(KEY_CHARGE_DATE, "") == today) prefs.getInt(KEY_CHARGE_COUNT, 0) else 0
         val poweredOffMs = if (prefs.getString(KEY_POWERED_OFF_DATE, "") == today) prefs.getLong(KEY_POWERED_OFF_MS, 0L) else 0L
         val weather = if (includeWeather) readWeather(app) else null
+        val activity = readActivity(app, now)
+        val currentLocation = readCurrentLocation(app)
         val batteryManager = app.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         fun batteryProperty(property: Int): Int? = batteryManager.getIntProperty(property).takeIf { it != Int.MIN_VALUE && it >= 0 }
         val chargeCounterUah = batteryProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
@@ -264,6 +271,8 @@ object JarvisDeviceContext {
             appendLine("Volumes current/max: media ${volume(AudioManager.STREAM_MUSIC)}; ringtone ${volume(AudioManager.STREAM_RING)}; notifications ${volume(AudioManager.STREAM_NOTIFICATION)}; alarm ${volume(AudioManager.STREAM_ALARM)}; calls ${volume(AudioManager.STREAM_VOICE_CALL)}")
             appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; orientation $displayRotation; font scale ${fontScale?.let { String.format(Locale.US, "%.2f", it) } ?: "Unavailable"}; UI theme $uiMode; locales $locales; density ${display.densityDpi} dpi; refresh ${refreshRate?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "Unavailable"}; supported refresh rates: ${supportedRefreshRates.joinToString(", ").ifBlank { "Unavailable" }} Hz; brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
             appendLine("External/shared storage: $externalStorage")
+            appendLine("Physical activity today: $activity")
+            appendLine("Current location: ${currentLocation ?: "Unavailable; grant location permission and enable Location services. Last-known fix may be unavailable."}")
             appendLine("Available device sensors (${sensors.size}): ${sensors.joinToString("; ").ifBlank { "Unavailable" }}")
             appendLine("Android hardware/software features (${features.size}): ${features.joinToString(", ").ifBlank { "Unavailable" }}")
             appendLine("Installed launchable apps: ${apps.size}; ${apps.take(100).joinToString(", ")}${if (apps.size > 100) " (first 100)" else ""}")
@@ -274,8 +283,76 @@ object JarvisDeviceContext {
             }
             appendLine("ChatWork permissions: $appPermissions; notifications: $notificationPermission; Usage Access: ${if (hasUsageAccess(app)) "Granted" else "Not granted"}; Modify system settings: ${if (Settings.System.canWrite(app)) "Granted" else "Not granted"}")
             if (includeWeather) appendLine("Current weather: ${weather ?: "Unavailable; location permission and internet are required."}")
-            append("Privacy: device details are read locally; app usage is read only after Usage Access; weather uses last-known location only when location permission is already granted. Android/OEM restrictions can hide some metrics.")
+            append("Privacy: device details are read locally; step totals use the phone step-counter sensor and are estimated from the first reading ChatWork records each day; location uses Android last-known location only when permission is already granted. No continuous location trail is stored. App usage requires Usage Access. Android/OEM restrictions can hide some metrics.")
         }
+    }
+
+
+    /** Reads the hardware step counter briefly; the cumulative sensor value is converted to a local-day total. */
+    private fun readActivity(c: Context, now: Long): String {
+        if (Build.VERSION.SDK_INT >= 29 &&
+            c.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+        ) return "Unavailable; Activity Recognition permission not granted."
+        val manager = c.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+            ?: return "Step counter sensor not present on this device."
+        val latch = CountDownLatch(1)
+        var cumulativeSteps: Float? = null
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (event.sensor.type == Sensor.TYPE_STEP_COUNTER && event.values.isNotEmpty()) {
+                    cumulativeSteps = event.values[0]
+                    latch.countDown()
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        return try {
+            if (!manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)) {
+                return "Step sensor could not be activated."
+            }
+            latch.await(900, TimeUnit.MILLISECONDS)
+            val total = cumulativeSteps?.toLong()
+                ?: return "Step sensor did not provide a fresh reading; try again shortly."
+            val prefs = c.getSharedPreferences("jarvis_live_activity", Context.MODE_PRIVATE)
+            val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+            val savedDay = prefs.getString("step_day", null)
+            var baseline = prefs.getLong("step_baseline", -1L)
+            if (savedDay != day || baseline < 0L || total < baseline) {
+                baseline = total
+                prefs.edit().putString("step_day", day).putLong("step_baseline", baseline).apply()
+            }
+            val steps = (total - baseline).coerceAtLeast(0L)
+            val distanceKm = steps * 0.75 / 1000.0
+            "Steps since ChatWork's first sensor reading today: $steps; estimated distance: \${String.format(Locale.US, "%.2f km", distanceKm)} (0.75 m/step estimate). Daily count may be incomplete until first reading; sensor resets/reboots can affect totals. Standing vs sitting is not reliably detectable from step counter alone."
+        } catch (_: SecurityException) {
+            "Unavailable; Android denied Activity Recognition access."
+        } catch (_: Exception) {
+            "Unavailable; step sensor read failed."
+        } finally {
+            runCatching { manager.unregisterListener(listener) }
+        }
+    }
+
+    /** Returns only the freshest Android last-known fix; does not create a background tracking history. */
+    private fun readCurrentLocation(c: Context): String? {
+        val fine = c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) return null
+        val manager = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val fix = runCatching {
+            manager.getProviders(true)
+                .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+                .maxByOrNull { it.time }
+        }.getOrNull() ?: return null
+        val ageSeconds = ((System.currentTimeMillis() - fix.time).coerceAtLeast(0L) / 1000L)
+        val address = runCatching {
+            val geocoder = android.location.Geocoder(c, Locale.getDefault())
+            @Suppress("DEPRECATION")
+            geocoder.getFromLocation(fix.latitude, fix.longitude, 1)?.firstOrNull()?.getAddressLine(0)
+        }.getOrNull()
+        val accuracy = if (fix.hasAccuracy()) String.format(Locale.US, "%.0f m", fix.accuracy) else "unknown"
+        return "lat \${String.format(Locale.US, "%.6f", fix.latitude)}, lon \${String.format(Locale.US, "%.6f", fix.longitude)}; accuracy $accuracy; fix age \${ageSeconds}s; provider \${fix.provider ?: "unknown"}; address \${address ?: "not resolved"}"
     }
 
     private fun hasUsageAccess(c: Context): Boolean {
