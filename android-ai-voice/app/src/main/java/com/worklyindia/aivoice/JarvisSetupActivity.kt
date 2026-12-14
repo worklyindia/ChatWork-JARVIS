@@ -253,7 +253,7 @@ class JarvisSetupActivity:Activity(){
   if(!::status.isInitialized)return
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
-  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices","mithi" to "Mithi v1 Edge · 10 voices · Runtime pending")
+  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices","mithi" to "Mithi v1 Edge · 10 voices · Offline CPU")
   val configuredTtsApis=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS)
   configuredTtsApis.forEach{JarvisMediaResourceCatalog.ensureLegacyEntryResource(this,it)}
   val ttsApiEntries=configuredTtsApis.filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
@@ -326,10 +326,9 @@ class JarvisSetupActivity:Activity(){
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
   sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
-  if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = ttsSummary.text.toString() + " · Mithi files downloaded; native synthesis engine pending."
+  if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = "Mithi v1 Edge · Hindi, Gujarati, English · 10 voices · 24 kHz offline CPU."
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
-   selectedTtsEngine=="offline"&&selectedTtsModel=="mithi"->"Mithi v1 Edge files are downloaded and selectable. Native synthesis is not integrated yet, so JARVIS cannot activate with Mithi."
    JarvisApiStore.entries(this).isEmpty()&&JarvisSettingsStore.selectedLocalQwenModel(this)==null&&cfg.apiKey.isBlank()->"No AI API or local model selected. Open AI API Manager to add an API or select a downloaded local AI model."
    (selectedSttEngine=="offline"&&availableSttModels.isEmpty())||(selectedTtsEngine=="offline"&&ttsReady.isEmpty())->"Download the selected offline speech model pack(s), or choose Mobile Google Mic / Mobile TTS from the model list."
    !WakeWordEngineFactory.isReady(this,cfg.wakeWordModel)->"Selected JARVIS wake-word model is not downloaded or is incomplete. Download it first."
@@ -408,8 +407,7 @@ class JarvisSetupActivity:Activity(){
   if(cfg.sttEngine=="offline"&&!OfflineSpeechEngineFactory.isReady(this,sttPack))missing.add("IndicConformer $stt")
   if(cfg.sttEngine=="shruti"){val shrutiPack=SpeechModelCatalog.shruti(stt);if(packs.snapshot(shrutiPack).state!=SpeechPackDownloadManager.State.COMPLETE||!shrutiPack.files.all{file->java.io.File(packs.modelDirectory(shrutiPack),file.relativePath).let{it.isFile&&it.length()>0L}})missing.add("Shruti $stt")}
   if(cfg.ttsEngine=="offline"&&packs.snapshot(ttsPack).state!=SpeechPackDownloadManager.State.COMPLETE)missing.add("${selectedTtsModel.uppercase()} TTS $tts")
-   if(cfg.ttsEngine=="offline"&&cfg.ttsModel=="mithi")missing.add("Mithi native synthesis engine is not integrated yet. Choose another TTS model to activate JARVIS.")
-  if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
+   if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
   if(missing.isNotEmpty()){status.text="Required downloaded models are missing or incomplete: ${missing.joinToString()}. Your saved settings are kept.";return}
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),8101);return}
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),8102);return}
