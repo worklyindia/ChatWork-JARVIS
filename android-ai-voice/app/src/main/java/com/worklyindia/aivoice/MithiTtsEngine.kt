@@ -191,9 +191,8 @@ class MithiTtsEngine private constructor(private val engine: MithiEngine) : Auto
     companion object {
         fun create(context: Context): MithiTtsEngine {
             val profile = JarvisRuntimeArbiter.profile(context)
-            check(!profile.lowMemory && profile.thermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE &&
-                profile.availableRamBytes >= 512L * 1024L * 1024L) {
-                "Mithi needs at least 512 MB available RAM and safe thermal headroom. Close other local models and retry."
+            check(!profile.lowMemory && profile.availableRamBytes >= 384L * 1024L * 1024L) {
+                "Mithi needs at least 384 MB available RAM. Close other local models and retry."
             }
             val pack = SpeechModelCatalog.mithiV1Edge()
             check(SpeechPackDownloadManager(context).snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
