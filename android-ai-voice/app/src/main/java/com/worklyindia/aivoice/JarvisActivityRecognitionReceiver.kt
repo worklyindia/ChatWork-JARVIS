@@ -3,6 +3,7 @@ package com.worklyindia.aivoice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import com.google.android.gms.location.ActivityRecognitionResult
 import com.google.android.gms.location.DetectedActivity
 
@@ -26,7 +27,7 @@ class JarvisActivityRecognitionReceiver : BroadcastReceiver() {
         context.getSharedPreferences("jarvis_live_activity", Context.MODE_PRIVATE).edit()
             .putString("activity_label", label)
             .putInt("activity_confidence", activity.confidence)
-            .putLong("activity_timestamp", result.elapsedRealtimeMillis)
+            .putLong("activity_timestamp", SystemClock.elapsedRealtime())
             .apply()
     }
 }
