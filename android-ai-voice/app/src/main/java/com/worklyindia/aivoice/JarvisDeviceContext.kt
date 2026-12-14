@@ -37,6 +37,7 @@ import android.provider.Settings
 import android.telephony.TelephonyManager
 import android.Manifest
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.DateFormat
@@ -103,6 +104,23 @@ object JarvisDeviceContext {
         val stat = StatFs(app.filesDir.absolutePath)
         val totalStorage = stat.totalBytes
         val freeStorage = stat.availableBytes
+        val appStorageBreakdown = listOf(
+            "files" to app.filesDir,
+            "cache" to app.cacheDir,
+            "code cache" to app.codeCacheDir,
+            "no-backup" to app.noBackupFilesDir,
+            "databases" to File(app.applicationInfo.dataDir, "databases"),
+            "shared preferences" to File(app.applicationInfo.dataDir, "shared_prefs")
+        ).joinToString("; ") { (label, directory) ->
+            "$label ${bytes(directorySize(directory))}"
+        }
+        val appDataDir = File(app.applicationInfo.dataDir)
+        val appDataTotal = directorySize(appDataDir)
+        val appThreadCount = runCatching {
+            File("/proc/self/status").useLines { lines ->
+                lines.firstOrNull { it.startsWith("Threads:") }?.substringAfter(":")?.trim()?.toIntOrNull()
+            }
+        }.getOrNull()
         val apps = runCatching {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val matches = if (Build.VERSION.SDK_INT >= 33) app.packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0)) else {
@@ -292,6 +310,8 @@ object JarvisDeviceContext {
             appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; low-memory state: ${memory.lowMemory}; low-memory threshold: ${memory.threshold / MB} MB")
             appendLine("ChatWork process memory: PSS ${processPssKb?.let { "$it KB" } ?: "Unavailable"}; Java heap used ${bytes(appHeapUsed)} / max ${bytes(appHeapMax)}; native heap allocated ${bytes(nativeHeapUsed)}")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
+            appendLine("ChatWork app storage: private app-data total ${bytes(appDataTotal)}; ${appStorageBreakdown}")
+            appendLine("ChatWork process threads: ${appThreadCount?.toString() ?: "Unavailable"}")
             appendLine("SIM/mobile network: $simNetwork")
             appendLine("Today's network data usage: $networkUsage")
             appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; data saver: $dataSaver; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}; downstream bandwidth: ${caps?.linkDownstreamBandwidthKbps ?: 0} Kbps; upstream bandwidth: ${caps?.linkUpstreamBandwidthKbps ?: 0} Kbps")
@@ -545,6 +565,12 @@ object JarvisDeviceContext {
     private fun startOfDay(now: Long): Long = Calendar.getInstance().apply {
         timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
+
+    private fun directorySize(file: File): Long {
+        if (!file.exists()) return 0L
+        if (file.isFile) return file.length()
+        return runCatching { file.listFiles()?.sumOf { directorySize(it) } ?: 0L }.getOrDefault(0L)
+    }
 
     private fun duration(ms: Long): String {
         val mins = ms.coerceAtLeast(0) / 60_000
