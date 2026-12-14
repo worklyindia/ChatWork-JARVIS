@@ -431,6 +431,7 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isSupertonic = pack.id == "supertonic-v3"
+        val isMithi = pack.id == "mithi-v1-edge"
         val isShruti = pack.id.startsWith("shruti-")
         val displaySize = when { pack.id == "mithi-v1-edge" -> "~38 MB"; pack.id.startsWith("shruti-") -> "~54 MB"; pack.id == "supertonic-v3" -> "~402 MB"; else -> formatModelSize(pack.totalBytes) }
         val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
@@ -441,11 +442,13 @@ class SpeechDownloadsActivity : Activity() {
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
+        modelCard.addView(test)
         if (isWakeWord) { wakeActions.addView(editWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) }); wakeActions.addView(deleteWakePhrase, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) }); modelCard.addView(wakeActions) }
         test.setOnClickListener {
             when {
                 isShruti -> startActivity(Intent(this, VoiceToTextActivity::class.java))
                 isSupertonic -> startActivity(Intent(this, TextToVoiceActivity::class.java))
+                isMithi -> showMithiTest(pack)
                 isSherpaVits -> showSherpaVitsTest(pack)
                 isWakeWord -> showWakeWordTest(pack)
                 else -> showTtsTest(pack)
@@ -459,7 +462,7 @@ class SpeechDownloadsActivity : Activity() {
             val installed = snapshot.state == SpeechPackDownloadManager.State.COMPLETE
             progress.progress = snapshot.percent
             progress.visibility = if (snapshot.state == SpeechPackDownloadManager.State.RUNNING) View.VISIBLE else View.GONE
-            test.visibility = View.GONE
+            test.visibility = if (installed && isMithi) View.VISIBLE else View.GONE
             editWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             deleteWakePhrase.visibility = if (isWakeWord && installed) View.VISIBLE else View.GONE
             if (isWakeWord) {
@@ -539,6 +542,73 @@ class SpeechDownloadsActivity : Activity() {
         }
         rows.add(row)
         row.refresh()
+    }
+
+    private fun showMithiTest(pack: SpeechModelCatalog.Pack) {
+        val languages = listOf(
+            TtsLanguageChoice("Hindi", "hi", "नमस्ते! यह Mithi हिंदी आवाज़ का परीक्षण है।"),
+            TtsLanguageChoice("Gujarati", "gu", "નમસ્તે! આ Mithi ગુજરાતી અવાજની કસોટી છે."),
+            TtsLanguageChoice("English", "en", "Hello! This is the Mithi English voice test.")
+        )
+        val voices = listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4)) }
+        layout.addView(label("LANGUAGE", 12, secondary, true))
+        val languageSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@SpeechDownloadsActivity, android.R.layout.simple_spinner_dropdown_item, languages.map { it.label })
+        }
+        layout.addView(languageSpinner)
+        layout.addView(label("VOICE · 10 OPTIONS", 12, secondary, true))
+        val voiceSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@SpeechDownloadsActivity, android.R.layout.simple_spinner_dropdown_item, voices)
+        }
+        layout.addView(voiceSpinner)
+        layout.addView(label("TEST TEXT", 12, secondary, true))
+        val input = EditText(this).apply { minLines = 3; maxLines = 6; setPadding(dp(12), dp(10), dp(12), dp(10)); setText(languages.first().sample) }
+        layout.addView(input)
+        languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (input.text.isNullOrBlank() || languages.any { it.sample == input.text.toString() }) input.setText(languages[position].sample)
+            }
+        }
+        AlertDialog.Builder(this).setTitle("Test Mithi v1 Edge")
+            .setMessage("Test any of the 10 voices in Hindi, Gujarati or English. Synthesis runs offline on this phone.")
+            .setView(layout).setNegativeButton("Cancel", null)
+            .setPositiveButton("Generate & Play") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isBlank()) { Toast.makeText(this, "Enter text to test.", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                val language = languages[languageSpinner.selectedItemPosition.coerceIn(languages.indices)]
+                val voice = voices[voiceSpinner.selectedItemPosition.coerceIn(voices.indices)].lowercase(Locale.ROOT)
+                statusToast("Loading Mithi ONNX engine · " + language.label + " · " + voice + "…")
+                ttsExecutor.execute {
+                    val startedAt = SystemClock.elapsedRealtime()
+                    var leased = false
+                    try {
+                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Mithi test is paused by the shared RAM/thermal budget. Close other local models and retry." }
+                        leased = true
+                        val output = File(cacheDir, "mithi_test_" + System.currentTimeMillis() + ".wav")
+                        MithiTtsEngine.create(this).use { engine ->
+                            engine.synthesizeToWav(text, "mithi:" + language.code + ":" + voice, output)
+                        }
+                        check(output.isFile && output.length() > 44L) { "Mithi did not generate a valid WAV file." }
+                        ModelUsageTracker.record(this, pack.id, pack.title, "tts", "Model test", startedAt, text.length, output.length())
+                        runOnUiThread {
+                            runCatching { activeMossPlayer?.release() }
+                            activeMossPlayer = MediaPlayer().apply {
+                                setDataSource(output.absolutePath)
+                                setOnCompletionListener { it.release(); if (activeMossPlayer === it) activeMossPlayer = null }
+                                setOnPreparedListener { it.start() }
+                                prepareAsync()
+                            }
+                            Toast.makeText(this, "Mithi voice generated · " + language.label + " · " + voice.replaceFirstChar { it.uppercase() }, Toast.LENGTH_LONG).show()
+                        }
+                    } catch (error: Throwable) {
+                        runOnUiThread { AlertDialog.Builder(this).setTitle("Mithi voice test failed").setMessage(error.message ?: error.javaClass.simpleName).setPositiveButton("OK", null).show() }
+                    } finally {
+                        if (leased) JarvisRuntimeArbiter.releaseSpeech()
+                    }
+                }
+            }.show()
     }
 
     private fun availableStorageBytes(): Long =
