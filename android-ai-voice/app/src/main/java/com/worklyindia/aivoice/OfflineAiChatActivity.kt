@@ -539,8 +539,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                     .setPositiveButton("Usage Access") { _, _ ->
                         runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
                     }
-                    .setNeutralButton("Allow location") { _, _ ->
-                        requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION), 8871)
+                    .setNeutralButton("Allow location & activity") { _, _ ->
+                        val permissions = mutableListOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        if (android.os.Build.VERSION.SDK_INT >= 29) permissions.add(Manifest.permission.ACTIVITY_RECOGNITION)
+                        requestPermissions(permissions.toTypedArray(), 8871)
                     }
                     .setNegativeButton("Close", null)
                     .create()
