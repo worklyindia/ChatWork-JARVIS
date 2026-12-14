@@ -134,12 +134,12 @@ object JarvisDeviceContext {
                 else -> "Unknown"
             }
         }.getOrDefault("Unavailable")
-        val cpu = "cores \${Runtime.getRuntime().availableProcessors()}; ABIs \${Build.SUPPORTED_ABIS.joinToString(", ")}"
+        val cpu = "cores ${Runtime.getRuntime().availableProcessors()}; ABIs ${Build.SUPPORTED_ABIS.joinToString(", ")}"
         val appVersion = runCatching {
             val info = if (Build.VERSION.SDK_INT >= 33) app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0)) else {
                 @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0)
             }
-            "\${info.versionName ?: "unknown"} (\${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
+            "${info.versionName ?: "unknown"} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
         }.getOrDefault("Unavailable")
 
         return buildString {
@@ -147,7 +147,9 @@ object JarvisDeviceContext {
             appendLine("Date/time: $date, $time; timezone: ${zone.id}; period: $part")
             appendLine("Device name: ${deviceName(app)}")
             appendLine("Manufacturer/model: ${Build.MANUFACTURER} ${Build.MODEL}; device: ${Build.DEVICE}")
-            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); build: ${Build.DISPLAY}; security patch: ${Build.VERSION.SECURITY_PATCH}")
+            appendLine("Hardware: product ${Build.PRODUCT}; board ${Build.BOARD}; hardware ${Build.HARDWARE}; CPU $cpu")
+            appendLine("ChatWork version: $appVersion")
             val batteryHealth = when (battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) ?: -1) {
                 BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
                 BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
@@ -165,10 +167,15 @@ object JarvisDeviceContext {
             appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}")
             appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; Android low-memory: ${memory.lowMemory}")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
-            appendLine("Network: $network")
+            appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}")
+            appendLine("Radios/system: airplane mode ${airplane?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Bluetooth $bluetooth; NFC $nfc; location services ${locationEnabled?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Do Not Disturb $dnd")
             appendLine("Ringer mode: $ringer")
+            appendLine("Audio: microphone mute ${audio.isMicrophoneMute}; speakerphone ${audio.isSpeakerphoneOn}; music active ${audio.isMusicActive}; audio mode ${audio.mode}")
             appendLine("Volumes current/max: media ${volume(AudioManager.STREAM_MUSIC)}; ringtone ${volume(AudioManager.STREAM_RING)}; notifications ${volume(AudioManager.STREAM_NOTIFICATION)}; alarm ${volume(AudioManager.STREAM_ALARM)}; calls ${volume(AudioManager.STREAM_VOICE_CALL)}")
-            appendLine("Display: brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
+            appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; density ${display.densityDpi} dpi; refresh ${refreshRate?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "Unavailable"}; brightness ${brightness?.let { "$it%" } ?: "Unavailable"}; auto-brightness ${autoBrightness?.let { if (it) "On" else "Off" } ?: "Unavailable"}; screen timeout ${timeout?.let { "$it seconds" } ?: "Unavailable"}; screen ${if (power.isInteractive) "On" else "Off"}")
+            appendLine("External/shared storage: $externalStorage")
+            appendLine("Available device sensors (${sensors.size}): ${sensors.joinToString("; ").ifBlank { "Unavailable" }}")
+            appendLine("Android hardware/software features (${features.size}): ${features.joinToString(", ").ifBlank { "Unavailable" }}")
             appendLine("Installed launchable apps: ${apps.size}; ${apps.take(100).joinToString(", ")}${if (apps.size > 100) " (first 100)" else ""}")
             if (usage == null) appendLine("Screen/app usage history: unavailable; enable ChatWork Usage Access in Android Settings.")
             else {
