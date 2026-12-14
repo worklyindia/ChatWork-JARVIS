@@ -26,6 +26,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.StatFs
 import android.provider.Settings
+import android.telephony.TelephonyManager
 import android.Manifest
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -119,6 +120,41 @@ object JarvisDeviceContext {
             @Suppress("DEPRECATION") windowManager.defaultDisplay.supportedModes
                 .map { String.format(Locale.US, "%.1f", it.refreshRate) }.distinct().sorted()
         }.getOrDefault(emptyList())
+        val phoneStateGranted = app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        val telephony = app.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+        fun networkTypeName(type: Int): String = when (type) {
+            TelephonyManager.NETWORK_TYPE_GPRS -> "2G GPRS"
+            TelephonyManager.NETWORK_TYPE_EDGE -> "2G EDGE"
+            TelephonyManager.NETWORK_TYPE_UMTS -> "3G UMTS"
+            TelephonyManager.NETWORK_TYPE_CDMA -> "2G CDMA"
+            TelephonyManager.NETWORK_TYPE_1xRTT -> "2G 1xRTT"
+            TelephonyManager.NETWORK_TYPE_HSDPA -> "3G HSDPA"
+            TelephonyManager.NETWORK_TYPE_HSUPA -> "3G HSUPA"
+            TelephonyManager.NETWORK_TYPE_HSPA -> "3G HSPA"
+            TelephonyManager.NETWORK_TYPE_IDEN -> "2G iDEN"
+            TelephonyManager.NETWORK_TYPE_EVDO_0 -> "3G EVDO"
+            TelephonyManager.NETWORK_TYPE_EVDO_A -> "3G EVDO"
+            TelephonyManager.NETWORK_TYPE_EVDO_B -> "3G EVDO"
+            TelephonyManager.NETWORK_TYPE_LTE -> "4G LTE"
+            TelephonyManager.NETWORK_TYPE_EHRPD -> "3G eHRPD"
+            TelephonyManager.NETWORK_TYPE_HSPAP -> "3G HSPA+"
+            TelephonyManager.NETWORK_TYPE_GSM -> "2G GSM"
+            TelephonyManager.NETWORK_TYPE_TD_SCDMA -> "3G TD-SCDMA"
+            TelephonyManager.NETWORK_TYPE_IWLAN -> "Wi-Fi calling"
+            TelephonyManager.NETWORK_TYPE_NR -> "5G NR"
+            else -> "Unknown ($type)"
+        }
+        val simNetwork = if (phoneStateGranted) runCatching {
+            "SIM state ${when (telephony.simState) {
+                TelephonyManager.SIM_STATE_READY -> "Ready"
+                TelephonyManager.SIM_STATE_ABSENT -> "Absent"
+                TelephonyManager.SIM_STATE_PIN_REQUIRED -> "PIN required"
+                TelephonyManager.SIM_STATE_PUK_REQUIRED -> "PUK required"
+                TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "Network locked"
+                TelephonyManager.SIM_STATE_NOT_READY -> "Not ready"
+                else -> "Unknown"
+            }}; carrier ${telephony.networkOperatorName.ifBlank { "Unavailable" }}; data network ${networkTypeName(telephony.dataNetworkType)}; voice network ${networkTypeName(telephony.voiceNetworkType)}; roaming ${telephony.isNetworkRoaming}"
+        }.getOrDefault("Unavailable (telephony access restricted by Android/OEM)") else "Unavailable (READ_PHONE_STATE permission not granted)"
         val dataSaver = when (connectivity.restrictBackgroundStatus) {
             ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED -> "On"
             ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED -> "Off"
@@ -201,6 +237,7 @@ object JarvisDeviceContext {
             appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}; device idle/doze: ${runCatching { power.isDeviceIdleMode }.getOrNull()?.let { if (it) "Yes" else "No" } ?: "Unavailable"}; uptime since boot: ${duration(uptimeMs)}; elapsed since boot incl. sleep: ${duration(elapsedMs)}; estimated deep-sleep time: ${duration((elapsedMs - uptimeMs).coerceAtLeast(0))}")
             appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; Android low-memory: ${memory.lowMemory}")
             appendLine("Internal storage: ${bytes(totalStorage - freeStorage)} used / ${bytes(freeStorage)} free / ${bytes(totalStorage)} total")
+            appendLine("SIM/mobile network: $simNetwork")
             appendLine("Network: $network; validated internet: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered: ${connectivity.isActiveNetworkMetered}; data saver: $dataSaver; VPN: ${caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true}; not-roaming: ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == true}; downstream bandwidth: ${caps?.linkDownstreamBandwidthKbps ?: 0} Kbps; upstream bandwidth: ${caps?.linkUpstreamBandwidthKbps ?: 0} Kbps")
             appendLine("Radios/system: airplane mode ${airplane?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Bluetooth $bluetooth; NFC $nfc; location services ${locationEnabled?.let { if (it) "On" else "Off" } ?: "Unavailable"}; Do Not Disturb $dnd")
             appendLine("Ringer mode: $ringer")
