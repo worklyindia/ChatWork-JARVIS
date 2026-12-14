@@ -1330,15 +1330,16 @@ class OfflineAiChatActivity : ComponentActivity() {
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
             Format longer answers with short headings or numbered steps. Avoid generic filler and answer the exact question.
         """.trimIndent()
-        val liveDeviceContext = JarvisDeviceContext.snapshot(this)
-        val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
-            "User: $prompt\nAssistant:"
-        } else {
-            "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
-        })
         worker.execute {
             activeReplyThread = Thread.currentThread()
             val startedAt = SystemClock.elapsedRealtime()
+            val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामान|ગરમી|વરસાદ").containsMatchIn(prompt)
+            val liveDeviceContext = JarvisDeviceContext.snapshot(this@OfflineAiChatActivity, includeWeather = asksWeather)
+            val contextPrompt = systemInstructions + "\\n\\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\\n" + liveDeviceContext + "\\n\\n" + fileContext + (if (conversationHistory.isEmpty()) {
+                "User: $prompt\\nAssistant:"
+            } else {
+                "Previous conversation:\\n$conversationHistory\\nUser: $prompt\\nAssistant:"
+            })
             val screenContext = if (JarvisScreenInspectionIntent.isInspectionRequest(prompt)) {
                 statusOnUiThread("Inspecting your phone screen locally…")
                 val control = MobileControlServiceRegistry.service
