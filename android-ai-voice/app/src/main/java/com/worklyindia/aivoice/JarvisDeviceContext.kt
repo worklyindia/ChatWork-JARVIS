@@ -15,6 +15,7 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -27,6 +28,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.os.StatFs
 import android.provider.Settings
 import android.telephony.TelephonyManager
@@ -40,6 +42,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import com.google.android.gms.location.ActivityRecognition
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -293,6 +296,8 @@ object JarvisDeviceContext {
         if (Build.VERSION.SDK_INT >= 29 &&
             c.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
         ) return "Unavailable; Activity Recognition permission not granted."
+        requestActivityRecognition(c)
+        val activityState = latestActivityState(c)
         val manager = c.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val sensor = manager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
             ?: return "Step counter sensor not present on this device."
@@ -324,7 +329,7 @@ object JarvisDeviceContext {
             }
             val steps = (total - baseline).coerceAtLeast(0L)
             val distanceKm = steps * 0.75 / 1000.0
-            "Steps since ChatWork's first sensor reading today: $steps; estimated distance: \${String.format(Locale.US, "%.2f km", distanceKm)} (0.75 m/step estimate). Daily count may be incomplete until first reading; sensor resets/reboots can affect totals. Standing vs sitting is not reliably detectable from step counter alone."
+            "Detected activity: $activityState. Steps since ChatWork's first sensor reading today: $steps; estimated distance: \${String.format(Locale.US, "%.2f km", distanceKm)} (0.75 m/step estimate). Daily count may be incomplete until first reading; sensor resets/reboots can affect totals. Standing vs sitting is not reliably detectable from step counter alone."
         } catch (_: SecurityException) {
             "Unavailable; Android denied Activity Recognition access."
         } catch (_: Exception) {
@@ -332,6 +337,30 @@ object JarvisDeviceContext {
         } finally {
             runCatching { manager.unregisterListener(listener) }
         }
+    }
+
+
+    private fun requestActivityRecognition(c: Context) {
+        if (Build.VERSION.SDK_INT >= 29 &&
+            c.checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED
+        ) return
+        runCatching {
+            val intent = Intent(c, JarvisActivityRecognitionReceiver::class.java)
+            val pending = PendingIntent.getBroadcast(
+                c, 7301, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            ActivityRecognition.getClient(c).requestActivityUpdates(10_000L, pending)
+        }
+    }
+
+    private fun latestActivityState(c: Context): String {
+        val prefs = c.getSharedPreferences("jarvis_live_activity", Context.MODE_PRIVATE)
+        val label = prefs.getString("activity_label", null) ?: return "waiting for Android activity recognition"
+        val timestamp = prefs.getLong("activity_timestamp", 0L)
+        val ageMs = (SystemClock.elapsedRealtime() - timestamp).coerceAtLeast(0L)
+        if (timestamp <= 0L || ageMs > 15L * 60L * 1000L) return "stale; waiting for a fresh activity update"
+        return "$label (confidence \${prefs.getInt("activity_confidence", 0)}%; updated \${ageMs / 1000}s ago)"
     }
 
     /** Returns only the freshest Android last-known fix; does not create a background tracking history. */
