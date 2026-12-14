@@ -65,7 +65,7 @@ object SpeechModelCatalog {
                 ModelFile("onnx/spiece.model.gz", "$base/onnx/spiece.model.gz", 2_238_533L, "9c56eb78e7e3e7a1a6e9158b201538adc01b8805ed8441b1abfe2943daa95081"),
                 ModelFile("onnx/voices.json", "$base/onnx/voices.json", 26_751L, "9511b76a336483848a0ea1964c8d02610f685805b3b0edf27eac398690812c08"),
                 ModelFile("onnx/writer_kv.onnx.gz", "$base/onnx/writer_kv.onnx.gz", 2_824_544L, "224023d18da48907ab1198b827798de31d442da1a8e1d05db78c012a0fe6cb8f"),
-                ModelFile("onnx/writer_mem.onnx.gz", "$base/onnx/writer_mem.onnx.gz", 384_181L, "f293561b49c6fac73cdf08e83397fc4d6b00a8a05b1d84104a7dac00f8c5416"),
+                ModelFile("onnx/writer_mem.onnx.gz", "$base/onnx/writer_mem.onnx.gz", 384_181L, "f293561b49c6fac73cdf08e83397fc4d6b00a8a05b1d84104a7dac00f8c5416d"),
             )
         )
     }
