@@ -610,7 +610,86 @@ class SpeechDownloadsActivity : Activity() {
                         if (leased) JarvisRuntimeArbiter.releaseSpeech()
                     }
                 }
-            }.show()
+            }
+            .setNeutralButton("Test All 30 Voices") { _, _ -> runMithiMatrixTest(pack) }
+            .show()
+    }
+
+    /**
+     * Full offline acceptance pass: one initialized CPU engine, all 10 speakers in
+     * Hindi, Gujarati and English. A pack is marked tested only when all 30 WAVs
+     * are non-empty, valid RIFF/WAVE files at the model's 24 kHz sample rate.
+     */
+    private fun runMithiMatrixTest(pack: SpeechModelCatalog.Pack) {
+        val cases = listOf(
+            Triple("Hindi", "hi", "नमस्ते! यह Mithi हिंदी आवाज़ का परीक्षण है।"),
+            Triple("Gujarati", "gu", "નમસ્તે! આ Mithi ગુજરાતી અવાજની કસોટી છે."),
+            Triple("English", "en", "Hello! This is the Mithi English voice test.")
+        )
+        val voices = listOf("satvik", "anirban", "nakul", "vasant", "siddhant", "charvi", "ahana", "vaidehi", "malini", "jahnavi")
+        statusToast("Mithi full offline test · 30 voice/language combinations…")
+        ttsExecutor.execute {
+            var leased = false
+            var completed = 0
+            var failedCase = ""
+            val started = SystemClock.elapsedRealtime()
+            try {
+                check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+                    "Mithi test is paused by the shared RAM/thermal budget. Close other local models and retry."
+                }
+                leased = true
+                MithiTtsEngine.create(this).use { engine ->
+                    for ((languageName, languageCode, sample) in cases) {
+                        for (voice in voices) {
+                            check(!Thread.currentThread().isInterrupted) { "Mithi full test was cancelled." }
+                            failedCase = "$languageName · $voice"
+                            val output = File(cacheDir, "mithi_matrix_${languageCode}_${voice}.wav")
+                            try {
+                                engine.synthesizeToWav(sample, "mithi:${languageCode}:${voice}", output)
+                                check(output.isFile && output.length() > 44L) { "Empty WAV output for $failedCase." }
+                                java.io.RandomAccessFile(output, "r").use { wav ->
+                                    val riff = ByteArray(4).also(wav::readFully).toString(Charsets.US_ASCII)
+                                    wav.seek(8L)
+                                    val wave = ByteArray(4).also(wav::readFully).toString(Charsets.US_ASCII)
+                                    wav.seek(24L)
+                                    val rate = Integer.reverseBytes(wav.readInt())
+                                    check(riff == "RIFF" && wave == "WAVE" && rate == 24_000) {
+                                        "Invalid WAV header/sample rate for $failedCase."
+                                    }
+                                }
+                                completed++
+                                if (completed % 5 == 0) runOnUiThread {
+                                    statusToast("Mithi full test · $completed/30 combinations passed")
+                                }
+                            } finally {
+                                output.delete()
+                            }
+                        }
+                    }
+                }
+                check(completed == 30) { "Only $completed of 30 Mithi voice tests passed." }
+                SpeechPackDownloadManager(this).markModelTested(pack, true)
+                val elapsedSeconds = (SystemClock.elapsedRealtime() - started) / 1000L
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Mithi · 30/30 tests passed")
+                        .setMessage("All 10 voices passed in Hindi, Gujarati and English using offline CPU inference. Sample rate: 24 kHz mono. Test time: ${elapsedSeconds}s.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            } catch (error: Throwable) {
+                SpeechPackDownloadManager(this).markModelTested(pack, false)
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Mithi full test failed · $completed/30")
+                        .setMessage("Failed at $failedCase.\n\n${error.message ?: error.javaClass.simpleName}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            } finally {
+                if (leased) JarvisRuntimeArbiter.releaseSpeech()
+            }
+        }
     }
 
     private fun availableStorageBytes(): Long =
