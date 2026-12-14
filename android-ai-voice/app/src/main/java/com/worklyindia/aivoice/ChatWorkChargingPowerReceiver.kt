@@ -45,7 +45,13 @@ class ChatWorkChargingPowerReceiver : BroadcastReceiver() {
                     ChatWorkChargingMonitorService.ACTION_POWER_CONNECTED
                 )
             }
+            Intent.ACTION_SHUTDOWN -> {
+                // Persist a clean shutdown edge so the next boot can estimate powered-off time.
+                context.getSharedPreferences(JarvisDeviceContext.PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong(JarvisDeviceContext.KEY_LAST_SHUTDOWN_AT, System.currentTimeMillis()).apply()
+            }
             Intent.ACTION_BOOT_COMPLETED -> {
+                recordPoweredOffInterval(context)
                 // A reboot is not a new plug-in event. Do not replay a pending
                 // charging-start clip merely because the monitor is restored.
                 prepareBootChargeState(context)
@@ -65,6 +71,29 @@ class ChatWorkChargingPowerReceiver : BroadcastReceiver() {
                 android.util.Log.i("ChatWorkCharging", "Charger disconnected; persistent ChatWork notification changed to Battery")
             }
         }
+    }
+
+    private fun recordPoweredOffInterval(context: Context) {
+        val prefs = context.getSharedPreferences(JarvisDeviceContext.PREFS, Context.MODE_PRIVATE)
+        val shutdownAt = prefs.getLong(JarvisDeviceContext.KEY_LAST_SHUTDOWN_AT, 0L)
+        if (shutdownAt <= 0L) return
+        val now = System.currentTimeMillis()
+        val startOfToday = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+        val previousDate = prefs.getString(JarvisDeviceContext.KEY_POWERED_OFF_DATE, "")
+        val previousMs = if (previousDate == today) prefs.getLong(JarvisDeviceContext.KEY_POWERED_OFF_MS, 0L) else 0L
+        val overlap = (now - maxOf(shutdownAt, startOfToday)).coerceAtLeast(0L)
+        prefs.edit()
+            .putString(JarvisDeviceContext.KEY_POWERED_OFF_DATE, today)
+            .putLong(JarvisDeviceContext.KEY_POWERED_OFF_MS, previousMs + overlap)
+            .remove(JarvisDeviceContext.KEY_LAST_SHUTDOWN_AT)
+            .apply()
     }
 
     private fun prepareBootChargeState(context: Context) {
