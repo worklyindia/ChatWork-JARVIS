@@ -369,9 +369,24 @@ object JarvisDeviceContext {
         val coarse = c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!fine && !coarse) return null
         val manager = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val fix = runCatching {
-            manager.getProviders(true)
-                .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+        val providers = runCatching { manager.getProviders(true) }.getOrDefault(emptyList())
+        var freshFix: Location? = null
+        if (Build.VERSION.SDK_INT >= 30) {
+            val provider = providers.firstOrNull { it == LocationManager.GPS_PROVIDER }
+                ?: providers.firstOrNull { it == LocationManager.NETWORK_PROVIDER }
+            if (provider != null) {
+                val latch = CountDownLatch(1)
+                runCatching {
+                    manager.getCurrentLocation(provider, null, c.mainExecutor) { location ->
+                        freshFix = location
+                        latch.countDown()
+                    }
+                    latch.await(2500, TimeUnit.MILLISECONDS)
+                }
+            }
+        }
+        val fix = freshFix ?: runCatching {
+            providers.mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
                 .maxByOrNull { it.time }
         }.getOrNull() ?: return null
         val ageSeconds = ((System.currentTimeMillis() - fix.time).coerceAtLeast(0L) / 1000L)
