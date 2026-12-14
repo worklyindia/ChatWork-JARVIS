@@ -190,6 +190,9 @@ class WakeWordAssistantService : Service() {
             if (jarvisConfig.ttsEngine == "offline") ttsLanguages.forEach { code ->
                 val pack = when(ttsModel) { "mithi" -> SpeechModelCatalog.mithiV1Edge(); "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); "supertonic" -> if (code == "gu") SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
+                if (ttsModel == "mithi") check(speechManager.isModelTested(pack)) {
+                    "Run Test Mithi Voice and complete a successful offline synthesis before activating JARVIS with Mithi."
+                }
             }
             val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
             check(WakeWordEngineFactory.isReady(this, jarvisConfig.wakeWordModel)) { "Download the selected JARVIS wake-word model first." }
