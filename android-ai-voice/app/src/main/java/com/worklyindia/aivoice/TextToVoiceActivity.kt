@@ -49,6 +49,7 @@ class TextToVoiceActivity : Activity() {
     private var cachedTinyLanguage: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
+    private var cachedMithiEngine: MithiTtsEngine? = null
     @Volatile private var conversionRunning = false
     @Volatile private var activityStopped = false
     private var speechLeaseHeld = false
@@ -71,6 +72,8 @@ class TextToVoiceActivity : Activity() {
         runCatching { cachedVitsEngine?.close() }
         cachedVitsEngine = null
         cachedVitsPackId = null
+        runCatching { cachedMithiEngine?.close() }
+        cachedMithiEngine = null
     }
 
     @Synchronized
@@ -314,9 +317,10 @@ class TextToVoiceActivity : Activity() {
             if (selectedLanguage >= 0) languageSpinner.setSelection(selectedLanguage, false)
             voiceSpinner.adapter = adapter(listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi"))
             voiceSpinner.isEnabled = true
-            modelStatus.text = "Mithi assets downloaded · language and voice choices are visible. Native synthesis engine is not integrated yet; Convert is disabled."
+            val ready = isPackReady(SpeechModelCatalog.mithiV1Edge())
+            modelStatus.text = if (ready) "Mithi v1 Edge ready · offline CPU · 24 kHz" else "Download the complete Mithi v1 Edge pack to enable offline synthesis."
             modelStatus.visibility = View.VISIBLE
-            convertButton.isEnabled = false
+            convertButton.isEnabled = ready
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
@@ -485,13 +489,6 @@ class TextToVoiceActivity : Activity() {
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
-        if (selectedModel == "mithi") {
-            modelStatus.text = "Mithi model files are downloaded. Native inference engine is pending; choose another model to generate audio."
-            modelStatus.visibility = View.VISIBLE
-            convertButton.isEnabled = false
-            JarvisUiStyle.styleButton(this, convertButton)
-            return
-        }
         val ready = selectedModel == "mobiletts" || runCatching { isPackReady(selectedPack()) }.getOrDefault(false)
         val showStatus = !ready
         modelStatus.text = if (showStatus) "No downloaded model selected. Tap here to manage speech models." else ""
@@ -595,11 +592,6 @@ class TextToVoiceActivity : Activity() {
             return
         }
         val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
-        if (model == "mithi") {
-            modelStatus.text = "Mithi v1 Edge assets are downloaded, but native synthesis is not ready. No audio has been generated."
-            convertButton.isEnabled = false
-            return
-        }
         if (model == "mobiletts") {
             val mobileLanguages = languages.getValue("mobiletts")
             val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
@@ -697,7 +689,21 @@ class TextToVoiceActivity : Activity() {
                         }
                     }
 
+                    "mithi" -> {
+                        runCatching { cachedTinyEngine?.close() }
+                        cachedTinyEngine = null
+                        cachedTinyLanguage = null
+                        runCatching { cachedVitsEngine?.close() }
+                        cachedVitsEngine = null
+                        cachedVitsPackId = null
+                        val speaker = voice.lowercase(Locale.ROOT).substringBefore(" ·")
+                        val voiceId = "mithi:" + language.code + ":" + speaker
+                        val engine = cachedMithiEngine ?: MithiTtsEngine.create(this).also { cachedMithiEngine = it }
+                        engine.synthesizeToWav(text, voiceId, output)
+                    }
                     "supertonic" -> {
+                        runCatching { cachedMithiEngine?.close() }
+                        cachedMithiEngine = null
                         releaseCachedEnginesOnly()
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
