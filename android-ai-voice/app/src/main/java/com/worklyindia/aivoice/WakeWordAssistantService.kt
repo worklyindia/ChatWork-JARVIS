@@ -692,7 +692,7 @@ class WakeWordAssistantService : Service() {
             runCatching {
                 val text = if (sttEngine == "shruti") {
                     val pack = SpeechModelCatalog.shruti(code)
-                    check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Shruti is paused by the shared RAM/thermal budget." }
+                    check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Shruti is paused by the available-memory budget." }
                     try { ShrutiEngine(SpeechPackDownloadManager(this).modelDirectory(pack), 2).use { it.decode(samples) } }
                     finally { JarvisRuntimeArbiter.releaseSpeech() }
                 } else {
@@ -750,7 +750,7 @@ class WakeWordAssistantService : Service() {
         val speechAdmitted = if (model == "mithi") JarvisRuntimeArbiter.acquireMithiSpeech(this)
             else JarvisRuntimeArbiter.acquireSpeech(this)
         check(speechAdmitted) {
-            "Local speech synthesis is paused by the shared RAM/thermal budget. Close other local models and retry."
+            "Local speech synthesis is paused by the available-memory budget. Close other local models and retry."
         }
         try {
             when (model) {
