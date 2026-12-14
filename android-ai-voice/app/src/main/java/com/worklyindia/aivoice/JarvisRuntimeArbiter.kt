@@ -92,12 +92,10 @@ object JarvisRuntimeArbiter {
     fun acquireMithiSpeech(context: Context): Boolean = synchronized(lock) {
         if (speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
-        // Keep Android's emergency low-memory and severe-thermal protections. Mithi's
-        // compact 38 MB pack gets a 384 MiB runtime floor after other cached TTS engines
-        // have been closed by TextToVoiceActivity.
-        if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
-            profile.availableRamBytes < 384L * MB
-        ) return false
+        // Mithi admission intentionally does not consult Android thermal status:
+        // some devices report a stale/severe status and incorrectly block this compact
+        // offline CPU voice. Preserve Android low-memory protection and exclusive slots.
+        if (profile.lowMemory || profile.availableRamBytes < 384L * MB) return false
         speechActive = true
         true
     }
