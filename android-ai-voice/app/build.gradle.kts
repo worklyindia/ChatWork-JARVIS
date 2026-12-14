@@ -411,6 +411,8 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 }
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Google Activity Recognition reports walking/running/vehicle/still transitions when supported.
+    implementation("com.google.android.gms:play-services-location:21.3.0")
     // Declare the app-pinned ONNX Runtime before duix-sdk, which bundles a
     // duplicate native libonnxruntime.so. packaging.pickFirst keeps one copy.
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
