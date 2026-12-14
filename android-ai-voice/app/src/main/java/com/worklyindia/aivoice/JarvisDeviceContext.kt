@@ -115,6 +115,7 @@ object JarvisDeviceContext {
         val energyNwh = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER).takeIf { it > 0L }
         val chargeEtaMs = if (Build.VERSION.SDK_INT >= 28) runCatching { batteryManager.computeChargeTimeRemaining() }.getOrNull()?.takeIf { it > 0L } else null
         val elapsedMs = android.os.SystemClock.elapsedRealtime()
+        val windowManager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val uptimeMs = android.os.SystemClock.uptimeMillis()
         val supportedRefreshRates = runCatching {
             @Suppress("DEPRECATION") windowManager.defaultDisplay.supportedModes
@@ -191,7 +192,6 @@ object JarvisDeviceContext {
         val features = runCatching {
             app.packageManager.systemAvailableFeatures.mapNotNull { it.name }.distinct().sorted()
         }.getOrDefault(emptyList())
-        val windowManager = app.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val display = DisplayMetrics().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(it) }
         val refreshRate = runCatching { @Suppress("DEPRECATION") windowManager.defaultDisplay.refreshRate }.getOrNull()
         val externalStorage = runCatching {
