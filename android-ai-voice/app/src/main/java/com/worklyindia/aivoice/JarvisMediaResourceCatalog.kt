@@ -190,6 +190,23 @@ internal object JarvisMediaResourceCatalog {
     fun selected(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
         decodeResources(prefs(c).getString(key(providerId,category),"[]"))
 
+    /**
+     * Migrate the single-resource fields stored on older API entries into the
+     * current provider resource catalogue. The Manager can display that legacy
+     * default while Text To Voice reads the catalogue; without this migration the
+     * Manager shows a voice name but the TTS voice spinner is empty.
+     */
+    fun ensureLegacyEntryResource(c:Context,entry:JarvisMediaApiStore.Entry) {
+        if (entry.resourceId.isBlank()) return
+        val category=entry.provider.category
+        if (selected(c,entry.provider.id,category).isEmpty()) {
+            addManual(c,entry.provider.id,category,entry.resourceId,entry.resourceName.ifBlank{entry.resourceId})
+        }
+        if (default(c,entry.provider.id,category)==null) {
+            selectDefault(c,entry.provider.id,category,entry.resourceId)
+        }
+    }
+
     fun addManual(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String,name:String) {
         val cleanId=id.trim()
         require(cleanId.isNotBlank()){"Enter a resource ID."}
