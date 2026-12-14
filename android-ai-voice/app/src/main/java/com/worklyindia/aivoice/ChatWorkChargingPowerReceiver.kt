@@ -23,6 +23,15 @@ class ChatWorkChargingPowerReceiver : BroadcastReceiver() {
         // The service checks that permission only before launching the 100% screen.
         when (intent.action) {
             Intent.ACTION_POWER_CONNECTED -> {
+                // Count each physical charger-connected broadcast for today's local history.
+                runCatching {
+                    val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    val prefs = context.getSharedPreferences(JarvisDeviceContext.PREFS, Context.MODE_PRIVATE)
+                    val previousDate = prefs.getString(JarvisDeviceContext.KEY_CHARGE_DATE, "")
+                    val count = if (previousDate == today) prefs.getInt(JarvisDeviceContext.KEY_CHARGE_COUNT, 0) else 0
+                    prefs.edit().putString(JarvisDeviceContext.KEY_CHARGE_DATE, today)
+                        .putInt(JarvisDeviceContext.KEY_CHARGE_COUNT, count + 1).apply()
+                }
                 // POWER_CONNECTED is the authoritative edge-trigger. Do not gate this
                 // on ACTION_BATTERY_CHANGED: immediately after plugging in, some devices
                 // still report the previous (not charging) sticky status for a short time.
