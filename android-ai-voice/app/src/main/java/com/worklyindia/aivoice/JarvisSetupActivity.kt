@@ -247,20 +247,20 @@ class JarvisSetupActivity:Activity(){
  private fun ttsPack(code:String)=when(selectedTtsModel){"mithi"->SpeechModelCatalog.mithiV1Edge();"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
  private fun ttsLanguagesForModel()=ttsCatalog
  private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"mithi"->SpeechModelCatalog.mithiV1Edge();"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
-  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}}
+  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}} + if(isTtsPackReady("mithi","hi")) listOf("mithi") else emptyList()
   private fun availableTts()=ttsLanguagesForModel().filter{isTtsPackReady(selectedTtsModel,it.code)}
  private fun refreshAvailability(){
   if(!::status.isInitialized)return
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
-  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
+  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices","mithi" to "Mithi v1 Edge · 10 voices · Runtime pending")
   val configuredTtsApis=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS)
   configuredTtsApis.forEach{JarvisMediaResourceCatalog.ensureLegacyEntryResource(this,it)}
   val ttsApiEntries=configuredTtsApis.filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
   val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} +
    listOf("mobile" to "Mobile TTS · Phone voice") +
    ttsApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
-  if(selectedTtsEngine=="offline" && selectedTtsModel !in availableTtsModelIds) selectedTtsModel=availableTtsModelIds.firstOrNull() ?: "itantra"
+  if(selectedTtsEngine=="offline" && selectedTtsModel !in availableTtsModelIds && availableTtsModelIds.isNotEmpty()) selectedTtsModel=availableTtsModelIds.first()
   ttsModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,ttsChoices.map{it.second})
   val selectedTtsApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.TTS)
   val selectedTtsKey=selectedTtsApi?.let{"api:"+it.id} ?: if(selectedTtsEngine=="mobile")"mobile" else selectedTtsModel
@@ -326,8 +326,10 @@ class JarvisSetupActivity:Activity(){
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
   sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
+  if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = ttsSummary.text.toString() + " · Mithi files downloaded; native synthesis engine pending."
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
+   selectedTtsEngine=="offline"&&selectedTtsModel=="mithi"->"Mithi v1 Edge files are downloaded and selectable. Native synthesis is not integrated yet, so JARVIS cannot activate with Mithi."
    JarvisApiStore.entries(this).isEmpty()&&JarvisSettingsStore.selectedLocalQwenModel(this)==null&&cfg.apiKey.isBlank()->"No AI API or local model selected. Open AI API Manager to add an API or select a downloaded local AI model."
    (selectedSttEngine=="offline"&&availableSttModels.isEmpty())||(selectedTtsEngine=="offline"&&ttsReady.isEmpty())->"Download the selected offline speech model pack(s), or choose Mobile Google Mic / Mobile TTS from the model list."
    !WakeWordEngineFactory.isReady(this,cfg.wakeWordModel)->"Selected JARVIS wake-word model is not downloaded or is incomplete. Download it first."
