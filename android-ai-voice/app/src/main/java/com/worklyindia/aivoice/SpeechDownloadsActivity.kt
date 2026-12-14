@@ -584,7 +584,7 @@ class SpeechDownloadsActivity : Activity() {
                     val startedAt = SystemClock.elapsedRealtime()
                     var leased = false
                     try {
-                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Mithi test is paused by the shared RAM/thermal budget. Close other local models and retry." }
+                        check(JarvisRuntimeArbiter.acquireMithiSpeech(this)) { "Mithi test is paused by the available-memory budget. Close other local models and retry." }
                         leased = true
                         val output = File(cacheDir, "mithi_test_" + System.currentTimeMillis() + ".wav")
                         MithiTtsEngine.create(this).use { engine ->
@@ -633,7 +633,7 @@ class SpeechDownloadsActivity : Activity() {
             val started = SystemClock.elapsedRealtime()
             try {
                 check(JarvisRuntimeArbiter.acquireSpeech(this)) {
-                    "Mithi test is paused by the shared RAM/thermal budget. Close other local models and retry."
+                    "Mithi test is paused by the available-memory budget. Close other local models and retry."
                 }
                 leased = true
                 MithiTtsEngine.create(this).use { engine ->
