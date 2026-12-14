@@ -647,6 +647,8 @@ class TextToVoiceActivity : Activity() {
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
                     "indic" -> {
+                        runCatching { cachedMithiEngine?.close() }
+                        cachedMithiEngine = null
                         runCatching { cachedVitsEngine?.close() }
                         cachedVitsEngine = null
                         cachedVitsPackId = null
@@ -671,6 +673,8 @@ class TextToVoiceActivity : Activity() {
                         }
                     }
                     "itantra" -> {
+                        runCatching { cachedMithiEngine?.close() }
+                        cachedMithiEngine = null
                         runCatching { cachedTinyEngine?.close() }
                         cachedTinyEngine = null
                         cachedTinyLanguage = null
