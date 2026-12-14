@@ -1,6 +1,13 @@
 package com.worklyindia.aivoice
 
 import android.app.ActivityManager
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
+import android.hardware.SensorManager
+import android.nfc.NfcAdapter
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import android.os.Environment
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -47,7 +54,6 @@ object JarvisDeviceContext {
         val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else null
         val status = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val temp = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         val charging = when {
             status == BatteryManager.BATTERY_STATUS_FULL -> "Full"
             status == BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
@@ -107,7 +113,18 @@ object JarvisDeviceContext {
             appendLine("Device name: ${deviceName(app)}")
             appendLine("Manufacturer/model: ${Build.MANUFACTURER} ${Build.MODEL}; device: ${Build.DEVICE}")
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $charging; temperature: ${if (temp >= 0) String.format(Locale.US, "%.1f°C", temp / 10.0) else "Unavailable"}")
+            val batteryHealth = when (battery?.getIntExtra(BatteryManager.EXTRA_HEALTH, -1) ?: -1) {
+                BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+                BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
+                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over-voltage"
+                BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Unspecified failure"
+                BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
+                else -> "Unavailable"
+            }
+            val voltageMv = battery?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+            val batteryType = battery?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() } ?: "Unavailable"
+            val cycleCount = if (Build.VERSION.SDK_INT >= 34) battery?.getIntExtra("cycle_count", -1) ?: -1 else -1
+            appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $charging; health: $batteryHealth; voltage: ${if (voltageMv > 0) "$voltageMv mV" else "Unavailable"}; chemistry: $batteryType; cycle count: ${if (cycleCount >= 0) cycleCount.toString() else "Not exposed by Android build"}")
             appendLine("Charger connections recorded today by ChatWork: $chargeCount (tracking begins after feature installation)")
             appendLine("Phone powered-off duration today: ${duration(poweredOffMs)} (clean shutdown/reboot intervals only; unexpected power loss may not be recorded)")
             appendLine("Power saver: ${if (power.isPowerSaveMode) "On" else "Off"}")
