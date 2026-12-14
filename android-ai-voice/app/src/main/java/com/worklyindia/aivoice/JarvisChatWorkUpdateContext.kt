@@ -104,7 +104,7 @@ internal object JarvisChatWorkUpdateContext {
 
     private fun fetchPublishedRelease(context: Context): JSONObject? {
         val endpoint = BuildConfig.SUPABASE_URL.trimEnd('/') +
-            "/rest/v1/chatwork_app_releases?select=version_code,version_name,release_notes" +
+            "/rest/v1/chatwork_app_releases?select=version_code,version_name,release_notes,is_published" +
             "&is_published=eq.true&order=version_code.desc&limit=1"
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
