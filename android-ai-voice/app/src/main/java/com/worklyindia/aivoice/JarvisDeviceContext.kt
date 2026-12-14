@@ -145,6 +145,15 @@ object JarvisDeviceContext {
             else -> "Unknown ($type)"
         }
         val simNetwork = if (phoneStateGranted) runCatching {
+            val signal = telephony.signalStrength
+            val dbm = signal?.cellSignalStrengths?.mapNotNull { it.dbm.takeIf { value -> value in -150..-1 } }?.maxOrNull()
+            val dataState = when (telephony.dataState) {
+                TelephonyManager.DATA_CONNECTED -> "Connected"
+                TelephonyManager.DATA_CONNECTING -> "Connecting"
+                TelephonyManager.DATA_DISCONNECTED -> "Disconnected"
+                TelephonyManager.DATA_SUSPENDED -> "Suspended"
+                else -> "Unknown"
+            }
             "SIM state ${when (telephony.simState) {
                 TelephonyManager.SIM_STATE_READY -> "Ready"
                 TelephonyManager.SIM_STATE_ABSENT -> "Absent"
@@ -153,7 +162,7 @@ object JarvisDeviceContext {
                 TelephonyManager.SIM_STATE_NETWORK_LOCKED -> "Network locked"
                 TelephonyManager.SIM_STATE_NOT_READY -> "Not ready"
                 else -> "Unknown"
-            }}; carrier ${telephony.networkOperatorName.ifBlank { "Unavailable" }}; data network ${networkTypeName(telephony.dataNetworkType)}; voice network ${networkTypeName(telephony.voiceNetworkType)}; roaming ${telephony.isNetworkRoaming}"
+            }}; carrier ${telephony.networkOperatorName.ifBlank { "Unavailable" }}; data network ${networkTypeName(telephony.dataNetworkType)}; voice network ${networkTypeName(telephony.voiceNetworkType)}; data state $dataState; signal level ${signal?.level?.let { "$it/4" } ?: "Unavailable"}; signal dBm ${dbm?.toString() ?: "Unavailable"}; roaming ${telephony.isNetworkRoaming}"
         }.getOrDefault("Unavailable (telephony access restricted by Android/OEM)") else "Unavailable (READ_PHONE_STATE permission not granted)"
         val dataSaver = when (connectivity.restrictBackgroundStatus) {
             ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED -> "On"
