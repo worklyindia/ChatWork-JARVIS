@@ -31,13 +31,15 @@ internal object JarvisChatWorkUpdateContext {
         val cached = prefs.getString(KEY_RELEASE, null)
         val cacheFresh = checkedAt > 0L && System.currentTimeMillis() - checkedAt < cacheTtlMs
 
+        var effectiveCheckedAt = checkedAt
         val release = if (!forceRefresh && cacheFresh && !cached.isNullOrBlank()) {
             runCatching { JSONObject(cached) }.getOrNull()
         } else {
             fetchPublishedRelease(app)?.also { fresh ->
+                effectiveCheckedAt = System.currentTimeMillis()
                 prefs.edit()
                     .putString(KEY_RELEASE, fresh.toString())
-                    .putLong(KEY_CHECKED_AT, System.currentTimeMillis())
+                    .putLong(KEY_CHECKED_AT, effectiveCheckedAt)
                     .apply()
             } ?: cached?.let { runCatching { JSONObject(it) }.getOrNull() }
         }
@@ -49,7 +51,7 @@ internal object JarvisChatWorkUpdateContext {
 
         val latestCode = release.optLong("version_code", 0L)
         val latestName = release.optString("version_name", "").ifBlank { latestCode.toString() }
-        val checkedText = if (checkedAt > 0L && (System.currentTimeMillis() - checkedAt >= cacheTtlMs)) {
+        val checkedText = if (effectiveCheckedAt > 0L && (System.currentTimeMillis() - effectiveCheckedAt >= cacheTtlMs)) {
             " Cached status; latest refresh attempt failed."
         } else ""
 
