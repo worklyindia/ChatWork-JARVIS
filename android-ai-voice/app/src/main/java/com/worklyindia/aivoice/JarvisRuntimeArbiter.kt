@@ -88,6 +88,17 @@ object JarvisRuntimeArbiter {
         true
     }
 
+    /** Mithi Edge is a compact CPU TTS pack; keep exclusive ownership and thermal/low-memory guards, but use a 512 MiB admission floor. */
+    fun acquireMithiSpeech(context: Context): Boolean = synchronized(lock) {
+        if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
+        val profile = profileOutsideLock(context)
+        if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
+            profile.availableRamBytes < 512L * MB
+        ) return false
+        speechActive = true
+        true
+    }
+
     fun releaseSpeech() = synchronized(lock) { speechActive = false }
 
     /** Reserve the shared inference slot while Gujarati/Hindi/Latin OCR runs. */
