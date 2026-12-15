@@ -128,6 +128,69 @@ internal object JarvisCloudSpeechClient {
         return transcribeBytes(entry, audio, fileName, mime, language)
     }
 
+    /**
+     * Long-file STT pipeline: decode locally into <=30s WAV requests, upload each section,
+     * and publish cumulative text immediately after each provider response.
+     */
+    fun transcribeStreaming(context: Context, entry: JarvisMediaApiStore.Entry, uri: Uri, language: String, onPartial: (String) -> Unit): String = withApiLog(context, entry) {
+        val combined = StringBuilder()
+        var previousText = ""
+        var previousTail = FloatArray(0)
+        var section = 0
+        try {
+            val decodedSamples = AudioFileDecoder.decodeChunks(context, uri, onChunk = { chunk ->
+                if (chunk.none { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) { chunk.fill(0f); return@decodeChunks }
+                section++
+                // 29 seconds plus a 1-second overlap stays within Sarvam's 30-second REST request limit.
+                val requestSamples = FloatArray(previousTail.size + chunk.size)
+                previousTail.copyInto(requestSamples)
+                chunk.copyInto(requestSamples, previousTail.size)
+                try {
+                    val wav = pcm16Wav(requestSamples, OfflineSpeechRecognizer.SAMPLE_RATE)
+                    val part = transcribeBytes(entry, wav, "chatwork-section-$section.wav", "audio/wav", language)
+                    val clean = removeTranscriptOverlap(previousText, part)
+                    if (clean.isNotBlank()) {
+                        if (combined.isNotEmpty()) combined.append(" ")
+                        combined.append(clean)
+                        previousText = part
+                        onPartial(combined.toString())
+                    }
+                } finally { requestSamples.fill(0f) }
+                previousTail.fill(0f)
+                previousTail = chunk.takeLast(OfflineSpeechRecognizer.SAMPLE_RATE).toFloatArray()
+                chunk.fill(0f)
+            })
+            check(decodedSamples > 0L && combined.isNotBlank()) { "No speech was recognized in the selected audio." }
+            combined.toString().trim()
+        } finally { previousTail.fill(0f) }
+    }
+
+    private fun removeTranscriptOverlap(previous: String, current: String): String {
+        if (previous.isBlank() || current.isBlank()) return current
+        val left = previous.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        val right = current.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        for (count in minOf(8, left.size, right.size) downTo 1) {
+            if ((0 until count).all { left[left.size - count + it].equals(right[it], ignoreCase = true) }) return right.drop(count).joinToString(" ")
+        }
+        return current
+    }
+
+    private fun pcm16Wav(samples: FloatArray, sampleRate: Int): ByteArray {
+        val pcm = ByteArray(samples.size * 2)
+        for (i in samples.indices) {
+            val value = (samples[i].coerceIn(-1f, 1f) * if (samples[i] < 0f) 32768f else 32767f).toInt()
+            pcm[i * 2] = value.toByte()
+            pcm[i * 2 + 1] = (value shr 8).toByte()
+        }
+        return ByteArrayOutputStream(44 + pcm.size).apply {
+            fun ascii(value: String) { write(value.toByteArray(Charsets.US_ASCII)) }
+            fun intLe(value: Int) { write(value and 255); write((value shr 8) and 255); write((value shr 16) and 255); write((value shr 24) and 255) }
+            fun shortLe(value: Int) { write(value and 255); write((value shr 8) and 255) }
+            ascii("RIFF"); intLe(36 + pcm.size); ascii("WAVE"); ascii("fmt "); intLe(16)
+            shortLe(1); shortLe(1); intLe(sampleRate); intLe(sampleRate * 2); shortLe(2); shortLe(16)
+            ascii("data"); intLe(pcm.size); write(pcm)
+        }.toByteArray()
+    }
     /** Uploads a live 16 kHz mono microphone utterance as a standards-compliant WAV file. */
     fun transcribePcm16(
         context: Context,
