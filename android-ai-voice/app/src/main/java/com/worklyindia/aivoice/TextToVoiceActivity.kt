@@ -620,6 +620,7 @@ class TextToVoiceActivity : Activity() {
     private fun showTtsProgress(detail: String, percent: Int? = null) {
         val panel = (conversionProgress.parent as? LinearLayout)
         panel?.visibility = View.VISIBLE
+        conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
         conversionProgress.isIndeterminate = percent == null
