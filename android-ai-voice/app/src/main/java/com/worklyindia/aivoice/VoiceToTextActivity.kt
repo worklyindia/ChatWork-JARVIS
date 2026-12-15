@@ -551,14 +551,23 @@ class VoiceToTextActivity : Activity() {
             status.text = "Transcribing audio…"
             worker.execute {
                 try {
-                    val transcript = JarvisCloudSpeechClient.transcribe(this, cloudEntry, uri, language)
+                    val transcript = JarvisCloudSpeechClient.transcribeStreaming(this, cloudEntry, uri, language) { partial ->
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && partial.isNotBlank()) {
+                                resultText.setText(partial)
+                                resultText.setSelection(resultText.text.length)
+                                copyButton.isEnabled = true
+                                status.text = "Transcribing · ${partial.length} characters ready"
+                            }
+                        }
+                    }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             resultText.setText(transcript)
                             resultText.setSelection(resultText.text.length)
                             copyButton.isEnabled = transcript.isNotBlank()
                             conversionProgress.visibility = View.GONE
-                            status.text = "Transcription complete · ${transcript.length} characters"
+                            status.text = "Cloud transcription complete · ${transcript.length} characters"
                             convertButton.text = "Convert Text"
                             convertButton.isEnabled = true
                         }
