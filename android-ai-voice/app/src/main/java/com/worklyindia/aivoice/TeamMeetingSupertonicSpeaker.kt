@@ -96,10 +96,13 @@ internal class TeamMeetingSupertonicSpeaker(
                 val voice = TeamMeetingProfiles.voiceId(appContext, task.memberId) ?: continue
                 val output = File(appContext.cacheDir, "meeting_voice_" + System.currentTimeMillis() + ".wav")
                 try {
-                    localEngine.synthesizeToWav(task.text, language, voice, output) { done, total ->
-                        val percent = (done * 100 / total).coerceIn(0, 100)
-                        main.post { if (token == generation.get()) onProgress(task.memberName, percent) }
-                    }
+                    localEngine.synthesizeToWav(
+                        task.text, language, voice, output,
+                        onProgress = { done, total ->
+                            val percent = (done * 100 / total).coerceIn(0, 100)
+                            main.post { if (token == generation.get()) onProgress(task.memberName, percent) }
+                        }
+                    )
                     if (token == generation.get()) playBlocking(output, task.memberName, token)
                 } finally {
                     output.delete()
