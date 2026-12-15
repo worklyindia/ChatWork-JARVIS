@@ -694,6 +694,9 @@ class TextToVoiceActivity : Activity() {
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
         // Never leave a previous audio/Play action available while a new conversion runs.
         currentOutput = null
+        conversionRunning = true
+        resumeAfterGeneration = false
+        previewPlaybackPositionMs = 0
         resultActions.visibility = View.GONE
         playButton.isEnabled = false
         playButton.textSize = 14f
@@ -782,6 +785,7 @@ class TextToVoiceActivity : Activity() {
                             currentOutput = output
                             showAudioReady(output)
                             resumePlaybackOnFinalOutput()
+                            conversionRunning = false
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
@@ -791,6 +795,8 @@ class TextToVoiceActivity : Activity() {
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing) {
+                            conversionRunning = false
+                            resumeAfterGeneration = false
                             hideTtsProgress()
                             modelStatus.text = "Failed · " + (error.message ?: error.javaClass.simpleName)
                             convertButton.text = "Convert To Voice"
@@ -1092,10 +1098,14 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun resumePlaybackOnFinalOutput() {
-        if (!resumeAfterGeneration) return
-        val position = previewPlaybackPositionMs
+        val activePreview = player?.takeIf { runCatching { it.isPlaying }.getOrDefault(false) }
+        val shouldContinue = activePreview != null || resumeAfterGeneration
+        if (!shouldContinue) return
+        val position = if (activePreview != null) runCatching { activePreview.currentPosition }.getOrDefault(0)
+            else previewPlaybackPositionMs
         resumeAfterGeneration = false
         previewPlaybackPositionMs = 0
+        stopOutput()
         playOutput(position)
     }
 
