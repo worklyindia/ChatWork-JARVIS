@@ -149,7 +149,9 @@ class VoiceToTextActivity : Activity() {
             visibility = View.GONE
             isIndeterminate = false
             progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF29384D.toInt() else 0xFFDCE3EB.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+            minimumHeight = dp(6)
         }
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -578,7 +580,8 @@ class VoiceToTextActivity : Activity() {
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
         conversionProgress.isIndeterminate = percent == null
         if (percent != null) conversionProgress.progress = percent.coerceIn(0, 100)
-        status.text = detail
+        // The panel owns progress text; hide the duplicate one-line status above it.
+        status.visibility = View.GONE
     }
 
     private fun hideSttProgress() {
@@ -614,8 +617,8 @@ class VoiceToTextActivity : Activity() {
                             resultText.setText(transcript)
                             resultText.setSelection(resultText.text.length)
                             copyButton.isEnabled = transcript.isNotBlank()
-                            conversionProgress.visibility = View.GONE
-                            status.text = "Cloud transcription complete · ${transcript.length} characters"
+                            hideSttProgress()
+                            status.visibility = View.GONE
                             convertButton.text = "Convert Text"
                             convertButton.isEnabled = true
                         }
@@ -623,7 +626,8 @@ class VoiceToTextActivity : Activity() {
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            conversionProgress.visibility = View.GONE
+                            hideSttProgress()
+                            status.visibility = View.VISIBLE
                             status.text = "Cloud STT failed · ${error.message ?: error.javaClass.simpleName}"
                             convertButton.text = "Try Again"
                             convertButton.isEnabled = true
@@ -725,7 +729,7 @@ class VoiceToTextActivity : Activity() {
                     resultText.setSelection(resultText.text.length)
                     hideSttProgress()
                     copyButton.isEnabled = true
-                    status.text = "Offline conversion complete · $section sections · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
+                    status.visibility = View.GONE
                     convertButton.isEnabled = true
                     convertButton.text = "Converter Text"
                 }
@@ -736,6 +740,7 @@ class VoiceToTextActivity : Activity() {
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     hideSttProgress()
+                    status.visibility = View.VISIBLE
                     status.text = "Failed during $stage: $detail"
                     convertButton.isEnabled = runCatching { isSpeechPackReady(pack, isShruti) }.getOrDefault(false) && selectedAudio != null
                     convertButton.text = "Try Convert Again"
