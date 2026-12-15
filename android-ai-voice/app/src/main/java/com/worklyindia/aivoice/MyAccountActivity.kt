@@ -302,7 +302,6 @@ class MyAccountActivity : Activity(), SensorEventListener {
     }
 
     private fun readPhoneLocation() {
-        if (locationText.isNotBlank()) return
         val manager = getSystemService(LOCATION_SERVICE) as LocationManager
         val location = runCatching {
             val fine = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
