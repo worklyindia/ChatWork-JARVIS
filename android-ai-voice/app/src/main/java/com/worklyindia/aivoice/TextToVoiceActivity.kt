@@ -267,13 +267,13 @@ class TextToVoiceActivity : Activity() {
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
         playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
         saveButton=Button(this).apply { text="Download Audio"; isAllCaps=false; setOnClickListener { saveOutput() } }
-        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(4) })
-        actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4) })
+        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(8) })
+        actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(8) })
         // Keep the playback/download row visually separated from the conversion controls.
         content.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(14)
-            // Visible breathing room directly below both Play and Download Audio buttons.
-            bottomMargin = dp(32)
+            // Keep the normal spacing below the row; the extra gap belongs between the two buttons.
+            bottomMargin = dp(16)
         })
         resultActions=actions
         modelSpinner.onItemSelectedListener=selectionListener { updateModel() }
