@@ -124,7 +124,7 @@ class VoiceToTextActivity : Activity() {
         content.addView(modelSpinner, fieldParams())
         content.addView(label("LANGUAGE SELECT"))
         content.addView(languageSpinner, fieldParams())
-        content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
+        content.addView(label("AUDIO FILE · NO FIXED DURATION"))
         val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
         convertButton = Button(this).apply { text = "Converter Text"; isAllCaps = false; setOnClickListener { convertAudio() } }
