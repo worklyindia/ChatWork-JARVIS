@@ -133,29 +133,58 @@ private class Phonemizer(private val context: Context) {
 
 /** Public app-facing adapter. One CPU-only instance owns five ONNX sessions (capped at two intra-op threads) until close(). */
 class MithiTtsEngine private constructor(private val engine: MithiEngine) : AutoCloseable {
-    fun synthesizeToWav(text: String, voiceId: String, output: File, speed: Float = 1.0f): File {
+    /**
+     * Stream generated PCM directly to the WAV file and optionally to a live playback sink.
+     * Memory remains bounded by the current ONNX audio callback instead of the full utterance.
+     */
+    fun synthesizeToWav(
+        text: String,
+        voiceId: String,
+        output: File,
+        speed: Float = 1.0f,
+        onAudioChunk: ((FloatArray) -> Unit)? = null
+    ): File {
         require(text.isNotBlank()) { "Enter text to speak." }
-        val chunks = ArrayList<FloatArray>()
-        var sampleCount = 0
-        runBlocking(Dispatchers.IO) {
-            engine.synthesize(SynthesisRequest(text = text, voice = voiceId, speed = speed), object : TtsAudioSink {
-                override fun onAudioAvailable(samples: FloatArray): Boolean {
-                    chunks.add(samples.copyOf())
-                    sampleCount += samples.size
-                    return true
-                }
-                override fun isCancelled(): Boolean = false
-                override fun getSampleRate(): Int = 24000
-            })
+        output.parentFile?.mkdirs()
+        var sampleCount = 0L
+        RandomAccessFile(output, "rw").use { wav ->
+            wav.setLength(0L)
+            fun leInt(value: Int) {
+                wav.write(value and 0xff); wav.write((value ushr 8) and 0xff)
+                wav.write((value ushr 16) and 0xff); wav.write((value ushr 24) and 0xff)
+            }
+            fun leShort(value: Int) { wav.write(value and 0xff); wav.write((value ushr 8) and 0xff) }
+            wav.write("RIFF".toByteArray(Charsets.US_ASCII)); leInt(0)
+            wav.write("WAVE".toByteArray(Charsets.US_ASCII)); wav.write("fmt ".toByteArray(Charsets.US_ASCII)); leInt(16)
+            leShort(1); leShort(1); leInt(24000); leInt(48000); leShort(2); leShort(16)
+            wav.write("data".toByteArray(Charsets.US_ASCII)); leInt(0)
+            runBlocking(Dispatchers.IO) {
+                engine.synthesize(SynthesisRequest(text = text, voice = voiceId, speed = speed), object : TtsAudioSink {
+                    override fun onAudioAvailable(samples: FloatArray): Boolean {
+                        if (samples.isEmpty()) return true
+                        val buffer = ByteArray(samples.size * 2)
+                        for (i in samples.indices) {
+                            val pcm = (samples[i].coerceIn(-1f, 1f) * 32767f).toInt()
+                            buffer[i * 2] = pcm.toByte()
+                            buffer[i * 2 + 1] = (pcm shr 8).toByte()
+                        }
+                        wav.write(buffer)
+                        sampleCount += samples.size
+                        onAudioChunk?.invoke(samples)
+                        return true
+                    }
+                    override fun isCancelled(): Boolean = false
+                    override fun getSampleRate(): Int = 24000
+                })
+            }
+            check(sampleCount > 0L) { "Mithi returned empty audio." }
+            val dataBytes = (sampleCount * 2L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            wav.seek(4L); leInt(36 + dataBytes)
+            wav.seek(40L); leInt(dataBytes)
+            wav.fd.sync()
         }
-        check(sampleCount > 0) { "Mithi returned empty audio." }
-        val audio = FloatArray(sampleCount)
-        var offset = 0
-        chunks.forEach { chunk -> chunk.copyInto(audio, offset); offset += chunk.size }
-        writeWav(output, audio)
         return output
     }
-
     override fun close() { engine.release() }
 
     private fun writeWav(file: File, samples: FloatArray) {
