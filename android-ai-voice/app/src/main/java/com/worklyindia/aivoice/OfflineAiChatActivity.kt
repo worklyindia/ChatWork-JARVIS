@@ -2078,26 +2078,36 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun isNightMode(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    /** Render common Markdown emphasis without showing raw formatting markers. */
+    /** Render common Markdown safely, including bullets and emphasis spanning line breaks. */
     private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
-        val normalized = raw.replace(Regex("(?m)^#{1,3}\\s+"), "")
+        val normalized = raw
+            .replace(Regex("(?m)^#{1,6}\\s+"), "")
+            .replace(Regex("(?m)^[\\t ]*\\*\\s+"), "• ")
         val output = SpannableStringBuilder()
-        val bold = Regex("\\*\\*(.+?)\\*\\*")
+        val bold = Regex("\\*\\*(.+?)\\*\\*", RegexOption.DOT_MATCHES_ALL)
         var cursor = 0
         bold.findAll(normalized).forEach { match ->
             output.append(normalized.substring(cursor, match.range.first))
-            val start = output.length
+            val spanStart = output.length
             output.append(match.groupValues[1])
-            output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (output.length > spanStart) output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), spanStart, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             cursor = match.range.last + 1
         }
         output.append(normalized.substring(cursor))
+        val italic = Regex("(?<!\\*)\\*(?!\\*)(.+?)(?<!\\*)\\*(?!\\*)", RegexOption.DOT_MATCHES_ALL)
+        italic.findAll(output.toString()).toList().asReversed().forEach { match ->
+            val spanStart = match.range.first
+            val content = match.groupValues[1]
+            output.replace(spanStart, match.range.last + 1, content)
+            if (content.isNotEmpty()) output.setSpan(StyleSpan(android.graphics.Typeface.ITALIC), spanStart, spanStart + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        output.replace(Regex("\\*{1,2}"), "")
         val code = Regex("`([^`]+)`")
         code.findAll(output.toString()).toList().asReversed().forEach { match ->
-            val start = match.range.first
+            val spanStart = match.range.first
             val content = match.groupValues[1]
-            output.replace(start, match.range.last + 1, content)
-            output.setSpan(TypefaceSpan("monospace"), start, start + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            output.replace(spanStart, match.range.last + 1, content)
+            output.setSpan(TypefaceSpan("monospace"), spanStart, spanStart + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return output
     }
