@@ -918,9 +918,21 @@ class TextToVoiceActivity : Activity() {
                             val voiceId = voice.substringBefore(" ·")
                             val modelDirectory = manager.modelDirectory(pack)
                             SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
-                                engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
-                                    runOnUiThread { if (!isFinishing) { showTtsProgress("Generating audio · $done of $total parts completed", (done * 100 / total).coerceIn(0, 100)) } }
-                                }
+                                engine.synthesizeToWav(
+                                    text, language.code, voiceId, output,
+                                    onProgress = { done, total ->
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed) {
+                                                showTtsProgress("Generating audio · $done of $total parts completed", (done * 100 / total).coerceIn(0, 100))
+                                            }
+                                        }
+                                    },
+                                    onFirstAudioReady = { preview ->
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed) showAudioPreview(preview)
+                                        }
+                                    }
+                                )
                             }
                         }
                     }
