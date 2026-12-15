@@ -559,7 +559,7 @@ class VoiceToTextActivity : Activity() {
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
             status.text = "Choose an audio file to convert it to text."
-            convertButton.isEnabled = selectedAudio != null && !recording
+            convertButton.isEnabled = (selectedAudio == null || selectedAudio != null) && !recording
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
@@ -587,7 +587,7 @@ class VoiceToTextActivity : Activity() {
         if (state == SpeechPackDownloadManager.State.RUNNING || state == SpeechPackDownloadManager.State.PENDING || state == SpeechPackDownloadManager.State.PAUSED) {
             status.postDelayed({ if (!isFinishing && !recording) refreshModelStatus() }, 1000L)
         }
-        convertButton.isEnabled = ready && selectedAudio != null
+        convertButton.isEnabled = selectedAudio == null || ready
         JarvisUiStyle.styleButton(this, convertButton)
     }
 
