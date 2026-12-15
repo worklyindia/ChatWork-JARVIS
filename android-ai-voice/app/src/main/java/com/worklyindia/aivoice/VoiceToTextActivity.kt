@@ -148,10 +148,25 @@ class VoiceToTextActivity : Activity() {
             progress = 0
             visibility = View.GONE
             isIndeterminate = false
-            progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-            minimumHeight = dp(6)
+            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+                },
+                android.graphics.drawable.ClipDrawable(
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+                    },
+                    Gravity.START,
+                    android.graphics.drawable.ClipDrawable.HORIZONTAL
+                )
+            ).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            })
+            isIndeterminate = false
+            minimumHeight = dp(10)
         }
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -579,9 +594,9 @@ class VoiceToTextActivity : Activity() {
         conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
-        conversionProgress.isIndeterminate = percent == null
-        if (percent != null) conversionProgress.progress = percent.coerceIn(0, 100)
-        // The panel owns progress text; hide the duplicate one-line status above it.
+        conversionProgress.isIndeterminate = false
+        conversionProgress.progress = maxOf(2, percent?.coerceIn(0, 100) ?: 3)
+        // Keep the detail only inside this panel; hide the duplicate status line.
         status.visibility = View.GONE
     }
 
@@ -678,8 +693,7 @@ class VoiceToTextActivity : Activity() {
                 stage = "audio decoding and speech recognition"
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        conversionProgress.isIndeterminate = true
-                        status.text = "Decoding and transcribing · first result will appear as soon as ready…"
+                        showSttProgress("Decoding audio · preparing first transcription section", 1)
                     }
                 }
                 totalSamples = AudioFileDecoder.decodeChunks(this, uri, onProgress = { percent ->
