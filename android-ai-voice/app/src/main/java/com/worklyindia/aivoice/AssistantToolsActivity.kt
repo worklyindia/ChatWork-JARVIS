@@ -307,13 +307,13 @@ class AssistantToolsActivity : Activity() {
         val message = "Physical RAM: ${profile.totalRamMb} MB\n" +
             "Available RAM: ${profile.availableRamMb} MB\n" +
             "Android low-memory flag: ${profile.lowMemory}\n" +
-            "Thermal status: $thermal\n" +
+            "Thermal status: Not monitored by this build\n" +
             "E5 session active: ${profile.embeddingSessionActive}\n" +
             "ASR / Indic TTS model active: ${profile.speechModelActive}\n" +
             "Gujarati / Hindi / Latin OCR active: ${profile.ocrActive}\n" +
             "Local LLM active/reserved: ${profile.localLlmActive}\n\n" +
             "E5 admission: ${embeddingFailure ?: "Allowed by current RAM snapshot"}\n" +
-            "Local LLM admission: ${llmFailure ?: "Allowed by current RAM/thermal snapshot"}\n\n" +
+            "Local LLM admission: ${llmFailure ?: "Allowed by current RAM snapshot"}\n\n" +
             "This is a live resource snapshot, not a sustained device benchmark."
         AlertDialog.Builder(this).setTitle("JARVIS Runtime Profile").setMessage(message)
             .setPositiveButton("Refresh") { _, _ -> showRuntimeProfile() }
