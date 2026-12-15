@@ -211,7 +211,7 @@ object AudioFileDecoder {
         }
 
         companion object {
-            private const val CHUNK_SECONDS = 5
+            private const val CHUNK_SECONDS = 3
             private const val CHUNK_SAMPLES = TARGET_RATE * CHUNK_SECONDS
         }
     }
