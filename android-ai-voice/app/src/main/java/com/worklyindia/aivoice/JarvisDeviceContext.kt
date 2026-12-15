@@ -73,7 +73,7 @@ object JarvisDeviceContext {
         // Explicit device questions always request a new scan; never present a 90-second-old
         // cache as live. The scan runs on its dedicated executor, not the UI/chat thread.
         refreshInBackground(context.applicationContext)
-        runCatching { refreshFinished.await(1_400L, TimeUnit.MILLISECONDS) }
+        runCatching { refreshFinished.await(20L, TimeUnit.SECONDS) }
         val completed = cachedSnapshot
         val base = if (!completed.isNullOrBlank() && cachedAtMs >= SystemClock.elapsedRealtime() - 5_000L) {
             completed + "\nFreshness: refreshed for this device-context request."
