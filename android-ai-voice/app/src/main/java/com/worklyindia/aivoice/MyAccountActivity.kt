@@ -10,6 +10,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Geocoder
 import android.location.LocationManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import java.text.SimpleDateFormat
+import java.util.Date
 import android.net.Uri
 import android.os.Bundle
 import android.util.Base64
@@ -26,7 +33,13 @@ import java.util.Calendar
 import java.util.Locale
 
 /** My Account: profile fields and avatar are stored only in this app's private local preferences. */
-class MyAccountActivity : Activity() {
+class MyAccountActivity : Activity(), SensorEventListener {
+    private var stepSensor: Sensor? = null
+    private var sensorManager: SensorManager? = null
+    private lateinit var weatherValue: TextView
+    private lateinit var stepsValue: TextView
+    private var weatherLoading = false
+
     private val prefs by lazy { getSharedPreferences("chatwork_local_profile", Context.MODE_PRIVATE) }
     private val ink get() = ChatWorkTheme.color(this, 0xFFECEEF2.toInt())
     private val muted get() = ChatWorkTheme.color(this, 0xFF9BA3AF.toInt())
@@ -51,8 +64,14 @@ class MyAccountActivity : Activity() {
         locationText = prefs.getString(KEY_LOCATION, "").orEmpty()
         email = emailFromSession().orEmpty()
         render()
-        if (locationText.isBlank()) requestPhoneLocation()
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        stepSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        if (locationText.isBlank()) requestPhoneLocation() else refreshWeatherFromLastLocation()
+        requestActivityPermissionIfNeeded()
     }
+
+    override fun onResume() { super.onResume(); startStepCounter() }
+    override fun onPause() { sensorManager?.unregisterListener(this); super.onPause() }
 
     private fun render() {
         val root = LinearLayout(this).apply {
@@ -169,6 +188,30 @@ class MyAccountActivity : Activity() {
             text = "Location is detected from your phone and saved locally. It is not manually editable and is not continuously tracked."
             textSize = 12f
             setTextColor(muted)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        addLabel(body, "WEATHER")
+        weatherValue = TextView(this).apply {
+            text = "Loading local weather…"; textSize = 15f; setTextColor(muted)
+            gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(surface, dp(12), border)
+        }
+        body.addView(weatherValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        body.addView(TextView(this).apply {
+            text = "Current conditions from Open-Meteo using your phone location and internet. No API key or account required."
+            textSize = 12f; setTextColor(muted)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        addLabel(body, "PHYSICAL ACTIVITY · TODAY")
+        stepsValue = TextView(this).apply {
+            text = "Waiting for step counter…"; textSize = 20f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ink); gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14)); background = rounded(surface, dp(12), border)
+        }
+        body.addView(stepsValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        body.addView(TextView(this).apply {
+            text = "Daily steps are read from your phone's hardware step counter and stored only on this device."
+            textSize = 12f; setTextColor(muted)
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
 
         if (editing) {
@@ -275,17 +318,92 @@ class MyAccountActivity : Activity() {
             listOfNotNull(address?.locality, address?.adminArea, address?.countryName).distinct().joinToString(", ")
                 .ifBlank { "%.4f, %.4f".format(Locale.US, location.latitude, location.longitude) }
         }.getOrDefault("%.4f, %.4f".format(Locale.US, location.latitude, location.longitude))
-        prefs.edit().putString(KEY_LOCATION, locationText).apply()
-        if (::locationValue.isInitialized) {
-            locationValue.text = locationText
-            locationValue.setTextColor(ink)
+        prefs.edit().putString(KEY_LOCATION, locationText)
+            .putString(KEY_LATITUDE, location.latitude.toString()).putString(KEY_LONGITUDE, location.longitude.toString()).apply()
+        if (::locationValue.isInitialized) { locationValue.text = locationText; locationValue.setTextColor(ink) }
+        fetchWeather(location.latitude, location.longitude)
+    }
+
+    private fun refreshWeatherFromLastLocation() {
+        val lat = prefs.getString(KEY_LATITUDE, null)?.toDoubleOrNull()
+        val lon = prefs.getString(KEY_LONGITUDE, null)?.toDoubleOrNull()
+        if (lat != null && lon != null) fetchWeather(lat, lon)
+        else {
+            val granted = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (granted) readPhoneLocation() else if (::weatherValue.isInitialized) weatherValue.text = "Allow location access to show local weather."
         }
     }
+
+    private fun fetchWeather(latitude: Double, longitude: Double) {
+        if (weatherLoading) return
+        weatherLoading = true
+        if (::weatherValue.isInitialized) weatherValue.text = "Loading current weather…"
+        Thread {
+            val result = runCatching {
+                val url = java.net.URL("https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m")
+                val connection = (url.openConnection() as java.net.HttpURLConnection).apply { connectTimeout = 10000; readTimeout = 10000 }
+                try {
+                    if (connection.responseCode !in 200..299) error("Weather service unavailable")
+                    val json = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    val current = json.getJSONObject("current")
+                    val temp = current.optDouble("temperature_2m"); val feels = current.optDouble("apparent_temperature")
+                    val humidity = current.optInt("relative_humidity_2m"); val wind = current.optDouble("wind_speed_10m")
+                    val rain = current.optDouble("precipitation")
+                    val condition = when (current.optInt("weather_code")) {
+                        0 -> "Clear"; 1, 2 -> "Partly cloudy"; 3 -> "Overcast"; 45, 48 -> "Fog"
+                        51, 53, 55, 56, 57 -> "Drizzle"; 61, 63, 65, 66, 67, 80, 81, 82 -> "Rain"
+                        71, 73, 75, 77, 85, 86 -> "Snow"; 95, 96, 99 -> "Thunderstorm"; else -> "Current conditions"
+                    }
+                    "☀  %.1f°C · %s\nFeels %.1f°C · Humidity %d%%\nWind %.1f km/h · Rain %.1f mm".format(Locale.getDefault(), temp, condition, feels, humidity, wind, rain)
+                } finally { connection.disconnect() }
+            }.getOrElse { "Weather unavailable · check internet/location and reopen." }
+            runOnUiThread {
+                weatherLoading = false
+                if (::weatherValue.isInitialized) { weatherValue.text = result; weatherValue.setTextColor(if (result.startsWith("Weather unavailable")) muted else ink) }
+            }
+        }.start()
+    }
+
+    private fun requestActivityPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), REQUEST_ACTIVITY)
+        }
+    }
+
+    private fun startStepCounter() {
+        if (!::stepsValue.isInitialized) return
+        if (stepSensor == null) { stepsValue.text = "Step counter sensor unavailable on this phone."; return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+            stepsValue.text = "Allow Physical Activity permission to count daily steps."; return
+        }
+        stepsValue.text = "Reading today's steps…"
+        sensorManager?.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event?.sensor?.type != Sensor.TYPE_STEP_COUNTER || event.values.isEmpty()) return
+        val total = event.values[0].toLong().coerceAtLeast(0L)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val savedDay = prefs.getString(KEY_STEP_DAY, "")
+        var baseline = prefs.getLong(KEY_STEP_BASELINE, -1L)
+        if (savedDay != today || baseline < 0L || total < baseline) {
+            baseline = total
+            prefs.edit().putString(KEY_STEP_DAY, today).putLong(KEY_STEP_BASELINE, baseline).apply()
+        }
+        if (::stepsValue.isInitialized) stepsValue.text = "%,d steps".format(Locale.getDefault(), (total - baseline).coerceAtLeast(0L))
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_LOCATION && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) readPhoneLocation()
-        else if (requestCode == REQUEST_LOCATION && ::locationValue.isInitialized) locationValue.text = "Location permission not granted"
+        else if (requestCode == REQUEST_LOCATION && ::locationValue.isInitialized) {
+            locationValue.text = "Location permission not granted"
+            if (::weatherValue.isInitialized) weatherValue.text = "Allow location access to show local weather."
+        }
+        if (requestCode == REQUEST_ACTIVITY) startStepCounter()
     }
 
     private fun emailFromSession(): String? = runCatching {
@@ -314,7 +432,12 @@ class MyAccountActivity : Activity() {
         private const val KEY_BIRTHDAY = "profile_birthday"
         private const val KEY_AVATAR = "profile_avatar_uri"
         private const val KEY_LOCATION = "profile_phone_location"
+        private const val KEY_LATITUDE = "profile_weather_latitude"
+        private const val KEY_LONGITUDE = "profile_weather_longitude"
+        private const val KEY_STEP_DAY = "activity_step_day"
+        private const val KEY_STEP_BASELINE = "activity_step_baseline"
         private const val REQUEST_AVATAR = 4101
         private const val REQUEST_LOCATION = 4102
+        private const val REQUEST_ACTIVITY = 4103
     }
 }
