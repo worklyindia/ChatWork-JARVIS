@@ -1355,7 +1355,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             val startedAt = SystemClock.elapsedRealtime()
             val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामાન|ગરમી|વરસાદ").containsMatchIn(prompt)
             val asksDeviceDetails = Regex(
-                "(?i)\\b(phone|device|mobile|android|ram|memory|battery|storage|cpu|processor|network|mobile data|wifi|wi-fi|sim|carrier|signal|screen time|usage|steps|walking|activity recognition|location|gps|bluetooth|nfc|display|refresh rate|permissions|system status|live device|phone status)\\b|फोन|मोबाइल|डिवाइस|बैटरी|स्टोरेज|मेमोरी|नेटवर्क|लोकेशन|કેમેરા|ફોન|મોબાઇલ|બેટરી|સ્ટોરેજ|મેમરી|નેટવર્ક|લોકેશન|ડિવાઇસ|લાઇવ ડિવાઇસ"
+                "(?i)\\b(phone|device|mobile|android|ram|memory|battery|storage|cpu|processor|network|mobile data|wifi|wi-fi|sim|carrier|signal|screen time|usage|steps|walking|activity recognition|location|gps|bluetooth|nfc|display|refresh rate|permissions|system status|live device|phone status|device context|device scan|phone scan)\\b|scan my phone|फोन|मोबाइल|डिवाइस|बैटरी|स्टोरेज|मेमोरी|नेटवर्क|लोकेशन|કેમેરા|ફોન|મોબાઇલ|બેટરી|સ્ટોરેજ|મેમરી|નેટવર્ક|લોકેશન|ડિવાઇસ|લાઇવ ડિવાઇસ"
             ).containsMatchIn(prompt)
             // Full hardware/usage/location snapshots can be slow on Android. Collect them
             // only when the user asks about device state; ordinary chat stays on the fast path.
