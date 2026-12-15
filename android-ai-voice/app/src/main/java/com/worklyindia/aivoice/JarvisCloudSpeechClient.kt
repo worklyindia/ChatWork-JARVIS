@@ -29,11 +29,11 @@ internal object JarvisCloudSpeechClient {
         }
     }
 
-    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File =
-        withApiLog(context, entry) { synthesizeLongText(context, entry, text, language, output) }
+    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File, onProgress: (Int, Int) -> Unit = { _, _ -> }): File =
+        withApiLog(context, entry) { synthesizeLongText(context, entry, text, language, output, onProgress) }
 
     /** Split arbitrarily long input into provider-safe utterances and assemble one playable file. */
-    private fun synthesizeLongText(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File {
+    private fun synthesizeLongText(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File, onProgress: (Int, Int) -> Unit): File {
         require(text.isNotBlank()) { "Enter text to generate speech." }
         val parts = splitSpeechText(text, 180)
         val extension = if (entry.provider.id == "elevenlabs") "mp3" else "wav"
@@ -42,8 +42,10 @@ internal object JarvisCloudSpeechClient {
         try {
             parts.forEachIndexed { index, part ->
                 val partRequest = File(output.parentFile, output.nameWithoutExtension + "-part-$index.tmp")
+                onProgress(index, parts.size)
                 val generated = synthesizeInternal(context, entry, part, language, partRequest)
                 temporary.add(generated)
+                onProgress(index + 1, parts.size)
             }
             if (extension == "mp3") {
                 java.io.FileOutputStream(target, false).use { out ->
