@@ -317,7 +317,7 @@ class TextToVoiceActivity : Activity() {
                 setPadding(0, dp(5), 0, dp(7))
             }
             addView(progressDetail)
-            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(6)))
+            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(10)))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
         playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
