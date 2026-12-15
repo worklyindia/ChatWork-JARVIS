@@ -478,12 +478,12 @@ class MyAccountActivity : Activity(), SensorEventListener {
             val prefs = context.getSharedPreferences("chatwork_local_profile", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("ai_profile_access_enabled", true)) return ""
             val q = userPrompt.lowercase(Locale.ROOT)
-            val allProfile = listOf("my profile", "about me", "what do you know about me", "meri profile", "mere bare", "mere baare", "mara vishe").any { q.contains(it) }
-            val asksBirthday = allProfile || listOf("birthday", "birth date", "date of birth", "dob", "janamdin", "જન્મદિવસ").any { q.contains(it) }
+            val allProfile = listOf("my profile", "profile details", "my account", "about me", "what do you know about me", "meri profile", "meri details", "mere bare", "mere baare", "mara vishe", "mari mahiti").any { q.contains(it) }
+            val asksBirthday = allProfile || listOf("birthday", "birth date", "date of birth", "dob", "janamdin", "જન્મદિવસ", "जन्मदिन", "जन्मतिथि").any { q.contains(it) }
             val asksName = allProfile || listOf("my name", "mera naam", "maru naam", "who am i").any { q.contains(it) }
-            val asksLocation = allProfile || listOf("location", "where am i", "where do i live", "city", "weather", "barish", "baarish", "rain", "temperature", "garmi").any { q.contains(it) }
-            val asksWeather = allProfile || listOf("weather", "barish", "baarish", "rain", "temperature", "garmi", "humidity").any { q.contains(it) }
-            val asksActivity = allProfile || listOf("steps", "walking", "activity", "physical", "calories", "distance", "exercise").any { q.contains(it) }
+            val asksLocation = allProfile || listOf("location", "where am i", "where do i live", "city", "weather", "barish", "baarish", "varsad", "વરસાદ", "बारिश", "मौसम", "rain", "temperature", "garmi", "गर्मी").any { q.contains(it) }
+            val asksWeather = allProfile || listOf("weather", "barish", "baarish", "varsad", "વરસાદ", "बारिश", "मौसम", "rain", "temperature", "garmi", "गर्मी", "humidity").any { q.contains(it) }
+            val asksActivity = allProfile || listOf("steps", "walking", "activity", "physical", "calories", "distance", "exercise", "कदम", "चलना", "ચાલવું", "પગલાં").any { q.contains(it) }
             val parts = mutableListOf<String>()
             if (asksName) prefs.getString("profile_name", "").orEmpty().takeIf { it.isNotBlank() }?.let { parts += "Profile name: $it" }
             if (asksBirthday) {
