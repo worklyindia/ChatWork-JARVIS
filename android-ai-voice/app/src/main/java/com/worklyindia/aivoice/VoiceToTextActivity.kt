@@ -485,8 +485,6 @@ class VoiceToTextActivity : Activity() {
         copyButton.isEnabled = false
         status.visibility = View.VISIBLE
         status.text = "Choose an audio file to convert it to text."
-        resultText.setText(""); copyButton.isEnabled = false
-        status.text = ""
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -622,7 +620,7 @@ class VoiceToTextActivity : Activity() {
             val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
             convertButton.text = "Converting…"
-            showSttProgress("Connecting to ${cloudEntry.provider.label} · preparing audio sections")
+            showSttProgress("Connecting to ${cloudEntry.provider.label} · 0 characters transcribed")
             resultText.setText("")
             copyButton.isEnabled = false
             status.text = "Transcribing audio…"
@@ -703,13 +701,13 @@ class VoiceToTextActivity : Activity() {
                 stage = "audio decoding and speech recognition"
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        showSttProgress("Decoding audio · preparing first transcription section", 1)
+                        showSttProgress("Reading audio · 0 characters transcribed", 1)
                     }
                 }
                 totalSamples = AudioFileDecoder.decodeChunks(this, uri, onProgress = { percent ->
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            showSttProgress("Reading audio · $section sections transcribed", percent)
+                            showSttProgress("Reading audio · ${combined.length} characters transcribed", percent)
                         }
                     }
                 }, onChunk = { chunk ->
