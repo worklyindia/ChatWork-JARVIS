@@ -644,10 +644,22 @@ class TextToVoiceActivity : Activity() {
         conversionProgress.isIndeterminate = false
     }
 
+    private fun showAudioPreview(file: File) {
+        val ready = file.isFile && file.length() > 44L
+        if (!ready) return
+        currentOutput = file
+        playButton.isEnabled = true
+        saveButton.isEnabled = false
+        saveButton.visibility = View.GONE
+        resultActions.visibility = View.VISIBLE
+    }
+
     private fun showAudioReady(file: File) {
         val ready = file.isFile && file.length() > 44L
+        if (ready) currentOutput = file
         playButton.isEnabled = ready
         saveButton.isEnabled = ready
+        saveButton.visibility = if (ready) View.VISIBLE else View.GONE
         resultActions.visibility = if (ready) View.VISIBLE else View.GONE
     }
 
@@ -659,6 +671,7 @@ class TextToVoiceActivity : Activity() {
         resultActions.visibility = View.GONE
         playButton.isEnabled = false
         saveButton.isEnabled = false
+        saveButton.visibility = View.GONE
         hideTtsProgress()
         modelStatus.visibility = View.GONE
         val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
@@ -683,9 +696,15 @@ class TextToVoiceActivity : Activity() {
             executor.execute {
                 try {
                     val requested = File(cacheDir, "cloud_voice_${System.currentTimeMillis()}.wav")
-                    val generated = JarvisCloudSpeechClient.synthesize(this, cloudEntry, text, language, requested) { done, total ->
-                        runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
-                    }
+                    val generated = JarvisCloudSpeechClient.synthesize(
+                        this, cloudEntry, text, language, requested,
+                        onProgress = { done, total ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
+                        },
+                        onFirstAudioReady = { preview ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) showAudioPreview(preview) }
+                        }
+                    )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             currentOutput = generated
