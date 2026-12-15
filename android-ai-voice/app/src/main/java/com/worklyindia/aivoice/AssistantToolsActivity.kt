@@ -302,11 +302,6 @@ class AssistantToolsActivity : Activity() {
                 .setPositiveButton("OK", null).show()
             return
         }
-        val thermal = when {
-            profile.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
-            profile.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
-            else -> "Normal / light"
-        }
         val embeddingFailure = JarvisRuntimeArbiter.embeddingBudgetFailure(this)
         val llmFailure = JarvisRuntimeArbiter.localLlmBudgetFailure(this)
         val message = "Physical RAM: ${profile.totalRamMb} MB\n" +
@@ -317,7 +312,7 @@ class AssistantToolsActivity : Activity() {
             "ASR / Indic TTS model active: ${profile.speechModelActive}\n" +
             "Gujarati / Hindi / Latin OCR active: ${profile.ocrActive}\n" +
             "Local LLM active/reserved: ${profile.localLlmActive}\n\n" +
-            "E5 admission: ${embeddingFailure ?: "Allowed by current RAM/thermal snapshot"}\n" +
+            "E5 admission: ${embeddingFailure ?: "Allowed by current RAM snapshot"}\n" +
             "Local LLM admission: ${llmFailure ?: "Allowed by current RAM/thermal snapshot"}\n\n" +
             "This is a live resource snapshot, not a sustained device benchmark."
         AlertDialog.Builder(this).setTitle("JARVIS Runtime Profile").setMessage(message)
