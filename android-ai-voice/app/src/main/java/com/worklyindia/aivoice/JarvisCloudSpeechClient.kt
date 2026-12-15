@@ -30,7 +30,89 @@ internal object JarvisCloudSpeechClient {
     }
 
     fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File =
-        withApiLog(context, entry) { synthesizeInternal(context, entry, text, language, output) }
+        withApiLog(context, entry) { synthesizeLongText(context, entry, text, language, output) }
+
+    /** Split arbitrarily long input into provider-safe utterances and assemble one playable file. */
+    private fun synthesizeLongText(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File {
+        require(text.isNotBlank()) { "Enter text to generate speech." }
+        val parts = splitSpeechText(text, 180)
+        val extension = if (entry.provider.id == "elevenlabs") "mp3" else "wav"
+        val target = File(output.parentFile, output.nameWithoutExtension + "." + extension)
+        val temporary = mutableListOf<File>()
+        try {
+            parts.forEachIndexed { index, part ->
+                val partRequest = File(output.parentFile, output.nameWithoutExtension + "-part-$index.tmp")
+                val generated = synthesizeInternal(context, entry, part, language, partRequest)
+                temporary.add(generated)
+            }
+            if (extension == "mp3") {
+                java.io.FileOutputStream(target, false).use { out ->
+                    temporary.forEach { file -> file.inputStream().use { input -> input.copyTo(out) } }
+                }
+            } else {
+                java.io.RandomAccessFile(target, "rw").use { wav ->
+                    wav.setLength(0L)
+                    var pcmBytes = 0L
+                    temporary.forEachIndexed { index, file ->
+                        java.io.RandomAccessFile(file, "r").use { part ->
+                            require(part.length() >= 44L) { "TTS provider returned an invalid WAV segment." }
+                            val header = ByteArray(44)
+                            part.readFully(header)
+                            if (index == 0) wav.write(header)
+                            else {
+                                val reference = ByteArray(44)
+                                wav.seek(0L); wav.readFully(reference)
+                                require(header.copyOfRange(24, 36).contentEquals(reference.copyOfRange(24, 36))) {
+                                    "TTS provider changed audio format between segments."
+                                }
+                            }
+                            val buffer = ByteArray(32 * 1024)
+                            part.seek(44L)
+                            while (true) {
+                                val count = part.read(buffer)
+                                if (count < 0) break
+                                wav.write(buffer, 0, count)
+                                pcmBytes += count
+                            }
+                        }
+                    }
+                    require(pcmBytes <= Int.MAX_VALUE.toLong() - 36L) { "Generated WAV exceeds the RIFF file-size limit. Download in smaller sections." }
+                    fun writeIntLeAt(position: Long, value: Int) {
+                        wav.seek(position)
+                        wav.write(value and 255); wav.write((value ushr 8) and 255)
+                        wav.write((value ushr 16) and 255); wav.write((value ushr 24) and 255)
+                    }
+                    writeIntLeAt(4L, (36L + pcmBytes).toInt())
+                    writeIntLeAt(40L, pcmBytes.toInt())
+                }
+            }
+            check(target.isFile && target.length() > 44L) { "Could not assemble generated speech audio." }
+            return target
+        } finally {
+            temporary.forEach { runCatching { it.delete() } }
+        }
+    }
+
+    private fun splitSpeechText(text: String, maxChars: Int): List<String> {
+        val result = mutableListOf<String>()
+        var remaining = text.trim()
+        while (remaining.isNotEmpty()) {
+            if (remaining.length <= maxChars) {
+                result.add(remaining)
+                break
+            }
+            val sentenceBoundary = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\\n'), maxChars)
+            val wordBoundary = remaining.lastIndexOf(' ', maxChars)
+            val cut = when {
+                sentenceBoundary > maxChars / 2 -> sentenceBoundary + 1
+                wordBoundary > 0 -> wordBoundary
+                else -> maxChars
+            }
+            result.add(remaining.substring(0, cut).trim())
+            remaining = remaining.substring(cut).trimStart()
+        }
+        return result.filter(String::isNotBlank)
+    }
 
     private fun synthesizeInternal(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File): File {
         require(text.isNotBlank()) { "Enter text to generate speech." }
