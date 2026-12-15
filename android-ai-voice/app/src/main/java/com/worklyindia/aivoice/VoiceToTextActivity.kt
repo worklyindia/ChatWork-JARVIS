@@ -43,6 +43,8 @@ class VoiceToTextActivity : Activity() {
     private lateinit var audioControls: LinearLayout
     private lateinit var status: TextView
     private lateinit var conversionProgress: ProgressBar
+    private lateinit var progressDetail: TextView
+    private lateinit var progressPercent: TextView
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
     private lateinit var copyButton: Button
@@ -149,7 +151,41 @@ class VoiceToTextActivity : Activity() {
             progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
             progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF29384D.toInt() else 0xFFDCE3EB.toInt())
         }
-        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(14) })
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(if (dark) 0xFF171C23.toInt() else 0xFFE8ECF1.toInt())
+            }
+            visibility = View.GONE
+            tag = "stt-progress-panel"
+            addView(LinearLayout(this@VoiceToTextActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@VoiceToTextActivity).apply {
+                    text = "PROCESSING"
+                    textSize = 10f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(muted)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                progressPercent = TextView(this@VoiceToTextActivity).apply {
+                    text = "Working…"
+                    textSize = 12f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(ink)
+                }
+                addView(progressPercent)
+            })
+            progressDetail = TextView(this@VoiceToTextActivity).apply {
+                text = "Preparing audio…"
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(5), 0, dp(7))
+            }
+            addView(progressDetail)
+            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(6)))
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
             minLines = 7; maxLines = 18; gravity = Gravity.TOP; textSize = 16f
@@ -536,6 +572,19 @@ class VoiceToTextActivity : Activity() {
         JarvisUiStyle.styleButton(this, convertButton)
     }
 
+    private fun showSttProgress(detail: String, percent: Int? = null) {
+        (conversionProgress.parent as? LinearLayout)?.visibility = View.VISIBLE
+        progressDetail.text = detail
+        progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
+        conversionProgress.isIndeterminate = percent == null
+        if (percent != null) conversionProgress.progress = percent.coerceIn(0, 100)
+        status.text = detail
+    }
+
+    private fun hideSttProgress() {
+        (conversionProgress.parent as? LinearLayout)?.visibility = View.GONE
+    }
+
     private fun convertAudio() {
         val uri = selectedAudio
         if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
@@ -544,8 +593,7 @@ class VoiceToTextActivity : Activity() {
             val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
             convertButton.text = "Transcribing…"
-            conversionProgress.visibility = View.VISIBLE
-            conversionProgress.isIndeterminate = true
+            showSttProgress("Connecting to ${cloudEntry.provider.label} · preparing audio sections")
             resultText.setText("")
             copyButton.isEnabled = false
             status.text = "Transcribing audio…"
@@ -557,7 +605,7 @@ class VoiceToTextActivity : Activity() {
                                 resultText.setText(partial)
                                 resultText.setSelection(resultText.text.length)
                                 copyButton.isEnabled = true
-                                status.text = "Transcribing · ${partial.length} characters ready"
+                                showSttProgress("Transcribing · ${partial.length} characters received · text updates as sections finish")
                             }
                         }
                     }
@@ -597,10 +645,7 @@ class VoiceToTextActivity : Activity() {
         if (!ready) { status.text = "Download the ${choice.label} offline model first."; convertButton.isEnabled = false; return }
         convertButton.isEnabled = false
         convertButton.text = "Converting…"
-        conversionProgress.visibility = View.VISIBLE
-        conversionProgress.isIndeterminate = true
-        conversionProgress.progress = 0
-        status.text = "Processing audio · preparing offline speech model…"
+        showSttProgress("Preparing offline speech model · decoding audio", 0)
         resultText.setText("")
         copyButton.isEnabled = false
         worker.execute {
@@ -635,9 +680,7 @@ class VoiceToTextActivity : Activity() {
                 totalSamples = AudioFileDecoder.decodeChunks(this, uri, onProgress = { percent ->
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            conversionProgress.isIndeterminate = false
-                            conversionProgress.progress = percent
-                            status.text = "Reading audio · $percent% · $section sections transcribed"
+                            showSttProgress("Reading audio · $section sections transcribed", percent)
                         }
                     }
                 }, onChunk = { chunk ->
@@ -664,8 +707,7 @@ class VoiceToTextActivity : Activity() {
                                 resultText.setText(liveText)
                                 resultText.setSelection(resultText.text.length)
                                 copyButton.isEnabled = true
-                                conversionProgress.isIndeterminate = true
-                                status.text = "Transcribing · $section sections ready · ${liveText.length} characters"
+                                showSttProgress("Transcribing · $section sections complete · ${liveText.length} characters ready")
                             }
                         }
                     }
@@ -681,7 +723,7 @@ class VoiceToTextActivity : Activity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
                     resultText.setSelection(resultText.text.length)
-                    conversionProgress.visibility = View.GONE
+                    hideSttProgress()
                     copyButton.isEnabled = true
                     status.text = "Offline conversion complete · $section sections · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
                     convertButton.isEnabled = true
@@ -693,7 +735,7 @@ class VoiceToTextActivity : Activity() {
                     .firstOrNull() ?: error.javaClass.simpleName
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    conversionProgress.visibility = View.GONE
+                    hideSttProgress()
                     status.text = "Failed during $stage: $detail"
                     convertButton.isEnabled = runCatching { isSpeechPackReady(pack, isShruti) }.getOrDefault(false) && selectedAudio != null
                     convertButton.text = "Try Convert Again"
