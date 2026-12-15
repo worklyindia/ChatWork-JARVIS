@@ -191,7 +191,7 @@ object JarvisApiStore {
    networkAvailable = online,
    localModelReady = localModelId != null,
    offlineOnly = !online,
-   severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+   severeThermalPressure = false // Thermal telemetry is intentionally not part of the current runtime profile.
   )
   val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
   if (!route.fallbackAllowed) {
