@@ -103,7 +103,7 @@ internal object JarvisCloudSpeechClient {
                 result.add(remaining)
                 break
             }
-            val sentenceBoundary = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\\n'), maxChars)
+            val sentenceBoundary = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\n'), maxChars)
             val wordBoundary = remaining.lastIndexOf(' ', maxChars)
             val cut = when {
                 sentenceBoundary > maxChars / 2 -> sentenceBoundary + 1
