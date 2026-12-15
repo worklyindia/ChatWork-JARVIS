@@ -504,7 +504,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
                 if (day == today && baseline >= 0L && total >= baseline) parts += "Today's phone step-counter reading: ${(total - baseline).coerceAtLeast(0L)} steps"
             }
             if (parts.isEmpty()) return ""
-            return "Relevant My Account data (use only to answer the current question; do not infer missing values):\\n" + parts.joinToString("\\n")
+            return "Relevant My Account data (use only to answer the current question; do not infer missing values):\n" + parts.joinToString("\n")
         }
 
         private const val KEY_AI_PROFILE_ACCESS = "ai_profile_access_enabled"
