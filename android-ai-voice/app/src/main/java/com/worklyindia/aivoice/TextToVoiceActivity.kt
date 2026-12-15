@@ -307,8 +307,8 @@ class TextToVoiceActivity : Activity() {
             .filter { it.apiKey.isNotBlank() }
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
-            model.id == "mobiletts" ||
-                (model.id == "mithi" && isPackReady(SpeechModelCatalog.mithiV1Edge())) ||
+            // Keep Mithi discoverable before download; synthesis remains disabled until its pack is verified.
+            model.id == "mobiletts" || model.id == "mithi" ||
                 (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
         }
         return cloudModels + localModels
