@@ -741,7 +741,45 @@ class TextToVoiceActivity : Activity() {
                         val speaker = voice.lowercase(Locale.ROOT).substringBefore(" ·")
                         val voiceId = "mithi:" + language.code + ":" + speaker
                         val engine = cachedMithiEngine ?: MithiTtsEngine.create(this).also { cachedMithiEngine = it }
-                        engine.synthesizeToWav(text, voiceId, output)
+                        val minBuffer = android.media.AudioTrack.getMinBufferSize(
+                            24000,
+                            android.media.AudioFormat.CHANNEL_OUT_MONO,
+                            android.media.AudioFormat.ENCODING_PCM_16BIT
+                        ).coerceAtLeast(4096)
+                        val streamPlayer = android.media.AudioTrack.Builder()
+                            .setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            .setAudioFormat(
+                                android.media.AudioFormat.Builder()
+                                    .setSampleRate(24000)
+                                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                                    .build()
+                            )
+                            .setBufferSizeInBytes(minBuffer * 2)
+                            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                            .build()
+                        try {
+                            streamPlayer.play()
+                            engine.synthesizeToWav(text, voiceId, output, onAudioChunk = { samples ->
+                                val pcm = ShortArray(samples.size) { index ->
+                                    (samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                }
+                                var offset = 0
+                                while (offset < pcm.size) {
+                                    val written = streamPlayer.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
+                                    check(written > 0) { "Live audio playback stopped unexpectedly." }
+                                    offset += written
+                                }
+                            })
+                            streamPlayer.stop()
+                        } finally {
+                            streamPlayer.release()
+                        }
                         // A real user-requested offline synthesis is the readiness check; no separate Download Models test button.
                         SpeechPackDownloadManager(this).markModelTested(pack, true)
                     }
