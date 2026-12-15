@@ -193,6 +193,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.setSelection(promptInput.text.length)
         }
         prepareChatBackend()
+        // Warm the device snapshot on a dedicated background thread so a later
+        // phone-status question can use cached context without delaying its reply.
+        JarvisDeviceContext.prewarm(this)
     }
 
     private fun ensureChatWorkFullScreenAlertAccess() {
@@ -1356,7 +1359,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             // Full hardware/usage/location snapshots can be slow on Android. Collect them
             // only when the user asks about device state; ordinary chat stays on the fast path.
             val liveDeviceContext = if (asksDeviceDetails || asksWeather) {
-                JarvisDeviceContext.snapshot(this@OfflineAiChatActivity, includeWeather = asksWeather)
+                JarvisDeviceContext.snapshotForChat(this@OfflineAiChatActivity, includeWeather = asksWeather)
             } else "Not requested for this message; collect a fresh snapshot only for device-related questions."
             val updateQuestion = Regex("(?i)\\b(update|updated|up-to-date|version|install|new build|release)\\b|अपडेट|વર્ઝન|અપડેટ").containsMatchIn(prompt)
             // Do not make an update-service network request during unrelated greetings or chat.
