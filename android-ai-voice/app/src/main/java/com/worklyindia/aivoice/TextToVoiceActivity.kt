@@ -504,7 +504,6 @@ class TextToVoiceActivity : Activity() {
         }
         updateLanguage()
         currentOutput = null
-        conversionRunning = true
         resumeAfterGeneration = false
         previewPlaybackPositionMs = 0
         resultActions.visibility = View.GONE
@@ -718,6 +717,7 @@ class TextToVoiceActivity : Activity() {
         }
         val cloudEntry = selectedApi?.let { entry -> selectedVoice?.let { entry.copy(resourceId = it.id, resourceName = it.name) } }
         if (cloudEntry != null) {
+            conversionRunning = true
             val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
             val language = if (selectedModel == null || selectedModel.startsWith("api:") || selectedModel == "mobiletts") {
                 languages.getValue("mobiletts").getOrNull(languageSpinner.selectedItemPosition)?.code
@@ -769,6 +769,7 @@ class TextToVoiceActivity : Activity() {
         }
         val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
         if (model == "mobiletts") {
+            conversionRunning = true
             val mobileLanguages = languages.getValue("mobiletts")
             val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
             convertButton.isEnabled = false
@@ -975,6 +976,7 @@ class TextToVoiceActivity : Activity() {
                     showAudioReady(output)
                 }
             } catch(error:Throwable) {
+                resumeAfterGeneration = false
                 releaseCachedSpeechEngines()
                 android.util.Log.e("ChatWorkTTS", "Voice conversion failed for model=$model language=${language.code}", error)
                 val details = generateSequence(error as Throwable?) { it.cause }
