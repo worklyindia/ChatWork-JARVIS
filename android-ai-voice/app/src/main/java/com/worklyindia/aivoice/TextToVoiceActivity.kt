@@ -44,6 +44,8 @@ class TextToVoiceActivity : Activity() {
     private var dark = false
     private var currentOutput: File? = null
     private var player: MediaPlayer? = null
+    private var resumeAfterGeneration = false
+    private var previewPlaybackPositionMs = 0
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
     private var cachedTinyEngine: IndicTinyTtsEngine? = null
     private var cachedTinyLanguage: String? = null
@@ -313,12 +315,12 @@ class TextToVoiceActivity : Activity() {
             addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(10)))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
-        playButton=Button(this).apply { text="▶ Play"; isAllCaps=false; setOnClickListener { playOutput() } }
+        playButton=Button(this).apply { text="▶ Play"; isAllCaps=false; setOnClickListener { toggleOutputPlayback() } }
         stopButton=Button(this).apply { text="■ Stop"; isAllCaps=false; setOnClickListener { stopOutput() } }
         saveButton=Button(this).apply { text="Download"; isAllCaps=false; setOnClickListener { saveOutput() } }
         clearButton=Button(this).apply { text="Clear"; isAllCaps=false; setOnClickListener { clearOutput() } }
         actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(4) })
-        actions.addView(stopButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        stopButton.visibility = View.GONE
         actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         actions.addView(clearButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4) })
         // Keep the playback/download row visually separated from the conversion controls.
@@ -502,6 +504,9 @@ class TextToVoiceActivity : Activity() {
         }
         updateLanguage()
         currentOutput = null
+        conversionRunning = true
+        resumeAfterGeneration = false
+        previewPlaybackPositionMs = 0
         resultActions.visibility = View.GONE
     }
 
@@ -658,9 +663,10 @@ class TextToVoiceActivity : Activity() {
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
         clearButton.visibility = View.GONE
-        stopButton.visibility = View.VISIBLE
-        stopButton.isEnabled = true
+        stopButton.visibility = View.GONE
+        stopButton.isEnabled = false
         playButton.visibility = View.VISIBLE
+        if (player?.isPlaying != true) playButton.text = "▶ Play"
         resultActions.visibility = View.VISIBLE
     }
 
@@ -735,6 +741,8 @@ class TextToVoiceActivity : Activity() {
                         if (!isFinishing && !isDestroyed) {
                             currentOutput = generated
                             showAudioReady(generated)
+                            resumePlaybackOnFinalOutput()
+                            conversionRunning = false
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
@@ -744,6 +752,8 @@ class TextToVoiceActivity : Activity() {
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
+                            conversionRunning = false
+                            resumeAfterGeneration = false
                             hideTtsProgress()
                             modelStatus.text = "Failed · ${error.message ?: error.javaClass.simpleName}"
                             convertButton.text = "Convert To Voice"
@@ -771,6 +781,7 @@ class TextToVoiceActivity : Activity() {
                         if (!isFinishing) {
                             currentOutput = output
                             showAudioReady(output)
+                            resumePlaybackOnFinalOutput()
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
@@ -1041,17 +1052,51 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun playOutput() {
+    private fun toggleOutputPlayback() {
+        if (player?.isPlaying == true) {
+            // Stop playback only; the background conversion continues uninterrupted.
+            resumeAfterGeneration = false
+            stopOutput()
+        } else {
+            playOutput()
+        }
+    }
+
+    private fun playOutput(startAtMs: Int = 0) {
         val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
         runCatching {
             player?.release()
-            player=MediaPlayer().apply {
+            player = MediaPlayer().apply {
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { it.release(); player=null; playButton.text = "▶ Play" }
-                setOnPreparedListener { it.start(); playButton.text = "Ⅱ Playing" }
+                setOnCompletionListener { completed ->
+                    val endedAt = completed.duration.coerceAtLeast(0)
+                    completed.release()
+                    player = null
+                    if (conversionRunning) {
+                        previewPlaybackPositionMs = endedAt
+                        resumeAfterGeneration = true
+                    } else playButton.text = "▶ Play"
+                }
+                setOnPreparedListener { prepared ->
+                    if (startAtMs > 0) prepared.seekTo(startAtMs.coerceAtMost(prepared.duration))
+                    prepared.start()
+                    playButton.text = "Ⅱ Stop"
+                }
                 prepareAsync()
             }
-        }.onFailure { Toast.makeText(this,it.message ?: "Audio playback failed.",Toast.LENGTH_LONG).show() }
+        }.onFailure {
+            player = null
+            playButton.text = "▶ Play"
+            Toast.makeText(this, it.message ?: "Audio playback failed.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun resumePlaybackOnFinalOutput() {
+        if (!resumeAfterGeneration) return
+        val position = previewPlaybackPositionMs
+        resumeAfterGeneration = false
+        previewPlaybackPositionMs = 0
+        playOutput(position)
     }
 
     private fun stopOutput() {
