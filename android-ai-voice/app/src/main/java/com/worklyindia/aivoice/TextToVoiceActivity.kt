@@ -272,7 +272,8 @@ class TextToVoiceActivity : Activity() {
         // Keep the playback/download row visually separated from the conversion controls.
         content.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(14)
-            bottomMargin = dp(16)
+            // Visible breathing room directly below both Play and Download Audio buttons.
+            bottomMargin = dp(32)
         })
         resultActions=actions
         modelSpinner.onItemSelectedListener=selectionListener { updateModel() }
