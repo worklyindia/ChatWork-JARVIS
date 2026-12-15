@@ -672,6 +672,7 @@ class TextToVoiceActivity : Activity() {
         saveButton.isEnabled = ready
         saveButton.visibility = if (ready) View.VISIBLE else View.GONE
         clearButton.visibility = if (ready) View.VISIBLE else View.GONE
+        clearButton.isEnabled = ready
         playButton.isEnabled = ready
         stopButton.isEnabled = true
         resultActions.visibility = if (ready) View.VISIBLE else View.GONE
