@@ -247,7 +247,7 @@ class JarvisSetupActivity:Activity(){
  private fun ttsPack(code:String)=when(selectedTtsModel){"mithi"->SpeechModelCatalog.mithiV1Edge();"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
  private fun ttsLanguagesForModel()=ttsCatalog
  private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"mithi"->SpeechModelCatalog.mithiV1Edge();"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
-  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}} + if(isTtsPackReady("mithi","hi")) listOf("mithi") else emptyList()
+  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}} + listOf("mithi")
   private fun availableTts()=ttsLanguagesForModel().filter{isTtsPackReady(selectedTtsModel,it.code)}
  private fun refreshAvailability(){
   if(!::status.isInitialized)return
@@ -326,7 +326,7 @@ class JarvisSetupActivity:Activity(){
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
   sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
-  if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = "Mithi v1 Edge · Hindi, Gujarati, English · 10 voices · 24 kHz offline CPU."
+   if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = if(isTtsPackReady("mithi","hi")) "Mithi v1 Edge · Hindi, Gujarati, English · 10 voices · 24 kHz offline CPU." else "Mithi v1 Edge selected · Download the Mithi v1 Edge pack in Model Downloads to enable offline voice."
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
    JarvisApiStore.entries(this).isEmpty()&&JarvisSettingsStore.selectedLocalQwenModel(this)==null&&cfg.apiKey.isBlank()->"No AI API or local model selected. Open AI API Manager to add an API or select a downloaded local AI model."
