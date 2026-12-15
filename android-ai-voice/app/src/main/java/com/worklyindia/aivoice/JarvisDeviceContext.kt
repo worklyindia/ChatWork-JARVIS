@@ -49,9 +49,57 @@ import java.util.TimeZone
 import com.google.android.gms.location.ActivityRecognition
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Fresh Android device context. Usage history requires explicit Usage Access; weather is opt-in per query and requires location permission. */
 object JarvisDeviceContext {
+    // Keep the expensive hardware/usage/location scan off the chat request path.
+    // A single background refresh warms the snapshot; chat reads the latest cached copy.
+    private val refreshExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "ChatWork-DeviceContext").apply { isDaemon = true }
+    }
+    private val refreshInProgress = AtomicBoolean(false)
+    @Volatile private var cachedSnapshot: String? = null
+    @Volatile private var cachedAtMs: Long = 0L
+    private const val SNAPSHOT_CACHE_TTL_MS = 90_000L
+
+    fun prewarm(context: Context) {
+        refreshInBackground(context.applicationContext)
+    }
+
+    fun snapshotForChat(context: Context, includeWeather: Boolean = false): String {
+        val now = SystemClock.elapsedRealtime()
+        val cached = cachedSnapshot
+        if (!includeWeather && !cached.isNullOrBlank()) {
+            if (now - cachedAtMs >= SNAPSHOT_CACHE_TTL_MS) refreshInBackground(context.applicationContext)
+            return cached
+        }
+        // Weather is deliberately fetched only for weather questions. Device-only cache
+        // remains reusable and weather network calls never block ordinary device queries.
+        val fresh = snapshot(context, includeWeather = includeWeather)
+        if (!includeWeather) {
+            cachedSnapshot = fresh
+            cachedAtMs = SystemClock.elapsedRealtime()
+        }
+        return fresh
+    }
+
+    private fun refreshInBackground(context: Context) {
+        if (!refreshInProgress.compareAndSet(false, true)) return
+        refreshExecutor.execute {
+            try {
+                val fresh = snapshot(context, includeWeather = false)
+                cachedSnapshot = fresh
+                cachedAtMs = SystemClock.elapsedRealtime()
+            } catch (_: Exception) {
+                // Keep the previous snapshot; a transient Android/OEM failure must not
+                // erase useful device context or block the next JARVIS reply.
+            } finally {
+                refreshInProgress.set(false)
+            }
+        }
+    }
     fun snapshot(context: Context, now: Long = System.currentTimeMillis(), includeWeather: Boolean = false): String {
         val app = context.applicationContext
         val locale = Locale.getDefault()
