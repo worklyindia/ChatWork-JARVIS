@@ -264,6 +264,10 @@ class TextToVoiceActivity : Activity() {
             progress = 0
             visibility = View.GONE
             isIndeterminate = true
+            progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+            minimumHeight = dp(6)
         }
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -620,8 +624,7 @@ class TextToVoiceActivity : Activity() {
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
         conversionProgress.isIndeterminate = percent == null
         if (percent != null) conversionProgress.progress = percent.coerceIn(0, 100)
-        modelStatus.visibility = View.VISIBLE
-        modelStatus.text = detail
+        modelStatus.visibility = View.GONE
     }
 
     private fun hideTtsProgress() {
@@ -631,6 +634,10 @@ class TextToVoiceActivity : Activity() {
     private fun convert() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
+        // Never leave a previous audio/Play action available while a new conversion runs.
+        currentOutput = null
+        resultActions.visibility = View.GONE
+        modelStatus.visibility = View.GONE
         val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
         val selectedApiId = selectedModelKey.removePrefix("api:").takeIf { selectedModelKey.startsWith("api:") }
         val selectedApi = selectedApiId?.let { id -> JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == id } }
@@ -661,7 +668,7 @@ class TextToVoiceActivity : Activity() {
                             currentOutput = generated
                             resultActions.visibility = View.VISIBLE
                             hideTtsProgress()
-                            modelStatus.text = "Completed · ${cloudEntry.provider.label} · ${generated.length() / 1024} KB audio ready"
+                            modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -697,7 +704,7 @@ class TextToVoiceActivity : Activity() {
                             currentOutput = output
                             resultActions.visibility = View.VISIBLE
                             hideTtsProgress()
-                            modelStatus.text = "Completed · phone voice · full audio ready"
+                            modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -867,7 +874,7 @@ class TextToVoiceActivity : Activity() {
                     hideTtsProgress()
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
-                    modelStatus.text="Voice ready · ${language.name} · ${output.length()/1024} KB"
+                    modelStatus.visibility = View.GONE
                     resultActions.visibility=View.VISIBLE
                 }
             } catch(error:Throwable) {
