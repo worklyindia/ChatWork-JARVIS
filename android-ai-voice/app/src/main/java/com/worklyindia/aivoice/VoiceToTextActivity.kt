@@ -576,6 +576,7 @@ class VoiceToTextActivity : Activity() {
 
     private fun showSttProgress(detail: String, percent: Int? = null) {
         (conversionProgress.parent as? LinearLayout)?.visibility = View.VISIBLE
+        conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
         conversionProgress.isIndeterminate = percent == null
