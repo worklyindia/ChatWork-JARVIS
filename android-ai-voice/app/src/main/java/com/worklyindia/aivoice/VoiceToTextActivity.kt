@@ -596,84 +596,92 @@ class VoiceToTextActivity : Activity() {
         copyButton.isEnabled = false
         worker.execute {
             val modelStartedAt = SystemClock.elapsedRealtime()
-            var stage = "audio decoding"
-            var samples: FloatArray? = null
+            var stage = "offline speech model loading"
+            var totalSamples = 0L
+            var recognizer: OfflineSpeechRecognizer? = null
+            var shrutiEngine: ShrutiEngine? = null
+            var speechLease = false
+            val combined = StringBuilder()
+            var previousTail = FloatArray(0)
+            var previousChunkText = ""
+            var section = 0
             try {
-                val decodedSamples = AudioFileDecoder.decode(this, uri) { percent ->
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            conversionProgress.isIndeterminate = false
-                            conversionProgress.progress = (percent * 0.25f).toInt()
-                            status.text = "Decoding audio · $percent%"
-                        }
-                    }
-                }
-                samples = decodedSamples
-                check(decodedSamples.isNotEmpty()) {
-                    "The selected audio could not be decoded. Try an MP3, WAV, M4A or AAC audio file."
-                }
-                check(decodedSamples.any { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
-                    "The selected audio is silent or contains no usable speech signal."
-                }
                 stage = "offline speech model loading"
-                stage = "speech recognition"
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        conversionProgress.isIndeterminate = true
-                        status.text = "Transcribing · preparing offline recognizer…"
-                    }
-                }
-                val transcript = if (isShruti) {
+                if (isShruti) {
                     check(JarvisRuntimeArbiter.acquireSpeech(this)) {
                         "Shruti is waiting for device resources. Close other local AI models and retry when at least 768 MB RAM is available and the phone is cool."
                     }
-                    var engine: ShrutiEngine? = null
-                    val combined = StringBuilder()
-                    try {
-                        engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
-                        engine.transcribeLong(decodedSamples) { chunk, index, total ->
-                            if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; val percent = (25 + (index * 75 / total)).coerceIn(25, 100); conversionProgress.progress = percent; resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · $percent%" } }
-                        }
-                    } finally {
-                        runCatching { engine?.close() }
-                        JarvisRuntimeArbiter.releaseSpeech()
-                    }
-                    combined.toString()
+                    speechLease = true
+                    shrutiEngine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
                 } else {
-                    val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
-                    try {
-                        engine.transcribe(decodedSamples) { done, total, partial ->
-                            val percent = (25 + (done * 75 / total)).coerceIn(25, 100)
-                            runOnUiThread {
-                                if (!isFinishing && !isDestroyed) {
-                                    conversionProgress.isIndeterminate = false
-                                    conversionProgress.progress = percent
-                                    if (partial.isNotBlank()) resultText.setText(partial)
-                                    status.text = "Transcribing · $done/$total sections · $percent%"
-                                }
-                            }
-                        }
-                    } finally {
-                        engine.close()
+                    recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, language)
+                }
+                stage = "audio decoding and speech recognition"
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        conversionProgress.isIndeterminate = true
+                        status.text = "Decoding and transcribing · first result will appear as soon as ready…"
                     }
                 }
+                totalSamples = AudioFileDecoder.decodeChunks(this, uri, onProgress = { percent ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            conversionProgress.isIndeterminate = false
+                            conversionProgress.progress = percent
+                            status.text = "Reading audio · $percent% · $section sections transcribed"
+                        }
+                    }
+                }, onChunk = { chunk ->
+                    if (chunk.none { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
+                        chunk.fill(0f)
+                        return@decodeChunks
+                    }
+                    section++
+                    // 29-second decoder chunks plus a 1-second carry-over keep recognizer input <=30s.
+                    val input = FloatArray(previousTail.size + chunk.size)
+                    previousTail.copyInto(input)
+                    chunk.copyInto(input, previousTail.size)
+                    val textPart = try {
+                        if (isShruti) shrutiEngine!!.decode(input) else recognizer!!.transcribe(input)
+                    } finally { input.fill(0f) }
+                    val cleanPart = if (previousChunkText.isBlank()) textPart else removeTranscriptOverlap(previousChunkText, textPart)
+                    if (cleanPart.isNotBlank()) {
+                        if (combined.isNotEmpty()) combined.append(" ")
+                        combined.append(cleanPart)
+                        previousChunkText = textPart
+                        val liveText = combined.toString()
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                resultText.setText(liveText)
+                                resultText.setSelection(resultText.text.length)
+                                copyButton.isEnabled = true
+                                conversionProgress.isIndeterminate = true
+                                status.text = "Transcribing · $section sections ready · ${liveText.length} characters"
+                            }
+                        }
+                    }
+                    previousTail.fill(0f)
+                    previousTail = chunk.takeLast(OfflineSpeechRecognizer.SAMPLE_RATE).toFloatArray()
+                    chunk.fill(0f)
+                })
+                if (totalSamples == 0L) throw IllegalStateException("The selected audio contains no usable speech signal.")
+                val transcript = combined.toString().trim()
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
-                ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
+                ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, totalSamples, transcript.toByteArray().size.toLong())
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
+                    resultText.setSelection(resultText.text.length)
                     conversionProgress.visibility = View.GONE
                     copyButton.isEnabled = true
-                    status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
+                    status.text = "Offline conversion complete · $section sections · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
                     convertButton.isEnabled = true
                     convertButton.text = "Converter Text"
                 }
             } catch (error: Throwable) {
                 val detail = generateSequence(error) { it.cause }
                     .mapNotNull { it.message?.takeIf(String::isNotBlank) }
-                    .firstOrNull()
-                    ?: error.javaClass.simpleName
+                    .firstOrNull() ?: error.javaClass.simpleName
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     conversionProgress.visibility = View.GONE
@@ -682,7 +690,10 @@ class VoiceToTextActivity : Activity() {
                     convertButton.text = "Try Convert Again"
                 }
             } finally {
-                samples?.fill(0f)
+                previousTail.fill(0f)
+                runCatching { recognizer?.close() }
+                runCatching { shrutiEngine?.close() }
+                if (speechLease) JarvisRuntimeArbiter.releaseSpeech()
             }
         }
     }
