@@ -47,6 +47,7 @@ class VoiceToTextActivity : Activity() {
     private lateinit var progressPercent: TextView
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
+    @Volatile private var conversionInProgress = false
     private lateinit var copyButton: Button
     @Volatile private var recording = false
     @Volatile private var activeRecorder: AudioRecord? = null
@@ -127,12 +128,12 @@ class VoiceToTextActivity : Activity() {
         content.addView(label("LANGUAGE SELECT"))
         content.addView(languageSpinner, fieldParams())
         content.addView(label("AUDIO FILE · NO FIXED DURATION"))
-        val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
-        convertButton = Button(this).apply { text = "Converter Text"; isAllCaps = false; setOnClickListener { convertAudio() } }
-        audioActionRow.addView(JarvisUiStyle.styleButton(this, chooseButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(5) })
-        audioActionRow.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
-        content.addView(audioActionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        convertButton = Button(this).apply {
+            text = if (selectedAudio == null) "Choose Audio File" else "Converter Text"
+            isAllCaps = false
+            setOnClickListener { if (selectedAudio == null) chooseAudio() else convertAudio() }
+        }
+        content.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
         audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
         fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); maxLines = 2 }
         audioControls.addView(fileName, LinearLayout.LayoutParams(0, -2, 1f))
@@ -168,6 +169,12 @@ class VoiceToTextActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             tag = "stt-progress-panel"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (dark) 0xFF171C24.toInt() else 0xFFF8FAFC.toInt())
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             addView(LinearLayout(this@VoiceToTextActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -444,6 +451,7 @@ class VoiceToTextActivity : Activity() {
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
         audioControls.visibility = View.VISIBLE
+        convertButton.text = "Converter Text"
         convertButton.isEnabled = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT) != null || (models.isNotEmpty() && selectedLanguage() != null)
         status.text = ""
         resultText.setText(""); copyButton.isEnabled = false
@@ -471,7 +479,12 @@ class VoiceToTextActivity : Activity() {
         selectedAudio = null
         audioControls.visibility = View.GONE
         fileName.text = "No audio selected"
-        convertButton.isEnabled = false
+        convertButton.text = "Choose Audio File"
+        convertButton.isEnabled = true
+        resultText.setText("")
+        copyButton.isEnabled = false
+        status.visibility = View.VISIBLE
+        status.text = "Choose an audio file to convert it to text."
         resultText.setText(""); copyButton.isEnabled = false
         status.text = ""
     }
@@ -582,6 +595,9 @@ class VoiceToTextActivity : Activity() {
 
     private fun showSttProgress(detail: String, percent: Int? = null) {
         (conversionProgress.parent as? LinearLayout)?.visibility = View.VISIBLE
+        conversionInProgress = true
+        modelSpinner.isEnabled = false
+        languageSpinner.isEnabled = false
         conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
@@ -593,16 +609,19 @@ class VoiceToTextActivity : Activity() {
 
     private fun hideSttProgress() {
         (conversionProgress.parent as? LinearLayout)?.visibility = View.GONE
+        conversionInProgress = false
+        modelSpinner.isEnabled = true
+        languageSpinner.isEnabled = true
     }
 
     private fun convertAudio() {
         val uri = selectedAudio
-        if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
+        if (uri == null) { chooseAudio(); return }
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
             val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
-            convertButton.text = "Transcribing…"
+            convertButton.text = "Converting…"
             showSttProgress("Connecting to ${cloudEntry.provider.label} · preparing audio sections")
             resultText.setText("")
             copyButton.isEnabled = false
@@ -626,7 +645,7 @@ class VoiceToTextActivity : Activity() {
                             copyButton.isEnabled = transcript.isNotBlank()
                             hideSttProgress()
                             status.visibility = View.GONE
-                            convertButton.text = "Convert Text"
+                            convertButton.text = "Converter Text"
                             convertButton.isEnabled = true
                         }
                     }
@@ -636,7 +655,7 @@ class VoiceToTextActivity : Activity() {
                             hideSttProgress()
                             status.visibility = View.VISIBLE
                             status.text = "Cloud STT failed · ${error.message ?: error.javaClass.simpleName}"
-                            convertButton.text = "Try Again"
+                            convertButton.text = "Converter Text"
                             convertButton.isEnabled = true
                         }
                     }
