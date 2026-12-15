@@ -1349,10 +1349,20 @@ class OfflineAiChatActivity : ComponentActivity() {
         worker.execute {
             activeReplyThread = Thread.currentThread()
             val startedAt = SystemClock.elapsedRealtime()
-            val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामान|ગરમી|વરસાદ").containsMatchIn(prompt)
-            val liveDeviceContext = JarvisDeviceContext.snapshot(this@OfflineAiChatActivity, includeWeather = asksWeather)
+            val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामાન|ગરમી|વરસાદ").containsMatchIn(prompt)
+            val asksDeviceDetails = Regex(
+                "(?i)\\b(phone|device|mobile|android|ram|memory|battery|storage|cpu|processor|network|mobile data|wifi|wi-fi|sim|carrier|signal|screen time|usage|steps|walking|activity recognition|location|gps|bluetooth|nfc|display|refresh rate|permissions|system status|live device|phone status)\\b|फोन|मोबाइल|डिवाइस|बैटरी|स्टोरेज|मेमोरी|नेटवर्क|लोकेशन|કેમેરા|ફોન|મોબાઇલ|બેટરી|સ્ટોરેજ|મેમરી|નેટવર્ક|લોકેશન|ડિવાઇસ|લાઇવ ડિવાઇસ"
+            ).containsMatchIn(prompt)
+            // Full hardware/usage/location snapshots can be slow on Android. Collect them
+            // only when the user asks about device state; ordinary chat stays on the fast path.
+            val liveDeviceContext = if (asksDeviceDetails || asksWeather) {
+                JarvisDeviceContext.snapshot(this@OfflineAiChatActivity, includeWeather = asksWeather)
+            } else "Not requested for this message; collect a fresh snapshot only for device-related questions."
             val updateQuestion = Regex("(?i)\\b(update|updated|up-to-date|version|install|new build|release)\\b|अपडेट|વર્ઝન|અપડેટ").containsMatchIn(prompt)
-            val chatWorkUpdateContext = JarvisChatWorkUpdateContext.snapshot(this@OfflineAiChatActivity, forceRefresh = updateQuestion)
+            // Do not make an update-service network request during unrelated greetings or chat.
+            val chatWorkUpdateContext = if (updateQuestion) {
+                JarvisChatWorkUpdateContext.snapshot(this@OfflineAiChatActivity, forceRefresh = true)
+            } else "Not requested for this message; check only when the user asks about ChatWork updates."
             val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\nChatWork update status (published release vs actually installed version):\n" + chatWorkUpdateContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
                 "User: $prompt\nAssistant:"
             } else {
