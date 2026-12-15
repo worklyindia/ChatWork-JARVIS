@@ -698,7 +698,7 @@ class TextToVoiceActivity : Activity() {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
                     synthesizeWithSystemVoice(text, language.code, output) { percent ->
-                        runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent%" } }
+                        runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Generating audio · $percent%", percent) }
                     }
                     runOnUiThread {
                         if (!isFinishing) {
@@ -844,7 +844,7 @@ class TextToVoiceActivity : Activity() {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
                             try {
                                 engine.synthesizeToWav(text, output) { done, total ->
-                                    runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
+                                    runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
                                 }
                             } finally { engine.close() }
                         } else {
