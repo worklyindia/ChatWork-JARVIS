@@ -317,20 +317,19 @@ class TextToVoiceActivity : Activity() {
         stopButton=Button(this).apply { text="■ Stop"; isAllCaps=false; setOnClickListener { stopOutput() } }
         saveButton=Button(this).apply { text="Download"; isAllCaps=false; setOnClickListener { saveOutput() } }
         clearButton=Button(this).apply { text="Clear"; isAllCaps=false; setOnClickListener { clearOutput() } }
-        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(6) })
-        actions.addView(stopButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(6) })
+        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(4) })
+        actions.addView(stopButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        actions.addView(clearButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4) })
         // Keep the playback/download row visually separated from the conversion controls.
         content.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(14)
             // Keep the normal spacing below the row; the extra gap belongs between the two buttons.
             bottomMargin = dp(16)
         })
-        val finalActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE }
-        finalActions.addView(saveButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
-        finalActions.addView(clearButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
-        content.addView(finalActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(14) })
         resultActions=actions
-        finalResultActions = finalActions
+        saveButton.visibility = View.GONE
+        clearButton.visibility = View.GONE
         modelSpinner.onItemSelectedListener=selectionListener { updateModel() }
         languageSpinner.onItemSelectedListener=selectionListener { updateLanguage() }
         setContentView(page)
@@ -342,7 +341,6 @@ class TextToVoiceActivity : Activity() {
     }
 
     private lateinit var resultActions: LinearLayout
-    private lateinit var finalResultActions: LinearLayout
 
     private fun packFor(model: String, language: String): SpeechModelCatalog.Pack = when (model) {
         "indic" -> SpeechModelCatalog.indicTinyTts(language)
@@ -660,9 +658,10 @@ class TextToVoiceActivity : Activity() {
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
         clearButton.visibility = View.GONE
+        stopButton.visibility = View.VISIBLE
         stopButton.isEnabled = true
+        playButton.visibility = View.VISIBLE
         resultActions.visibility = View.VISIBLE
-        finalResultActions.visibility = View.GONE
     }
 
     private fun showAudioReady(file: File) {
@@ -674,10 +673,14 @@ class TextToVoiceActivity : Activity() {
         clearButton.visibility = if (ready) View.VISIBLE else View.GONE
         clearButton.isEnabled = ready
         playButton.isEnabled = ready
-        stopButton.isEnabled = true
+        stopButton.visibility = View.GONE
+        stopButton.isEnabled = false
+        playButton.visibility = if (ready) View.VISIBLE else View.GONE
         resultActions.visibility = if (ready) View.VISIBLE else View.GONE
         playButton.text = "▶ Play"
-        finalResultActions.visibility = if (ready) View.VISIBLE else View.GONE
+        playButton.textSize = 12f
+        saveButton.textSize = 12f
+        clearButton.textSize = 12f
     }
 
     private fun convert() {
@@ -686,8 +689,11 @@ class TextToVoiceActivity : Activity() {
         // Never leave a previous audio/Play action available while a new conversion runs.
         currentOutput = null
         resultActions.visibility = View.GONE
-        finalResultActions.visibility = View.GONE
         playButton.isEnabled = false
+        playButton.textSize = 14f
+        saveButton.textSize = 14f
+        clearButton.textSize = 14f
+        stopButton.visibility = View.VISIBLE
         stopButton.isEnabled = false
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
@@ -1048,7 +1054,6 @@ class TextToVoiceActivity : Activity() {
         currentOutput?.let { runCatching { it.delete() } }
         currentOutput = null
         resultActions.visibility = View.GONE
-        finalResultActions.visibility = View.GONE
         playButton.isEnabled = false
         saveButton.isEnabled = false
         clearButton.isEnabled = false
