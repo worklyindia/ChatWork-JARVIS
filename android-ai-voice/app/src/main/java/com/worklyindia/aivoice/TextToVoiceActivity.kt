@@ -730,7 +730,7 @@ class TextToVoiceActivity : Activity() {
                     runOnUiThread {
                         if (!isFinishing) {
                             currentOutput = output
-                            resultActions.visibility = View.VISIBLE
+                            showAudioReady(output)
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
