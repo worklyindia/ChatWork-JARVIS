@@ -62,6 +62,7 @@ object JarvisDeviceContext {
     private val refreshInProgress = AtomicBoolean(false)
     @Volatile private var cachedSnapshot: String? = null
     @Volatile private var cachedAtMs: Long = 0L
+    @Volatile private var refreshFinished = CountDownLatch(0)
     private const val SNAPSHOT_CACHE_TTL_MS = 90_000L
 
     fun prewarm(context: Context) {
@@ -80,8 +81,13 @@ object JarvisDeviceContext {
         // Never run the full inventory synchronously on JARVIS's reply thread. Start it
         // in the dedicated worker and return a small immediate snapshot for this reply.
         refreshInBackground(context.applicationContext)
+        // Give an already-running/prewarmed scan a short bounded window to finish.
+        // This wait is on JARVIS's background reply worker, never the Android UI thread.
+        runCatching { refreshFinished.await(1_400L, TimeUnit.MILLISECONDS) }
+        val completed = cachedSnapshot
+        if (!completed.isNullOrBlank()) return completed
         return quickSnapshot(context.applicationContext) +
-            "\nFull device inventory is being collected in the background. Detailed app usage, sensor inventory, activity, location and network totals will be available after the background scan completes. Do not invent unavailable values."
+            "\nFull device inventory is still being collected in the background. This reply contains the fast snapshot only; do not claim the full scan is complete or invent missing details."
     }
 
     private fun quickSnapshot(context: Context): String {
@@ -134,6 +140,8 @@ object JarvisDeviceContext {
 
     private fun refreshInBackground(context: Context) {
         if (!refreshInProgress.compareAndSet(false, true)) return
+        val finished = CountDownLatch(1)
+        refreshFinished = finished
         refreshExecutor.execute {
             try {
                 val fresh = snapshot(context, includeWeather = false)
@@ -144,6 +152,7 @@ object JarvisDeviceContext {
                 // erase useful device context or block the next JARVIS reply.
             } finally {
                 refreshInProgress.set(false)
+                finished.countDown()
             }
         }
     }
