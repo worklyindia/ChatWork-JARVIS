@@ -126,6 +126,8 @@ class TextToVoiceActivity : Activity() {
     private lateinit var progressPercent: TextView
     private lateinit var playButton: Button
     private lateinit var saveButton: Button
+    private lateinit var stopButton: Button
+    private lateinit var clearButton: Button
     private lateinit var textInput: EditText
     private val allModels = listOf(
         ModelChoice("Indic Tiny TTS", "indic"),
@@ -251,12 +253,6 @@ class TextToVoiceActivity : Activity() {
         }
         content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
         attachImeAwareScroll(scroll, textInput)
-        val speakTextButton=Button(this).apply {
-            text="Speak Text"
-            isAllCaps=false
-            setOnClickListener { startSpeechInput() }
-        }
-        content.addView(JarvisUiStyle.styleButton(this, speakTextButton),LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin = dp(10) })
         convertButton=Button(this).apply { text="Convert To Voice"; isAllCaps=false; setOnClickListener { convert() } }
         content.addView(JarvisUiStyle.styleButton(this, convertButton),LinearLayout.LayoutParams(-1,dp(52)).apply { bottomMargin = dp(8) })
         conversionProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -284,6 +280,12 @@ class TextToVoiceActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             tag = "tts-progress-panel"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (dark) 0xFF171C24.toInt() else 0xFFF8FAFC.toInt())
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             addView(LinearLayout(this@TextToVoiceActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -311,17 +313,24 @@ class TextToVoiceActivity : Activity() {
             addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(10)))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
-        playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
-        saveButton=Button(this).apply { text="Download Audio"; isAllCaps=false; setOnClickListener { saveOutput() } }
-        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(8) })
-        actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(8) })
+        playButton=Button(this).apply { text="▶ Play"; isAllCaps=false; setOnClickListener { playOutput() } }
+        stopButton=Button(this).apply { text="■ Stop"; isAllCaps=false; setOnClickListener { stopOutput() } }
+        saveButton=Button(this).apply { text="Download"; isAllCaps=false; setOnClickListener { saveOutput() } }
+        clearButton=Button(this).apply { text="Clear"; isAllCaps=false; setOnClickListener { clearOutput() } }
+        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(6) })
+        actions.addView(stopButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(6) })
         // Keep the playback/download row visually separated from the conversion controls.
         content.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(14)
             // Keep the normal spacing below the row; the extra gap belongs between the two buttons.
             bottomMargin = dp(16)
         })
+        val finalActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE }
+        finalActions.addView(saveButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(6) })
+        finalActions.addView(clearButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(6) })
+        content.addView(finalActions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6); bottomMargin = dp(14) })
         resultActions=actions
+        finalResultActions = finalActions
         modelSpinner.onItemSelectedListener=selectionListener { updateModel() }
         languageSpinner.onItemSelectedListener=selectionListener { updateLanguage() }
         setContentView(page)
@@ -333,6 +342,7 @@ class TextToVoiceActivity : Activity() {
     }
 
     private lateinit var resultActions: LinearLayout
+    private lateinit var finalResultActions: LinearLayout
 
     private fun packFor(model: String, language: String): SpeechModelCatalog.Pack = when (model) {
         "indic" -> SpeechModelCatalog.indicTinyTts(language)
@@ -626,6 +636,7 @@ class TextToVoiceActivity : Activity() {
     private fun showTtsProgress(detail: String, percent: Int? = null) {
         val panel = (conversionProgress.parent as? LinearLayout)
         panel?.visibility = View.VISIBLE
+        setSelectionLocked(true)
         conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
@@ -636,6 +647,7 @@ class TextToVoiceActivity : Activity() {
 
     private fun hideTtsProgress() {
         (conversionProgress.parent as? LinearLayout)?.visibility = View.GONE
+        setSelectionLocked(false)
         conversionProgress.progress = 0
         conversionProgress.isIndeterminate = false
     }
@@ -647,7 +659,10 @@ class TextToVoiceActivity : Activity() {
         playButton.isEnabled = true
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
+        clearButton.visibility = View.GONE
+        stopButton.isEnabled = true
         resultActions.visibility = View.VISIBLE
+        finalResultActions.visibility = View.GONE
     }
 
     private fun showAudioReady(file: File) {
@@ -656,7 +671,12 @@ class TextToVoiceActivity : Activity() {
         playButton.isEnabled = ready
         saveButton.isEnabled = ready
         saveButton.visibility = if (ready) View.VISIBLE else View.GONE
+        clearButton.visibility = if (ready) View.VISIBLE else View.GONE
+        playButton.isEnabled = ready
+        stopButton.isEnabled = true
         resultActions.visibility = if (ready) View.VISIBLE else View.GONE
+        playButton.text = "▶ Play"
+        finalResultActions.visibility = if (ready) View.VISIBLE else View.GONE
     }
 
     private fun convert() {
@@ -665,9 +685,12 @@ class TextToVoiceActivity : Activity() {
         // Never leave a previous audio/Play action available while a new conversion runs.
         currentOutput = null
         resultActions.visibility = View.GONE
+        finalResultActions.visibility = View.GONE
         playButton.isEnabled = false
+        stopButton.isEnabled = false
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
+        clearButton.visibility = View.GONE
         hideTtsProgress()
         modelStatus.visibility = View.GONE
         val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
@@ -1000,19 +1023,40 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun playOutput() {
-        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: run {
-            resultActions.visibility = View.GONE
-            return
-        }
+        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
         runCatching {
             player?.release()
             player=MediaPlayer().apply {
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { it.release(); player=null }
-                setOnPreparedListener { it.start() }
+                setOnCompletionListener { it.release(); player=null; playButton.text = "▶ Play" }
+                setOnPreparedListener { it.start(); playButton.text = "Ⅱ Playing" }
                 prepareAsync()
             }
         }.onFailure { Toast.makeText(this,it.message ?: "Audio playback failed.",Toast.LENGTH_LONG).show() }
+    }
+
+    private fun stopOutput() {
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        playButton.text = "▶ Play"
+    }
+
+    private fun clearOutput() {
+        stopOutput()
+        currentOutput?.let { runCatching { it.delete() } }
+        currentOutput = null
+        resultActions.visibility = View.GONE
+        finalResultActions.visibility = View.GONE
+        playButton.isEnabled = false
+        saveButton.isEnabled = false
+        clearButton.isEnabled = false
+    }
+
+    private fun setSelectionLocked(locked: Boolean) {
+        if (::modelSpinner.isInitialized) modelSpinner.isEnabled = !locked
+        if (::languageSpinner.isInitialized) languageSpinner.isEnabled = !locked
+        if (::voiceSpinner.isInitialized) voiceSpinner.isEnabled = !locked
     }
 
     private fun saveOutput() {
