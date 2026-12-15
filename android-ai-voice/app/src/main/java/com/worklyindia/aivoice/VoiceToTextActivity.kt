@@ -676,7 +676,7 @@ class VoiceToTextActivity : Activity() {
                 if (totalSamples == 0L) throw IllegalStateException("The selected audio contains no usable speech signal.")
                 val transcript = combined.toString().trim()
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
-                ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, totalSamples, transcript.toByteArray().size.toLong())
+                ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, transcript.length, transcript.toByteArray().size.toLong())
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
