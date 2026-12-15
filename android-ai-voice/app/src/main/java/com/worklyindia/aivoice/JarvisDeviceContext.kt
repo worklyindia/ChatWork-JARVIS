@@ -71,18 +71,65 @@ object JarvisDeviceContext {
     fun snapshotForChat(context: Context, includeWeather: Boolean = false): String {
         val now = SystemClock.elapsedRealtime()
         val cached = cachedSnapshot
-        if (!includeWeather && !cached.isNullOrBlank()) {
+        if (!cached.isNullOrBlank()) {
             if (now - cachedAtMs >= SNAPSHOT_CACHE_TTL_MS) refreshInBackground(context.applicationContext)
-            return cached
+            if (!includeWeather) return cached
+            // Weather is a separate optional network lookup; don't hold up the device scan.
+            return cached + "\\nWeather: " + (runCatching { readWeather(context.applicationContext) }.getOrNull() ?: "Unavailable; weather lookup did not finish.")
         }
-        // Weather is deliberately fetched only for weather questions. Device-only cache
-        // remains reusable and weather network calls never block ordinary device queries.
-        val fresh = snapshot(context, includeWeather = includeWeather)
-        if (!includeWeather) {
-            cachedSnapshot = fresh
-            cachedAtMs = SystemClock.elapsedRealtime()
+        // Never run the full inventory synchronously on JARVIS's reply thread. Start it
+        // in the dedicated worker and return a small immediate snapshot for this reply.
+        refreshInBackground(context.applicationContext)
+        return quickSnapshot(context.applicationContext) +
+            "\\nFull device inventory is being collected in the background. Detailed app usage, sensor inventory, activity, location and network totals will be available after the background scan completes. Do not invent unavailable values."
+    }
+
+    private fun quickSnapshot(context: Context): String {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        val date = DateFormat.getDateTimeInstance(DateFormat.FULL, DateFormat.MEDIUM, Locale.getDefault()).format(Date(now))
+        val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val batteryPercent = if (level >= 0 && scale > 0) level * 100 / scale else null
+        val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = when (batteryStatus) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
+            BatteryManager.BATTERY_STATUS_FULL -> "Full"
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
+            else -> "Unknown"
         }
-        return fresh
+        val memory = ActivityManager.MemoryInfo().also {
+            (app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+        }
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = connectivity.activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+        val network = when {
+            caps == null -> "Offline/unknown"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+            else -> "Connected"
+        }
+        val stat = StatFs(app.filesDir.absolutePath)
+        val version = runCatching {
+            val info = if (Build.VERSION.SDK_INT >= 33) app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0)) else {
+                @Suppress("DEPRECATION") app.packageManager.getPackageInfo(app.packageName, 0)
+            }
+            "${info.versionName ?: "unknown"} (${if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()})"
+        }.getOrDefault("Unavailable")
+        val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return buildString {
+            appendLine("LIVE DEVICE CONTEXT (fast snapshot):")
+            appendLine("Date/time: $date; timezone: ${TimeZone.getDefault().id}")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("ChatWork version: $version")
+            appendLine("Battery: ${batteryPercent?.let { "$it%" } ?: "Unavailable"}; $charging; power saver ${if (power.isPowerSaveMode) "On" else "Off"}")
+            appendLine("RAM: ${memory.availMem / MB} MB free / ${memory.totalMem / MB} MB total; low memory ${memory.lowMemory}")
+            appendLine("Internal storage: ${bytes(stat.totalBytes - stat.availableBytes)} used / ${bytes(stat.availableBytes)} free / ${bytes(stat.totalBytes)} total")
+            appendLine("Network: $network; validated internet ${caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true}; metered ${connectivity.isActiveNetworkMetered}")
+            appendLine("CPU: ${Runtime.getRuntime().availableProcessors()} available cores; ABIs ${Build.SUPPORTED_ABIS.joinToString(", ")}")
+        }
     }
 
     private fun refreshInBackground(context: Context) {
