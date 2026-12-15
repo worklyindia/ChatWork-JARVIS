@@ -280,12 +280,8 @@ class TextToVoiceActivity : Activity() {
             minimumHeight = dp(10)
         }
         content.addView(LinearLayout(this).apply {
+            // Inline progress uses the page's existing surface and spacing; no extra card.
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(if (dark) 0xFF171C23.toInt() else 0xFFE8ECF1.toInt())
-            }
             visibility = View.GONE
             tag = "tts-progress-panel"
             addView(LinearLayout(this@TextToVoiceActivity).apply {
