@@ -54,44 +54,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Fresh Android device context. Usage history requires explicit Usage Access; weather is opt-in per query and requires location permission. */
 object JarvisDeviceContext {
-    /**
-     * Warm the lightweight system snapshot away from the UI thread when ChatWork opens.
-     * The explicit scan path below always samples again; it never labels cached data as live.
-     */
-    private val scanExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
-        Thread(task, "ChatWork-LiveDeviceScan").apply { isDaemon = true }
-    }
-
-    @Volatile private var lastWarmSnapshot: String? = null
-    @Volatile private var lastWarmAt: Long = 0L
-
-    fun prewarm(context: Context) {
-        val app = context.applicationContext
-        scanExecutor.execute {
-            runCatching { snapshot(app) }.onSuccess {
-                lastWarmSnapshot = it
-                lastWarmAt = android.os.SystemClock.elapsedRealtime()
-            }
-        }
-    }
-
-    /**
-     * Explicit device questions take a fresh sample. This function is called by the
-     * chat's worker executor, so Android UI remains responsive while data is collected.
-     * No stale prewarm result is substituted for a requested live scan.
-     */
-    fun snapshotForChat(context: Context, includeWeather: Boolean = false): String {
-        val fresh = snapshot(context.applicationContext)
-        lastWarmSnapshot = fresh
-        lastWarmAt = android.os.SystemClock.elapsedRealtime()
-        return buildString {
-            append(fresh)
-            appendLine()
-            appendLine("Freshness: sampled during this chat request; not a cached reading.")
-            appendLine("Coverage: this snapshot currently includes only the fields explicitly listed above. It does not contain GPS/location, app usage history, per-app data usage, sensor inventory, step count, CPU temperature, or detailed storage breakdown. Do not infer or invent those values.")
-            if (includeWeather) append("Weather: not included in this device-only snapshot; use a weather service only if one is configured.")
-        }
-    }
     // Keep the expensive hardware/usage/location scan off the chat request path.
     // A single background refresh warms the snapshot; chat reads the latest cached copy.
     private val refreshExecutor = Executors.newSingleThreadExecutor { task ->
@@ -108,24 +70,20 @@ object JarvisDeviceContext {
     }
 
     fun snapshotForChat(context: Context, includeWeather: Boolean = false): String {
-        val now = SystemClock.elapsedRealtime()
-        val cached = cachedSnapshot
-        if (!cached.isNullOrBlank()) {
-            if (now - cachedAtMs >= SNAPSHOT_CACHE_TTL_MS) refreshInBackground(context.applicationContext)
-            if (!includeWeather) return cached
-            // Weather is a separate optional network lookup; don't hold up the device scan.
-            return cached + "\nWeather: " + (runCatching { readWeather(context.applicationContext) }.getOrNull() ?: "Unavailable; weather lookup did not finish.")
-        }
-        // Never run the full inventory synchronously on JARVIS's reply thread. Start it
-        // in the dedicated worker and return a small immediate snapshot for this reply.
+        // Explicit device questions always request a new scan; never present a 90-second-old
+        // cache as live. The scan runs on its dedicated executor, not the UI/chat thread.
         refreshInBackground(context.applicationContext)
-        // Give an already-running/prewarmed scan a short bounded window to finish.
-        // This wait is on JARVIS's background reply worker, never the Android UI thread.
         runCatching { refreshFinished.await(1_400L, TimeUnit.MILLISECONDS) }
         val completed = cachedSnapshot
-        if (!completed.isNullOrBlank()) return completed
-        return quickSnapshot(context.applicationContext) +
-            "\nFull device inventory is still being collected in the background. This reply contains the fast snapshot only; do not claim the full scan is complete or invent missing details."
+        val base = if (!completed.isNullOrBlank() && cachedAtMs >= SystemClock.elapsedRealtime() - 5_000L) {
+            completed + "\nFreshness: refreshed for this device-context request."
+        } else {
+            quickSnapshot(context.applicationContext) +
+                "\nFull device inventory is still being collected in the background. This reply contains the fast snapshot only; do not claim the full scan is complete or invent missing details."
+        }
+        if (!includeWeather) return base
+        val weather = runCatching { readWeather(context.applicationContext) }.getOrNull()
+        return base + "\nWeather: " + (weather ?: "Unavailable; weather lookup did not finish.")
     }
 
     private fun quickSnapshot(context: Context): String {
