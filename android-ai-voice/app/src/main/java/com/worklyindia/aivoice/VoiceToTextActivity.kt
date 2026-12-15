@@ -559,7 +559,7 @@ class VoiceToTextActivity : Activity() {
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
             status.text = "Choose an audio file to convert it to text."
-            convertButton.isEnabled = (selectedAudio == null || selectedAudio != null) && !recording
+            convertButton.isEnabled = !recording
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
