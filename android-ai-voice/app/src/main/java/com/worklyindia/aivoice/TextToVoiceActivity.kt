@@ -264,23 +264,18 @@ class TextToVoiceActivity : Activity() {
             progress = 0
             visibility = View.GONE
             isIndeterminate = true
-            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+            }
+            progressDrawable = android.graphics.drawable.ClipDrawable(
                 android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = dp(8).toFloat()
-                    setColor(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+                    setColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
                 },
-                android.graphics.drawable.ClipDrawable(
-                    android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius = dp(8).toFloat()
-                        setColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-                    },
-                    Gravity.START,
-                    android.graphics.drawable.ClipDrawable.HORIZONTAL
-                )
-            ).apply {
-                setId(0, android.R.id.background)
-                setId(1, android.R.id.progress)
-            })
+                Gravity.START,
+                android.graphics.drawable.ClipDrawable.HORIZONTAL
+            )
             isIndeterminate = false
             minimumHeight = dp(10)
         }
