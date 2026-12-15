@@ -163,7 +163,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
 
         addLabel(body, "BIRTHDAY")
         birthdayValue = TextView(this).apply {
-            text = prefs.getString(KEY_BIRTHDAY, "").takeUnless { it.isNullOrBlank() } ?: "Add birthday"
+            text = formatBirthdayForDisplay(prefs.getString(KEY_BIRTHDAY, "").orEmpty()).ifBlank { "Add birthday" }
             textSize = 16f
             setTextColor(if (prefs.getString(KEY_BIRTHDAY, "").isNullOrBlank()) muted else ink)
             gravity = Gravity.CENTER_VERTICAL
@@ -173,6 +173,26 @@ class MyAccountActivity : Activity(), SensorEventListener {
             setOnClickListener { if (editing) chooseBirthday() }
         }
         body.addView(birthdayValue, fieldParams())
+
+        addLabel(body, "JARVIS AI PROFILE ACCESS")
+        body.addView(TextView(this).apply {
+            val enabled = prefs.getBoolean(KEY_AI_PROFILE_ACCESS, true)
+            text = if (enabled) "✓ Enabled · JARVIS can use relevant profile data" else "Off · JARVIS cannot read My Account data"
+            textSize = 14f
+            setTextColor(if (enabled) accent else muted)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = rounded(surface, dp(12), border)
+            setOnClickListener {
+                prefs.edit().putBoolean(KEY_AI_PROFILE_ACCESS, !prefs.getBoolean(KEY_AI_PROFILE_ACCESS, true)).apply()
+                render()
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        body.addView(TextView(this).apply {
+            text = "Only data relevant to your question is added to the JARVIS prompt. If you use a cloud AI provider, that relevant context is sent to that provider."
+            textSize = 12f
+            setTextColor(muted)
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
 
         addLabel(body, "LOCATION · FROM THIS PHONE")
         locationValue = TextView(this).apply {
@@ -252,7 +272,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
     private fun saveProfile() {
         prefs.edit()
             .putString(KEY_NAME, nameInput.text.toString().trim())
-            .putString(KEY_BIRTHDAY, birthdayValue.text.toString().takeUnless { it == "Add birthday" }.orEmpty())
+            .putString(KEY_BIRTHDAY, parseBirthdayToStorage(birthdayValue.text.toString()))
             .putString(KEY_AVATAR, avatarUri)
             .apply()
         editing = false
@@ -281,12 +301,13 @@ class MyAccountActivity : Activity(), SensorEventListener {
 
     private fun chooseBirthday() {
         val c = Calendar.getInstance()
-        val existing = prefs.getString(KEY_BIRTHDAY, "").orEmpty().split("-")
-        val year = existing.getOrNull(0)?.toIntOrNull() ?: c.get(Calendar.YEAR) - 18
-        val month = existing.getOrNull(1)?.toIntOrNull()?.minus(1) ?: c.get(Calendar.MONTH)
-        val day = existing.getOrNull(2)?.toIntOrNull() ?: c.get(Calendar.DAY_OF_MONTH)
+        val stored = prefs.getString(KEY_BIRTHDAY, "").orEmpty()
+        val parsed = parseBirthdayCalendar(stored) ?: c.apply { add(Calendar.YEAR, -18) }
+        val year = parsed.get(Calendar.YEAR)
+        val month = parsed.get(Calendar.MONTH)
+        val day = parsed.get(Calendar.DAY_OF_MONTH)
         DatePickerDialog(this, { _, y, m, d ->
-            birthdayValue.text = "%04d-%02d-%02d".format(Locale.US, y, m + 1, d)
+            birthdayValue.text = "%02d/%02d/%04d".format(Locale.US, d, m + 1, y)
             birthdayValue.setTextColor(ink)
         }, year, month, day).show()
     }
@@ -360,6 +381,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
             runOnUiThread {
                 weatherLoading = false
                 if (::weatherValue.isInitialized) { weatherValue.text = result; weatherValue.setTextColor(if (result.startsWith("Weather unavailable")) muted else ink) }
+                if (!result.startsWith("Weather unavailable")) prefs.edit().putString(KEY_WEATHER_SUMMARY, result).putLong(KEY_WEATHER_UPDATED_AT, System.currentTimeMillis()).apply()
             }
         }.start()
     }
@@ -390,6 +412,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
             baseline = total
             prefs.edit().putString(KEY_STEP_DAY, today).putLong(KEY_STEP_BASELINE, baseline).apply()
         }
+        prefs.edit().putLong(KEY_STEP_TOTAL, total).apply()
         if (::stepsValue.isInitialized) stepsValue.text = "%,d steps".format(Locale.getDefault(), (total - baseline).coerceAtLeast(0L))
     }
 
@@ -412,6 +435,29 @@ class MyAccountActivity : Activity(), SensorEventListener {
         json.optString("email").takeIf { it.contains("@") }
     }.getOrNull()
 
+    private fun formatBirthdayForDisplay(value: String): String {
+        val parsed = parseBirthdayCalendar(value) ?: return ""
+        return "%02d/%02d/%04d".format(Locale.US, parsed.get(Calendar.DAY_OF_MONTH), parsed.get(Calendar.MONTH) + 1, parsed.get(Calendar.YEAR))
+    }
+
+    private fun parseBirthdayToStorage(value: String): String {
+        val parsed = parseBirthdayCalendar(value) ?: return ""
+        return "%04d-%02d-%02d".format(Locale.US, parsed.get(Calendar.YEAR), parsed.get(Calendar.MONTH) + 1, parsed.get(Calendar.DAY_OF_MONTH))
+    }
+
+    private fun parseBirthdayCalendar(value: String): Calendar? {
+        val raw = value.trim()
+        for (pattern in listOf("yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy")) {
+            val parsed = runCatching {
+                val formatter = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+                val date = formatter.parse(raw) ?: return@runCatching null
+                Calendar.getInstance().apply { time = date }
+            }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
     private fun rounded(fill: Int, radius: Int, stroke: Int) = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = dp(radius).toFloat()
@@ -427,6 +473,44 @@ class MyAccountActivity : Activity(), SensorEventListener {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        /** Adds only profile fields relevant to the current question; account email is never included automatically. */
+        fun aiProfileContext(context: Context, userPrompt: String): String {
+            val prefs = context.getSharedPreferences("chatwork_local_profile", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("ai_profile_access_enabled", true)) return ""
+            val q = userPrompt.lowercase(Locale.ROOT)
+            val allProfile = listOf("my profile", "about me", "what do you know about me", "meri profile", "mere bare", "mere baare", "mara vishe").any { q.contains(it) }
+            val asksBirthday = allProfile || listOf("birthday", "birth date", "date of birth", "dob", "janamdin", "જન્મદિવસ").any { q.contains(it) }
+            val asksName = allProfile || listOf("my name", "mera naam", "maru naam", "who am i").any { q.contains(it) }
+            val asksLocation = allProfile || listOf("location", "where am i", "where do i live", "city", "weather", "barish", "baarish", "rain", "temperature", "garmi").any { q.contains(it) }
+            val asksWeather = allProfile || listOf("weather", "barish", "baarish", "rain", "temperature", "garmi", "humidity").any { q.contains(it) }
+            val asksActivity = allProfile || listOf("steps", "walking", "activity", "physical", "calories", "distance", "exercise").any { q.contains(it) }
+            val parts = mutableListOf<String>()
+            if (asksName) prefs.getString("profile_name", "").orEmpty().takeIf { it.isNotBlank() }?.let { parts += "Profile name: $it" }
+            if (asksBirthday) {
+                val raw = prefs.getString("profile_birthday", "").orEmpty()
+                if (raw.isNotBlank()) {
+                    val date = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(raw) }.getOrNull()
+                    val display = date?.let { SimpleDateFormat("dd/MM/yyyy", Locale.US).format(it) } ?: raw
+                    parts += "Birthday: $display"
+                }
+            }
+            if (asksLocation) prefs.getString("profile_phone_location", "").orEmpty().takeIf { it.isNotBlank() }?.let { parts += "Phone location: $it" }
+            if (asksWeather) prefs.getString("profile_weather_summary", "").orEmpty().takeIf { it.isNotBlank() }?.let { parts += "Latest saved weather reading: $it" }
+            if (asksActivity) {
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val day = prefs.getString("activity_step_day", "").orEmpty()
+                val baseline = prefs.getLong("activity_step_baseline", -1L)
+                val total = prefs.getLong("activity_step_total", -1L)
+                if (day == today && baseline >= 0L && total >= baseline) parts += "Today's phone step-counter reading: ${(total - baseline).coerceAtLeast(0L)} steps"
+            }
+            if (parts.isEmpty()) return ""
+            return "Relevant My Account data (use only to answer the current question; do not infer missing values):\\n" + parts.joinToString("\\n")
+        }
+
+        private const val KEY_AI_PROFILE_ACCESS = "ai_profile_access_enabled"
+        private const val KEY_WEATHER_SUMMARY = "profile_weather_summary"
+        private const val KEY_WEATHER_UPDATED_AT = "profile_weather_updated_at"
+        private const val KEY_STEP_TOTAL = "activity_step_total"
         private const val KEY_NAME = "profile_name"
         private const val KEY_BIRTHDAY = "profile_birthday"
         private const val KEY_AVATAR = "profile_avatar_uri"
