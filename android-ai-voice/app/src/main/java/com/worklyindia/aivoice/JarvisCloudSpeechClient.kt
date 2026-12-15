@@ -67,6 +67,8 @@ internal object JarvisCloudSpeechClient {
                                 }
                             }
                             val buffer = ByteArray(32 * 1024)
+                            // Header validation above moves the destination cursor; append at EOF.
+                            wav.seek(wav.length())
                             part.seek(44L)
                             while (true) {
                                 val count = part.read(buffer)
