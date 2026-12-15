@@ -54,6 +54,44 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Fresh Android device context. Usage history requires explicit Usage Access; weather is opt-in per query and requires location permission. */
 object JarvisDeviceContext {
+    /**
+     * Warm the lightweight system snapshot away from the UI thread when ChatWork opens.
+     * The explicit scan path below always samples again; it never labels cached data as live.
+     */
+    private val scanExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+        Thread(task, "ChatWork-LiveDeviceScan").apply { isDaemon = true }
+    }
+
+    @Volatile private var lastWarmSnapshot: String? = null
+    @Volatile private var lastWarmAt: Long = 0L
+
+    fun prewarm(context: Context) {
+        val app = context.applicationContext
+        scanExecutor.execute {
+            runCatching { snapshot(app) }.onSuccess {
+                lastWarmSnapshot = it
+                lastWarmAt = android.os.SystemClock.elapsedRealtime()
+            }
+        }
+    }
+
+    /**
+     * Explicit device questions take a fresh sample. This function is called by the
+     * chat's worker executor, so Android UI remains responsive while data is collected.
+     * No stale prewarm result is substituted for a requested live scan.
+     */
+    fun snapshotForChat(context: Context, includeWeather: Boolean = false): String {
+        val fresh = snapshot(context.applicationContext)
+        lastWarmSnapshot = fresh
+        lastWarmAt = android.os.SystemClock.elapsedRealtime()
+        return buildString {
+            append(fresh)
+            appendLine()
+            appendLine("Freshness: sampled during this chat request; not a cached reading.")
+            appendLine("Coverage: this snapshot currently includes only the fields explicitly listed above. It does not contain GPS/location, app usage history, per-app data usage, sensor inventory, step count, CPU temperature, or detailed storage breakdown. Do not infer or invent those values.")
+            if (includeWeather) append("Weather: not included in this device-only snapshot; use a weather service only if one is configured.")
+        }
+    }
     // Keep the expensive hardware/usage/location scan off the chat request path.
     // A single background refresh warms the snapshot; chat reads the latest cached copy.
     private val refreshExecutor = Executors.newSingleThreadExecutor { task ->
