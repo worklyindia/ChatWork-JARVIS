@@ -133,6 +133,7 @@
             android:launchMode="singleTop"
             android:theme="@style/WorklyVoiceTheme" />
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
+        <activity android:name=".MyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
         <activity android:name=".JarvisApiLogsActivity" android:exported="false" />
