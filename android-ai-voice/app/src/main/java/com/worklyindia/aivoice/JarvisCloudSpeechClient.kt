@@ -29,11 +29,28 @@ internal object JarvisCloudSpeechClient {
         }
     }
 
-    fun synthesize(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File, onProgress: (Int, Int) -> Unit = { _, _ -> }): File =
-        withApiLog(context, entry) { synthesizeLongText(context, entry, text, language, output, onProgress) }
+    fun synthesize(
+        context: Context,
+        entry: JarvisMediaApiStore.Entry,
+        text: String,
+        language: String,
+        output: File,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+        onFirstAudioReady: (File) -> Unit = {}
+    ): File = withApiLog(context, entry) {
+        synthesizeLongText(context, entry, text, language, output, onProgress, onFirstAudioReady)
+    }
 
-    /** Split arbitrarily long input into provider-safe utterances and assemble one playable file. */
-    private fun synthesizeLongText(context: Context, entry: JarvisMediaApiStore.Entry, text: String, language: String, output: File, onProgress: (Int, Int) -> Unit): File {
+    /** Split provider-safe utterances, expose the first complete playable segment, then assemble the final file. */
+    private fun synthesizeLongText(
+        context: Context,
+        entry: JarvisMediaApiStore.Entry,
+        text: String,
+        language: String,
+        output: File,
+        onProgress: (Int, Int) -> Unit,
+        onFirstAudioReady: (File) -> Unit
+    ): File {
         require(text.isNotBlank()) { "Enter text to generate speech." }
         val parts = splitSpeechText(text, 180)
         val extension = if (entry.provider.id == "elevenlabs") "mp3" else "wav"
@@ -45,6 +62,15 @@ internal object JarvisCloudSpeechClient {
                 onProgress(index, parts.size)
                 val generated = synthesizeInternal(context, entry, part, language, partRequest)
                 temporary.add(generated)
+                if (index == 0) {
+                    // A complete provider response is already a valid standalone WAV/MP3.
+                    // Publish a separate preview file so later assembly never mutates audio
+                    // currently being read by MediaPlayer.
+                    val preview = File(output.parentFile, output.nameWithoutExtension + "-preview.$extension")
+                    generated.copyTo(preview, overwrite = true)
+                    check(preview.isFile && preview.length() > 44L) { "Could not prepare the first playable audio section." }
+                    onFirstAudioReady(preview)
+                }
                 onProgress(index + 1, parts.size)
             }
             if (extension == "mp3") {
