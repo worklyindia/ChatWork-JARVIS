@@ -75,13 +75,13 @@ object JarvisDeviceContext {
             if (now - cachedAtMs >= SNAPSHOT_CACHE_TTL_MS) refreshInBackground(context.applicationContext)
             if (!includeWeather) return cached
             // Weather is a separate optional network lookup; don't hold up the device scan.
-            return cached + "\\nWeather: " + (runCatching { readWeather(context.applicationContext) }.getOrNull() ?: "Unavailable; weather lookup did not finish.")
+            return cached + "\nWeather: " + (runCatching { readWeather(context.applicationContext) }.getOrNull() ?: "Unavailable; weather lookup did not finish.")
         }
         // Never run the full inventory synchronously on JARVIS's reply thread. Start it
         // in the dedicated worker and return a small immediate snapshot for this reply.
         refreshInBackground(context.applicationContext)
         return quickSnapshot(context.applicationContext) +
-            "\\nFull device inventory is being collected in the background. Detailed app usage, sensor inventory, activity, location and network totals will be available after the background scan completes. Do not invent unavailable values."
+            "\nFull device inventory is being collected in the background. Detailed app usage, sensor inventory, activity, location and network totals will be available after the background scan completes. Do not invent unavailable values."
     }
 
     private fun quickSnapshot(context: Context): String {
