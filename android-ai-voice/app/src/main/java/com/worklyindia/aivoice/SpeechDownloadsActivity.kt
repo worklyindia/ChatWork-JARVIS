@@ -108,7 +108,7 @@ class SpeechDownloadsActivity : Activity() {
         val list=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(12), dp(24), dp(12), dp(28)) }
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        val categories = listOf("WAKE WORD", "STT", "TTS", "AI", "AVATAR", "CODING")
+        val categories = listOf("AI", "WAKE WORD", "STT", "TTS", "AVATAR", "CODING")
         val categoryStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
         val categoryScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; addView(categoryStrip) }
         val categoryContainers = linkedMapOf<String, LinearLayout>()
@@ -132,12 +132,12 @@ class SpeechDownloadsActivity : Activity() {
                 }
             }
             categoryChips[category] = chip
-            styleCategoryChip(chip, category == "WAKE WORD")
+            styleCategoryChip(chip, category == "AI")
             categoryStrip.addView(chip, LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(8) })
         }
         list.addView(categoryScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(18) })
         fun section(name: String): LinearLayout {
-            val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (name == "WAKE WORD") View.VISIBLE else View.GONE }
+            val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = if (name == "AI") View.VISIBLE else View.GONE }
             categoryContainers[name] = container
             list.addView(container)
             return container

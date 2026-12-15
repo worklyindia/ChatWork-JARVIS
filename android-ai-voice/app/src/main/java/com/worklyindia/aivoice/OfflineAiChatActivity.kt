@@ -47,6 +47,7 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.Build
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -192,6 +193,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.setSelection(promptInput.text.length)
         }
         prepareChatBackend()
+        // Warm the device snapshot on a dedicated background thread so a later
+        // phone-status question can use cached context without delaying its reply.
+        JarvisDeviceContext.prewarm(this)
     }
 
     private fun ensureChatWorkFullScreenAlertAccess() {
@@ -406,6 +410,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                         }
                         HorizontalDivider(color = line)
                         ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
+                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
+                        HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
                         ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
@@ -413,10 +421,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) }
                         ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java)) }
                         ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
-                        HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
-                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
-                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
                         ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
                         }
                     }
@@ -531,12 +535,26 @@ class OfflineAiChatActivity : ComponentActivity() {
                     .show()
                 true
             }
-            menu.add("My phone status · Time / Battery / RAM").setOnMenuItemClickListener {
-                AlertDialog.Builder(this@OfflineAiChatActivity)
-                    .setTitle("JARVIS · Live device status")
-                    .setMessage(JarvisDeviceContext.snapshot(this@OfflineAiChatActivity))
-                    .setPositiveButton("OK", null)
-                    .show()
+            menu.add("My phone status · Live device details").setOnMenuItemClickListener {
+                val detailsDialog = AlertDialog.Builder(this@OfflineAiChatActivity)
+                    .setTitle("JARVIS · Live device context")
+                    .setMessage("Collecting live device details…")
+                    .setPositiveButton("Usage Access") { _, _ ->
+                        runCatching { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                    }
+                    .setNeutralButton("Allow location & activity") { _, _ ->
+                        val permissions = mutableListOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
+                        if (android.os.Build.VERSION.SDK_INT >= 29) permissions.add(Manifest.permission.ACTIVITY_RECOGNITION)
+                        requestPermissions(permissions.toTypedArray(), 8871)
+                    }
+                    .setNegativeButton("Close", null)
+                    .create()
+                detailsDialog.show()
+                Thread {
+                    val details = runCatching { JarvisDeviceContext.snapshot(this@OfflineAiChatActivity) }
+                        .getOrElse { "Some device details are unavailable: ${it.message ?: it.javaClass.simpleName}" }
+                    runOnUiThread { if (detailsDialog.isShowing) detailsDialog.setMessage(details) }
+                }.start()
                 true
             }
             menu.add("Attach a photo").setOnMenuItemClickListener {
@@ -1279,7 +1297,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         if (codingTask) {
             addMessage(
                 "Samajh gaya. Aapka task: " + prompt.take(220) +
-                    "\\n\\nMain pehle requirements aur workspace samjhunga, phir checklist ke hisaab se files update, tests/build aur final verification karunga. Har verified step ka progress yahin dikhega; incomplete kaam ko complete nahi bolunga.",
+                    "\n\nMain pehle requirements aur workspace samjhunga, phir checklist ke hisaab se files update, tests/build aur final verification karunga. Har verified step ka progress yahin dikhega; incomplete kaam ko complete nahi bolunga.",
                 fromUser = false,
                 showAssistantActions = false
             )
@@ -1328,17 +1346,32 @@ class OfflineAiChatActivity : ComponentActivity() {
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
             Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
+            For ChatWork update questions, use the supplied live ChatWork update status. Say “ChatWork update ready hai”, “ChatWork update karna baaki hai”, “ChatWork successfully updated hai”, or “ChatWork up to date hai” as supported by the version comparison. Never say “website latest version” or describe the release source as a website. Never claim an update was installed unless the installed package versionCode confirms it. If the update check failed, clearly say the update status could not be checked.
+            For explicit Live Device Context scans, inspect the supplied snapshot carefully and report the available details in clear sections: device/Android/ChatWork build, battery and power, RAM and app-process memory, internal/external/app storage, CPU and hardware, SIM/mobile/Wi-Fi/network usage, radios and permissions, display/audio, sensors and physical activity, location, installed apps, and screen/app usage. Include exact values where supplied; clearly label permission/OEM-limited fields as unavailable. Never reduce a full scan to “everything is fine.” If the snapshot says the full inventory is still being collected, distinguish the fast snapshot from the pending details and do not claim the scan is complete.
             Format longer answers with short headings or numbered steps. Avoid generic filler and answer the exact question.
         """.trimIndent()
-        val liveDeviceContext = JarvisDeviceContext.snapshot(this)
-        val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
-            "User: $prompt\nAssistant:"
-        } else {
-            "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
-        })
         worker.execute {
             activeReplyThread = Thread.currentThread()
             val startedAt = SystemClock.elapsedRealtime()
+            val asksWeather = Regex("(?i)\\b(weather|forecast|temperature|humidity|rain|climate)\\b|मौसम|तापमान|बारिश|हवामાન|ગરમી|વરસાદ").containsMatchIn(prompt)
+            val asksDeviceDetails = Regex(
+                "(?i)\\b(phone|device|mobile|android|ram|memory|battery|storage|cpu|processor|network|mobile data|wifi|wi-fi|sim|carrier|signal|screen time|usage|steps|walking|activity recognition|location|gps|bluetooth|nfc|display|refresh rate|permissions|system status|live device|phone status|device context|device scan|phone scan)\\b|scan my phone|फोन|मोबाइल|डिवाइस|बैटरी|स्टोरेज|मेमोरी|नेटवर्क|लोकेशन|કેમેરા|ફોન|મોબાઇલ|બેટરી|સ્ટોરેજ|મેમરી|નેટવર્ક|લોકેશન|ડિવાઇસ|લાઇવ ડિવાઇસ"
+            ).containsMatchIn(prompt)
+            // Full hardware/usage/location snapshots can be slow on Android. Collect them
+            // only when the user asks about device state; ordinary chat stays on the fast path.
+            val liveDeviceContext = if (asksDeviceDetails || asksWeather) {
+                JarvisDeviceContext.snapshotForChat(this@OfflineAiChatActivity, includeWeather = asksWeather)
+            } else "Not requested for this message; collect a fresh snapshot only for device-related questions."
+            val updateQuestion = Regex("(?i)\\b(update|updated|up-to-date|version|install|new build|release)\\b|अपडेट|વર્ઝન|અપડેટ").containsMatchIn(prompt)
+            // Do not make an update-service network request during unrelated greetings or chat.
+            val chatWorkUpdateContext = if (updateQuestion) {
+                JarvisChatWorkUpdateContext.snapshot(this@OfflineAiChatActivity, forceRefresh = true)
+            } else "Not requested for this message; check only when the user asks about ChatWork updates."
+            val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\nChatWork update status (published release vs actually installed version):\n" + chatWorkUpdateContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
+                "User: $prompt\nAssistant:"
+            } else {
+                "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
+            })
             val screenContext = if (JarvisScreenInspectionIntent.isInspectionRequest(prompt)) {
                 statusOnUiThread("Inspecting your phone screen locally…")
                 val control = MobileControlServiceRegistry.service
@@ -2045,26 +2078,36 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun isNightMode(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    /** Render common Markdown emphasis without showing raw formatting markers. */
+    /** Render common Markdown safely, including bullets and emphasis spanning line breaks. */
     private fun formatAssistantMarkdown(raw: String): SpannableStringBuilder {
-        val normalized = raw.replace(Regex("(?m)^#{1,3}\\s+"), "")
+        val normalized = raw
+            .replace(Regex("(?m)^#{1,6}\\s+"), "")
+            .replace(Regex("(?m)^[\\t ]*\\*\\s+"), "• ")
         val output = SpannableStringBuilder()
-        val bold = Regex("\\*\\*(.+?)\\*\\*")
+        val bold = Regex("\\*\\*(.+?)\\*\\*", RegexOption.DOT_MATCHES_ALL)
         var cursor = 0
         bold.findAll(normalized).forEach { match ->
             output.append(normalized.substring(cursor, match.range.first))
-            val start = output.length
+            val spanStart = output.length
             output.append(match.groupValues[1])
-            output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (output.length > spanStart) output.setSpan(StyleSpan(android.graphics.Typeface.BOLD), spanStart, output.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             cursor = match.range.last + 1
         }
         output.append(normalized.substring(cursor))
+        val italic = Regex("(?<!\\*)\\*(?!\\*)(.+?)(?<!\\*)\\*(?!\\*)", RegexOption.DOT_MATCHES_ALL)
+        italic.findAll(output.toString()).toList().asReversed().forEach { match ->
+            val spanStart = match.range.first
+            val content = match.groupValues[1]
+            output.replace(spanStart, match.range.last + 1, content)
+            if (content.isNotEmpty()) output.setSpan(StyleSpan(android.graphics.Typeface.ITALIC), spanStart, spanStart + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        output.replace(Regex("\\*{1,2}"), "")
         val code = Regex("`([^`]+)`")
         code.findAll(output.toString()).toList().asReversed().forEach { match ->
-            val start = match.range.first
+            val spanStart = match.range.first
             val content = match.groupValues[1]
-            output.replace(start, match.range.last + 1, content)
-            output.setSpan(TypefaceSpan("monospace"), start, start + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            output.replace(spanStart, match.range.last + 1, content)
+            output.setSpan(TypefaceSpan("monospace"), spanStart, spanStart + content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return output
     }
