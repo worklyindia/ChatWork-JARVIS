@@ -201,7 +201,7 @@ class VoiceToTextActivity : Activity() {
                 setPadding(0, dp(5), 0, dp(7))
             }
             addView(progressDetail)
-            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(6)))
+            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(10)))
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
