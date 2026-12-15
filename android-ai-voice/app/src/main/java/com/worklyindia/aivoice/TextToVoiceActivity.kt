@@ -264,10 +264,25 @@ class TextToVoiceActivity : Activity() {
             progress = 0
             visibility = View.GONE
             isIndeterminate = true
-            progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-            minimumHeight = dp(6)
+            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+                },
+                android.graphics.drawable.ClipDrawable(
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(8).toFloat()
+                        setColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+                    },
+                    Gravity.START,
+                    android.graphics.drawable.ClipDrawable.HORIZONTAL
+                )
+            ).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            })
+            isIndeterminate = false
+            minimumHeight = dp(10)
         }
         content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -623,13 +638,22 @@ class TextToVoiceActivity : Activity() {
         conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
-        conversionProgress.isIndeterminate = percent == null
-        if (percent != null) conversionProgress.progress = percent.coerceIn(0, 100)
+        conversionProgress.isIndeterminate = false
+        conversionProgress.progress = maxOf(2, percent?.coerceIn(0, 100) ?: 3)
         modelStatus.visibility = View.GONE
     }
 
     private fun hideTtsProgress() {
         (conversionProgress.parent as? LinearLayout)?.visibility = View.GONE
+        conversionProgress.progress = 0
+        conversionProgress.isIndeterminate = false
+    }
+
+    private fun showAudioReady(file: File) {
+        val ready = file.isFile && file.length() > 44L
+        playButton.isEnabled = ready
+        saveButton.isEnabled = ready
+        resultActions.visibility = if (ready) View.VISIBLE else View.GONE
     }
 
     private fun convert() {
@@ -638,6 +662,9 @@ class TextToVoiceActivity : Activity() {
         // Never leave a previous audio/Play action available while a new conversion runs.
         currentOutput = null
         resultActions.visibility = View.GONE
+        playButton.isEnabled = false
+        saveButton.isEnabled = false
+        hideTtsProgress()
         modelStatus.visibility = View.GONE
         val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
         val selectedApiId = selectedModelKey.removePrefix("api:").takeIf { selectedModelKey.startsWith("api:") }
@@ -667,7 +694,7 @@ class TextToVoiceActivity : Activity() {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             currentOutput = generated
-                            resultActions.visibility = View.VISIBLE
+                            showAudioReady(generated)
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
                             convertButton.text = "Convert To Voice"
@@ -876,7 +903,7 @@ class TextToVoiceActivity : Activity() {
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
                     modelStatus.visibility = View.GONE
-                    resultActions.visibility=View.VISIBLE
+                    showAudioReady(output)
                 }
             } catch(error:Throwable) {
                 releaseCachedSpeechEngines()
@@ -963,7 +990,10 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun playOutput() {
-        val file=currentOutput ?: return
+        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: run {
+            resultActions.visibility = View.GONE
+            return
+        }
         runCatching {
             player?.release()
             player=MediaPlayer().apply {
@@ -976,7 +1006,7 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun saveOutput() {
-        val file=currentOutput ?: return
+        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
         try {
             val values=ContentValues().apply {
                 val extension = file.extension.ifBlank { "wav" }
