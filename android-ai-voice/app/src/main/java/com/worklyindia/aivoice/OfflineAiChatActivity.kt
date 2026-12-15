@@ -1303,6 +1303,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         val learnedPreferences = JarvisPersonalLearning.context(this)
         val actionQualityFeedback = JarvisSelfImprovement.context(this)
         val roleAndRules = JarvisRoleRules.promptContext(this)
+        // My Account details are read locally and only matching fields are added for relevant questions.
+        val aiProfileContext = MyAccountActivity.aiProfileContext(this, prompt)
         val importedDocs = importedDocumentContext(prompt)
         val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
             .getString("pending_file_context", "").orEmpty().trim()
@@ -1315,7 +1317,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             if (datedEpisodeContext.isNotBlank()) datedEpisodeContext else "",
             if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
             if (actionQualityFeedback.isNotBlank()) actionQualityFeedback else "",
-            if (roleAndRules.isNotBlank()) roleAndRules else ""
+            if (roleAndRules.isNotBlank()) roleAndRules else "",
+            if (aiProfileContext.isNotBlank()) aiProfileContext else ""
         ).filter { it.isNotBlank() }.joinToString("\n\n").let { if (it.isBlank()) "" else "$it\n\n" }
         val fileContext = if (chosenFile.isNotBlank()) "User-selected file content:\n$chosenFile\n\n" else ""
         val replyLanguage = selectedLanguage(prompt).label.substringBefore(" ·")
