@@ -347,7 +347,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             else -> clean
         }
         val attachmentContext = meetingAttachmentContext.orEmpty().trim()
-        val attachmentLabel = meetingAttachmentName?.let { "\n📎 $it" }.orEmpty()
+        val attachmentLabel = meetingAttachmentName?.let { " · 📎 $it" }.orEmpty()
         val requestMessage = if (attachmentContext.isBlank()) clean else "$clean\n\n$attachmentContext"
         val requestTopic = if (attachmentContext.isBlank()) topic else "$topic\n\n$attachmentContext"
         try {
