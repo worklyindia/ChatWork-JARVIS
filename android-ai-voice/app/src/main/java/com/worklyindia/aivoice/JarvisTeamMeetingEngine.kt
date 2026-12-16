@@ -1,5 +1,6 @@
 package com.worklyindia.aivoice
 
+import android.content.Context
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
@@ -7,6 +8,7 @@ import java.util.Locale
 
 /** Serializes independent configured AI providers into non-overlapping meeting turns. */
 class JarvisTeamMeetingEngine(
+    private val context: Context,
     private val providers: List<JarvisApiStore.Entry>,
     private val listener: Listener
 ) : AutoCloseable {
@@ -70,10 +72,11 @@ class JarvisTeamMeetingEngine(
                     append("Return ONLY one exact ID from: manager, research, script, voice, visual, editor, seo, posting_time, publishing, growth.")
                 }
                 selectedId = runCatching {
-                    JarvisProviderInferenceEngine.generate(
-                        managerProvider,
-                        JarvisInferenceRequest(routingPrompt, manager.system + " You are a silent intent classifier. Never write the user-facing answer.", 0.0, 24, 25_000)
-                    ).text.trim().lowercase(Locale.ROOT)
+                    JarvisApiStore.generateWithFallback(
+                        context, routingPrompt,
+                        manager.system + " You are a silent intent classifier. Never write the user-facing answer.",
+                        0.0, 24, 25_000
+                    ).second.text.trim().lowercase(Locale.ROOT)
                         .let { raw -> Regex("\\b(manager|research|script|voice|visual|editor|seo|posting_time|publishing|growth)\\b").find(raw)?.groupValues?.get(1) ?: "" }
                 }.getOrDefault("")
                 if (selectedId !in (agents.map { it.id } + "manager")) {
@@ -127,15 +130,16 @@ class JarvisTeamMeetingEngine(
                             }
                             append("Reply once, directly to the current user message, maximum 100 words. Understand intent from current wording, prior context, Hindi/Gujarati/Hinglish and likely speech-to-text errors. Do not ask what the user wants when a reasonable interpretation is available. Make low-risk assumptions and deliver a result first. Ask at most ONE short question only if an essential fact prevents a useful/correct result. Output only natural spoken sentences: no standalone role/speaker label, markdown, asterisks or decorative symbols. You may naturally identify yourself by your own role in first person when relevant.")
                         }
-                        listener.onAgentStarted(agent, provider.provider.label, provider.model)
-                        val result = JarvisProviderInferenceEngine.generate(
-                            provider,
-                            JarvisInferenceRequest(prompt, agent.system + " You are the sole user-facing speaker for this turn. No other agent will reply.", 0.25, 150, 45_000)
+                        val (actualProvider, result) = JarvisApiStore.generateWithFallback(
+                            context, prompt,
+                            agent.system + " You are the sole user-facing speaker for this turn. No other agent will reply.",
+                            0.25, 150, 45_000
                         )
+                        listener.onAgentStarted(agent, actualProvider.provider.label, actualProvider.model)
                         if (!cancelled.get()) {
                             val reply = JarvisTeamReplyFormatter.clean(result.text)
                             if (reply.isNotBlank()) {
-                                listener.onAgentReply(agent, provider.provider.label, provider.model, reply)
+                                listener.onAgentReply(agent, actualProvider.provider.label, actualProvider.model, reply)
                                 completed = 1
                             }
                         }
@@ -204,10 +208,11 @@ class JarvisTeamMeetingEngine(
                 rosterReply != null -> listOf("manager")
                 addressedRole != null -> listOf(addressedRole)
                 else -> runCatching {
-                    val raw = JarvisProviderInferenceEngine.generate(
-                        providers.first(),
-                        JarvisInferenceRequest(managerReviewPrompt, manager.system + " You are a silent task router, not a speaker.", 0.0, 48, 25_000)
-                    ).text.trim().lowercase(Locale.ROOT)
+                    val raw = JarvisApiStore.generateWithFallback(
+                        context, managerReviewPrompt,
+                        manager.system + " You are a silent task router, not a speaker.",
+                        0.0, 48, 25_000
+                    ).second.text.trim().lowercase(Locale.ROOT)
                     val allowed = setOf("manager", "research", "script", "voice", "visual", "editor", "seo", "posting_time", "publishing", "growth")
                     val ids = raw.split(",").map { it.trim() }
                     if (ids.isNotEmpty() && ids.all { it in allowed }) ids.distinct() else emptyList()
@@ -261,15 +266,16 @@ class JarvisTeamMeetingEngine(
                         appendLine("Do not claim to browse, create media, publish, send DMs, or create files unless an actual connected tool did it.")
                         append("Write only your own natural spoken answer, maximum 90 words. Do not include your role name, speaker label, 'Team reply', markdown, asterisks, bold markers, or decorative symbols. The app displays the speaker name separately.")
                     }
-                    val result = JarvisProviderInferenceEngine.generate(
-                        provider,
-                        JarvisInferenceRequest(stagePrompt, agent.system + " You are one member of a sequential team. Only provide your own stage contribution.", 0.35, 190, 45_000)
+                    val (actualProvider, result) = JarvisApiStore.generateWithFallback(
+                        context, stagePrompt,
+                        agent.system + " You are one member of a sequential team. Only provide your own stage contribution.",
+                        0.35, 190, 45_000
                     )
                     if (!cancelled.get()) {
                         val reply = JarvisTeamReplyFormatter.clean(result.text)
                         if (reply.isBlank()) return@forEachIndexed
                         handoffs.appendLine("${agent.name}: $reply")
-                        listener.onAgentReply(agent, provider.provider.label, provider.model, reply)
+                        listener.onAgentReply(agent, actualProvider.provider.label, actualProvider.model, reply)
                         completed++
                     }
                 } catch (error: Exception) {
@@ -296,10 +302,11 @@ class JarvisTeamMeetingEngine(
                     if (savedContext.isNotBlank()) appendLine("Earlier context (reference only): " + savedContext)
                 }
                 val review = runCatching {
-                    JarvisProviderInferenceEngine.generate(
-                        managerProvider,
-                        JarvisInferenceRequest(reviewPrompt, manager.system + " You are the final silent quality reviewer. Do not create new deliverables.", 0.0, 120, 30_000)
-                    ).text.trim()
+                    JarvisApiStore.generateWithFallback(
+                        context, reviewPrompt,
+                        manager.system + " You are the final silent quality reviewer. Do not create new deliverables.",
+                        0.0, 120, 30_000
+                    ).second.text.trim()
                 }.getOrNull()
                 if (!review.isNullOrBlank() && !review.equals("PASS", ignoreCase = true)) {
                     val managerReply = JarvisTeamReplyFormatter.clean(review)
