@@ -1408,6 +1408,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         composeDraft = ""
         chatHasMessages = true
         addMessage(prompt, true)
+        conversationHistory.append("User: ").append(prompt).append("\\n")
         val stopSignal = AtomicBoolean(false)
         activeReplyStopSignal = stopSignal
         activeCodingStopSignal = null
@@ -1419,11 +1420,12 @@ class OfflineAiChatActivity : ComponentActivity() {
         worker.execute {
             var connection: java.net.HttpURLConnection? = null
             var generatedUrl: String? = null
+            var imageRendered = false
             val fullText = StringBuilder()
             var failure: String? = null
             try {
                 activeReplyThread = Thread.currentThread()
-                val publishableKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1Ynd6ZWx1cGJudGJldHBhamFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5MDc3NjIsImV4cCI6MjA3MDQ4Mzc2Mn0.YsA13ya6S-ogDW59wVQ-n1JhVzDSwAuErfG0WZLTqI4"
+                val publishableKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1Ynd6ZWx1cGJudGJldHBhanFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5MDc3NjIsImV4cCI6MjA3MDQ4Mzc2Mn0.YsA13ya6S-ogDW59wVQ-n1JhVzDSwAuErfG0WZLTqI4"
                 val accessToken = SecureDeviceTokenStore.readAccessToken(this).orEmpty()
                 val bearer = accessToken.ifBlank { publishableKey }
                 val userId = runCatching {
@@ -1482,6 +1484,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                                             if (!isFinishing) {
                                                 (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
                                                 addMessage("![Generated Image]($url)", false, false)
+                                                imageRendered = true
                                                 status.text = "Image created."
                                             }
                                         }
@@ -1506,7 +1509,18 @@ class OfflineAiChatActivity : ComponentActivity() {
                             if (!isFinishing) {
                                 (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
                                 addMessage("![Generated Image]($url)", false, false)
+                                imageRendered = true
                             }
+                        }
+                    }
+                }
+                if (generatedUrl != null && !imageRendered) {
+                    val url = generatedUrl!!
+                    imageRendered = true
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                            addMessage("![Generated Image]($url)", false, false)
                         }
                     }
                 }
