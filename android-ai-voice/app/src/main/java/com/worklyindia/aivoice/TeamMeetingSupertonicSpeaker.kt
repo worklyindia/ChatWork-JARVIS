@@ -50,7 +50,8 @@ internal class TeamMeetingSupertonicSpeaker(
             "mobile" -> true
             "supertonic" -> language in setOf("hi", "en") && isReady
             "indic" -> OfflineSpeechEngineFactory.isReady(appContext, SpeechModelCatalog.indicTinyTts(language))
-            "itantra" -> language != "hi" || gender == "boy" // Hindi VITS preset is male-only.
+            "itantra" -> (language != "hi" || gender == "boy") &&
+                manager.snapshot(SpeechModelCatalog.itantraVits(language)).state == SpeechPackDownloadManager.State.COMPLETE // Hindi VITS preset is male-only.
             "mithi" -> manager.snapshot(SpeechModelCatalog.mithiV1Edge()).state == SpeechPackDownloadManager.State.COMPLETE
             else -> false
         }
