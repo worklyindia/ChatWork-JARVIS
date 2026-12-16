@@ -1264,8 +1264,8 @@ class TextToVoiceActivity : Activity() {
         activeStreamGate?.countDown()
         activeStreamTrack?.let { track ->
             runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
-            runCatching { track.release() }
         }
+        activeStreamGate?.countDown()
         activeStreamTrack = null
         player?.release()
         player = null
