@@ -25,8 +25,8 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var voiceSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
- private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var genderSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var voiceSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private var selectedVoiceGender="female";private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
  private var servicePollAttempts=0
@@ -73,6 +73,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt=cfg.sttLanguages.toCollection(linkedSetOf())
   selectedTts=cfg.ttsLanguages.toCollection(linkedSetOf())
   selectedTtsModel=cfg.ttsModel
+  selectedVoiceGender=cfg.voiceGender
   selectedSttEngine=cfg.sttEngine
   selectedTtsEngine=cfg.ttsEngine
   selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -100,6 +101,21 @@ class JarvisSetupActivity:Activity(){
   c.addView(selectionOption("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
   voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(2),0,0)}
   c.addView(selectionOption("Select Voice",voiceSummary){chooseTtsVoice()},match())
+  c.addView(section("Voice Gender"))
+  genderSpinner=Spinner(this).apply {
+   adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Female voice" to "female","Male voice" to "male").map{it.first})
+   setSelection(if(selectedVoiceGender=="male")1 else 0,false)
+   onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+    private var first=true
+    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+     if(first){first=false;return}
+     selectedVoiceGender=if(position==1)"male" else "female"
+     if(settingsReady)save(false)
+    }
+   }
+  }
+  c.addView(genderSpinner,match())
 
   c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
@@ -386,7 +402,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },"female")
+   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },selectedVoiceGender)
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    true
   }.getOrElse{status.text=it.message?: "Save failed";false}
