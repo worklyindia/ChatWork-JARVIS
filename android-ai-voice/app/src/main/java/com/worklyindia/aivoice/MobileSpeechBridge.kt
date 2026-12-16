@@ -151,9 +151,8 @@ internal object MobileSpeechBridge {
                 recognizerRef.set(recognizer)
                 activeRecognizer.set(recognizer)
                 if (generation.get() != session) { finish(); return@post }
-                lateinit var listener: RecognitionListener
                 val startNextRef = AtomicReference<(() -> Unit)?>(null)
-                listener = object : RecognitionListener {
+                val listener = object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {}
                     override fun onBeginningOfSpeech() {
                         speechSeen.set(true)
@@ -187,7 +186,7 @@ internal object MobileSpeechBridge {
                             }
                         }
                         scheduleFinish(3_000L)
-                        main.postDelayed({ if (generation.get() == session && !finalized.get()) startNext() }, 280L)
+                        main.postDelayed({ if (generation.get() == session && !finalized.get()) startNextRef.get()?.invoke() }, 280L)
                     }
                     override fun onPartialResults(partialResults: Bundle?) {
                         if (generation.get() == session && !finalized.get()) {
