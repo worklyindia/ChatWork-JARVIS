@@ -1782,6 +1782,7 @@ class OfflineAiChatActivity : ComponentActivity() {
 
     /** Speaks AI replies using the same saved JARVIS Setup TTS model and gender. */
     private fun speakChatReply(value: String) {
+        val speechText = JarvisSpeechText.cleanForSpeech(value)
 
         if (speechText.isBlank()) return
         val cfg = JarvisSettingsStore.read(this)
