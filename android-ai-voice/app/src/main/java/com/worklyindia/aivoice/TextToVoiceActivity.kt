@@ -744,10 +744,8 @@ class TextToVoiceActivity : Activity() {
                             runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
                         },
                         onFirstAudioReady = {},
-                        onPartAudioReady = { index, total, part ->
-                            val stablePart = File(cacheDir, "cloud_ready_${System.currentTimeMillis()}_$index.${part.extension}")
-                            part.copyTo(stablePart, overwrite = true)
-                            runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(stablePart) }
+                        onPartAudioReady = { _, _, part ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(part) }
                         }
                     )
                     runOnUiThread {
@@ -802,7 +800,6 @@ class TextToVoiceActivity : Activity() {
                         if (!isFinishing) {
                             currentOutput = output
                             showAudioReady(output)
-                            resumePlaybackOnFinalOutput()
                             conversionRunning = false
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
