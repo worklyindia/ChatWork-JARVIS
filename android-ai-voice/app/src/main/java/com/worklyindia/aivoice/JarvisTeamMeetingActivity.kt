@@ -328,13 +328,17 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    val continuousSpeech = remember(context, config.sttLanguage) {
+    val selectedMeetingSttApi = remember { JarvisMediaApiStore.selected(context, JarvisMediaApiStore.Category.STT) }
+    val continuousSpeech = remember(context, config.sttLanguage, config.sttEngine, selectedMeetingSttApi?.id) {
         TeamContinuousSpeechController(
             context,
             when (config.sttLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
             onSpeech = { phrase -> main.post { composer = ""; userSpeaking = false; submitToTeam(phrase) } },
             onPartialSpeech = { partial -> main.post { composer = partial; userSpeaking = partial.isNotBlank() } },
-            onStatus = { message -> main.post { status = message; if (message.contains("AI speaking", true)) userSpeaking = false else if (message.contains("Hearing you", ignoreCase = true)) userSpeaking = true } }
+            onStatus = { message -> main.post { status = message; if (message.contains("AI speaking", true)) userSpeaking = false else if (message.contains("Hearing you", ignoreCase = true)) userSpeaking = true } },
+            engine = config.sttEngine,
+            languageCode = config.sttLanguage,
+            cloudEntry = selectedMeetingSttApi
         )
     }
     SideEffect {
