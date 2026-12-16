@@ -75,6 +75,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 class OfflineAiChatActivity : ComponentActivity() {
+    private var showAttachSheet by mutableStateOf(false)
     private var composeDraft by mutableStateOf("")
     private var chatHasMessages by mutableStateOf(false)
     private var aiReplyRunning by mutableStateOf(false)
@@ -230,6 +231,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private val secondaryText get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
     private val accent get() = 0xFFE4572E.toInt()
 
+    @OptIn(ExperimentalMaterial3Api::class)
     private fun buildUi() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         status = TextView(this).apply {
@@ -502,6 +504,51 @@ class OfflineAiChatActivity : ComponentActivity() {
                         dark = dark,
                         modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
+                    if (showAttachSheet) {
+                        ModalBottomSheet(
+                            onDismissRequest = { showAttachSheet = false },
+                            containerColor = surfaceColor,
+                            contentColor = foreground,
+                            dragHandle = { BottomSheetDefaults.DragHandle(color = muted) }
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Add to chat", color = foreground, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                listOf(
+                                    Triple("Photos", "▧", "Choose an image"),
+                                    Triple("Camera", "◎", "Take a photo"),
+                                    Triple("Files", "▤", "Attach a document"),
+                                    Triple("Video", "▷", "Choose a video"),
+                                    Triple("Audio", "♫", "Choose an audio file")
+                                ).forEach { item ->
+                                    Surface(
+                                        onClick = {
+                                            showAttachSheet = false
+                                            when (item.first) {
+                                                "Photos" -> openPhotoPicker()
+                                                "Camera" -> openChatMediaPicker("image/*")
+                                                "Files" -> openDocumentPicker()
+                                                "Video" -> openChatMediaPicker("video/*")
+                                                "Audio" -> openChatMediaPicker("audio/*")
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = pageBg
+                                    ) {
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(item.second, color = foreground, fontSize = 23.sp, modifier = Modifier.width(42.dp))
+                                            Column {
+                                                Text(item.first, color = foreground, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                                                Text(item.third, color = muted, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -510,19 +557,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun showComposerAttachmentOptions() {
-        val choices = arrayOf("Photo", "Video", "File", "Audio")
-        AlertDialog.Builder(this@OfflineAiChatActivity)
-            .setTitle("Add to chat")
-            .setItems(choices) { _, which ->
-                when (which) {
-                    0 -> openChatMediaPicker("image/*")
-                    1 -> openChatMediaPicker("video/*")
-                    2 -> openDocumentPicker()
-                    3 -> openChatMediaPicker("audio/*")
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        showAttachSheet = true
     }
 
     private fun openChatMediaPicker(mimeType: String) {
