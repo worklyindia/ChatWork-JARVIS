@@ -86,6 +86,40 @@ object TeamMeetingProfiles {
         return (if (gender(context, id) == "boy") "M" else "F") + slot
     }
 
+    private const val DEFAULT_MEMBER_MODEL = "supertonic"
+    private const val DEFAULT_MEMBER_LANGUAGE = "hi"
+
+    fun model(context: Context, id: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("tts_model_$id", DEFAULT_MEMBER_MODEL)?.takeIf { it in setOf("supertonic", "mobile") }
+            ?: DEFAULT_MEMBER_MODEL
+
+    fun language(context: Context, id: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("tts_language_$id", DEFAULT_MEMBER_LANGUAGE)?.takeIf { it in setOf("hi", "en", "gu") }
+            ?: DEFAULT_MEMBER_LANGUAGE
+
+    fun selectedVoice(context: Context, id: String): String {
+        val selected = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tts_voice_$id", null)
+        val allowed = listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
+        return selected?.takeIf { it in allowed } ?: (if (gender(context, id) == "boy") "M" else "F") +
+            (voiceSlots[id] ?: 1)
+    }
+
+    fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String) {
+        require(id in voiceSlots) { "Only AI meeting members have a configurable generated voice." }
+        require(model in setOf("supertonic", "mobile")) { "Choose a supported meeting voice model." }
+        require(language in setOf("hi", "en", "gu")) { "Choose Hindi, English or Gujarati." }
+        require(voice in listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")) {
+            "Choose a valid meeting voice."
+        }
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("tts_model_$id", model)
+            .putString("tts_language_$id", language)
+            .putString("tts_voice_$id", voice)
+            .commit()) { "Could not save this member's voice settings." }
+    }
+
     /** Default voice mapping retained for call sites that only need the original preset. */
     fun voiceId(id: String): String? = when (id) {
         "manager" -> "M1"; "research" -> "M2"; "script" -> "M3"; "voice" -> "M4"; "visual" -> "M5"
