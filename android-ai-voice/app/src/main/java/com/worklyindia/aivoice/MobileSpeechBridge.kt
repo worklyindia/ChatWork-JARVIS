@@ -133,6 +133,7 @@ internal object MobileSpeechBridge {
         val segments = StringBuilder()
         val finalizer = AtomicReference<Runnable?>(null)
         val finalized = java.util.concurrent.atomic.AtomicBoolean(false)
+        val speechSeen = java.util.concurrent.atomic.AtomicBoolean(false)
         fun finish() {
             if (!finalized.compareAndSet(false, true)) return
             synchronized(segments) { result.set(segments.toString().trim()) }
@@ -155,6 +156,7 @@ internal object MobileSpeechBridge {
                 listener = object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {}
                     override fun onBeginningOfSpeech() {
+                        speechSeen.set(true)
                         finalizer.getAndSet(null)?.let(main::removeCallbacks)
                     }
                     override fun onRmsChanged(rmsdB: Float) {}
@@ -169,6 +171,7 @@ internal object MobileSpeechBridge {
                     override fun onResults(results: Bundle?) {
                         if (generation.get() != session || finalized.get()) { finish(); return }
                         val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                        if (phrase.isNotBlank()) speechSeen.set(true)
                         if (phrase.isNotBlank()) synchronized(segments) {
                             val existing = segments.toString().trim()
                             val left = existing.split(Regex("\\s+")).filter(String::isNotBlank)
@@ -188,6 +191,7 @@ internal object MobileSpeechBridge {
                     }
                     override fun onPartialResults(partialResults: Bundle?) {
                         if (generation.get() == session && !finalized.get()) {
+                            speechSeen.set(true)
                             finalizer.getAndSet(null)?.let(main::removeCallbacks)
                         }
                     }
@@ -214,7 +218,7 @@ internal object MobileSpeechBridge {
                     }
                 }
                 main.postDelayed({
-                    if (generation.get() == session && !finalized.get() && synchronized(segments) { segments.isBlank() })
+                    if (generation.get() == session && !finalized.get() && !speechSeen.get())
                         finish()
                 }, noSpeechTimeoutMs)
                 startNext()
