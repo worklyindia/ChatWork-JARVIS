@@ -1238,7 +1238,7 @@ class JarvisCallActivity : ComponentActivity() {
         private const val REQUEST_MIC = 4401
         private const val REQUEST_CAMERA = 4402
         private const val VOICE_RMS_THRESHOLD = 550.0
-        private const val SILENCE_SECONDS = 1.1
+        private const val SILENCE_SECONDS = 3.0
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
     }
 }
