@@ -313,7 +313,7 @@ class WakeWordAssistantService : Service() {
                                     runCatching { activeAudio.release() }
                                     recorder = null
                                     audio = null
-                                    val result = MobileSpeechBridge.recognize(this, sttLanguage) to sttLanguage
+                                    val result = MobileSpeechBridge.recognizeContinuous(this, sttLanguage) to sttLanguage
                                     activeAudio = createWakeWordRecorder()
                                     audio = activeAudio
                                     result
@@ -325,7 +325,7 @@ class WakeWordAssistantService : Service() {
                             runCatching { activeAudio.release() }
                             recorder = null
                             audio = null
-                            val text = runCatching { MobileSpeechBridge.recognize(this, sttLanguage) }
+                            val text = runCatching { MobileSpeechBridge.recognizeContinuous(this, sttLanguage) }
                                 .onFailure { updateNotification("Mobile Google Mic error · ${it.message ?: "Try again"}") }
                                 .getOrDefault("")
                             activeAudio = createWakeWordRecorder()
