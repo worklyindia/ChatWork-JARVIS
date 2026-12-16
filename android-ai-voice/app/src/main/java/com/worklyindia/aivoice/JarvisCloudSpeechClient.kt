@@ -36,10 +36,9 @@ internal object JarvisCloudSpeechClient {
         language: String,
         output: File,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
-        onFirstAudioReady: (File) -> Unit = {},
-        onPartAudioReady: (Int, Int, File) -> Unit = { _, _, _ -> }
+        onFirstAudioReady: (File) -> Unit = {}
     ): File = withApiLog(context, entry) {
-        synthesizeLongText(context, entry, text, language, output, onProgress, onFirstAudioReady, onPartAudioReady)
+        synthesizeLongText(context, entry, text, language, output, onProgress, onFirstAudioReady)
     }
 
     /** Split provider-safe utterances, expose the first complete playable segment, then assemble the final file. */
@@ -50,8 +49,7 @@ internal object JarvisCloudSpeechClient {
         language: String,
         output: File,
         onProgress: (Int, Int) -> Unit,
-        onFirstAudioReady: (File) -> Unit,
-        onPartAudioReady: (Int, Int, File) -> Unit
+        onFirstAudioReady: (File) -> Unit
     ): File {
         require(text.isNotBlank()) { "Enter text to generate speech." }
         val parts = splitSpeechText(text, 180)
@@ -64,9 +62,6 @@ internal object JarvisCloudSpeechClient {
                 onProgress(index, parts.size)
                 val generated = synthesizeInternal(context, entry, part, language, partRequest)
                 temporary.add(generated)
-                val readyCopy = File(output.parentFile, output.nameWithoutExtension + "-ready-$index.$extension")
-                generated.copyTo(readyCopy, overwrite = true)
-                onPartAudioReady(index, parts.size, readyCopy)
                 if (index == 0) {
                     // A complete provider response is already a valid standalone WAV/MP3.
                     // Publish a separate preview file so later assembly never mutates audio
