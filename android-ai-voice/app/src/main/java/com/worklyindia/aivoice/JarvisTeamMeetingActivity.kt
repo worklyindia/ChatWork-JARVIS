@@ -137,8 +137,28 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showChat by remember { mutableStateOf(false) }
     var showMeetingAttach by remember { mutableStateOf(false) }
     var meetingAttachmentName by remember { mutableStateOf<String?>(null) }
+    var meetingAttachmentContext by remember { mutableStateOf<String?>(null) }
+    var meetingAttachmentBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val meetingAttachmentScope = rememberCoroutineScope()
     val meetingAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) meetingAttachmentName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected attachment"
+        if (uri != null) {
+            meetingAttachmentScope.launch {
+                val prepared = withContext(Dispatchers.IO) { prepareMeetingAttachment(context, uri) }
+                meetingAttachmentName = prepared.name
+                meetingAttachmentContext = prepared.context
+                meetingAttachmentBitmap = prepared.preview
+            }
+        }
+    }
+    val meetingCameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            meetingAttachmentScope.launch {
+                val prepared = withContext(Dispatchers.IO) { prepareMeetingBitmap(bitmap, "Camera photo") }
+                meetingAttachmentName = prepared.name
+                meetingAttachmentContext = prepared.context
+                meetingAttachmentBitmap = prepared.preview
+            }
+        }
     }
     var showMore by remember { mutableStateOf(false) }
     var profileVersion by remember { mutableStateOf(0) }
@@ -325,14 +345,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             plainMeeting -> clean.substringAfter("meeting", "").trim()
             else -> clean
         }
+        val attachmentContext = meetingAttachmentContext.orEmpty().trim()
+        val attachmentLabel = meetingAttachmentName?.let { "\n📎 $it" }.orEmpty()
+        val requestMessage = if (attachmentContext.isBlank()) clean else "$clean\n\n$attachmentContext"
+        val requestTopic = if (attachmentContext.isBlank()) topic else "$topic\n\n$attachmentContext"
         try {
             if (speaking.isNotBlank() || !supertonicSpeaker.isIdle) { engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; queueMeetingSpeech = false }
             currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
-            transcript = (transcript + "\nYou: " + clean)
-            replies = (replies + "You  ·  " + clean).takeLast(100)
+            transcript = (transcript + "\nYou: " + clean + attachmentLabel)
+            replies = (replies + "You  ·  " + clean + attachmentLabel).takeLast(100)
+            meetingAttachmentName = null
+            meetingAttachmentContext = null
+            meetingAttachmentBitmap = null
             queueMeetingSpeech = meetingMode
-            if (meetingMode) engine.startMeeting(topic, transcript) else engine.startRound(clean, transcript)
+            if (meetingMode) engine.startMeeting(requestTopic, transcript) else engine.startRound(requestMessage, transcript)
         } catch (error: Exception) {
             queueMeetingSpeech = false
             status = "READY"
@@ -638,9 +665,13 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("▧", color = RoomBlue, fontSize = 18.sp)
+                                meetingAttachmentBitmap?.let { preview ->
+                                    Image(bitmap = preview.asImageBitmap(), contentDescription = "Selected attachment preview",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
+                                } ?: Text("▧", color = RoomBlue, fontSize = 18.sp)
                                 Text(meetingAttachmentName.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                TextButton(onClick = { meetingAttachmentName = null }) { Text("Remove") }
+                                TextButton(onClick = { meetingAttachmentName = null; meetingAttachmentContext = null; meetingAttachmentBitmap = null }) { Text("Remove") }
                             }
                         }
                     }
@@ -763,13 +794,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     Surface(
                         onClick = {
                             showMeetingAttach = false
-                            val mime = when (item.first) {
-                                "Photos", "Camera" -> "image/*"
-                                "Video" -> "video/*"
-                                "Audio" -> "audio/*"
-                                else -> "*/*"
+                            when (item.first) {
+                                "Camera" -> meetingCameraPicker.launch(null)
+                                "Photos" -> meetingAttachmentPicker.launch("image/*")
+                                else -> meetingAttachmentPicker.launch("*/*")
                             }
-                            meetingAttachmentPicker.launch(mime)
                         },
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant
@@ -838,6 +867,59 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+private data class PreparedMeetingAttachment(
+    val name: String,
+    val context: String,
+    val preview: android.graphics.Bitmap? = null
+)
+
+private fun prepareMeetingBitmap(bitmap: android.graphics.Bitmap, name: String): PreparedMeetingAttachment {
+    return try {
+        val extracted = JarvisScreenOcr.recognize(bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+        val scale = minOf(1f, 512f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
+        val preview = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+            bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true
+        ) else bitmap
+        if (preview !== bitmap) bitmap.recycle()
+        val detail = if (extracted.isNotBlank()) "Text recognized locally from the photo:\n$extracted"
+            else "No readable text was detected in this photo. Original image pixels are not sent to the meeting AI text request."
+        PreparedMeetingAttachment(name, "Attached photo: $name\n$detail".take(20000), preview)
+    } catch (error: Exception) {
+        bitmap.recycle()
+        throw error
+    }
+}
+
+private fun prepareMeetingAttachment(context: android.content.Context, uri: android.net.Uri): PreparedMeetingAttachment {
+    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: "Selected attachment"
+    val mime = context.contentResolver.getType(uri).orEmpty()
+    if (mime.startsWith("image/")) {
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            ?: error("Could not read the selected image.")
+        return prepareMeetingBitmap(bitmap, name)
+    }
+    val text = when {
+        mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ||
+            name.endsWith(".csv", true) || name.endsWith(".json", true) || name.endsWith(".xml", true) -> {
+            context.contentResolver.openInputStream(uri)?.use { it.bufferedReader(Charsets.UTF_8).readText().take(50000) }.orEmpty()
+        }
+        mime == "application/pdf" || name.endsWith(".pdf", true) -> {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context.applicationContext)
+                val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(input)
+                try { com.tom_roush.pdfbox.text.PDFTextStripper().getText(document).take(50000) }
+                finally { document.close() }
+            }.orEmpty()
+        }
+        else -> ""
+    }
+    val detail = if (text.isNotBlank()) "Extracted attachment content:\n$text"
+        else "This file format is not currently readable by the meeting AI. Image OCR, PDF text and plain text files are supported."
+    return PreparedMeetingAttachment(name, "Attached file: $name\n$detail".take(52000))
 }
 
 private data class RoomPerson(
