@@ -215,9 +215,7 @@ class ChatWorkChargingMonitorService : Service() {
                 // briefly publish stale DISCHARGING snapshots while the cable is
                 // still connected; only the explicit POWER_DISCONNECTED edge may
                 // trigger the unplug clip. This prevents reversed audio.
-                stopAlertAlarm()
-                stopFullChargeVoice()
-                getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
+                resetChargeCycleAndStopAlert()
             } else {
                 prefs.edit().putBoolean(KEY_LAST_CHARGING_STATE, false).apply()
             }
@@ -249,6 +247,7 @@ class ChatWorkChargingMonitorService : Service() {
             .putBoolean(KEY_CHARGING_SESSION_ACTIVE, false)
             .putBoolean(KEY_STARTED_ANNOUNCED, false)
             .putBoolean(KEY_START_ANNOUNCEMENT_PENDING, false)
+            .putBoolean(KEY_LAST_CHARGING_STATE, false)
             .apply()
         getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
     }
