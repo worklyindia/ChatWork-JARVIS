@@ -137,8 +137,8 @@ class MyAccountActivity : Activity(), SensorEventListener {
             gravity = Gravity.CENTER_HORIZONTAL
             bottomMargin = dp(10)
         })
-        body.addView(TextView(this).apply {
-            text = if (editing) "Tap photo to change profile picture" else ""
+        if (editing) body.addView(TextView(this).apply {
+            text = "Tap photo to change profile picture"
             textSize = 12f
             setTextColor(muted)
             gravity = Gravity.CENTER
