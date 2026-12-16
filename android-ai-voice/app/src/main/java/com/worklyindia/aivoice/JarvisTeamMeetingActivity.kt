@@ -197,11 +197,26 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     meetingRoundFinished = false
                     assistantAudioActive = true
                     pauseMeetingMic?.invoke()
-                    if (agent.id != "host" && supertonicSpeaker.isReady && TeamMeetingProfiles.voiceId(agent.id) != null) {
-                        supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech)
+                    val memberModel = if (agent.id == "host") "mobile" else TeamMeetingProfiles.model(context, agent.id)
+                    val memberLanguage = if (agent.id == "host") config.ttsLanguage else TeamMeetingProfiles.language(context, agent.id)
+                    val memberVoice = if (agent.id == "host") "" else TeamMeetingProfiles.selectedVoice(context, agent.id)
+                    val canUseSupertonic = agent.id != "host" && memberModel == "supertonic" &&
+                        memberLanguage in setOf("hi", "en") && supertonicSpeaker.isReady
+                    if (canUseSupertonic) {
+                        supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech, memberLanguage, memberVoice)
                     } else if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
                         utteranceAgents[utteranceId] = displayName
+                        val locale = when (memberLanguage) { "gu" -> java.util.Locale.forLanguageTag("gu-IN"); "en" -> java.util.Locale.forLanguageTag("en-IN"); else -> java.util.Locale.forLanguageTag("hi-IN") }
+                        runCatching { tts.language = locale }
+                        val gender = if (agent.id == "host") config.voiceGender else TeamMeetingProfiles.gender(context, agent.id)
+                        val installedVoice = tts.voices.orEmpty().firstOrNull { voice ->
+                            val name = voice.name.lowercase(java.util.Locale.ROOT)
+                            voice.locale.language == locale.language &&
+                                if (gender == "girl") name.contains("female") else !name.contains("female") && name.contains("male")
+                        }
+                        if (installedVoice != null) runCatching { tts.voice = installedVoice }
+                        else runCatching { tts.setPitch(if (gender == "boy") 0.86f else 1.0f) }
                         tts.speak(reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     } else speaking = ""
                 }
