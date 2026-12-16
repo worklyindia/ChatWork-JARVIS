@@ -2084,7 +2084,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         action("volume", "Read aloud") {
             replyTts?.stop()
-            stopVitsPlayback()
+            vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+            vitsPlayer = null
             speakChatReply(answer)
         }
         action("share", "Share reply") { shareAssistantText(answer) }
