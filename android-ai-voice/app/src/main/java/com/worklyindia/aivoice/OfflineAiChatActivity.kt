@@ -8,6 +8,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
@@ -116,6 +120,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private lateinit var composerHint: TextView
     private lateinit var chatScroll: ScrollView
     private var attachedDocumentName by mutableStateOf<String?>(null)
+    private var attachedImagePreview by mutableStateOf<android.graphics.Bitmap?>(null)
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
@@ -124,6 +129,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var chargingAccessPromptVisible = false
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importChatPhoto(uri)
+    }
+    private val cameraPicker = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) importChatBitmap(bitmap, "Camera photo")
     }
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
@@ -497,13 +505,16 @@ class OfflineAiChatActivity : ComponentActivity() {
                                 border = androidx.compose.foundation.BorderStroke(1.dp, line)
                             ) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("▧", color = foreground, fontSize = 19.sp)
+                                    attachedImagePreview?.let { preview ->
+                                        Image(bitmap = preview.asImageBitmap(), contentDescription = "Selected photo preview", contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
+                                    } ?: Text("▧", color = foreground, fontSize = 19.sp)
                                     Column(Modifier.weight(1f).padding(start = 9.dp)) {
                                         Text(attachment, color = foreground, fontSize = 13.sp, maxLines = 1)
                                         Text("Selected · ready to ask", color = muted, fontSize = 11.sp)
                                     }
                                     IconButton(onClick = {
                                         attachedDocumentName = null
+                                        attachedImagePreview = null
                                         getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
                                         composerHint.visibility = View.GONE
                                     }) {
@@ -555,7 +566,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                                             showAttachSheet = false
                                             when (item.first) {
                                                 "Photos" -> openPhotoPicker()
-                                                "Camera" -> openChatMediaPicker("image/*")
+                                                "Camera" -> cameraPicker.launch(null)
                                                 "Files" -> openDocumentPicker()
                                                 "Video" -> openChatMediaPicker("video/*")
                                                 "Audio" -> openChatMediaPicker("audio/*")
@@ -741,24 +752,37 @@ class OfflineAiChatActivity : ComponentActivity() {
                 } ?: "Selected photo"
                 val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
                     ?: error("Android could not decode this photo.")
-                val extracted = try {
-                    JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
-                } finally {
-                    bitmap.recycle()
-                }
-                check(extracted.isNotBlank()) { "No readable text was found in this photo. Try a clearer image with visible text." }
-                val context = "Attached photo: $name\nText recognized locally from the photo:\n$extracted".take(10000)
-                getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit()
-                    .putString("pending_file_context", context).apply()
-                runOnUiThread {
-                    attachedDocumentName = name
-                    composerHint.text = "📷 Attached: $name  ·  Ready to ask"
-                    composerHint.visibility = View.VISIBLE
-                    status.text = "Photo attached. JARVIS extracted its readable text on this phone. Ask a question about it."
-                }
+                processChatImageNow(bitmap, name)
             } catch (error: Exception) {
                 runOnUiThread { status.text = "Could not read this photo: ${error.message ?: error.javaClass.simpleName}" }
             }
+        }
+    }
+
+    private fun importChatBitmap(bitmap: android.graphics.Bitmap, name: String) {
+        status.text = "Reading the selected photo on this phone…"
+        worker.execute { processChatImageNow(bitmap, name) }
+    }
+
+    private fun processChatImageNow(bitmap: android.graphics.Bitmap, name: String) {
+        try {
+            val extracted = JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+            val scale = minOf(1f, 512f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
+            val preview = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
+            if (preview !== bitmap) bitmap.recycle()
+            val imageContext = if (extracted.isNotBlank()) "Text recognized locally from the selected photo:\n$extracted" else "No readable text was detected locally. The original photo pixels are not sent to the selected text-only AI provider."
+            val context = "Attached photo: $name\n$imageContext".take(10000)
+            getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().putString("pending_file_context", context).apply()
+            runOnUiThread {
+                attachedImagePreview = preview
+                attachedDocumentName = name
+                composerHint.text = "📷 Attached: $name  ·  Ready to ask"
+                composerHint.visibility = View.VISIBLE
+                status.text = if (extracted.isNotBlank()) "Photo attached. JARVIS extracted its readable text on this phone." else "Photo attached. This AI provider can use locally extracted text, not the original image pixels."
+            }
+        } catch (error: Exception) {
+            bitmap.recycle()
+            runOnUiThread { status.text = "Could not read this photo: ${error.message ?: error.javaClass.simpleName}" }
         }
     }
 
@@ -1396,10 +1420,16 @@ class OfflineAiChatActivity : ComponentActivity() {
         // My Account details are read locally and only matching fields are added for relevant questions.
         val aiProfileContext = MyAccountActivity.aiProfileContext(this, prompt)
         val importedDocs = importedDocumentContext(prompt)
-        val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
-            .getString("pending_file_context", "").orEmpty().trim()
+        val attachmentPrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
+        val legacyFileContext = attachmentPrefs.getString("pending_file_context", "").orEmpty().trim()
         val chosenFile = importedDocs.ifBlank {
             JarvisKnowledgeRetrieval.retrieveFromText(prompt, legacyFileContext)
+        }
+        if (legacyFileContext.isNotBlank()) {
+            attachmentPrefs.edit().remove("pending_file_context").apply()
+            attachedDocumentName = null
+            attachedImagePreview = null
+            if (::composerHint.isInitialized) composerHint.visibility = View.GONE
         }
         val memoryContext = listOf(
             if (memoryItems.isNotBlank()) "Saved local memory (active and recoverable archived items; use only if relevant):\n$memoryItems" else "",
@@ -2066,10 +2096,10 @@ class OfflineAiChatActivity : ComponentActivity() {
             setPadding(dp(2), dp(3), dp(2), dp(3))
         }
         val generatedImageUrl = if (!fromUser) {
-            Regex("""!\\[[^\\]]*]\\((https?://[^)]+)\\)""").find(value)?.groupValues?.getOrNull(1)
+            Regex("""!\[[^\]]*]\((https?://[^)]+)\)""").find(value)?.groupValues?.getOrNull(1)
         } else null
         val visibleMessage = if (generatedImageUrl != null) {
-            value.replace(Regex("""!\\[[^\\]]*]\\(https?://[^)]+\\)"""), "").trim()
+            value.replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
         } else value
         val bubble = TextView(this).apply {
             text = if (fromUser) value else formatAssistantMarkdown(visibleMessage)
