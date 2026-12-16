@@ -1507,11 +1507,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                                     val url = event.optString("url")
                                     if (url.startsWith("https://") || url.startsWith("http://")) {
                                         generatedUrl = url
+                                        imageRendered = true
                                         runOnUiThread {
                                             if (!isFinishing) {
                                                 (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
                                                 addMessage("![Generated Image]($url)", false, false)
-                                                imageRendered = true
                                                 status.text = "Image created."
                                             }
                                         }
@@ -1532,11 +1532,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                     generatedUrl = markdownUrl
                     if (generatedUrl != null) {
                         val url = generatedUrl!!
+                        imageRendered = true
                         runOnUiThread {
                             if (!isFinishing) {
                                 (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
                                 addMessage("![Generated Image]($url)", false, false)
-                                imageRendered = true
                             }
                         }
                     }
