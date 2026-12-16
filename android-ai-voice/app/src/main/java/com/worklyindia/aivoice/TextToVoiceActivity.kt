@@ -53,6 +53,7 @@ class TextToVoiceActivity : Activity() {
     private var cachedVitsPackId: String? = null
     private var cachedMithiEngine: MithiTtsEngine? = null
     @Volatile private var conversionRunning = false
+    @Volatile private var playbackExplicitlyStopped = false
     @Volatile private var activityStopped = false
     private var speechLeaseHeld = false
     @Volatile private var apiVoiceFetchInFlight = false
@@ -694,6 +695,7 @@ class TextToVoiceActivity : Activity() {
         // Never leave a previous audio/Play action available while a new conversion runs.
         currentOutput = null
         conversionRunning = true
+        playbackExplicitlyStopped = false
         resumeAfterGeneration = false
         previewPlaybackPositionMs = 0
         resultActions.visibility = View.GONE
@@ -737,7 +739,12 @@ class TextToVoiceActivity : Activity() {
                             runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
                         },
                         onFirstAudioReady = { preview ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) showAudioPreview(preview) }
+                            runOnUiThread {
+                                if (!isFinishing && !isDestroyed) {
+                                    showAudioPreview(preview)
+                                    if (!playbackExplicitlyStopped && player?.isPlaying != true) playOutput()
+                                }
+                            }
                         }
                     )
                     runOnUiThread {
@@ -947,7 +954,10 @@ class TextToVoiceActivity : Activity() {
                                     },
                                     onFirstAudioReady = { preview ->
                                         runOnUiThread {
-                                            if (!isFinishing && !isDestroyed) showAudioPreview(preview)
+                                            if (!isFinishing && !isDestroyed) {
+                                                showAudioPreview(preview)
+                                                if (!playbackExplicitlyStopped && player?.isPlaying != true) playOutput()
+                                            }
                                         }
                                     }
                                 )
@@ -1063,9 +1073,11 @@ class TextToVoiceActivity : Activity() {
     private fun toggleOutputPlayback() {
         if (player?.isPlaying == true) {
             // Stop playback only; the background conversion continues uninterrupted.
+            playbackExplicitlyStopped = true
             resumeAfterGeneration = false
             stopOutput()
         } else {
+            playbackExplicitlyStopped = false
             playOutput()
         }
     }
