@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import com.worklyindia.aivoice.openuiphone.ui.theme.MyApplicationTheme
 
 private val RoomBlue = Color(0xFF397BFF)
@@ -153,7 +154,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     val meetingCameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             meetingAttachmentScope.launch {
-                val prepared = withContext(Dispatchers.IO) { prepareMeetingBitmap(bitmap, "Camera photo") }
+                val prepared = withContext(Dispatchers.IO) { prepareMeetingBitmap(context, bitmap, "Camera photo") }
                 meetingAttachmentName = prepared.name
                 meetingAttachmentContext = prepared.context
                 meetingAttachmentBitmap = prepared.preview
@@ -875,9 +876,9 @@ private data class PreparedMeetingAttachment(
     val preview: android.graphics.Bitmap? = null
 )
 
-private fun prepareMeetingBitmap(bitmap: android.graphics.Bitmap, name: String): PreparedMeetingAttachment {
+private fun prepareMeetingBitmap(context: android.content.Context, bitmap: android.graphics.Bitmap, name: String): PreparedMeetingAttachment {
     return try {
-        val extracted = JarvisScreenOcr.recognize(bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+        val extracted = JarvisScreenOcr.recognize(context, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
         val scale = minOf(1f, 512f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
         val preview = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
             bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true
@@ -900,7 +901,7 @@ private fun prepareMeetingAttachment(context: android.content.Context, uri: andr
     if (mime.startsWith("image/")) {
         val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
             ?: error("Could not read the selected image.")
-        return prepareMeetingBitmap(bitmap, name)
+        return prepareMeetingBitmap(context, bitmap, name)
     }
     val text = when {
         mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ||
