@@ -655,6 +655,7 @@ class TextToVoiceActivity : Activity() {
         setSelectionLocked(false)
         conversionProgress.progress = 0
         conversionProgress.isIndeterminate = false
+        if (playbackActive) playNextQueuedPart()
     }
 
     private fun showAudioPreview(file: File) {
@@ -685,7 +686,7 @@ class TextToVoiceActivity : Activity() {
         stopButton.isEnabled = false
         playButton.visibility = if (ready) View.VISIBLE else View.GONE
         resultActions.visibility = if (ready) View.VISIBLE else View.GONE
-        playButton.text = "▶ Play"
+        if (!playbackActive) playButton.text = "▶ Play"
         playButton.textSize = 12f
         saveButton.textSize = 12f
         clearButton.textSize = 12f
@@ -786,9 +787,17 @@ class TextToVoiceActivity : Activity() {
             executor.execute {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
-                    synthesizeWithSystemVoice(text, language.code, output) { percent ->
-                        runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Generating audio · $percent%", percent) }
+                    val phoneParts = mutableListOf<File>()
+                    val phoneChunks = splitSpeechText(text, 220)
+                    phoneChunks.forEachIndexed { index, chunk ->
+                        val part = File(cacheDir, "phone_tts_${System.currentTimeMillis()}_$index.wav")
+                        synthesizeWithSystemVoice(chunk, language.code, part) { percent ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Generating audio · section ${index + 1} of ${phoneChunks.size}", ((index * 100 + percent) / phoneChunks.size).coerceIn(1, 99)) }
+                        }
+                        phoneParts.add(part)
+                        runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(part) }
                     }
+                    assembleWavParts(phoneParts, output)
                     runOnUiThread {
                         if (!isFinishing) {
                             currentOutput = output
@@ -902,7 +911,7 @@ class TextToVoiceActivity : Activity() {
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
                             try {
-                                engine.synthesizeToWav(text, output) { done, total ->
+                                engine.synthesizeToWav(partText, partOutput) { done, total ->
                                     runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
                                 }
                             } finally { engine.close() }
