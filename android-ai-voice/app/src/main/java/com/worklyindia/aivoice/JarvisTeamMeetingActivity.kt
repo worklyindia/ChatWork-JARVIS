@@ -200,23 +200,30 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     val memberModel = if (agent.id == "host") "mobile" else TeamMeetingProfiles.model(context, agent.id)
                     val memberLanguage = if (agent.id == "host") config.ttsLanguage else TeamMeetingProfiles.language(context, agent.id)
                     val memberVoice = if (agent.id == "host") "" else TeamMeetingProfiles.selectedVoice(context, agent.id)
-                    val canUseSupertonic = agent.id != "host" && memberModel == "supertonic" &&
-                        memberLanguage in setOf("hi", "en") && supertonicSpeaker.isReady
-                    if (canUseSupertonic) {
-                        supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech, memberLanguage, memberVoice)
+                    val memberGender = if (agent.id == "host") config.voiceGender else TeamMeetingProfiles.gender(context, agent.id)
+                    val canUseMemberModel = agent.id != "host" && memberModel != "mobile"
+                    if (canUseMemberModel) {
+                        if (supertonicSpeaker.isReadyFor(memberModel, memberLanguage, memberGender)) {
+                            supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech, memberModel, memberLanguage, memberVoice, memberGender)
+                        } else {
+                            status = "Selected " + memberModel + " TTS model is not ready for " + memberLanguage + ". Download the model or select another voice model."
+                            assistantAudioActive = false
+                            speaking = ""
+                            resumeMeetingMic?.invoke()
+                        }
                     } else if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
                         utteranceAgents[utteranceId] = displayName
                         val locale = when (memberLanguage) { "gu" -> java.util.Locale.forLanguageTag("gu-IN"); "en" -> java.util.Locale.forLanguageTag("en-IN"); else -> java.util.Locale.forLanguageTag("hi-IN") }
                         runCatching { tts.language = locale }
-                        val gender = if (agent.id == "host") config.voiceGender else TeamMeetingProfiles.gender(context, agent.id)
+                        val gender = memberGender
                         val installedVoice = tts.voices.orEmpty().firstOrNull { voice ->
                             val name = voice.name.lowercase(java.util.Locale.ROOT)
                             voice.locale.language == locale.language &&
-                                if (gender == "girl") name.contains("female") else !name.contains("female") && name.contains("male")
+                                if (gender == "girl" || gender == "female") name.contains("female") else !name.contains("female") && name.contains("male")
                         }
                         if (installedVoice != null) runCatching { tts.voice = installedVoice }
-                        else runCatching { tts.setPitch(if (gender == "boy") 0.86f else 1.0f) }
+                        else runCatching { tts.setPitch(if (gender == "boy" || gender == "male") 0.86f else 1.0f) }
                         tts.speak(reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     } else speaking = ""
                 }
