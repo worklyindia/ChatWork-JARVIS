@@ -708,7 +708,7 @@ class TextToVoiceActivity : Activity() {
         playButton.textSize = 14f
         saveButton.textSize = 14f
         clearButton.textSize = 14f
-        stopButton.visibility = View.VISIBLE
+        stopButton.visibility = View.GONE
         stopButton.isEnabled = false
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
@@ -947,6 +947,7 @@ class TextToVoiceActivity : Activity() {
                     output.length()
                 )
                 runOnUiThread {
+                    conversionRunning = false
                     currentOutput=output
                     hideTtsProgress()
                     convertButton.isEnabled=true
@@ -963,6 +964,7 @@ class TextToVoiceActivity : Activity() {
                     .take(5)
                     .joinToString("\nCaused by: ")
                 runOnUiThread {
+                    conversionRunning = false
                     hideTtsProgress()
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
