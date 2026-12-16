@@ -779,7 +779,7 @@ class JarvisCallActivity : ComponentActivity() {
                         silenceSamples += count
                     }
                     // Preserve a short trailing-silence tail for natural word endings.
-                    val bytes = java.nio.ByteBuffer.allocate(count * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    val bytes = java.nio.ByteBuffer.allocate(count * 2).order(java.nio.ByteOrder.BIG_ENDIAN)
                     for (i in 0 until count) bytes.putShort(buffer[i])
                     output.write(bytes.array())
                     if (speechStarted && silenceSamples >= sampleRate * SILENCE_SECONDS) break
@@ -814,7 +814,7 @@ class JarvisCallActivity : ComponentActivity() {
                     }
                     if (count <= carry.size) break
                     val samples = FloatArray(count) { chunk[it].toFloat() / Short.MAX_VALUE.toFloat() }
-                    val decoded = try { transcribe(samples).trim() } finally { samples.fill(0f); chunk.fill(0) }
+                    val decoded = try { transcribe(samples).trim() } finally { samples.fill(0f) }
                     if (decoded.isNotBlank()) {
                         val delta = removeTranscriptOverlap(previousText, decoded)
                         if (delta.isNotBlank()) {
@@ -831,6 +831,7 @@ class JarvisCallActivity : ComponentActivity() {
                     }
                     val tailCount = minOf(overlapSamples, count)
                     carry = ShortArray(tailCount) { chunk[count - tailCount + it] }
+                    chunk.fill(0)
                     if (eof) break
                 }
             }
