@@ -631,6 +631,19 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         style = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 22.sp),
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = compactTextWidth)
                     ).lineCount > 1
+                    if (meetingAttachmentName != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("▧", color = RoomBlue, fontSize = 18.sp)
+                                Text(meetingAttachmentName.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { meetingAttachmentName = null }) { Text("Remove") }
+                            }
+                        }
+                    }
                     Layout(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
@@ -640,19 +653,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
-                        if (meetingAttachmentName != null) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface
-                            ) {
-                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("▧", color = RoomBlue, fontSize = 18.sp)
-                                    Text(meetingAttachmentName.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    TextButton(onClick = { meetingAttachmentName = null }) { Text("Remove") }
-                                }
-                            }
-                        }
                         BasicTextField(
                             value = composer,
                             onValueChange = { composer = it },
