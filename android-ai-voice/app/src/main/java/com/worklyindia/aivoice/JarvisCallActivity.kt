@@ -219,7 +219,10 @@ class JarvisCallActivity : ComponentActivity() {
             setBackgroundColor(bg)
         }
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
-        activeAvatar = when (activeAvatarId) {
+        activeAvatar = if (JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.AVATAR) != null) {
+            "Selected Avatar API" to ""
+        } else when (activeAvatarId) {
+            "hologram" -> "Hologram Face" to ""
             "yiyao" -> "Yi Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"
             "sophie" -> "Sophie" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
             "murongxiao" -> "Mu Rong Xiao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"
