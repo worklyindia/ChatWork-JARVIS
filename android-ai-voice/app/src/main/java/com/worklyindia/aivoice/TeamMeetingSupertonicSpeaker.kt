@@ -21,7 +21,7 @@ internal class TeamMeetingSupertonicSpeaker(
     private val onQueueDrained: () -> Unit,
     private val onError: (String) -> Unit
 ) : AutoCloseable {
-    private data class Task(val memberId: String, val memberName: String, val text: String)
+    private data class Task(val memberId: String, val memberName: String, val text: String, val language: String, val voice: String)
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -50,8 +50,7 @@ internal class TeamMeetingSupertonicSpeaker(
     @Volatile private var playbackLatch: CountDownLatch? = null
     @Volatile private var sharedEngine: SupertonicTtsEngine? = null
 
-    fun enqueue(memberId: String, memberName: String, text: String, append: Boolean) {
-        val voice = TeamMeetingProfiles.voiceId(appContext, memberId)
+    fun enqueue(memberId: String, memberName: String, text: String, append: Boolean, language: String = TeamMeetingProfiles.language(appContext, memberId), voice: String = TeamMeetingProfiles.selectedVoice(appContext, memberId)) {
         if (!isReady || voice == null) {
             main.post { onError("Supertonic V3 is not ready. Download its 10-voice model pack first.") }
             return
@@ -61,7 +60,7 @@ internal class TeamMeetingSupertonicSpeaker(
             tasks.clear()
             stopPlayback()
         }
-        tasks.offer(Task(memberId, memberName, text))
+        tasks.offer(Task(memberId, memberName, text, language, voice))
         startWorker()
     }
 
@@ -93,11 +92,11 @@ internal class TeamMeetingSupertonicSpeaker(
             sharedEngine = localEngine
             while (token == generation.get()) {
                 val task = tasks.poll() ?: break
-                val voice = TeamMeetingProfiles.voiceId(appContext, task.memberId) ?: continue
+                val voice = task.voice
                 val output = File(appContext.cacheDir, "meeting_voice_" + System.currentTimeMillis() + ".wav")
                 try {
                     localEngine.synthesizeToWav(
-                        task.text, language, voice, output,
+                        task.text, task.language, voice, output,
                         onProgress = { done, total ->
                             val percent = (done * 100 / total).coerceIn(0, 100)
                             main.post { if (token == generation.get()) onProgress(task.memberName, percent) }
