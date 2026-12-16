@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -549,38 +550,33 @@ class OfflineAiChatActivity : ComponentActivity() {
                             contentColor = foreground,
                             dragHandle = { BottomSheetDefaults.DragHandle(color = muted) }
                         ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                                 Text("Add to chat", color = foreground, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                listOf(
-                                    Triple("Photos", "▧", "Choose an image"),
-                                    Triple("Camera", "◎", "Take a photo"),
-                                    Triple("Files", "▤", "Attach a document"),
-                                    Triple("Video", "▷", "Choose a video"),
-                                    Triple("Audio", "♫", "Choose an audio file")
-                                ).forEach { item ->
-                                    Surface(
-                                        onClick = {
-                                            showAttachSheet = false
-                                            when (item.first) {
-                                                "Photos" -> openPhotoPicker()
-                                                "Camera" -> cameraPicker.launch(null)
-                                                "Files" -> openDocumentPicker()
-                                                "Video" -> openChatMediaPicker("video/*")
-                                                "Audio" -> openChatMediaPicker("audio/*")
+                                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf(
+                                        Triple("Camera", "◎", listOf(Color(0xFFEC4899), Color(0xFFF97316))),
+                                        Triple("Photos", "▧", listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
+                                        Triple("Files", "▤", listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
+                                    ).forEach { item ->
+                                        Column(
+                                            modifier = Modifier.weight(1f).clickable {
+                                                showAttachSheet = false
+                                                when (item.first) {
+                                                    "Camera" -> cameraPicker.launch(null)
+                                                    "Photos" -> openPhotoPicker()
+                                                    else -> openDocumentPicker()
+                                                }
+                                            },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                Modifier.size(64.dp).background(Brush.linearGradient(item.third), RoundedCornerShape(22.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(item.second, color = Color.White, fontSize = 30.sp)
                                             }
-                                        },
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = pageBg
-                                    ) {
-                                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            Text(item.second, color = foreground, fontSize = 23.sp, modifier = Modifier.width(42.dp))
-                                            Column {
-                                                Text(item.first, color = foreground, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                                                Text(item.third, color = muted, fontSize = 12.sp)
-                                            }
+                                            Text(item.first, color = foreground, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                                         }
                                     }
                                 }
