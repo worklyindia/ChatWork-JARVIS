@@ -930,7 +930,7 @@ class TextToVoiceActivity : Activity() {
                                     runOnUiThread {
                                         if (!isFinishing && !isDestroyed) {
                                             showAudioPreview(output)
-                                            status.text = "Audio part ready · tap Play to listen."
+                                            modelStatus.text = "Audio part ready · tap Play to listen."
                                         }
                                     }
                                     while (!isFinishing && !streamPlaybackStarted && !streamPlaybackStopped) {
@@ -1220,7 +1220,7 @@ class TextToVoiceActivity : Activity() {
 
     private fun modelAdapter(items: List<String>): ArrayAdapter<String> =
         object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
-            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
                 val selected = super.getView(position, convertView, parent) as TextView
                 selected.text = ""
                 selected.contentDescription = items.getOrNull(position)?.let { "Selected model: " + it }.orEmpty()
