@@ -115,7 +115,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var composerHint: TextView
     private lateinit var chatScroll: ScrollView
-    private var attachedDocumentName: String? = null
+    private var attachedDocumentName by mutableStateOf<String?>(null)
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
@@ -486,6 +486,32 @@ class OfflineAiChatActivity : ComponentActivity() {
                             }
                         }
                     }
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    ) {
+                        attachedDocumentName?.let { attachment ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = surfaceColor,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, line)
+                            ) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("▧", color = foreground, fontSize = 19.sp)
+                                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                        Text(attachment, color = foreground, fontSize = 13.sp, maxLines = 1)
+                                        Text("Selected · ready to ask", color = muted, fontSize = 11.sp)
+                                    }
+                                    IconButton(onClick = {
+                                        attachedDocumentName = null
+                                        getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
+                                        composerHint.visibility = View.GONE
+                                    }) {
+                                        Icon(ChatWorkIcons.Close, contentDescription = "Remove attachment", tint = muted)
+                                    }
+                                }
+                            }
+                        }
                     ChatWorkComposer(
                         value = composeDraft,
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
@@ -502,8 +528,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                         isAiRunning = aiReplyRunning,
                         onStopAi = { stopCurrentAiWork() },
                         dark = dark,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                     )
+                    }
                     if (showAttachSheet) {
                         ModalBottomSheet(
                             onDismissRequest = { showAttachSheet = false },
