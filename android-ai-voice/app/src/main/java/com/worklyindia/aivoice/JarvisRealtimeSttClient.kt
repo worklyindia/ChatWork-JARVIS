@@ -67,6 +67,8 @@ internal object JarvisRealtimeSttClient {
         val opened = CountDownLatch(1)
         val completed = CountDownLatch(1)
         val transcript = AtomicReference("")
+        val transcriptLock = Any()
+        val lastFinalAt = java.util.concurrent.atomic.AtomicLong(0L)
         val failure = AtomicReference<Throwable?>(null)
         val request = Request.Builder().url(url).header("api-subscription-key", entry.apiKey.trim()).build()
         val socket = client.newWebSocket(request, object : WebSocketListener() {
@@ -85,8 +87,19 @@ internal object JarvisRealtimeSttClient {
                     when (event) {
                         "transcript.partial" -> text.trim().takeIf { it.isNotBlank() }?.let(onPartial)
                         "transcript.final" -> {
-                            if (text.isNotBlank()) transcript.set(text.trim())
-                            completed.countDown()
+                            if (text.isNotBlank()) synchronized(transcriptLock) {
+                                val previous = transcript.get().trim()
+                                val next = text.trim()
+                                val left = previous.split(Regex("\\s+")).filter(String::isNotBlank)
+                                val right = next.split(Regex("\\s+")).filter(String::isNotBlank)
+                                var overlap = 0
+                                for (n in minOf(8, left.size, right.size) downTo 1) {
+                                    if ((0 until n).all { left[left.size - n + it].equals(right[it], true) }) { overlap = n; break }
+                                }
+                                val delta = right.drop(overlap).joinToString(" ")
+                                transcript.set(listOf(previous, delta).filter(String::isNotBlank).joinToString(" "))
+                                lastFinalAt.set(android.os.SystemClock.elapsedRealtime())
+                            }
                         }
                         "error" -> {
                             val message = msg.optString("message")
@@ -117,8 +130,9 @@ internal object JarvisRealtimeSttClient {
             failure.get()?.let { throw it }
             recorder.startRecording()
             onRecorderReady(recorder)
-            val start = android.os.SystemClock.elapsedRealtime()
             while (completed.count > 0L && shouldContinue() && !Thread.currentThread().isInterrupted) {
+                val finalAt = lastFinalAt.get()
+                if (finalAt > 0L && android.os.SystemClock.elapsedRealtime() - finalAt >= 3_000L) break
                 val count = recorder.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
                 if (!shouldContinue()) break
                 check(count >= 0) { "Microphone read failed: " + count }
@@ -127,7 +141,6 @@ internal object JarvisRealtimeSttClient {
                 for (i in 0 until count) { val sample = frame[i].toInt(); pcm[i * 2] = (sample and 255).toByte(); pcm[i * 2 + 1] = ((sample shr 8) and 255).toByte() }
                 val message = JSONObject().put("event", "audio_input").put("audio", Base64.encodeToString(pcm, Base64.NO_WRAP))
                 check(socket.send(message.toString())) { "Could not send live microphone audio to Sarvam." }
-                check(android.os.SystemClock.elapsedRealtime() - start < 120000L) { "Live voice turn reached the 2-minute limit. Please speak again." }
             }
             socket.send(JSONObject().put("event", "end").toString())
             completed.await(8, TimeUnit.SECONDS)
