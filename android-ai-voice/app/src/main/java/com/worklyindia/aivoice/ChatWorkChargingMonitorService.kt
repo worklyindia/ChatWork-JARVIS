@@ -93,7 +93,10 @@ class ChatWorkChargingMonitorService : Service() {
                 // Some Android/OEM builds deliver POWER_CONNECTED more than once
                 // for a single cable insertion. A persisted active-session guard
                 // prevents a second event from re-arming and replaying the same clip.
-                if (prefs.getBoolean(KEY_CHARGING_SESSION_ACTIVE, false)) {
+                if (prefs.getBoolean(KEY_CHARGING_SESSION_ACTIVE, false) &&
+                    (prefs.getBoolean(KEY_STARTED_ANNOUNCED, false) ||
+                        prefs.getBoolean(KEY_START_ANNOUNCEMENT_PENDING, false))
+                ) {
                     android.util.Log.i(TAG, "Ignoring duplicate charger-connected event for the active charge session")
                     registerBatteryReceiver()
                     readCurrentBatteryState()
