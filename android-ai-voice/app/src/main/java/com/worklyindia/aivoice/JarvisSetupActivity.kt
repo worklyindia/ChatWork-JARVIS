@@ -206,13 +206,14 @@ class JarvisSetupActivity:Activity(){
   data class AvatarChoice(val key:String,val label:String,val localId:String?=null,val apiId:String?=null,val providerId:String?=null)
   val names=linkedMapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
   val choices=mutableListOf<AvatarChoice>()
+  choices.add(AvatarChoice("local:hologram","Hologram Face · Built-in"))
   names.forEach{(id,name)->val file=java.io.File(getExternalFilesDir("avatar_models"),id+".zip");if(file.isFile&&file.length()>10_000L)choices.add(AvatarChoice("local:"+id,"$name · Local",localId=id))}
   JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.AVATAR).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.AVATAR).isNotEmpty()}.forEach{entry->choices.add(AvatarChoice("api:"+entry.id,entry.provider.label+" · API",apiId=entry.id,providerId=entry.provider.id))}
   if(choices.isEmpty())choices.add(AvatarChoice("none","No avatar available · Download or Add API"))
   avatarSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,choices.map{it.label})
   val selectedApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.id
   val selectedLocal=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
-  val selectedKey=selectedApi?.let{"api:"+it} ?: selectedLocal.takeIf{it.isNotBlank()}?.let{"local:"+it}
+  val selectedKey=selectedApi?.let{"api:"+it} ?: "local:"+selectedLocal.ifBlank{"hologram"}
   avatarSpinner.setSelection(choices.indexOfFirst{it.key==selectedKey}.coerceAtLeast(0),false)
   avatarSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    private var first=true
@@ -222,6 +223,7 @@ class JarvisSetupActivity:Activity(){
     val choice=choices.getOrNull(position)?:return
     when{
      choice.apiId!=null->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,choice.apiId);chooseSavedMediaResource(JarvisMediaApiStore.Category.AVATAR,choice.providerId.orEmpty())}
+     choice.key=="local:hologram"->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,null);getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).edit().putString("active_id","hologram").apply()}
      choice.localId!=null->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,null);getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).edit().putString("active_id",choice.localId).apply()}
      else->startActivity(Intent(this@JarvisSetupActivity,SpeechDownloadsActivity::class.java))
     }
