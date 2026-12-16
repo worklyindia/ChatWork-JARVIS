@@ -21,7 +21,7 @@ internal class TeamMeetingSupertonicSpeaker(
     private val onQueueDrained: () -> Unit,
     private val onError: (String) -> Unit
 ) : AutoCloseable {
-    private data class Task(val memberId: String, val memberName: String, val text: String, val language: String, val voice: String)
+    private data class Task(val memberId: String, val memberName: String, val text: String, val model: String, val language: String, val voice: String, val gender: String)
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -44,15 +44,31 @@ internal class TeamMeetingSupertonicSpeaker(
         listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
             .all { File(modelDirectory, "voice_styles/$it.json").let { f -> f.isFile && f.length() > 0L } }
 
+    fun isReadyFor(model: String, language: String, gender: String): Boolean = runCatching {
+        val manager = SpeechPackDownloadManager(appContext)
+        when (model) {
+            "mobile" -> true
+            "supertonic" -> language in setOf("hi", "en") && isReady
+            "indic" -> OfflineSpeechEngineFactory.isReady(appContext, SpeechModelCatalog.indicTinyTts(language))
+            "itantra" -> language != "hi" || gender == "boy" // Hindi VITS preset is male-only.
+            "mithi" -> manager.snapshot(SpeechModelCatalog.mithiV1Edge()).state == SpeechPackDownloadManager.State.COMPLETE
+            else -> false
+        }
+    }.getOrDefault(false)
+
     val isIdle: Boolean get() = !workerActive.get() && tasks.isEmpty()
 
     @Volatile private var player: MediaPlayer? = null
     @Volatile private var playbackLatch: CountDownLatch? = null
     @Volatile private var sharedEngine: SupertonicTtsEngine? = null
 
-    fun enqueue(memberId: String, memberName: String, text: String, append: Boolean, language: String = TeamMeetingProfiles.language(appContext, memberId), voice: String = TeamMeetingProfiles.selectedVoice(appContext, memberId)) {
-        if (!isReady || voice !in listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5") || language !in setOf("hi","en")) {
-            main.post { onError("Supertonic V3 is not ready. Download its 10-voice model pack first.") }
+    fun enqueue(memberId: String, memberName: String, text: String, append: Boolean,
+                 model: String = TeamMeetingProfiles.model(appContext, memberId),
+                 language: String = TeamMeetingProfiles.language(appContext, memberId),
+                 voice: String = TeamMeetingProfiles.selectedVoice(appContext, memberId),
+                 gender: String = TeamMeetingProfiles.gender(appContext, memberId)) {
+        if (!isReadyFor(model, language, gender)) {
+            main.post { onError("Selected " + model + " TTS model is not ready for " + language + ". Download its model pack or choose another model.") }
             return
         }
         if (!append) {
@@ -60,7 +76,7 @@ internal class TeamMeetingSupertonicSpeaker(
             tasks.clear()
             stopPlayback()
         }
-        tasks.offer(Task(memberId, memberName, text, language, voice))
+        tasks.offer(Task(memberId, memberName, text, model, language, voice, gender))
         startWorker()
     }
 
@@ -81,27 +97,12 @@ internal class TeamMeetingSupertonicSpeaker(
 
     private fun processQueue() {
         val token = generation.get()
-        var reserved = false
-        var localEngine: SupertonicTtsEngine? = null
         try {
-            check(JarvisRuntimeArbiter.acquireSpeech(appContext)) {
-                "Supertonic V3 is waiting for the phone's shared AI memory/thermal slot."
-            }
-            reserved = true
-            localEngine = SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/M1.json"))
-            sharedEngine = localEngine
             while (token == generation.get()) {
                 val task = tasks.poll() ?: break
-                val voice = task.voice
                 val output = File(appContext.cacheDir, "meeting_voice_" + System.currentTimeMillis() + ".wav")
                 try {
-                    localEngine.synthesizeToWav(
-                        task.text, task.language, voice, output,
-                        onProgress = { done, total ->
-                            val percent = (done * 100 / total).coerceIn(0, 100)
-                            main.post { if (token == generation.get()) onProgress(task.memberName, percent) }
-                        }
-                    )
+                    synthesizeTask(task, output)
                     if (token == generation.get()) playBlocking(output, task.memberName, token)
                 } finally {
                     output.delete()
@@ -113,13 +114,48 @@ internal class TeamMeetingSupertonicSpeaker(
                 .firstOrNull() ?: error.javaClass.simpleName
             main.post { if (token == generation.get()) onError(detail) }
         } finally {
-            sharedEngine = null
-            runCatching { localEngine?.close() }
-            if (reserved) JarvisRuntimeArbiter.releaseSpeech()
             workerActive.set(false)
             if (tasks.isNotEmpty()) startWorker()
             else main.post { if (token == generation.get()) onQueueDrained() }
         }
+    }
+
+    private fun synthesizeTask(task: Task, output: File) {
+        when (task.model) {
+            "supertonic" -> {
+                check(task.language in setOf("hi", "en")) { "Supertonic V3 supports Hindi and English in Meeting." }
+                check(JarvisRuntimeArbiter.acquireSpeech(appContext)) { "Supertonic V3 is paused by the shared RAM/thermal budget." }
+                try {
+                    val directory = modelDirectory
+                    SupertonicTtsEngine(directory, File(directory, "voice_styles/" + task.voice + ".json")).use { engine ->
+                        engine.synthesizeToWav(task.text, task.language, task.voice, output) { done, total ->
+                            val percent = (done * 100 / total).coerceIn(0, 100)
+                            main.post { onProgress(task.memberName, percent) }
+                        }
+                    }
+                } finally { JarvisRuntimeArbiter.releaseSpeech() }
+            }
+            "indic" -> IndicTinyTtsEngine.create(appContext, task.language).use { engine ->
+                engine.synthesizeToWav(task.text, output, voice = if (task.gender == "boy") "male" else "female")
+            }
+            "itantra" -> {
+                check(task.language != "hi" || task.gender == "boy") { "iTantra Hindi uses a male voice. Choose Boy voice or another TTS model." }
+                check(JarvisRuntimeArbiter.acquireSpeech(appContext)) { "iTantra VITS is paused by the shared RAM/thermal budget." }
+                try {
+                    SherpaVitsTtsEngine.create(appContext, SpeechModelCatalog.itantraVits(task.language)).use { engine ->
+                        engine.synthesizeToWav(task.text, output)
+                    }
+                } finally { JarvisRuntimeArbiter.releaseSpeech() }
+            }
+            "mithi" -> {
+                check(JarvisRuntimeArbiter.acquireSpeech(appContext)) { "Mithi v1 Edge is paused by the shared RAM/thermal budget." }
+                try {
+                    MithiTtsEngine.create(appContext).use { engine -> engine.synthesizeToWav(task.text, task.voice, output) }
+                } finally { JarvisRuntimeArbiter.releaseSpeech() }
+            }
+            else -> error("Phone TTS is handled by Android TextToSpeech.")
+        }
+        check(output.isFile && output.length() > 44L) { "Selected meeting TTS model returned no playable audio." }
     }
 
     private fun playBlocking(file: File, name: String, token: Int) {
