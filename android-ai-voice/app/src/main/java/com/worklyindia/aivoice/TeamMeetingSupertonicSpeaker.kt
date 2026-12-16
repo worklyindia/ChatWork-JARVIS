@@ -129,10 +129,13 @@ internal class TeamMeetingSupertonicSpeaker(
                 try {
                     val directory = modelDirectory
                     SupertonicTtsEngine(directory, File(directory, "voice_styles/" + task.voice + ".json")).use { engine ->
-                        engine.synthesizeToWav(task.text, task.language, task.voice, output) { done, total ->
-                            val percent = (done * 100 / total).coerceIn(0, 100)
-                            main.post { onProgress(task.memberName, percent) }
-                        }
+                        engine.synthesizeToWav(
+                            task.text, task.language, task.voice, output,
+                            onProgress = { done, total ->
+                                val percent = (done * 100 / total).coerceIn(0, 100)
+                                main.post { onProgress(task.memberName, percent) }
+                            }
+                        )
                     }
                 } finally { JarvisRuntimeArbiter.releaseSpeech() }
             }
