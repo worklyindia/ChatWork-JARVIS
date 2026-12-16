@@ -44,9 +44,6 @@ class TextToVoiceActivity : Activity() {
     private var dark = false
     private var currentOutput: File? = null
     private var player: MediaPlayer? = null
-    private val readyAudioParts = mutableListOf<File>()
-    private var nextPlaybackPart = 0
-    private var playbackActive = false
     private var resumeAfterGeneration = false
     private var previewPlaybackPositionMs = 0
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
@@ -655,7 +652,6 @@ class TextToVoiceActivity : Activity() {
         setSelectionLocked(false)
         conversionProgress.progress = 0
         conversionProgress.isIndeterminate = false
-        if (playbackActive) playNextQueuedPart()
     }
 
     private fun showAudioPreview(file: File) {
@@ -686,7 +682,7 @@ class TextToVoiceActivity : Activity() {
         stopButton.isEnabled = false
         playButton.visibility = if (ready) View.VISIBLE else View.GONE
         resultActions.visibility = if (ready) View.VISIBLE else View.GONE
-        if (!playbackActive) playButton.text = "▶ Play"
+        playButton.text = "▶ Play"
         playButton.textSize = 12f
         saveButton.textSize = 12f
         clearButton.textSize = 12f
@@ -696,9 +692,6 @@ class TextToVoiceActivity : Activity() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
         // Never leave a previous audio/Play action available while a new conversion runs.
-        stopOutput()
-        readyAudioParts.clear()
-        nextPlaybackPart = 0
         currentOutput = null
         conversionRunning = true
         resumeAfterGeneration = false
@@ -708,7 +701,7 @@ class TextToVoiceActivity : Activity() {
         playButton.textSize = 14f
         saveButton.textSize = 14f
         clearButton.textSize = 14f
-        stopButton.visibility = View.GONE
+        stopButton.visibility = View.VISIBLE
         stopButton.isEnabled = false
         saveButton.isEnabled = false
         saveButton.visibility = View.GONE
@@ -743,15 +736,15 @@ class TextToVoiceActivity : Activity() {
                         onProgress = { done, total ->
                             runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
                         },
-                        onFirstAudioReady = {},
-                        onPartAudioReady = { _, _, part ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(part) }
+                        onFirstAudioReady = { preview ->
+                            runOnUiThread { if (!isFinishing && !isDestroyed) showAudioPreview(preview) }
                         }
                     )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             currentOutput = generated
                             showAudioReady(generated)
+                            resumePlaybackOnFinalOutput()
                             conversionRunning = false
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
@@ -785,21 +778,14 @@ class TextToVoiceActivity : Activity() {
             executor.execute {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
-                    val phoneParts = mutableListOf<File>()
-                    val phoneChunks = splitSpeechText(text, 220)
-                    phoneChunks.forEachIndexed { index, chunk ->
-                        val part = File(cacheDir, "phone_tts_${System.currentTimeMillis()}_$index.wav")
-                        synthesizeWithSystemVoice(chunk, language.code, part) { percent ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Generating audio · section ${index + 1} of ${phoneChunks.size}", ((index * 100 + percent) / phoneChunks.size).coerceIn(1, 99)) }
-                        }
-                        phoneParts.add(part)
-                        runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(part) }
+                    synthesizeWithSystemVoice(text, language.code, output) { percent ->
+                        runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Generating audio · $percent%", percent) }
                     }
-                    assembleWavParts(phoneParts, output)
                     runOnUiThread {
                         if (!isFinishing) {
                             currentOutput = output
                             showAudioReady(output)
+                            resumePlaybackOnFinalOutput()
                             conversionRunning = false
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
@@ -835,11 +821,7 @@ class TextToVoiceActivity : Activity() {
                 ensureSpeechLease(model)
                 val conversionStartedAt = SystemClock.elapsedRealtime()
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
-                val localChunks = splitSpeechText(text, 220)
-                val localPartFiles = mutableListOf<File>()
-                localChunks.forEachIndexed { partIndex, partText ->
-                    val partOutput = File(cacheDir, "tts_part_${System.currentTimeMillis()}_$partIndex.wav")
-                    when(model) {
+                when(model) {
                     "indic" -> {
                         runCatching { cachedMithiEngine?.close() }
                         cachedMithiEngine = null
@@ -858,7 +840,7 @@ class TextToVoiceActivity : Activity() {
                                     cachedTinyLanguage = language.code
                                 }
                             }
-                            engine.synthesizeToWav(partText, partOutput, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
+                            engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
                                 runOnUiThread { if (!isFinishing) { showTtsProgress("Generating audio · $done of $total parts completed", (done * 100 / total).coerceIn(0, 100)) } }
                             })
                         } catch (error: Throwable) {
@@ -882,7 +864,7 @@ class TextToVoiceActivity : Activity() {
                                 cachedVitsPackId = packId
                             }
                         }
-                        engine.synthesizeToWav(partText, partOutput) { done, total ->
+                        engine.synthesizeToWav(text, output) { done, total ->
                             runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
                         }
                     }
@@ -897,7 +879,45 @@ class TextToVoiceActivity : Activity() {
                         val speaker = voice.lowercase(Locale.ROOT).substringBefore(" ·")
                         val voiceId = "mithi:" + language.code + ":" + speaker
                         val engine = cachedMithiEngine ?: MithiTtsEngine.create(this).also { cachedMithiEngine = it }
-                        engine.synthesizeToWav(partText, voiceId, partOutput, onAudioChunk = {})
+                        val minBuffer = android.media.AudioTrack.getMinBufferSize(
+                            24000,
+                            android.media.AudioFormat.CHANNEL_OUT_MONO,
+                            android.media.AudioFormat.ENCODING_PCM_16BIT
+                        ).coerceAtLeast(4096)
+                        val streamPlayer = android.media.AudioTrack.Builder()
+                            .setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
+                            .setAudioFormat(
+                                android.media.AudioFormat.Builder()
+                                    .setSampleRate(24000)
+                                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                                    .build()
+                            )
+                            .setBufferSizeInBytes(minBuffer * 2)
+                            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                            .build()
+                        try {
+                            streamPlayer.play()
+                            engine.synthesizeToWav(text, voiceId, output, onAudioChunk = { samples ->
+                                val pcm = ShortArray(samples.size) { index ->
+                                    (samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                }
+                                var offset = 0
+                                while (offset < pcm.size) {
+                                    val written = streamPlayer.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
+                                    check(written > 0) { "Live audio playback stopped unexpectedly." }
+                                    offset += written
+                                }
+                            })
+                            streamPlayer.stop()
+                        } finally {
+                            streamPlayer.release()
+                        }
                         // A real user-requested offline synthesis is the readiness check; no separate Download Models test button.
                         SpeechPackDownloadManager(this).markModelTested(pack, true)
                     }
@@ -908,7 +928,7 @@ class TextToVoiceActivity : Activity() {
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
                             try {
-                                engine.synthesizeToWav(partText, partOutput) { done, total ->
+                                engine.synthesizeToWav(text, output) { done, total ->
                                     runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
                                 }
                             } finally { engine.close() }
@@ -917,7 +937,7 @@ class TextToVoiceActivity : Activity() {
                             val modelDirectory = manager.modelDirectory(pack)
                             SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
                                 engine.synthesizeToWav(
-                                    partText, language.code, voiceId, partOutput,
+                                    text, language.code, voiceId, output,
                                     onProgress = { done, total ->
                                         runOnUiThread {
                                             if (!isFinishing && !isDestroyed) {
@@ -925,15 +945,16 @@ class TextToVoiceActivity : Activity() {
                                             }
                                         }
                                     },
+                                    onFirstAudioReady = { preview ->
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed) showAudioPreview(preview)
+                                        }
+                                    }
                                 )
                             }
                         }
                     }
-                    check(partOutput.isFile && partOutput.length() > 44L) { "TTS section did not produce audio." }
-                    localPartFiles.add(partOutput)
-                    runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(partOutput) }
                 }
-                assembleWavParts(localPartFiles, output)
                 if (model == "supertonic") releaseSpeechLeaseOnly()
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
                 ModelUsageTracker.record(
@@ -947,7 +968,6 @@ class TextToVoiceActivity : Activity() {
                     output.length()
                 )
                 runOnUiThread {
-                    conversionRunning = false
                     currentOutput=output
                     hideTtsProgress()
                     convertButton.isEnabled=true
@@ -964,7 +984,6 @@ class TextToVoiceActivity : Activity() {
                     .take(5)
                     .joinToString("\nCaused by: ")
                 runOnUiThread {
-                    conversionRunning = false
                     hideTtsProgress()
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
@@ -1041,91 +1060,146 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun publishAudioPart(file: File) {
-        if (!file.isFile || file.length() <= 44L) return
-        readyAudioParts.add(file)
-        if (currentOutput == null) currentOutput = file
-        playButton.isEnabled = true
-        playButton.visibility = View.VISIBLE
-        resultActions.visibility = View.VISIBLE
-        if (playbackActive) playNextQueuedPart()
+    private fun toggleOutputPlayback() {
+        if (player?.isPlaying == true) {
+            // Stop playback only; the background conversion continues uninterrupted.
+            resumeAfterGeneration = false
+            stopOutput()
+        } else {
+            playOutput()
+        }
     }
 
-    private fun playNextQueuedPart() {
-        if (!playbackActive || player != null) return
-        if (nextPlaybackPart >= readyAudioParts.size) {
-            if (!conversionRunning) { playbackActive = false; playButton.text = "▶ Play" }
-            return
-        }
-        val file = readyAudioParts[nextPlaybackPart++]
+    private fun playOutput(startAtMs: Int = 0) {
+        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
         runCatching {
+            player?.release()
             player = MediaPlayer().apply {
                 setDataSource(file.absolutePath)
-                setOnPreparedListener { prepared ->
-                    if (!playbackActive) { runCatching { prepared.release() }; if (player === prepared) player = null; return@setOnPreparedListener }
-                    prepared.start(); playButton.text = "Ⅱ Stop"
-                }
                 setOnCompletionListener { completed ->
-                    runCatching { completed.release() }; if (player === completed) player = null; playNextQueuedPart()
+                    val endedAt = completed.duration.coerceAtLeast(0)
+                    completed.release()
+                    player = null
+                    if (conversionRunning) {
+                        previewPlaybackPositionMs = endedAt
+                        resumeAfterGeneration = true
+                    } else playButton.text = "▶ Play"
                 }
-                setOnErrorListener { failed, _, _ ->
-                    runCatching { failed.release() }; if (player === failed) player = null; playNextQueuedPart(); true
+                setOnPreparedListener { prepared ->
+                    if (startAtMs > 0) prepared.seekTo(startAtMs.coerceAtMost(prepared.duration))
+                    prepared.start()
+                    playButton.text = "Ⅱ Stop"
                 }
                 prepareAsync()
             }
         }.onFailure {
-            player = null; playNextQueuedPart()
+            player = null
+            playButton.text = "▶ Play"
             Toast.makeText(this, it.message ?: "Audio playback failed.", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun splitSpeechText(text: String, maxChars: Int): List<String> {
-        val chunks = mutableListOf<String>()
-        var remaining = text.trim()
-        while (remaining.isNotEmpty()) {
-            if (remaining.length <= maxChars) { chunks.add(remaining); break }
-            val sentence = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\n'), maxChars)
-            val word = remaining.lastIndexOf(' ', maxChars)
-            val cut = if (sentence > maxChars / 2) sentence + 1 else if (word > 0) word else maxChars
-            chunks.add(remaining.substring(0, cut).trim())
-            remaining = remaining.substring(cut).trimStart()
-        }
-        return chunks.filter(String::isNotBlank)
-    }
-
-    private fun assembleWavParts(parts: List<File>, target: File) {
-        require(parts.isNotEmpty()) { "No audio sections were generated." }
-        java.io.RandomAccessFile(target, "rw").use { wav ->
-            wav.setLength(0L)
-            var pcmBytes = 0L
-            parts.forEachIndexed { index, file ->
-                java.io.RandomAccessFile(file, "r").use { part ->
-                    require(part.length() > 44L) { "Generated audio section is invalid." }
-                    val header = ByteArray(44); part.readFully(header)
-                    if (index == 0) wav.write(header) else {
-                        val reference = ByteArray(44); wav.seek(0L); wav.readFully(reference)
-                        require(header.copyOfRange(24, 36).contentEquals(reference.copyOfRange(24, 36))) { "Audio format changed between sections." }
-                    }
-                    wav.seek(wav.length()); part.seek(44L)
-                    val buffer = ByteArray(32768)
-                    while (true) { val count = part.read(buffer); if (count < 0) break; wav.write(buffer, 0, count); pcmBytes += count }
-                }
-            }
-            require(pcmBytes <= Int.MAX_VALUE.toLong() - 36L) { "Generated WAV is too large." }
-            fun putInt(position: Long, value: Int) { wav.seek(position); wav.write(value and 255); wav.write((value ushr 8) and 255); wav.write((value ushr 16) and 255); wav.write((value ushr 24) and 255) }
-            putInt(4L, (36L + pcmBytes).toInt()); putInt(40L, pcmBytes.toInt())
-        }
-        check(target.isFile && target.length() > 44L) { "Could not assemble generated audio." }
-    }
-    private fun toggleOutputPlayback() {
-        if (playbackActive) stopOutput() else {
-            playbackActive = true; nextPlaybackPart = 0; playButton.text = "Ⅱ Stop"; playNextQueuedPart()
-        }
+    private fun resumePlaybackOnFinalOutput() {
+        val activePreview = player?.takeIf { runCatching { it.isPlaying }.getOrDefault(false) }
+        val shouldContinue = activePreview != null || resumeAfterGeneration
+        if (!shouldContinue) return
+        val position = if (activePreview != null) runCatching { activePreview.currentPosition }.getOrDefault(0)
+            else previewPlaybackPositionMs
+        resumeAfterGeneration = false
+        previewPlaybackPositionMs = 0
+        stopOutput()
+        playOutput(position)
     }
 
     private fun stopOutput() {
-        playbackActive = false; nextPlaybackPart = 0
-        runCatching { player?.stop() }; runCatching { player?.release() }; player = null
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
         playButton.text = "▶ Play"
+    }
+
+    private fun clearOutput() {
+        stopOutput()
+        currentOutput?.let { runCatching { it.delete() } }
+        currentOutput = null
+        resultActions.visibility = View.GONE
+        playButton.isEnabled = false
+        saveButton.isEnabled = false
+        clearButton.isEnabled = false
+    }
+
+    private fun setSelectionLocked(locked: Boolean) {
+        if (::modelSpinner.isInitialized) modelSpinner.isEnabled = !locked
+        if (::languageSpinner.isInitialized) languageSpinner.isEnabled = !locked
+        if (::voiceSpinner.isInitialized) voiceSpinner.isEnabled = !locked
+    }
+
+    private fun saveOutput() {
+        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
+        try {
+            val values=ContentValues().apply {
+                val extension = file.extension.ifBlank { "wav" }
+                put(MediaStore.MediaColumns.DISPLAY_NAME,"ChatWork_TTS_${System.currentTimeMillis()}.$extension")
+                put(MediaStore.MediaColumns.MIME_TYPE, if (extension.equals("mp3", true)) "audio/mpeg" else "audio/wav")
+                if(android.os.Build.VERSION.SDK_INT>=29) put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ChatWork")
+            }
+            val resolver=contentResolver
+            val collection=if(android.os.Build.VERSION.SDK_INT>=29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            val uri=resolver.insert(collection,values) ?: throw IllegalStateException("Could not create a file in Downloads.")
+            resolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } } ?: throw IllegalStateException("Could not write audio file.")
+            Toast.makeText(this,"Audio saved to Downloads/ChatWork.",Toast.LENGTH_LONG).show()
+        } catch(error:Throwable) {
+            Toast.makeText(this,error.message ?: "Audio download failed.",Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
+    /** Keep the focused editor above the IME while allowing the page to scroll. */
+    private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
+        if (!editor.isShown || !editor.hasFocus()) return
+        val frame = android.graphics.Rect()
+        window.decorView.getWindowVisibleDisplayFrame(frame)
+        val rect = android.graphics.Rect()
+        editor.getGlobalVisibleRect(rect)
+        val bottom = frame.bottom - dp(18)
+        if (rect.bottom > bottom) scroll.smoothScrollBy(0, rect.bottom - bottom)
+    }
+
+    private fun attachImeAwareScroll(scroll: ScrollView, editor: View) {
+        scroll.clipToPadding = false
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!editor.hasFocus() || isFinishing || isDestroyed) return@addOnGlobalLayoutListener
+            val frame = android.graphics.Rect()
+            window.decorView.getWindowVisibleDisplayFrame(frame)
+            val imeHeight = (resources.displayMetrics.heightPixels - frame.bottom).coerceAtLeast(0)
+            val extra = if (imeHeight > dp(120)) imeHeight + dp(24) else dp(24)
+            if (scroll.paddingBottom != extra) scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, extra)
+            scroll.post { if (editor.hasFocus()) scrollFocusedEditor(scroll, editor) }
+        }
+    }
+
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
+
+    private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
+
+    companion object { private const val REQUEST_SPEECH_INPUT = 1401 }
+    private fun selectionListener(action:()->Unit)=object: android.widget.AdapterView.OnItemSelectedListener {
+        override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
+        override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
+    }
+    override fun onStart() { super.onStart(); activityStopped = false }
+    override fun onStop() {
+        activityStopped = true
+        if (!conversionRunning) releaseCachedSpeechEngines()
+        super.onStop()
+    }
+    override fun onDestroy() {
+        activityStopped = true
+        player?.release()
+        player = null
+        executor.shutdownNow()
+        if (!conversionRunning) releaseCachedSpeechEngines()
+        super.onDestroy()
     }
 }
