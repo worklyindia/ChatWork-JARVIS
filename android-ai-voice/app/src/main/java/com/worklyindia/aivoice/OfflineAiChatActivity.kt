@@ -419,7 +419,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
                         ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) }
-                        ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
                         }
                     }
                 },
@@ -464,6 +463,25 @@ class OfflineAiChatActivity : ComponentActivity() {
                         Spacer(Modifier.weight(1f))
                         IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
                             Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
+                        }
+                        var showChatMoreMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { showChatMoreMenu = true }) {
+                                Icon(ChatWorkIcons.More, "More options", tint = foreground)
+                            }
+                            DropdownMenu(
+                                expanded = showChatMoreMenu,
+                                onDismissRequest = { showChatMoreMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear conversation") },
+                                    leadingIcon = { Icon(ChatWorkIcons.Close, null) },
+                                    onClick = {
+                                        showChatMoreMenu = false
+                                        confirmClearConversation()
+                                    }
+                                )
+                            }
                         }
                     }
                     ChatWorkComposer(
@@ -564,9 +582,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             menu.add("Export conversation").setOnMenuItemClickListener {
                 exportConversation(); true
             }
-            menu.add("Clear conversation").setOnMenuItemClickListener {
-                confirmClearConversation(); true
-            }
             show()
         }
     }
@@ -592,16 +607,25 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Clear conversation?")
-            .setMessage("This clears the messages shown in this chat and its temporary conversation context. Saved memories and imported files are not deleted.")
+            .setMessage("Permanently delete all saved chat messages and conversation context from this device? This cannot be undone.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Clear") { _, _ ->
+            .setPositiveButton("Delete") { _, _ ->
                 conversationHistory.clear()
                 composeDraft = ""
                 chatHasMessages = false
                 JarvisConversationMemory.clear(this@OfflineAiChatActivity)
+                // Remove any interrupted developer-task transcript that could otherwise
+                // be restored into a freshly cleared chat after the next app launch.
+                getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                    .edit().clear().commit()
+                // Reset the saved viewport/draft so no stale chat state is restored.
+                getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE)
+                    .edit().clear().commit()
+                if (::promptInput.isInitialized) promptInput.setText("")
                 chatMessages.removeAllViews()
                 thinkingBubble = null
-                status.text = "Conversation cleared. Local saved memories are unchanged."
+                thinkingAvatar = null
+                status.text = "All chat history deleted from this device."
             }
             .show()
     }
