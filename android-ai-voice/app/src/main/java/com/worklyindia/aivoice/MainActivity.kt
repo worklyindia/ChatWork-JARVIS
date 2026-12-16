@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                 onOpenSetup = { startActivity(Intent(this@MainActivity, JarvisSetupActivity::class.java)) },
                 onOpenVoiceToText = { startActivity(Intent(this@MainActivity, VoiceToTextActivity::class.java)) },
                 onOpenTextToVoice = { startActivity(Intent(this@MainActivity, TextToVoiceActivity::class.java)) },
+                onOpenVideoToAudio = { startActivity(Intent(this@MainActivity, VideoToAudioActivity::class.java)) },
                 onOpenMemory = { startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "memory")) },
                 onOpenRoles = { startActivity(Intent(this@MainActivity, AssistantToolsActivity::class.java).putExtra("jarvis_page", "roles")) },
                 onOpenPermissions = { startActivity(Intent(this@MainActivity, JarvisPermissionSetupActivity::class.java)) },
