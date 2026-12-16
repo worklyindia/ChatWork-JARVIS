@@ -121,18 +121,15 @@ object TeamMeetingProfiles {
         }
     }
 
-    fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String) {
+    fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String, gender: String = gender(context, id)) {
         require(id in voiceSlots) { "Only AI meeting members have a configurable generated voice." }
         require(model in setOf("supertonic", "indic", "itantra", "mithi", "mobile")) { "Choose a supported meeting voice model." }
         require(language in setOf("hi", "en", "gu")) { "Choose Hindi, English or Gujarati." }
         require(voice in listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5",
             "male", "female", "default", "system", "Satvik", "Anirban", "Nakul", "Vasant", "Siddhant",
             "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")) { "Choose a valid meeting voice." }
-        val voiceGender = when {
-            voice.startsWith("M") || voice == "male" || voice in setOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant") -> "boy"
-            voice.startsWith("F") || voice == "female" || voice in setOf("Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi") -> "girl"
-            else -> gender(context, id)
-        }
+        require(gender in setOf("boy", "girl")) { "Choose boy or girl voice." }
+        val voiceGender = gender
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("gender_$id", voiceGender)
             .putString("tts_model_$id", model)
