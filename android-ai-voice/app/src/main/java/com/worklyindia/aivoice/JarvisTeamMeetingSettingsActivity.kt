@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.Spinner
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -157,6 +159,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                 genderRow.addView(girl, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
                 card.addView(genderRow)
                 refreshGenderButtons()
+                addSpeechProfileSelectors(card, member.id, voiceLabel)
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val upload = button("Upload")
@@ -185,6 +188,49 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
         setContentView(page)
+    }
+
+    private fun addSpeechProfileSelectors(card: LinearLayout, memberId: String, voiceLabel: TextView) {
+        card.addView(label("TEXT TO VOICE MODEL", 10, muted, true).apply { setPadding(0, dp(12), 0, dp(4)) })
+        val modelOptions = listOf("Supertonic V3 · 10 voices" to "supertonic", "Phone TTS · system voice" to "mobile")
+        val model = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, modelOptions.map { it.first })
+            setSelection(modelOptions.indexOfFirst { it.second == TeamMeetingProfiles.model(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
+        }
+        card.addView(model, LinearLayout.LayoutParams(-1, dp(46)))
+        card.addView(label("LANGUAGE", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val languages = listOf("Hindi" to "hi", "English" to "en", "Gujarati" to "gu")
+        val language = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, languages.map { it.first })
+            setSelection(languages.indexOfFirst { it.second == TeamMeetingProfiles.language(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
+        }
+        card.addView(language, LinearLayout.LayoutParams(-1, dp(46)))
+        card.addView(label("VOICE SELECT", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val voiceOptions = listOf("M1 · Male", "M2 · Male", "M3 · Male", "M4 · Male", "M5 · Male", "F1 · Female", "F2 · Female", "F3 · Female", "F4 · Female", "F5 · Female")
+        val voice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, voiceOptions)
+            val selected = TeamMeetingProfiles.selectedVoice(this@JarvisTeamMeetingSettingsActivity, memberId)
+            setSelection(listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5").indexOf(selected).coerceAtLeast(0), false)
+        }
+        card.addView(voice, LinearLayout.LayoutParams(-1, dp(46)))
+        fun persist() {
+            val modelId = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second
+            val languageCode = languages[language.selectedItemPosition.coerceIn(0, languages.lastIndex)].second
+            val voiceId = listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5")[voice.selectedItemPosition.coerceIn(0, 9)]
+            runCatching { TeamMeetingProfiles.saveSpeechProfile(this, memberId, modelId, languageCode, voiceId) }
+                .onSuccess { voiceLabel.text = TeamMeetingProfiles.voiceFor(this, memberId) + " · " + modelOptions.first { it.second == modelId }.first + " · " + languageCode.uppercase() }
+                .onFailure { Toast.makeText(this, it.message ?: "Could not save member voice settings.", Toast.LENGTH_LONG).show() }
+        }
+        listOf(model, language, voice).forEach { spinner ->
+            spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                private var initial = true
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (initial) { initial = false; return }
+                    persist()
+                }
+            }
+        }
     }
 
     private fun showCropDialog(memberId: String, source: Bitmap) {
