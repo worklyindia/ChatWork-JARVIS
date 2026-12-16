@@ -44,6 +44,9 @@ class TextToVoiceActivity : Activity() {
     private var dark = false
     private var currentOutput: File? = null
     private var player: MediaPlayer? = null
+    private val readyAudioParts = mutableListOf<File>()
+    private var nextPlaybackPart = 0
+    private var playbackActive = false
     private var resumeAfterGeneration = false
     private var previewPlaybackPositionMs = 0
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
@@ -692,6 +695,9 @@ class TextToVoiceActivity : Activity() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
         // Never leave a previous audio/Play action available while a new conversion runs.
+        stopOutput()
+        readyAudioParts.clear()
+        nextPlaybackPart = 0
         currentOutput = null
         conversionRunning = true
         resumeAfterGeneration = false
@@ -736,15 +742,17 @@ class TextToVoiceActivity : Activity() {
                         onProgress = { done, total ->
                             runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
                         },
-                        onFirstAudioReady = { preview ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) showAudioPreview(preview) }
+                        onFirstAudioReady = {},
+                        onPartAudioReady = { index, total, part ->
+                            val stablePart = File(cacheDir, "cloud_ready_${System.currentTimeMillis()}_$index.${part.extension}")
+                            part.copyTo(stablePart, overwrite = true)
+                            runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(stablePart) }
                         }
                     )
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             currentOutput = generated
                             showAudioReady(generated)
-                            resumePlaybackOnFinalOutput()
                             conversionRunning = false
                             hideTtsProgress()
                             modelStatus.visibility = View.GONE
@@ -1060,146 +1068,53 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun toggleOutputPlayback() {
-        if (player?.isPlaying == true) {
-            // Stop playback only; the background conversion continues uninterrupted.
-            resumeAfterGeneration = false
-            stopOutput()
-        } else {
-            playOutput()
-        }
+    private fun publishAudioPart(file: File) {
+        if (!file.isFile || file.length() <= 44L) return
+        readyAudioParts.add(file)
+        if (currentOutput == null) currentOutput = file
+        playButton.isEnabled = true
+        playButton.visibility = View.VISIBLE
+        resultActions.visibility = View.VISIBLE
+        if (playbackActive) playNextQueuedPart()
     }
 
-    private fun playOutput(startAtMs: Int = 0) {
-        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
+    private fun playNextQueuedPart() {
+        if (!playbackActive || player != null) return
+        if (nextPlaybackPart >= readyAudioParts.size) {
+            if (!conversionRunning) { playbackActive = false; playButton.text = "▶ Play" }
+            return
+        }
+        val file = readyAudioParts[nextPlaybackPart++]
         runCatching {
-            player?.release()
             player = MediaPlayer().apply {
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { completed ->
-                    val endedAt = completed.duration.coerceAtLeast(0)
-                    completed.release()
-                    player = null
-                    if (conversionRunning) {
-                        previewPlaybackPositionMs = endedAt
-                        resumeAfterGeneration = true
-                    } else playButton.text = "▶ Play"
-                }
                 setOnPreparedListener { prepared ->
-                    if (startAtMs > 0) prepared.seekTo(startAtMs.coerceAtMost(prepared.duration))
-                    prepared.start()
-                    playButton.text = "Ⅱ Stop"
+                    if (!playbackActive) { runCatching { prepared.release() }; if (player === prepared) player = null; return@setOnPreparedListener }
+                    prepared.start(); playButton.text = "Ⅱ Stop"
+                }
+                setOnCompletionListener { completed ->
+                    runCatching { completed.release() }; if (player === completed) player = null; playNextQueuedPart()
+                }
+                setOnErrorListener { failed, _, _ ->
+                    runCatching { failed.release() }; if (player === failed) player = null; playNextQueuedPart(); true
                 }
                 prepareAsync()
             }
         }.onFailure {
-            player = null
-            playButton.text = "▶ Play"
+            player = null; playNextQueuedPart()
             Toast.makeText(this, it.message ?: "Audio playback failed.", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun resumePlaybackOnFinalOutput() {
-        val activePreview = player?.takeIf { runCatching { it.isPlaying }.getOrDefault(false) }
-        val shouldContinue = activePreview != null || resumeAfterGeneration
-        if (!shouldContinue) return
-        val position = if (activePreview != null) runCatching { activePreview.currentPosition }.getOrDefault(0)
-            else previewPlaybackPositionMs
-        resumeAfterGeneration = false
-        previewPlaybackPositionMs = 0
-        stopOutput()
-        playOutput(position)
+    private fun toggleOutputPlayback() {
+        if (playbackActive) stopOutput() else {
+            playbackActive = true; nextPlaybackPart = 0; playButton.text = "Ⅱ Stop"; playNextQueuedPart()
+        }
     }
 
     private fun stopOutput() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
+        playbackActive = false; nextPlaybackPart = 0
+        runCatching { player?.stop() }; runCatching { player?.release() }; player = null
         playButton.text = "▶ Play"
-    }
-
-    private fun clearOutput() {
-        stopOutput()
-        currentOutput?.let { runCatching { it.delete() } }
-        currentOutput = null
-        resultActions.visibility = View.GONE
-        playButton.isEnabled = false
-        saveButton.isEnabled = false
-        clearButton.isEnabled = false
-    }
-
-    private fun setSelectionLocked(locked: Boolean) {
-        if (::modelSpinner.isInitialized) modelSpinner.isEnabled = !locked
-        if (::languageSpinner.isInitialized) languageSpinner.isEnabled = !locked
-        if (::voiceSpinner.isInitialized) voiceSpinner.isEnabled = !locked
-    }
-
-    private fun saveOutput() {
-        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
-        try {
-            val values=ContentValues().apply {
-                val extension = file.extension.ifBlank { "wav" }
-                put(MediaStore.MediaColumns.DISPLAY_NAME,"ChatWork_TTS_${System.currentTimeMillis()}.$extension")
-                put(MediaStore.MediaColumns.MIME_TYPE, if (extension.equals("mp3", true)) "audio/mpeg" else "audio/wav")
-                if(android.os.Build.VERSION.SDK_INT>=29) put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ChatWork")
-            }
-            val resolver=contentResolver
-            val collection=if(android.os.Build.VERSION.SDK_INT>=29) MediaStore.Downloads.EXTERNAL_CONTENT_URI else MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            val uri=resolver.insert(collection,values) ?: throw IllegalStateException("Could not create a file in Downloads.")
-            resolver.openOutputStream(uri)?.use { output -> file.inputStream().use { it.copyTo(output) } } ?: throw IllegalStateException("Could not write audio file.")
-            Toast.makeText(this,"Audio saved to Downloads/ChatWork.",Toast.LENGTH_LONG).show()
-        } catch(error:Throwable) {
-            Toast.makeText(this,error.message ?: "Audio download failed.",Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-    private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
-    /** Keep the focused editor above the IME while allowing the page to scroll. */
-    private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
-        if (!editor.isShown || !editor.hasFocus()) return
-        val frame = android.graphics.Rect()
-        window.decorView.getWindowVisibleDisplayFrame(frame)
-        val rect = android.graphics.Rect()
-        editor.getGlobalVisibleRect(rect)
-        val bottom = frame.bottom - dp(18)
-        if (rect.bottom > bottom) scroll.smoothScrollBy(0, rect.bottom - bottom)
-    }
-
-    private fun attachImeAwareScroll(scroll: ScrollView, editor: View) {
-        scroll.clipToPadding = false
-        scroll.viewTreeObserver.addOnGlobalLayoutListener {
-            if (!editor.hasFocus() || isFinishing || isDestroyed) return@addOnGlobalLayoutListener
-            val frame = android.graphics.Rect()
-            window.decorView.getWindowVisibleDisplayFrame(frame)
-            val imeHeight = (resources.displayMetrics.heightPixels - frame.bottom).coerceAtLeast(0)
-            val extra = if (imeHeight > dp(120)) imeHeight + dp(24) else dp(24)
-            if (scroll.paddingBottom != extra) scroll.setPadding(scroll.paddingLeft, scroll.paddingTop, scroll.paddingRight, extra)
-            scroll.post { if (editor.hasFocus()) scrollFocusedEditor(scroll, editor) }
-        }
-    }
-
-    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) }
-
-    private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
-
-    companion object { private const val REQUEST_SPEECH_INPUT = 1401 }
-    private fun selectionListener(action:()->Unit)=object: android.widget.AdapterView.OnItemSelectedListener {
-        override fun onNothingSelected(parent:android.widget.AdapterView<*>?)=Unit
-        override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { action() }
-    }
-    override fun onStart() { super.onStart(); activityStopped = false }
-    override fun onStop() {
-        activityStopped = true
-        if (!conversionRunning) releaseCachedSpeechEngines()
-        super.onStop()
-    }
-    override fun onDestroy() {
-        activityStopped = true
-        player?.release()
-        player = null
-        executor.shutdownNow()
-        if (!conversionRunning) releaseCachedSpeechEngines()
-        super.onDestroy()
     }
 }
