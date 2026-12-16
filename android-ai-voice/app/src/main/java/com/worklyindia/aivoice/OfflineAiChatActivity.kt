@@ -1360,10 +1360,195 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
     }
 
+    private fun isImageGenerationRequest(prompt: String): Boolean {
+        val value = prompt.lowercase(Locale.ROOT)
+        val hasImageSubject = listOf("image", "picture", "photo", "wallpaper", "logo", "poster", "banner", "illustration", "artwork", "tasveer", "तस्वीर", "चित्र", "ફોટો", "છબી").any { value.contains(it) }
+        val hasCreateIntent = listOf("generate", "create", "draw", "design", "make", "edit", "bana", "बना", "બનાવ", "દોર").any { value.contains(it) }
+        return hasImageSubject && hasCreateIntent
+    }
+
+    private fun addImageGenerationProgressCard(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF20242B.toInt() else 0xFFF1F2F4.toInt())
+                cornerRadius = dp(24).toFloat()
+            }
+        }
+        val title = TextView(this).apply {
+            text = "Creating image"
+            textSize = 15f
+            setTextColor(secondaryText)
+            setPadding(0, 0, 0, dp(10))
+        }
+        val canvas = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFE6E8EC.toInt())
+                cornerRadius = dp(18).toFloat()
+            }
+            addView(android.widget.ProgressBar(this@OfflineAiChatActivity).apply { isIndeterminate = true },
+                android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+        }
+        card.addView(title)
+        card.addView(canvas, LinearLayout.LayoutParams(dp(260), dp(230)))
+        row.addView(card, LinearLayout.LayoutParams(dp(292), -2))
+        chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        return row
+    }
+
+    private fun sendImageGenerationPrompt(prompt: String) {
+        promptInput.setText("")
+        composeDraft = ""
+        chatHasMessages = true
+        addMessage(prompt, true)
+        val stopSignal = AtomicBoolean(false)
+        activeReplyStopSignal = stopSignal
+        activeCodingStopSignal = null
+        aiReplyRunning = true
+        refreshSendStopButton()
+        status.visibility = View.VISIBLE
+        status.text = "Connecting to Workly image generation…"
+        val progressRow = addImageGenerationProgressCard()
+        worker.execute {
+            var connection: java.net.HttpURLConnection? = null
+            var generatedUrl: String? = null
+            val fullText = StringBuilder()
+            var failure: String? = null
+            try {
+                activeReplyThread = Thread.currentThread()
+                val publishableKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1Ynd6ZWx1cGJudGJldHBhamFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5MDc3NjIsImV4cCI6MjA3MDQ4Mzc2Mn0.YsA13ya6S-ogDW59wVQ-n1JhVzDSwAuErfG0WZLTqI4"
+                val accessToken = SecureDeviceTokenStore.readAccessToken(this).orEmpty()
+                val bearer = accessToken.ifBlank { publishableKey }
+                val userId = runCatching {
+                    val part = bearer.split(".").getOrNull(1) ?: ""
+                    val decoded = android.util.Base64.decode(part, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+                    org.json.JSONObject(String(decoded, Charsets.UTF_8)).optString("sub")
+                }.getOrDefault("")
+                val messages = org.json.JSONArray().put(
+                    org.json.JSONObject().put("role", "user").put("content", prompt)
+                )
+                val body = org.json.JSONObject()
+                    .put("messages", messages)
+                    .put("hasImages", false)
+                    .put("currentPage", "/ai-assistant")
+                    .put("audience", "job_seeker")
+                    .put("pageContext", org.json.JSONObject().put("path", "/ai-assistant").put("page", "AI Chat").put("audience", "job_seeker"))
+                    .put("localRequestId", java.util.UUID.randomUUID().toString())
+                if (userId.isNotBlank()) body.put("user_id", userId)
+                connection = (java.net.URL("https://jubwzelupbntbetpajqb.supabase.co/functions/v1/ai-career-chat").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 300000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "text/event-stream, application/json")
+                    setRequestProperty("Authorization", "Bearer $bearer")
+                    setRequestProperty("apikey", publishableKey)
+                }
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val errorBody = (connection.errorStream ?: connection.inputStream).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    throw IllegalStateException("Image service HTTP $code: " + errorBody.take(350))
+                }
+                if (connection.contentType.orEmpty().contains("application/json", true)) {
+                    val jsonText = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val json = org.json.JSONObject(jsonText)
+                    generatedUrl = json.optString("imageUrl").takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    fullText.append(json.optString("response").ifBlank { json.optString("message") })
+                } else {
+                    connection.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.forEach { line ->
+                            if (stopSignal.get()) throw InterruptedException("Image generation stopped.")
+                            if (!line.startsWith("data: ")) return@forEach
+                            val payload = line.removePrefix("data: ").trim()
+                            if (payload.isBlank() || payload == "[DONE]") return@forEach
+                            val event = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return@forEach
+                            when (event.optString("type")) {
+                                "error" -> throw IllegalStateException(event.optString("message", "Image generation failed."))
+                                "image_start" -> runOnUiThread { if (!isFinishing) status.text = "Creating image…" }
+                                "image" -> {
+                                    val url = event.optString("url")
+                                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                                        generatedUrl = url
+                                        runOnUiThread {
+                                            if (!isFinishing) {
+                                                (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                                                addMessage("![Generated Image]($url)", false, false)
+                                                status.text = "Image created."
+                                            }
+                                        }
+                                    }
+                                }
+                                "status" -> {
+                                    val label = event.optString("text")
+                                    if (label.isNotBlank()) runOnUiThread { if (!isFinishing && generatedUrl == null) status.text = label }
+                                }
+                            }
+                            val delta = event.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
+                            if (delta.isNotBlank()) fullText.append(delta)
+                        }
+                    }
+                }
+                if (generatedUrl == null) {
+                    val markdownUrl = Regex("""!\[[^\]]*]\((https?://[^)]+)\)""").find(fullText.toString())?.groupValues?.getOrNull(1)
+                    generatedUrl = markdownUrl
+                    if (generatedUrl != null) {
+                        val url = generatedUrl!!
+                        runOnUiThread {
+                            if (!isFinishing) {
+                                (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                                addMessage("![Generated Image]($url)", false, false)
+                            }
+                        }
+                    }
+                }
+                val visibleText = fullText.toString().replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
+                if (visibleText.isNotBlank()) {
+                    conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(visibleText).append("\n")
+                    runOnUiThread { if (!isFinishing) addMessage(visibleText, false) }
+                } else if (generatedUrl == null) {
+                    throw IllegalStateException("The image service finished without returning an image URL.")
+                }
+                if (generatedUrl != null) conversationHistory.append("Assistant: [Generated image] ").append(generatedUrl).append("\n")
+            } catch (error: Exception) {
+                failure = error.message ?: error.javaClass.simpleName
+            } finally {
+                connection?.disconnect()
+                runOnUiThread {
+                    if (!isFinishing) {
+                        (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                        aiReplyRunning = false
+                        activeReplyStopSignal = null
+                        activeReplyThread = null
+                        refreshSendStopButton()
+                        if (failure != null) {
+                            status.text = "Image generation failed: $failure"
+                            addMessage("Image generation failed: $failure", false, false)
+                        } else {
+                            status.text = "Image generation completed."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun sendPrompt(suggestedPrompt: String? = null) {
         val prompt = suggestedPrompt?.trim().orEmpty().ifBlank { promptInput.text?.toString()?.trim().orEmpty() }
         if (prompt.isEmpty()) {
             promptInput.error = "Enter a message"
+            return
+        }
+        if (isImageGenerationRequest(prompt)) {
+            sendImageGenerationPrompt(prompt)
             return
         }
         if (!hasChatBackend()) {
