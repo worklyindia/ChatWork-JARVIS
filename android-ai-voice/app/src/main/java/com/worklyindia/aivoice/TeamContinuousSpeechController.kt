@@ -40,6 +40,8 @@ class TeamContinuousSpeechController(
     @Volatile private var pausedForAssistant = false
     @Volatile private var recorder: AudioRecord? = null
     private val workerRunning = AtomicBoolean(false)
+    private val mobileSegments = StringBuilder()
+    private var mobileFinalizeRunnable: Runnable? = null
 
     init {
         recognizer?.setRecognitionListener(object : RecognitionListener {
@@ -60,13 +62,28 @@ class TeamContinuousSpeechController(
             override fun onResults(results: android.os.Bundle?) {
                 if (!active || pausedForAssistant) return
                 val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                if (phrase.isNotBlank()) { onPartialSpeech(""); onSpeech(phrase) }
+                if (phrase.isNotBlank()) {
+                    synchronized(mobileSegments) {
+                        val delta = removeOverlap(mobileSegments.toString(), phrase)
+                        if (delta.isNotBlank()) {
+                            if (mobileSegments.isNotEmpty()) mobileSegments.append(" ")
+                            mobileSegments.append(delta)
+                        }
+                    }
+                    scheduleMobileFinalize()
+                    onPartialSpeech(synchronized(mobileSegments) { mobileSegments.toString() })
+                }
                 main.postDelayed({ if (active && !pausedForAssistant) startRecognition() }, 280L)
             }
             override fun onPartialResults(partialResults: android.os.Bundle?) {
                 if (!active || pausedForAssistant) return
                 val phrase = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
-                if (phrase.isNotBlank()) onPartialSpeech(phrase)
+                if (phrase.isNotBlank()) {
+                    mobileFinalizeRunnable?.let(main::removeCallbacks)
+                    mobileFinalizeRunnable = null
+                    val committed = synchronized(mobileSegments) { mobileSegments.toString() }
+                    onPartialSpeech(listOf(committed, phrase).filter(String::isNotBlank).joinToString(" "))
+                }
             }
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
         })
@@ -159,29 +176,31 @@ class TeamContinuousSpeechController(
                 val transcript = StringBuilder()
                 var previousChunkText = ""
                 var hasPreviousChunk = false
-                var silentFrames = 0
+                var silentSamples = 0L
                 onStatus("Listening · selected " + if (engine == "shruti") "Shruti" else "Indic Conformer")
                 while (active && !Thread.currentThread().isInterrupted) {
                     val count = audio.read(pcm, 0, pcm.size)
                     if (count < 0) throw IllegalStateException("Microphone read failed (" + count + ").")
                     if (count == 0) continue
                     if (pausedForAssistant) {
-                        transcript.clear(); previousChunkText = ""; hasPreviousChunk = false; silentFrames = 0
+                        transcript.clear(); previousChunkText = ""; hasPreviousChunk = false; silentSamples = 0L
                         continue
                     }
                     var sum = 0.0
                     for (i in 0 until count) { val value = pcm[i].toInt(); sum += value.toDouble() * value }
                     val rms = sqrt(sum / count)
                     if (rms < 420.0) {
-                        silentFrames++
-                        if (silentFrames >= 1 && transcript.isNotBlank()) {
-                            val finalText = transcript.toString().trim()
-                            transcript.clear(); previousChunkText = ""; hasPreviousChunk = false; silentFrames = 0
-                            main.post { if (active && !pausedForAssistant) { onPartialSpeech(""); onSpeech(finalText) } }
+                        if (transcript.isNotBlank()) {
+                            silentSamples += count
+                            if (silentSamples >= rate * 3L) {
+                                val finalText = transcript.toString().trim()
+                                transcript.clear(); previousChunkText = ""; hasPreviousChunk = false; silentSamples = 0L
+                                main.post { if (active && !pausedForAssistant) { onPartialSpeech(""); onSpeech(finalText) } }
+                            }
                         }
                         continue
                     }
-                    silentFrames = 0
+                    silentSamples = 0L
                     val samples = if (hasPreviousChunk) FloatArray(overlap.size + count).also { combined ->
                         for (i in overlap.indices) combined[i] = overlap[i] / 32768f
                         for (i in 0 until count) combined[overlap.size + i] = pcm[i] / 32768f
@@ -228,6 +247,9 @@ class TeamContinuousSpeechController(
     fun pauseForAssistant() {
         if (!active || pausedForAssistant) return
         pausedForAssistant = true
+        mobileFinalizeRunnable?.let(main::removeCallbacks)
+        mobileFinalizeRunnable = null
+        synchronized(mobileSegments) { mobileSegments.clear() }
         onPartialSpeech("")
         onStatus("AI speaking")
         runCatching { recognizer?.cancel() }
@@ -243,6 +265,9 @@ class TeamContinuousSpeechController(
     fun stop() {
         active = false
         pausedForAssistant = false
+        mobileFinalizeRunnable?.let(main::removeCallbacks)
+        mobileFinalizeRunnable = null
+        synchronized(mobileSegments) { mobileSegments.clear() }
         onPartialSpeech("")
         runCatching { recognizer?.cancel() }
         runCatching { recorder?.stop() }
@@ -266,6 +291,23 @@ class TeamContinuousSpeechController(
             onStatus("Reconnecting microphone…")
             main.postDelayed({ if (active && !pausedForAssistant) startRecognition() }, 650L)
         }
+    }
+
+    private fun scheduleMobileFinalize() {
+        mobileFinalizeRunnable?.let(main::removeCallbacks)
+        val task = Runnable {
+            if (!active || pausedForAssistant) return@Runnable
+            val finalText = synchronized(mobileSegments) {
+                mobileSegments.toString().trim().also { mobileSegments.clear() }
+            }
+            mobileFinalizeRunnable = null
+            if (finalText.isNotBlank()) {
+                onPartialSpeech("")
+                onSpeech(finalText)
+            }
+        }
+        mobileFinalizeRunnable = task
+        main.postDelayed(task, 3_000L)
     }
 
     override fun close() {
