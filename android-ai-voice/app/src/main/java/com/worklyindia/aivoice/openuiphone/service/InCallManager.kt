@@ -255,10 +255,11 @@ object InCallManager {
       currentCall = call
       call.registerCallback(callCallback)
       val handle = call.details?.handle?.schemeSpecificPart ?: ""
+      val (resolvedName, resolvedPhoto) = appContext?.let { resolveContact(it, handle) } ?: Pair(null, null)
       _activeCall.value = ActiveCallState(
         number = handle,
-        name = resolveContact(appContext ?: return, handle).first?.takeIf { it.isNotBlank() } ?: handle,
-        photoUri = resolveContact(appContext ?: return, handle).second,
+        name = resolvedName?.takeIf { it.isNotBlank() } ?: handle,
+        photoUri = resolvedPhoto,
         state = call.state
       )
       handleCallStateChange(call, call.state)
