@@ -537,17 +537,13 @@ class JarvisCallActivity : ComponentActivity() {
                             JarvisCloudSpeechClient.transcribePcm16(this, cloudSttEntry, samples, cfg.sttLanguage)
                     }
                 } else if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
-                    val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
-                    try { recognizer.transcribe(queuedBargeIn) } finally { recognizer.close() }
+                    transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else if (cfg.sttEngine == "mobile") {
                     runOnUiThread { status.text = "Mobile Google Mic · Speak now…" }
                     MobileSpeechBridge.recognize(this, cfg.sttLanguage)
                 } else {
                     val samples = queuedBargeIn ?: captureUntilSilence()
-                    if (samples.isEmpty()) "" else {
-                        val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
-                        try { recognizer.transcribe(samples) } finally { recognizer.close() }
-                    }
+                    if (samples.isEmpty()) "" else transcribeWithSelectedLocalStt(samples, cfg.sttEngine, cfg.sttLanguage)
                 }
                 if (ended.get()) return@execute
                 if (spoken.isBlank()) {
@@ -714,6 +710,26 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
+    private fun transcribeWithSelectedLocalStt(samples: FloatArray, engine: String, language: String): String {
+        return if (engine == "shruti") {
+            val pack = SpeechModelCatalog.shruti(language)
+            val manager = SpeechPackDownloadManager(this)
+            check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
+                pack.files.all { File(manager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } }) {
+                "Selected Shruti " + language + " model is not downloaded. Open JARVIS Setup."
+            }
+            check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Shruti is paused by the shared RAM/thermal budget." }
+            try {
+                ShrutiEngine(manager.modelDirectory(pack), 2).use { it.decode(samples) }
+            } finally {
+                JarvisRuntimeArbiter.releaseSpeech()
+            }
+        } else {
+            val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, language)
+            try { recognizer.transcribe(samples) } finally { recognizer.close() }
+        }
+    }
+
     private fun captureUntilSilence(): FloatArray {
         val sampleRate = OfflineSpeechRecognizer.SAMPLE_RATE
         val minBuffer = AudioRecord.getMinBufferSize(
