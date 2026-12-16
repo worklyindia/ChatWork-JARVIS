@@ -44,6 +44,10 @@ class TextToVoiceActivity : Activity() {
     private var dark = false
     private var currentOutput: File? = null
     private var player: MediaPlayer? = null
+    @Volatile private var activeStreamTrack: android.media.AudioTrack? = null
+    @Volatile private var activeStreamGate: CountDownLatch? = null
+    @Volatile private var streamPlaybackStarted = false
+    @Volatile private var streamPlaybackStopped = false
     private var resumeAfterGeneration = false
     private var previewPlaybackPositionMs = 0
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
@@ -643,8 +647,10 @@ class TextToVoiceActivity : Activity() {
         conversionProgress.visibility = View.VISIBLE
         progressDetail.text = detail
         progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
-        conversionProgress.isIndeterminate = false
-        conversionProgress.progress = maxOf(2, percent?.coerceIn(0, 100) ?: 3)
+        conversionProgress.isIndeterminate = percent == null
+        conversionProgress.progress = if (percent == null) 0 else maxOf(1, percent.coerceIn(0, 100))
+        if (percent == null) progressPercent.text = "Preparing…"
+        else if (percent == 0) progressPercent.text = "Starting…"
         modelStatus.visibility = View.GONE
     }
 
@@ -671,6 +677,8 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun showAudioReady(file: File) {
+        streamPlaybackStopped = false
+        streamPlaybackStarted = false
         val ready = file.isFile && file.length() > 44L
         if (ready) currentOutput = file
         playButton.isEnabled = ready
@@ -742,7 +750,6 @@ class TextToVoiceActivity : Activity() {
                             runOnUiThread {
                                 if (!isFinishing && !isDestroyed) {
                                     showAudioPreview(preview)
-                                    if (!playbackExplicitlyStopped && player?.isPlaying != true) playOutput()
                                 }
                             }
                         }
@@ -821,7 +828,7 @@ class TextToVoiceActivity : Activity() {
         val voice=voiceSpinner.selectedItem?.toString().orEmpty()
         convertButton.isEnabled=false
         convertButton.text="Converting…"
-        showTtsProgress("Preparing ${models.getOrNull(modelSpinner.selectedItemPosition)?.name ?: "offline voice"} · loading speech model", 0)
+        showTtsProgress("Preparing ${models.getOrNull(modelSpinner.selectedItemPosition)?.name ?: "offline voice"} · loading speech model")
         executor.execute {
             conversionRunning = true
             try {
@@ -908,21 +915,52 @@ class TextToVoiceActivity : Activity() {
                             .setBufferSizeInBytes(minBuffer * 2)
                             .setTransferMode(android.media.AudioTrack.MODE_STREAM)
                             .build()
+                        activeStreamTrack = streamPlayer
+                        activeStreamGate = null
+                        streamPlaybackStarted = false
+                        streamPlaybackStopped = false
+                        var firstAudioChunk = true
+                        var totalFrames = 0L
                         try {
-                            streamPlayer.play()
                             engine.synthesizeToWav(text, voiceId, output, onAudioChunk = { samples ->
-                                val pcm = ShortArray(samples.size) { index ->
-                                    (samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                if (firstAudioChunk) {
+                                    firstAudioChunk = false
+                                    val gate = CountDownLatch(1)
+                                    activeStreamGate = gate
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            showAudioPreview(output)
+                                            status.text = "Audio part ready · tap Play to listen."
+                                        }
+                                    }
+                                    while (!isFinishing && !streamPlaybackStarted && !streamPlaybackStopped) {
+                                        gate.await(250L, TimeUnit.MILLISECONDS)
+                                    }
+                                    if (!streamPlaybackStarted || streamPlaybackStopped) return@synthesizeToWav
                                 }
-                                var offset = 0
-                                while (offset < pcm.size) {
-                                    val written = streamPlayer.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
-                                    check(written > 0) { "Live audio playback stopped unexpectedly." }
-                                    offset += written
+                                if (streamPlaybackStarted && !streamPlaybackStopped) {
+                                    if (streamPlayer.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) streamPlayer.play()
+                                    val pcm = ShortArray(samples.size) { index ->
+                                        (samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                    }
+                                    var offset = 0
+                                    while (offset < pcm.size && !streamPlaybackStopped) {
+                                        val written = streamPlayer.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
+                                        check(written > 0 || streamPlaybackStopped) { "Live audio playback stopped unexpectedly." }
+                                        if (written > 0) offset += written
+                                    }
+                                    totalFrames += samples.size
                                 }
                             })
-                            streamPlayer.stop()
+                            if (streamPlaybackStarted && !streamPlaybackStopped) {
+                                while (streamPlayer.playState == android.media.AudioTrack.PLAYSTATE_PLAYING &&
+                                    streamPlayer.playbackHeadPosition.toLong() < totalFrames && !streamPlaybackStopped) Thread.sleep(25L)
+                            }
                         } finally {
+                            activeStreamGate?.countDown()
+                            activeStreamGate = null
+                            if (activeStreamTrack === streamPlayer) activeStreamTrack = null
+                            runCatching { if (streamPlayer.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) streamPlayer.stop() }
                             streamPlayer.release()
                         }
                         // A real user-requested offline synthesis is the readiness check; no separate Download Models test button.
@@ -956,7 +994,6 @@ class TextToVoiceActivity : Activity() {
                                         runOnUiThread {
                                             if (!isFinishing && !isDestroyed) {
                                                 showAudioPreview(preview)
-                                                if (!playbackExplicitlyStopped && player?.isPlaying != true) playOutput()
                                             }
                                         }
                                     }
@@ -1071,7 +1108,8 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun toggleOutputPlayback() {
-        if (player?.isPlaying == true) {
+        val streamingNow = activeStreamTrack?.playState == android.media.AudioTrack.PLAYSTATE_PLAYING
+        if (player?.isPlaying == true || streamingNow) {
             // Stop playback only; the background conversion continues uninterrupted.
             playbackExplicitlyStopped = true
             resumeAfterGeneration = false
@@ -1083,6 +1121,15 @@ class TextToVoiceActivity : Activity() {
     }
 
     private fun playOutput(startAtMs: Int = 0) {
+        val streaming = activeStreamTrack
+        if (streaming != null && conversionRunning) {
+            if (streamPlaybackStopped) return
+            streamPlaybackStarted = true
+            if (streaming.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) streaming.play()
+            playButton.text = "Ⅱ Stop"
+            activeStreamGate?.countDown()
+            return
+        }
         val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
         runCatching {
             player?.release()
@@ -1127,6 +1174,12 @@ class TextToVoiceActivity : Activity() {
         runCatching { player?.stop() }
         runCatching { player?.release() }
         player = null
+        activeStreamTrack?.let { track ->
+            streamPlaybackStopped = true
+            activeStreamGate?.countDown()
+            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
+            if (conversionRunning) playButton.isEnabled = false
+        }
         playButton.text = "▶ Play"
     }
 
@@ -1208,6 +1261,12 @@ class TextToVoiceActivity : Activity() {
     }
     override fun onDestroy() {
         activityStopped = true
+        activeStreamGate?.countDown()
+        activeStreamTrack?.let { track ->
+            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
+            runCatching { track.release() }
+        }
+        activeStreamTrack = null
         player?.release()
         player = null
         executor.shutdownNow()
