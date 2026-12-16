@@ -780,6 +780,7 @@ class JarvisCallActivity : ComponentActivity() {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
             "supertonic" -> SpeechModelCatalog.supertonic3()
             "itantra" -> SpeechModelCatalog.itantraVits(language)
+            "mithi" -> SpeechModelCatalog.mithiV1Edge()
             else -> error("Unsupported selected TTS model: " + model)
         }
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
@@ -806,6 +807,13 @@ class JarvisCallActivity : ComponentActivity() {
                 } finally {
                     JarvisRuntimeArbiter.releaseSpeech()
                 }
+            }
+            "mithi" -> {
+                val voices = listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")
+                val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
+                val voice = savedVoice?.takeIf { it in voices }
+                    ?: if (cfgVoiceGender() == "male") "Satvik" else "Charvi"
+                MithiTtsEngine.create(this).use { engine -> engine.synthesizeToWav(text, voice, output) }
             }
             else -> error("Unsupported selected TTS model: " + model)
         }
