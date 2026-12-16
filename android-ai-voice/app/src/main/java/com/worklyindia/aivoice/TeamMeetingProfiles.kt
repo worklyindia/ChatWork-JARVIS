@@ -93,18 +93,21 @@ object TeamMeetingProfiles {
         return (if (gender(context, id) == "boy") "M" else "F") + slot
     }
 
-    private const val DEFAULT_MEMBER_MODEL = "supertonic"
-    private const val DEFAULT_MEMBER_LANGUAGE = "hi"
+    private fun defaultModel(context: Context): String {
+        val config = JarvisSettingsStore.read(context)
+        if (runCatching { JarvisMediaApiStore.selected(context, JarvisMediaApiStore.Category.TTS) }.getOrNull() != null) return "mobile"
+        return if (config.ttsEngine == "mobile") "mobile" else config.ttsModel
+    }
 
     fun model(context: Context, id: String): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("tts_model_$id", DEFAULT_MEMBER_MODEL)?.takeIf { it in setOf("supertonic", "indic", "itantra", "mithi", "mobile") }
-            ?: DEFAULT_MEMBER_MODEL
+            .getString("tts_model_$id", null)?.takeIf { it in setOf("supertonic", "indic", "itantra", "mithi", "mobile") }
+            ?: defaultModel(context)
 
     fun language(context: Context, id: String): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("tts_language_$id", DEFAULT_MEMBER_LANGUAGE)?.takeIf { it in setOf("hi", "en", "gu") }
-            ?: DEFAULT_MEMBER_LANGUAGE
+            .getString("tts_language_$id", null)?.takeIf { it in setOf("hi", "en", "gu") }
+            ?: JarvisSettingsStore.read(context).ttsLanguage
 
     fun selectedVoice(context: Context, id: String): String {
         val selected = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tts_voice_$id", null)
