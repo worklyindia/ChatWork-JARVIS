@@ -303,7 +303,7 @@ class WakeWordAssistantService : Service() {
                             val commandSamples = pendingBargeInSamples.also { pendingBargeInSamples = null } ?: FloatArray(0)
                             updateNotification("Converting your interruption…")
                             val offline = if (commandSamples.isEmpty()) "" to sttLanguage
-                                else transcribeSelectedLanguages(commandSamples, sttLanguages)
+                                else transcribeSelectedLanguagesChunked(commandSamples, sttLanguages)
                             if (offline.first.isNotBlank()) offline
                             else if (jarvisConfig.sttEngine == "mobile") {
                                 // If this device has no downloaded offline STT pack, use Android's
@@ -1080,6 +1080,39 @@ class WakeWordAssistantService : Service() {
      * Decode an arbitrarily long command from bounded PCM windows. Only one short
      * audio window is materialized in memory at a time; the complete recording stays on disk.
      */
+    private fun transcribeSelectedLanguagesChunked(samples: FloatArray, languages: List<String>): Pair<String, String> {
+        val windowSamples = WakeWordEngineFactory.SAMPLE_RATE * 10
+        val overlapSamples = WakeWordEngineFactory.SAMPLE_RATE / 2
+        val transcript = StringBuilder()
+        var previousChunkText = ""
+        var selectedLanguage = languages.firstOrNull() ?: "en"
+        var bestLanguageScore = -1
+        try {
+            var offset = 0
+            while (running.get() && offset < samples.size) {
+                val end = minOf(samples.size, offset + windowSamples)
+                val window = samples.copyOfRange(offset, end)
+                val decoded = try { transcribeSelectedLanguages(window, languages) } finally { window.fill(0f) }
+                val delta = removeTranscriptOverlap(previousChunkText, decoded.first)
+                if (delta.isNotBlank()) {
+                    if (transcript.isNotEmpty()) transcript.append(" ")
+                    transcript.append(delta)
+                    previousChunkText = decoded.first
+                    val score = scriptMatchScore(decoded.second, decoded.first)
+                    if (score > bestLanguageScore) {
+                        bestLanguageScore = score
+                        selectedLanguage = decoded.second
+                    }
+                }
+                if (end >= samples.size) break
+                offset = end - overlapSamples
+            }
+        } finally {
+            samples.fill(0f)
+        }
+        return transcript.toString().trim() to selectedLanguage
+    }
+
     private fun transcribeSelectedLanguagesFromFile(file: java.io.File, languages: List<String>): Pair<String, String> {
         val sampleRate = WakeWordEngineFactory.SAMPLE_RATE
         val windowSamples = sampleRate * 10
