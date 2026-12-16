@@ -1775,29 +1775,81 @@ class OfflineAiChatActivity : ComponentActivity() {
         status.text = "Stopping microphone and transcribing…"
     }
 
-    /** Speaks AI replies with the downloaded iTantra VITS Sherpa-ONNX voice. */
+    /** Speaks AI replies using the same saved JARVIS Setup TTS model and gender. */
     private fun speakAnswer(value: String) {
         if (!continuousVoiceMode) return
         val speechText = JarvisSpeechText.cleanForSpeech(value)
         if (speechText.isBlank()) return
-        val language = selectedLanguage(speechText)
-        val code = when { language.tag.startsWith("hi") -> "hi"; language.tag.startsWith("gu") -> "gu"; else -> "en" }
-        val pack = SpeechModelCatalog.itantraVits(code)
-        if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
-            status.text = "Download iTantra VITS · ${code.uppercase()} from Download Models to hear AI replies."
+        val cfg = JarvisSettingsStore.read(this)
+        if (cfg.ttsEngine == "mobile") {
+            if (replyTts == null) {
+                replyTts = TextToSpeech(this) { result ->
+                    if (result == TextToSpeech.SUCCESS) {
+                        replyTts?.let(::configureChatReplyVoice)
+                        replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+                    }
+                }
+            } else {
+                replyTts?.let(::configureChatReplyVoice)
+                replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+            }
             return
         }
-        status.text = "Preparing iTantra VITS voice · ${code.uppercase()}…"
+        val language = selectedLanguage(speechText)
+        val code = when { language.tag.startsWith("hi") -> "hi"; language.tag.startsWith("gu") -> "gu"; else -> "en" }
+        val pack = when (cfg.ttsModel) {
+            "indic" -> SpeechModelCatalog.indicTinyTts(code)
+            "itantra" -> SpeechModelCatalog.itantraVits(code)
+            "supertonic" -> SpeechModelCatalog.supertonic3()
+            "mithi" -> SpeechModelCatalog.mithiV1Edge()
+            else -> {
+                status.text = "Unsupported selected JARVIS TTS model: " + cfg.ttsModel
+                return
+            }
+        }
+        if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
+            status.text = "Download " + pack.title + " from Model Downloads to hear AI replies."
+            return
+        }
+        status.text = "Preparing " + pack.title + " voice · " + code.uppercase() + "…"
         worker.execute {
             val startedAt = SystemClock.elapsedRealtime()
             val output = java.io.File(cacheDir, "ai_chat_reply_${System.currentTimeMillis()}.wav")
             var player: MediaPlayer? = null
+            var reserved = false
             try {
-                SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
-                val prepared = MediaPlayer().apply {
-                    setDataSource(output.absolutePath)
-                    prepare()
+                when (cfg.ttsModel) {
+                    "indic" -> IndicTinyTtsEngine.create(this, code).use {
+                        it.synthesizeToWav(speechText, output, voice = if (cfg.voiceGender == "male") "male" else "female")
+                    }
+                    "itantra" -> {
+                        check(code != "hi" || cfg.voiceGender == "male") {
+                            "iTantra Hindi uses a fixed male speaker. Choose Boy voice or select Indic Tiny TTS / Supertonic V3 / Mithi."
+                        }
+                        SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
+                    }
+                    "supertonic" -> {
+                        check(code in setOf("hi", "en")) { "Supertonic V3 supports Hindi and English. Choose another model for Gujarati." }
+                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget." }
+                        reserved = true
+                        val voiceId = if (cfg.voiceGender == "male") "M1" else "F1"
+                        val directory = speechPackManager.modelDirectory(pack)
+                        SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voiceId.json")).use {
+                            it.synthesizeToWav(speechText, code, voiceId, output)
+                        }
+                    }
+                    "mithi" -> {
+                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Mithi v1 Edge is paused by the shared RAM/thermal budget." }
+                        reserved = true
+                        val voices = listOf("Satvik","Anirban","Nakul","Vasant","Siddhant","Charvi","Ahana","Vaidehi","Malini","Jahnavi")
+                        val voice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE)
+                            .getString("tts_voice", null)?.takeIf { it in voices }
+                            ?: if (cfg.voiceGender == "male") "Satvik" else "Charvi"
+                        MithiTtsEngine.create(this).use { it.synthesizeToWav(speechText, voice, output) }
+                    }
                 }
+                check(output.isFile && output.length() > 44L) { "Selected JARVIS TTS model returned no playable audio." }
+                val prepared = MediaPlayer().apply { setDataSource(output.absolutePath); prepare() }
                 player = prepared
                 vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
                 vitsPlayer = prepared
@@ -1806,16 +1858,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                 runCatching { prepared.release() }
                 if (vitsPlayer === prepared) vitsPlayer = null
                 ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
-                runOnUiThread {
-                    if (!isFinishing) {
-                        status.text = "Voice reply finished · ${code.uppercase()}. Microphone is off; tap it when you want to speak again."
-                    }
-                }
+                runOnUiThread { if (!isFinishing) status.text = "Voice reply finished · ${code.uppercase()}." }
             } catch (error: Exception) {
                 player?.let { runCatching { it.release() } }
                 if (vitsPlayer === player) vitsPlayer = null
-                runOnUiThread { if (!isFinishing) status.text = "iTantra VITS voice error: ${error.message ?: "audio generation failed"}." }
+                runOnUiThread { if (!isFinishing) status.text = "Selected JARVIS TTS failed: ${error.message ?: error.javaClass.simpleName}" }
             } finally {
+                if (reserved) JarvisRuntimeArbiter.releaseSpeech()
                 output.delete()
             }
         }
