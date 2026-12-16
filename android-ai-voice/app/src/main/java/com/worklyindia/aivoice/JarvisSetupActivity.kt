@@ -212,7 +212,9 @@ class JarvisSetupActivity:Activity(){
   if(choices.isEmpty())choices.add(AvatarChoice("none","No avatar available · Download or Add API"))
   avatarSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,choices.map{it.label})
   val selectedApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.id
-  val selectedLocal=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
+  val avatarPrefs=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE)
+  if(selectedApi==null && avatarPrefs.getString("active_id","").isNullOrBlank()) avatarPrefs.edit().putString("active_id","hologram").apply()
+  val selectedLocal=avatarPrefs.getString("active_id","").orEmpty()
   val selectedKey=selectedApi?.let{"api:"+it} ?: "local:"+selectedLocal.ifBlank{"hologram"}
   avatarSpinner.setSelection(choices.indexOfFirst{it.key==selectedKey}.coerceAtLeast(0),false)
   avatarSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
