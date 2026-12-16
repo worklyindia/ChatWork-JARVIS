@@ -226,7 +226,7 @@ class TextToVoiceActivity : Activity() {
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }
         scroll.addView(content)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        modelSpinner = Spinner(this).apply { adapter = adapter(models.map { it.name }) }
+        modelSpinner = Spinner(this).apply { adapter = modelAdapter(models.map { it.name }) }
         val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)?.id
         val cfgModel = JarvisSettingsStore.read(this).let { if (it.ttsEngine == "mobile") "mobiletts" else it.ttsModel }
         val selectedModelKey = selectedCloudId?.let { "api:" + it } ?: cfgModel
@@ -386,7 +386,7 @@ class TextToVoiceActivity : Activity() {
         val available = downloadedModels()
         if (available.map { it.id } != models.map { it.id }) {
             models = available
-            modelSpinner.adapter = adapter(models.map { it.name })
+            modelSpinner.adapter = modelAdapter(models.map { it.name })
             val index = models.indexOfFirst { it.id == previous }
             if (models.isNotEmpty()) modelSpinner.setSelection(if (index >= 0) index else 0)
             else {
@@ -1217,6 +1217,18 @@ class TextToVoiceActivity : Activity() {
             Toast.makeText(this,error.message ?: "Audio download failed.",Toast.LENGTH_LONG).show()
         }
     }
+
+    private fun modelAdapter(items: List<String>): ArrayAdapter<String> =
+        object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View {
+                val selected = super.getView(position, convertView, parent) as TextView
+                selected.text = ""
+                selected.contentDescription = items.getOrNull(position)?.let { "Selected model: " + it }.orEmpty()
+                return selected
+            }
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View =
+                super.getDropDownView(position, convertView, parent)
+        }.also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 
     private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
     private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
