@@ -193,6 +193,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
     private fun addSpeechProfileSelectors(card: LinearLayout, memberId: String, voiceLabel: TextView) {
         card.addView(label("TEXT TO VOICE MODEL", 10, muted, true).apply { setPadding(0, dp(12), 0, dp(4)) })
         val modelOptions = listOf("Supertonic V3 · 10 voices" to "supertonic", "Phone TTS · system voice" to "mobile")
+        card.addView(label("Supertonic supports Hindi / English. Phone TTS supports Hindi / English / Gujarati.", 11, muted, false))
         val model = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, modelOptions.map { it.first })
             setSelection(modelOptions.indexOfFirst { it.second == TeamMeetingProfiles.model(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
@@ -212,6 +213,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             val selected = TeamMeetingProfiles.selectedVoice(this@JarvisTeamMeetingSettingsActivity, memberId)
             setSelection(listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5").indexOf(selected).coerceAtLeast(0), false)
         }
+        voice.isEnabled = model.selectedItemPosition == 0
         card.addView(voice, LinearLayout.LayoutParams(-1, dp(46)))
         fun persist() {
             val modelId = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second
@@ -221,7 +223,16 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                 .onSuccess { voiceLabel.text = TeamMeetingProfiles.voiceFor(this, memberId) + " · " + modelOptions.first { it.second == modelId }.first + " · " + languageCode.uppercase() }
                 .onFailure { Toast.makeText(this, it.message ?: "Could not save member voice settings.", Toast.LENGTH_LONG).show() }
         }
-        listOf(model, language, voice).forEach { spinner ->
+        model.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            private var initial = true
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                voice.isEnabled = position == 0
+                if (!initial) persist()
+                initial = false
+            }
+        }
+        listOf(language, voice).forEach { spinner ->
             spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 private var initial = true
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
