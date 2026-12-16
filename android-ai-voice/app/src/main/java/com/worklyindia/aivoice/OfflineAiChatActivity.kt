@@ -396,8 +396,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                         Column(
                             Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         ) {
+                        // Keep only the system status-bar inset; remove the extra drawer gap.
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                        Spacer(Modifier.height(8.dp))
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(40.dp))
                             Column(Modifier.padding(start = 12.dp)) {
@@ -418,6 +418,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
+                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) }
                         ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
                         }
                     }
