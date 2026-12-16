@@ -369,10 +369,14 @@ class WakeWordAssistantService : Service() {
                                 }
                                 liveText to sttLanguage
                             } else {
-                                val commandSamples = captureCommand(activeAudio, buffer, count)
-                                if (commandSamples.isEmpty()) "" to sttLanguage else {
-                                    updateNotification("Converting your speech offline…")
-                                    transcribeSelectedLanguages(commandSamples, sttLanguages)
+                                val commandFile = captureCommand(activeAudio, buffer, count)
+                                if (!commandFile.isFile || commandFile.length() < 2L) {
+                                    commandFile.delete()
+                                    "" to sttLanguage
+                                } else {
+                                    updateNotification("Converting your complete speech offline…")
+                                    try { transcribeSelectedLanguagesFromFile(commandFile, sttLanguages) }
+                                    finally { commandFile.delete() }
                                 }
                             }
                         }
@@ -1011,9 +1015,9 @@ class WakeWordAssistantService : Service() {
         }
     }
     /** Capture the command after the wake phrase, retaining a short pre-roll so quiet first syllables are not clipped. */
-    private fun captureCommand(audio: AudioRecord, buffer: ShortArray, initialCount: Int = 0): FloatArray {
+    private fun captureCommand(audio: AudioRecord, buffer: ShortArray, initialCount: Int = 0): java.io.File {
         val sampleRate = WakeWordEngineFactory.SAMPLE_RATE
-        val samples = ArrayList<Float>(sampleRate * 10)
+        val outputFile = java.io.File(cacheDir, "jarvis_wake_command_${System.currentTimeMillis()}.pcm")
         val preRoll = ShortArray(sampleRate / 3)
         var preRollSize = 0
         var preRollWrite = 0
@@ -1028,52 +1032,104 @@ class WakeWordAssistantService : Service() {
                 if (preRollSize < preRoll.size) preRollSize++
             }
         }
-        fun appendPreRoll() {
+        fun writePreRoll(output: java.io.DataOutputStream) {
             val first = if (preRollSize == preRoll.size) preRollWrite else 0
-            for (i in 0 until preRollSize) {
-                samples.add(preRoll[(first + i) % preRoll.size] / 32768.0f)
-            }
+            for (i in 0 until preRollSize) output.writeShort(preRoll[(first + i) % preRoll.size].toInt())
         }
-
-        // The buffer that completed wake-word detection contains the wake phrase
-        // itself. Treat it as pre-roll only: counting it as command speech starts
-        // the silence timer before the user has said "open WhatsApp", so a natural
-        // pause after "JARVIS" can consume the whole command window. The first
-        // post-wake audio frame must establish command speech.
-        if (initialCount > 0) {
-            rememberPreRoll(initialCount.coerceAtMost(buffer.size))
-        }
-
-        // Do not impose a fixed command-duration cutoff: after wake-word detection,
-        // keep collecting speech until the user finishes. A short trailing-silence
-        // window commits the complete utterance automatically.
-        while (running.get()) {
-            val count = audio.read(buffer, 0, buffer.size)
-            if (count < 0) break
-            if (count == 0) continue
-            var sum = 0.0
-            for (i in 0 until count) {
-                val value = buffer[i] / 32768.0
-                sum += value * value
-            }
-            val rms = sqrt(sum / count)
-            val now = SystemClock.elapsedRealtime()
-            if (!voiceStarted) {
-                rememberPreRoll(count)
-                if (rms >= VOICE_RMS_THRESHOLD) {
-                    voiceStarted = true
-                    lastVoiceAt = now
-                    appendPreRoll()
-                } else if (now - startedAt >= WAIT_FOR_COMMAND_MS) {
-                    break
+        try {
+            java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(outputFile))).use { output ->
+                // The wake phrase is only pre-roll; the first post-wake frame starts command detection.
+                if (initialCount > 0) rememberPreRoll(initialCount.coerceAtMost(buffer.size))
+                while (running.get()) {
+                    val count = audio.read(buffer, 0, buffer.size)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    var sum = 0.0
+                    for (i in 0 until count) {
+                        val value = buffer[i] / 32768.0
+                        sum += value * value
+                    }
+                    val rms = sqrt(sum / count)
+                    val now = SystemClock.elapsedRealtime()
+                    if (!voiceStarted) {
+                        rememberPreRoll(count)
+                        if (rms >= VOICE_RMS_THRESHOLD) {
+                            voiceStarted = true
+                            lastVoiceAt = now
+                            writePreRoll(output)
+                        } else if (now - startedAt >= WAIT_FOR_COMMAND_MS) {
+                            break
+                        }
+                    } else {
+                        for (i in 0 until count) output.writeShort(buffer[i].toInt())
+                        if (rms >= VOICE_RMS_THRESHOLD) lastVoiceAt = now
+                        if (now - lastVoiceAt >= SILENCE_AFTER_SPEECH_MS) break
+                    }
                 }
-            } else {
-                for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
-                if (rms >= VOICE_RMS_THRESHOLD) lastVoiceAt = now
-                if (now - lastVoiceAt >= SILENCE_AFTER_SPEECH_MS) break
+                output.flush()
+            }
+            if (!voiceStarted) outputFile.delete()
+            return outputFile
+        } catch (error: Throwable) {
+            outputFile.delete()
+            throw error
+        }
+    }
+
+    /**
+     * Decode an arbitrarily long command from bounded PCM windows. Only one short
+     * audio window is materialized in memory at a time; the complete recording stays on disk.
+     */
+    private fun transcribeSelectedLanguagesFromFile(file: java.io.File, languages: List<String>): Pair<String, String> {
+        val sampleRate = WakeWordEngineFactory.SAMPLE_RATE
+        val windowSamples = sampleRate * 10
+        val overlapSamples = sampleRate / 2
+        val transcript = StringBuilder()
+        var previousChunkText = ""
+        var selectedLanguage = languages.firstOrNull() ?: "en"
+        var bestLanguageScore = -1
+        java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(file))).use { input ->
+            var carry = ShortArray(0)
+            var eof = false
+            while (running.get() && !eof) {
+                val chunk = ShortArray(windowSamples + carry.size)
+                carry.copyInto(chunk)
+                var count = carry.size
+                while (count < chunk.size) {
+                    val value = try { input.readShort() } catch (_: java.io.EOFException) { eof = true; break }
+                    chunk[count++] = value
+                }
+                if (count <= carry.size) break
+                val samples = FloatArray(count) { chunk[it].toFloat() / 32768.0f }
+                val decoded = try { transcribeSelectedLanguages(samples, languages) } finally { samples.fill(0f) }
+                val delta = removeTranscriptOverlap(previousChunkText, decoded.first)
+                if (delta.isNotBlank()) {
+                    if (transcript.isNotEmpty()) transcript.append(" ")
+                    transcript.append(delta)
+                    previousChunkText = decoded.first
+                    val score = scriptMatchScore(decoded.second, decoded.first)
+                    if (score > bestLanguageScore) {
+                        bestLanguageScore = score
+                        selectedLanguage = decoded.second
+                    }
+                }
+                val tailCount = minOf(overlapSamples, count)
+                carry = ShortArray(tailCount) { chunk[count - tailCount + it] }
+                chunk.fill(0)
             }
         }
-        return samples.toFloatArray()
+        return transcript.toString().trim() to selectedLanguage
+    }
+
+    private fun removeTranscriptOverlap(previous: String, current: String): String {
+        if (previous.isBlank() || current.isBlank()) return current
+        val left = previous.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        val right = current.trim().split(Regex("\\s+")).filter(String::isNotBlank)
+        for (n in minOf(8, left.size, right.size) downTo 1) {
+            if ((0 until n).all { left[left.size - n + it].equals(right[it], ignoreCase = true) })
+                return right.drop(n).joinToString(" ")
+        }
+        return current
     }
 
     /**
