@@ -618,3 +618,57 @@ internal fun ChatWorkWelcome(
         }
     }
 }
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatWorkAttachmentSheet(
+    dark: Boolean,
+    onDismiss: () -> Unit,
+    onCamera: () -> Unit,
+    onPhotos: () -> Unit,
+    onFiles: () -> Unit,
+) {
+    val surface = if (dark) Color(0xFF171A1F) else Color(0xFFFFFFFF)
+    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+    val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
+    val outline = if (dark) Color(0xFF303640) else Color(0xFFE5E3DE)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = surface,
+        contentColor = ink,
+        dragHandle = {
+            Box(
+                Modifier.padding(vertical = 10.dp).size(36.dp, 4.dp)
+                    .clip(CircleShape).background(outline)
+            )
+        },
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Add to chat", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    Triple("📷", "Camera", onCamera),
+                    Triple("▧", "Photos", onPhotos),
+                    Triple("▤", "Files", onFiles),
+                ).forEach { option ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                            .background(if (dark) Color(0xFF20252D) else Color(0xFFF4F5F7))
+                            .border(1.dp, outline, RoundedCornerShape(18.dp))
+                            .clickable(role = Role.Button, onClick = option.third)
+                            .padding(vertical = 17.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Text(option.first, color = ink, fontSize = 30.sp)
+                        Text(option.second, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
