@@ -122,6 +122,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private lateinit var chatScroll: ScrollView
     private var attachedDocumentName by mutableStateOf<String?>(null)
     private var attachedImagePreview by mutableStateOf<android.graphics.Bitmap?>(null)
+    private var attachedImageDataUrl: String? = null
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
@@ -516,6 +517,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                                     IconButton(onClick = {
                                         attachedDocumentName = null
                                         attachedImagePreview = null
+                                        attachedImageDataUrl = null
                                         getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
                                         composerHint.visibility = View.GONE
                                     }) {
@@ -763,22 +765,36 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun processChatImageNow(bitmap: android.graphics.Bitmap, name: String) {
         try {
             val extracted = JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
-            val scale = minOf(1f, 512f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
-            val preview = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
-            if (preview !== bitmap) bitmap.recycle()
-            val imageContext = if (extracted.isNotBlank()) "Text recognized locally from the selected photo:\n$extracted" else "No readable text was detected locally. The original photo pixels are not sent to the selected text-only AI provider."
+            val visionScale = minOf(1f, 1400f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
+            val visionBitmap = if (visionScale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width * visionScale).toInt().coerceAtLeast(1), (bitmap.height * visionScale).toInt().coerceAtLeast(1), true
+            ) else bitmap
+            if (visionBitmap !== bitmap) bitmap.recycle()
+            val encodedOutput = java.io.ByteArrayOutputStream()
+            visionBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, encodedOutput)
+            val encodedImage = android.util.Base64.encodeToString(encodedOutput.toByteArray(), android.util.Base64.NO_WRAP)
+            require(encodedImage.length <= 10_000_000) { "Photo is too large for AI vision. Choose a smaller image." }
+            val dataUrl = "data:image/jpeg;base64,$encodedImage"
+            val previewScale = minOf(1f, 512f / maxOf(visionBitmap.width, visionBitmap.height).coerceAtLeast(1))
+            val preview = if (previewScale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                visionBitmap, (visionBitmap.width * previewScale).toInt().coerceAtLeast(1), (visionBitmap.height * previewScale).toInt().coerceAtLeast(1), true
+            ) else visionBitmap
+            if (preview !== visionBitmap) visionBitmap.recycle()
+            val imageContext = if (extracted.isNotBlank()) "Text recognized locally from the selected photo:\n$extracted"
+                else "Photo attached. The original image will be sent to the Workly AI vision endpoint for analysis."
             val context = "Attached photo: $name\n$imageContext".take(10000)
             getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().putString("pending_file_context", context).apply()
             runOnUiThread {
                 attachedImagePreview = preview
+                attachedImageDataUrl = dataUrl
                 attachedDocumentName = name
                 composerHint.text = "📷 Attached: $name  ·  Ready to ask"
                 composerHint.visibility = View.VISIBLE
-                status.text = if (extracted.isNotBlank()) "Photo attached. JARVIS extracted its readable text on this phone." else "Photo attached. This AI provider can use locally extracted text, not the original image pixels."
+                status.text = "Photo attached. It will be sent to Workly AI vision with your next message."
             }
         } catch (error: Exception) {
             bitmap.recycle()
-            runOnUiThread { status.text = "Could not read this photo: ${error.message ?: error.javaClass.simpleName}" }
+            runOnUiThread { status.text = "Could not prepare this photo: ${error.message ?: error.javaClass.simpleName}" }
         }
     }
 
@@ -1367,7 +1383,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         return hasImageSubject && hasCreateIntent
     }
 
-    private fun addImageGenerationProgressCard(): LinearLayout {
+    private fun addImageGenerationProgressCard(label: String = "Creating image"): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START
@@ -1382,7 +1398,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             }
         }
         val title = TextView(this).apply {
-            text = "Creating image"
+            text = label
             textSize = 15f
             setTextColor(secondaryText)
             setPadding(0, 0, 0, dp(10))
@@ -1403,11 +1419,17 @@ class OfflineAiChatActivity : ComponentActivity() {
         return row
     }
 
-    private fun sendImageGenerationPrompt(prompt: String) {
+    private fun sendImageGenerationPrompt(prompt: String, referenceImageDataUrl: String? = null) {
+        val attachmentLabel = attachedDocumentName?.let { "\n📎 $it" }.orEmpty()
         promptInput.setText("")
         composeDraft = ""
         chatHasMessages = true
-        addMessage(prompt, true)
+        addMessage(prompt + attachmentLabel, true)
+        attachedImageDataUrl = null
+        attachedImagePreview = null
+        attachedDocumentName = null
+        getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
+        if (::composerHint.isInitialized) composerHint.visibility = View.GONE
         conversationHistory.append("User: ").append(prompt).append("\\n")
         val stopSignal = AtomicBoolean(false)
         activeReplyStopSignal = stopSignal
@@ -1416,7 +1438,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         refreshSendStopButton()
         status.visibility = View.VISIBLE
         status.text = "Connecting to Workly image generation…"
-        val progressRow = addImageGenerationProgressCard()
+        val progressRow = addImageGenerationProgressCard(if (referenceImageDataUrl != null && !isImageGenerationRequest(prompt)) "Analyzing photo" else "Creating image")
         worker.execute {
             var connection: java.net.HttpURLConnection? = null
             var generatedUrl: String? = null
@@ -1433,12 +1455,17 @@ class OfflineAiChatActivity : ComponentActivity() {
                     val decoded = android.util.Base64.decode(part, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
                     org.json.JSONObject(String(decoded, Charsets.UTF_8)).optString("sub")
                 }.getOrDefault("")
+                val userContent: Any = if (referenceImageDataUrl != null) {
+                    org.json.JSONArray()
+                        .put(org.json.JSONObject().put("type", "text").put("text", prompt))
+                        .put(org.json.JSONObject().put("type", "image_url").put("image_url", org.json.JSONObject().put("url", referenceImageDataUrl)))
+                } else prompt
                 val messages = org.json.JSONArray().put(
-                    org.json.JSONObject().put("role", "user").put("content", prompt)
+                    org.json.JSONObject().put("role", "user").put("content", userContent)
                 )
                 val body = org.json.JSONObject()
                     .put("messages", messages)
-                    .put("hasImages", false)
+                    .put("hasImages", referenceImageDataUrl != null)
                     .put("currentPage", "/ai-assistant")
                     .put("audience", "job_seeker")
                     .put("pageContext", org.json.JSONObject().put("path", "/ai-assistant").put("page", "AI Chat").put("audience", "job_seeker"))
@@ -1561,8 +1588,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.error = "Enter a message"
             return
         }
-        if (isImageGenerationRequest(prompt)) {
-            sendImageGenerationPrompt(prompt)
+        val selectedImageDataUrl = attachedImageDataUrl
+        if (selectedImageDataUrl != null || isImageGenerationRequest(prompt)) {
+            sendImageGenerationPrompt(prompt, selectedImageDataUrl)
             return
         }
         if (!hasChatBackend()) {
