@@ -77,11 +77,15 @@ object TeamMeetingProfiles {
     }
 
     fun voiceFor(context: Context, id: String): String {
-        if (model(context, id) == "mobile") {
-            return "Phone TTS · " + if (gender(context, id) == "boy") "Boy voice" else "Girl voice"
+        val modelLabel = when (model(context, id)) {
+            "indic" -> "Indic Tiny TTS"
+            "itantra" -> "iTantra VITS"
+            "mithi" -> "Mithi v1 Edge"
+            "mobile" -> "Phone TTS"
+            else -> "Supertonic V3"
         }
         val voice = selectedVoice(context, id)
-        return "Supertonic V3 · $voice · " + if (voice.startsWith("M")) "Boy voice" else "Girl voice"
+        return modelLabel + " · " + voice + " · " + if (gender(context, id) == "boy") "Boy voice" else "Girl voice"
     }
 
     fun voiceId(context: Context, id: String): String? {
@@ -94,7 +98,7 @@ object TeamMeetingProfiles {
 
     fun model(context: Context, id: String): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("tts_model_$id", DEFAULT_MEMBER_MODEL)?.takeIf { it in setOf("supertonic", "mobile") }
+            .getString("tts_model_$id", DEFAULT_MEMBER_MODEL)?.takeIf { it in setOf("supertonic", "indic", "itantra", "mithi", "mobile") }
             ?: DEFAULT_MEMBER_MODEL
 
     fun language(context: Context, id: String): String =
@@ -104,18 +108,23 @@ object TeamMeetingProfiles {
 
     fun selectedVoice(context: Context, id: String): String {
         val selected = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tts_voice_$id", null)
-        val allowed = listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
-        return selected?.takeIf { it in allowed } ?: (if (gender(context, id) == "boy") "M" else "F") +
-            (voiceSlots[id] ?: 1)
+        val male = gender(context, id) == "boy"
+        return selected ?: when (model(context, id)) {
+            "indic" -> if (male) "male" else "female"
+            "itantra" -> "default"
+            "mithi" -> if (male) "Satvik" else "Charvi"
+            "mobile" -> "system"
+            else -> (if (male) "M" else "F") + (voiceSlots[id] ?: 1)
+        }
     }
 
     fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String) {
         require(id in voiceSlots) { "Only AI meeting members have a configurable generated voice." }
-        require(model in setOf("supertonic", "mobile")) { "Choose a supported meeting voice model." }
+        require(model in setOf("supertonic", "indic", "itantra", "mithi", "mobile")) { "Choose a supported meeting voice model." }
         require(language in setOf("hi", "en", "gu")) { "Choose Hindi, English or Gujarati." }
-        require(voice in listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")) {
-            "Choose a valid meeting voice."
-        }
+        require(voice in listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5",
+            "male", "female", "default", "system", "Satvik", "Anirban", "Nakul", "Vasant", "Siddhant",
+            "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")) { "Choose a valid meeting voice." }
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("tts_model_$id", model)
             .putString("tts_language_$id", language)
