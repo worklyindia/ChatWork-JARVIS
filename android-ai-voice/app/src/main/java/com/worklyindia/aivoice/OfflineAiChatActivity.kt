@@ -1775,10 +1775,14 @@ class OfflineAiChatActivity : ComponentActivity() {
         status.text = "Stopping microphone and transcribing…"
     }
 
-    /** Speaks AI replies using the same saved JARVIS Setup TTS model and gender. */
+    /** Automatic voice mode uses the same selected voice path as the reply playback control. */
     private fun speakAnswer(value: String) {
-        if (!continuousVoiceMode) return
-        val speechText = JarvisSpeechText.cleanForSpeech(value)
+        if (continuousVoiceMode) speakChatReply(value)
+    }
+
+    /** Speaks AI replies using the same saved JARVIS Setup TTS model and gender. */
+    private fun speakChatReply(value: String) {
+
         if (speechText.isBlank()) return
         val cfg = JarvisSettingsStore.read(this)
         if (cfg.ttsEngine == "mobile") {
@@ -2079,19 +2083,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         action("volume", "Read aloud") {
             replyTts?.stop()
-            if (replyTts == null) {
-                replyTts = TextToSpeech(this) { result ->
-                    if (result == TextToSpeech.SUCCESS) {
-                        replyTts?.let(::configureChatReplyVoice)
-                        val speechText = JarvisSpeechText.cleanForSpeech(answer)
-                        if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
-                    }
-                }
-            } else {
-                replyTts?.let(::configureChatReplyVoice)
-                val speechText = JarvisSpeechText.cleanForSpeech(answer)
-                if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
-            }
+            stopVitsPlayback()
+            speakChatReply(answer)
         }
         action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
