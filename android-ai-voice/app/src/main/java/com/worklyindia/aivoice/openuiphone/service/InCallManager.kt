@@ -234,12 +234,10 @@ object InCallManager {
     val handle = call.details?.handle?.schemeSpecificPart ?: ""
     val (resolvedName, resolvedPhoto) = resolveContact(service, handle)
 
-    val finalName = when {
-      !resolvedName.isNullOrBlank() -> resolvedName
-      !pendingName.isNullOrBlank() && pendingName != handle -> pendingName!!
-      else -> handle
-    }
-    val finalPhoto = resolvedPhoto ?: pendingPhotoUri
+    // Only a live phone-book match may supply a caller name/photo.
+    // Never reuse a previous call's pending display name for an incoming number.
+    val finalName = resolvedName?.takeIf { it.isNotBlank() } ?: handle
+    val finalPhoto = resolvedPhoto
 
     _activeCall.value = ActiveCallState(
       number = if (handle.isNotBlank()) handle else (_activeCall.value?.number ?: ""),
@@ -259,8 +257,8 @@ object InCallManager {
       val handle = call.details?.handle?.schemeSpecificPart ?: ""
       _activeCall.value = ActiveCallState(
         number = handle,
-        name = pendingName ?: handle,
-        photoUri = pendingPhotoUri,
+        name = resolveContact(appContext ?: return, handle).first?.takeIf { it.isNotBlank() } ?: handle,
+        photoUri = resolveContact(appContext ?: return, handle).second,
         state = call.state
       )
       handleCallStateChange(call, call.state)
