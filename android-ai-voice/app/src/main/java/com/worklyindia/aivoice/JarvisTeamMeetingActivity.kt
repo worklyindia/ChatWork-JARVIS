@@ -135,6 +135,11 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showInvite by remember { mutableStateOf(false) }
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showMeetingAttach by remember { mutableStateOf(false) }
+    var meetingAttachmentName by remember { mutableStateOf<String?>(null) }
+    val meetingAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) meetingAttachmentName = uri.lastPathSegment?.substringAfterLast('/') ?: "Selected attachment"
+    }
     var showMore by remember { mutableStateOf(false) }
     var profileVersion by remember { mutableStateOf(0) }
     val meetingSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { profileVersion++ }
@@ -635,6 +640,19 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(if (expandedComposer) 24.dp else 30.dp))
                         .padding(horizontal = 6.dp, vertical = 6.dp),
                     content = {
+                        if (meetingAttachmentName != null) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("▧", color = RoomBlue, fontSize = 18.sp)
+                                    Text(meetingAttachmentName.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    TextButton(onClick = { meetingAttachmentName = null }) { Text("Remove") }
+                                }
+                            }
+                        }
                         BasicTextField(
                             value = composer,
                             onValueChange = { composer = it },
@@ -651,7 +669,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             }
                         )
                         IconButton(
-                            onClick = { status = "Meeting attachments are coming soon" },
+                            onClick = { showMeetingAttach = true },
                             modifier = Modifier.size(40.dp),
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = Color.Transparent,
@@ -723,6 +741,48 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 }
 
 
+            }
+        }
+    }
+
+    if (showMeetingAttach) {
+        ModalBottomSheet(
+            onDismissRequest = { showMeetingAttach = false },
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Add to chat", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                listOf(
+                    Triple("Photos", "▧", "Choose an image"),
+                    Triple("Camera", "◎", "Take a photo"),
+                    Triple("Files", "▤", "Choose a document"),
+                    Triple("Video", "▷", "Choose a video"),
+                    Triple("Audio", "♫", "Choose an audio file")
+                ).forEach { item ->
+                    Surface(
+                        onClick = {
+                            showMeetingAttach = false
+                            val mime = when (item.first) {
+                                "Photos", "Camera" -> "image/*"
+                                "Video" -> "video/*"
+                                "Audio" -> "audio/*"
+                                else -> "*/*"
+                            }
+                            meetingAttachmentPicker.launch(mime)
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.second, color = RoomBlue, fontSize = 23.sp, modifier = Modifier.width(42.dp))
+                            Column {
+                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(item.third, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
