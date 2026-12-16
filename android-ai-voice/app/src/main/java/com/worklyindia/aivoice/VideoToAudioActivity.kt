@@ -204,6 +204,10 @@ class VideoToAudioActivity : Activity() {
                     extractor.advance()
                 }
             }
+            if (started) {
+                muxer?.stop()
+                started = false
+            }
             check(output.isFile && output.length() > 0L) { "No audio data was found in this video." }
             return output
         } catch (error: Exception) {
