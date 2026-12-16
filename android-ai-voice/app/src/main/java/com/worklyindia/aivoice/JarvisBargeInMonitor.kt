@@ -41,11 +41,18 @@ internal class JarvisBargeInMonitor(
         }
         val activeWorker = worker
         if (activeWorker != null && activeWorker !== Thread.currentThread()) {
-            runCatching { activeWorker.join(if (wakeDetected.get()) 10_500L else 900L) }
-            if (activeWorker.isAlive) {
-                running.set(false)
-                runCatching { recorderRef.get()?.stop() }
+            if (wakeDetected.get()) {
+                // Once the wake phrase is accepted, do not truncate a long command
+                // merely because the assistant's foreground operation has returned.
+                // The monitor exits itself after the user's trailing-silence window.
+                while (activeWorker.isAlive) runCatching { activeWorker.join(1_000L) }
+            } else {
                 runCatching { activeWorker.join(900L) }
+                if (activeWorker.isAlive) {
+                    running.set(false)
+                    runCatching { recorderRef.get()?.stop() }
+                    runCatching { activeWorker.join(900L) }
+                }
             }
         }
     }
