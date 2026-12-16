@@ -2038,8 +2038,14 @@ class OfflineAiChatActivity : ComponentActivity() {
             gravity = if (fromUser) Gravity.END else Gravity.START
             setPadding(dp(2), dp(3), dp(2), dp(3))
         }
+        val generatedImageUrl = if (!fromUser) {
+            Regex("""!\\[[^\\]]*]\\((https?://[^)]+)\\)""").find(value)?.groupValues?.getOrNull(1)
+        } else null
+        val visibleMessage = if (generatedImageUrl != null) {
+            value.replace(Regex("""!\\[[^\\]]*]\\(https?://[^)]+\\)"""), "").trim()
+        } else value
         val bubble = TextView(this).apply {
-            text = if (fromUser) value else formatAssistantMarkdown(value)
+            text = if (fromUser) value else formatAssistantMarkdown(visibleMessage)
             val isThinkingLabel = !fromUser && value == "Thinking"
             // Match the live developer-progress text size so Thinking does not dominate the timeline.
             textSize = if (isThinkingLabel) 13f else 15f
@@ -2087,6 +2093,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
             row.addView(bubble, params)
+            if (generatedImageUrl != null) addGeneratedImageCard(row, generatedImageUrl)
             if (!fromUser && showAssistantActions) addAssistantActions(row, value)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -2097,6 +2104,112 @@ class OfflineAiChatActivity : ComponentActivity() {
         return bubble
     }
 
+
+    private fun addGeneratedImageCard(row: LinearLayout, imageUrl: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFF5F6F8.toInt())
+                setStroke(dp(1), if (dark) 0xFF343B46.toInt() else 0xFFE4E7EC.toInt())
+                cornerRadius = dp(18).toFloat()
+            }
+        }
+        val preview = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            adjustViewBounds = true
+            maxHeight = dp(340)
+            contentDescription = "Generated image preview"
+            setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> showGeneratedImagePreview(imageUrl, bitmap) } }
+        }
+        card.addView(preview, LinearLayout.LayoutParams(-1, dp(230)))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, dp(5), 0, 0)
+        }
+        val download = TextView(this).apply {
+            text = "⬇  Download"
+            textSize = 13f
+            setTextColor(if (dark) 0xFFECEEF2.toInt() else 0xFF242832.toInt())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> saveGeneratedImage(bitmap) } }
+        }
+        actions.addView(download)
+        card.addView(actions)
+        row.addView(card, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        loadGeneratedImage(imageUrl) { bitmap ->
+            if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
+        }
+    }
+
+    private fun loadGeneratedImage(url: String, onReady: (android.graphics.Bitmap) -> Unit) {
+        worker.execute {
+            try {
+                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 12000
+                connection.readTimeout = 25000
+                connection.instanceFollowRedirects = true
+                val bitmap = connection.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                if (bitmap != null) runOnUiThread { if (!isFinishing) onReady(bitmap) }
+                else runOnUiThread { status.text = "Could not load the generated image preview." }
+            } catch (error: Exception) {
+                runOnUiThread { if (!isFinishing) status.text = "Image preview failed: ${error.message ?: "network error"}" }
+            }
+        }
+    }
+
+    private fun showGeneratedImagePreview(url: String, bitmap: android.graphics.Bitmap) {
+        val image = android.widget.ImageView(this).apply {
+            setImageBitmap(bitmap)
+            adjustViewBounds = true
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        val download = Button(this).apply {
+            text = "⬇  Download"
+            isAllCaps = false
+            setOnClickListener { saveGeneratedImage(bitmap) }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(8))
+            addView(image, LinearLayout.LayoutParams(-1, dp(420)))
+            addView(download, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        AlertDialog.Builder(this)
+            .setView(content)
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun saveGeneratedImage(bitmap: android.graphics.Bitmap) {
+        try {
+            val name = "ChatWork-AI-${System.currentTimeMillis()}.png"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= 29) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/ChatWork")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create the Gallery image.")
+            contentResolver.openOutputStream(uri)?.use { output ->
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) { "Image encoding failed." }
+            } ?: throw IllegalStateException("Could not open the Gallery image.")
+            if (Build.VERSION.SDK_INT >= 29) {
+                contentResolver.update(uri, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            }
+            status.text = "Image saved in Pictures/ChatWork."
+        } catch (error: Exception) {
+            status.text = "Download failed: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
 
     /** Compact website-matched timestamp and working actions below every completed AI reply. */
     /** Draws the same compact 14px Lucide-style outline glyphs used by the website. */
