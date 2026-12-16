@@ -829,7 +829,11 @@ class TextToVoiceActivity : Activity() {
                 ensureSpeechLease(model)
                 val conversionStartedAt = SystemClock.elapsedRealtime()
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
-                when(model) {
+                val localChunks = splitSpeechText(text, 220)
+                val localPartFiles = mutableListOf<File>()
+                localChunks.forEachIndexed { partIndex, partText ->
+                    val partOutput = File(cacheDir, "tts_part_${System.currentTimeMillis()}_$partIndex.wav")
+                    when(model) {
                     "indic" -> {
                         runCatching { cachedMithiEngine?.close() }
                         cachedMithiEngine = null
@@ -848,7 +852,7 @@ class TextToVoiceActivity : Activity() {
                                     cachedTinyLanguage = language.code
                                 }
                             }
-                            engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
+                            engine.synthesizeToWav(partText, partOutput, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
                                 runOnUiThread { if (!isFinishing) { showTtsProgress("Generating audio · $done of $total parts completed", (done * 100 / total).coerceIn(0, 100)) } }
                             })
                         } catch (error: Throwable) {
@@ -872,7 +876,7 @@ class TextToVoiceActivity : Activity() {
                                 cachedVitsPackId = packId
                             }
                         }
-                        engine.synthesizeToWav(text, output) { done, total ->
+                        engine.synthesizeToWav(partText, partOutput) { done, total ->
                             runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
                         }
                     }
@@ -887,45 +891,7 @@ class TextToVoiceActivity : Activity() {
                         val speaker = voice.lowercase(Locale.ROOT).substringBefore(" ·")
                         val voiceId = "mithi:" + language.code + ":" + speaker
                         val engine = cachedMithiEngine ?: MithiTtsEngine.create(this).also { cachedMithiEngine = it }
-                        val minBuffer = android.media.AudioTrack.getMinBufferSize(
-                            24000,
-                            android.media.AudioFormat.CHANNEL_OUT_MONO,
-                            android.media.AudioFormat.ENCODING_PCM_16BIT
-                        ).coerceAtLeast(4096)
-                        val streamPlayer = android.media.AudioTrack.Builder()
-                            .setAudioAttributes(
-                                android.media.AudioAttributes.Builder()
-                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                                    .build()
-                            )
-                            .setAudioFormat(
-                                android.media.AudioFormat.Builder()
-                                    .setSampleRate(24000)
-                                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
-                                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
-                                    .build()
-                            )
-                            .setBufferSizeInBytes(minBuffer * 2)
-                            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
-                            .build()
-                        try {
-                            streamPlayer.play()
-                            engine.synthesizeToWav(text, voiceId, output, onAudioChunk = { samples ->
-                                val pcm = ShortArray(samples.size) { index ->
-                                    (samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-                                }
-                                var offset = 0
-                                while (offset < pcm.size) {
-                                    val written = streamPlayer.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
-                                    check(written > 0) { "Live audio playback stopped unexpectedly." }
-                                    offset += written
-                                }
-                            })
-                            streamPlayer.stop()
-                        } finally {
-                            streamPlayer.release()
-                        }
+                        engine.synthesizeToWav(partText, voiceId, partOutput, onAudioChunk = {})
                         // A real user-requested offline synthesis is the readiness check; no separate Download Models test button.
                         SpeechPackDownloadManager(this).markModelTested(pack, true)
                     }
@@ -945,7 +911,7 @@ class TextToVoiceActivity : Activity() {
                             val modelDirectory = manager.modelDirectory(pack)
                             SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
                                 engine.synthesizeToWav(
-                                    text, language.code, voiceId, output,
+                                    partText, language.code, voiceId, partOutput,
                                     onProgress = { done, total ->
                                         runOnUiThread {
                                             if (!isFinishing && !isDestroyed) {
@@ -953,16 +919,15 @@ class TextToVoiceActivity : Activity() {
                                             }
                                         }
                                     },
-                                    onFirstAudioReady = { preview ->
-                                        runOnUiThread {
-                                            if (!isFinishing && !isDestroyed) showAudioPreview(preview)
-                                        }
-                                    }
                                 )
                             }
                         }
                     }
+                    check(partOutput.isFile && partOutput.length() > 44L) { "TTS section did not produce audio." }
+                    localPartFiles.add(partOutput)
+                    runOnUiThread { if (!isFinishing && !isDestroyed) publishAudioPart(partOutput) }
                 }
+                assembleWavParts(localPartFiles, output)
                 if (model == "supertonic") releaseSpeechLeaseOnly()
                 check(output.isFile && output.length()>44L) { "Audio file was not generated." }
                 ModelUsageTracker.record(
@@ -1106,6 +1071,44 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
+    private fun splitSpeechText(text: String, maxChars: Int): List<String> {
+        val chunks = mutableListOf<String>()
+        var remaining = text.trim()
+        while (remaining.isNotEmpty()) {
+            if (remaining.length <= maxChars) { chunks.add(remaining); break }
+            val sentence = remaining.lastIndexOfAny(charArrayOf('.', '!', '?', '।', '\n'), maxChars)
+            val word = remaining.lastIndexOf(' ', maxChars)
+            val cut = if (sentence > maxChars / 2) sentence + 1 else if (word > 0) word else maxChars
+            chunks.add(remaining.substring(0, cut).trim())
+            remaining = remaining.substring(cut).trimStart()
+        }
+        return chunks.filter(String::isNotBlank)
+    }
+
+    private fun assembleWavParts(parts: List<File>, target: File) {
+        require(parts.isNotEmpty()) { "No audio sections were generated." }
+        java.io.RandomAccessFile(target, "rw").use { wav ->
+            wav.setLength(0L)
+            var pcmBytes = 0L
+            parts.forEachIndexed { index, file ->
+                java.io.RandomAccessFile(file, "r").use { part ->
+                    require(part.length() > 44L) { "Generated audio section is invalid." }
+                    val header = ByteArray(44); part.readFully(header)
+                    if (index == 0) wav.write(header) else {
+                        val reference = ByteArray(44); wav.seek(0L); wav.readFully(reference)
+                        require(header.copyOfRange(24, 36).contentEquals(reference.copyOfRange(24, 36))) { "Audio format changed between sections." }
+                    }
+                    wav.seek(wav.length()); part.seek(44L)
+                    val buffer = ByteArray(32768)
+                    while (true) { val count = part.read(buffer); if (count < 0) break; wav.write(buffer, 0, count); pcmBytes += count }
+                }
+            }
+            require(pcmBytes <= Int.MAX_VALUE.toLong() - 36L) { "Generated WAV is too large." }
+            fun putInt(position: Long, value: Int) { wav.seek(position); wav.write(value and 255); wav.write((value ushr 8) and 255); wav.write((value ushr 16) and 255); wav.write((value ushr 24) and 255) }
+            putInt(4L, (36L + pcmBytes).toInt()); putInt(40L, pcmBytes.toInt())
+        }
+        check(target.isFile && target.length() > 44L) { "Could not assemble generated audio." }
+    }
     private fun toggleOutputPlayback() {
         if (playbackActive) stopOutput() else {
             playbackActive = true; nextPlaybackPart = 0; playButton.text = "Ⅱ Stop"; playNextQueuedPart()
