@@ -543,7 +543,7 @@ class JarvisCallActivity : ComponentActivity() {
                     transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else if (cfg.sttEngine == "mobile") {
                     runOnUiThread { status.text = "Mobile Google Mic · Speak now…" }
-                    MobileSpeechBridge.recognize(this, cfg.sttLanguage)
+                    MobileSpeechBridge.recognizeContinuous(this, cfg.sttLanguage)
                 } else if (queuedBargeIn != null) {
                     transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else {
