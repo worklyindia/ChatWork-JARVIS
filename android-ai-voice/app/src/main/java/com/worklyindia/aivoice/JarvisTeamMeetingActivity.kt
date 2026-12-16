@@ -160,10 +160,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    val supertonicSpeaker = remember(context, config.primaryLanguage) {
+    val supertonicSpeaker = remember(context, config.ttsLanguage) {
         TeamMeetingSupertonicSpeaker(
             context = context,
-            language = config.primaryLanguage,
+            language = config.ttsLanguage,
             onSpeaking = { name -> main.post { speaking = name } },
             onProgress = { name, percent -> main.post { status = "Supertonic · " + name + " · " + percent + "%" } },
             onQueueDrained = {
@@ -313,10 +313,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    val continuousSpeech = remember(context, config.primaryLanguage) {
+    val continuousSpeech = remember(context, config.sttLanguage) {
         TeamContinuousSpeechController(
             context,
-            when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
+            when (config.sttLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
             onSpeech = { phrase -> main.post { composer = ""; userSpeaking = false; submitToTeam(phrase) } },
             onPartialSpeech = { partial -> main.post { composer = partial; userSpeaking = partial.isNotBlank() } },
             onStatus = { message -> main.post { status = message; if (message.contains("AI speaking", true)) userSpeaking = false else if (message.contains("Hearing you", ignoreCase = true)) userSpeaking = true } }
