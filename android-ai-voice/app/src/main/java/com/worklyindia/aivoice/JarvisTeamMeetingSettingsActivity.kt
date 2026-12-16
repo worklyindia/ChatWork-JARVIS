@@ -244,11 +244,13 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val selectedModel = modelOptions[position.coerceIn(0, modelOptions.lastIndex)].second
-                currentVoiceOptions = voiceOptionsFor(selectedModel)
-                voice.adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, currentVoiceOptions.map { it.first })
-                voice.setSelection(0, false)
+                if (!initial) {
+                    currentVoiceOptions = voiceOptionsFor(selectedModel)
+                    voice.adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, currentVoiceOptions.map { it.first })
+                    voice.setSelection(0, false)
+                    persist()
+                }
                 voice.isEnabled = selectedModel != "mobile"
-                if (!initial) persist()
                 initial = false
             }
         }
