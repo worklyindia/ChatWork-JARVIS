@@ -53,6 +53,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.airbnb.lottie.LottieAnimationView
 import androidx.compose.ui.layout.Layout
 
 /** Shared, phase-locked ambient motion used by AI Chat, Meeting and both call states.
@@ -561,6 +563,7 @@ internal fun ChatWorkHistorySheet(
 @Composable
 internal fun ChatWorkWelcome(
     dark: Boolean,
+    profileName: String,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -569,21 +572,25 @@ internal fun ChatWorkWelcome(
     val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
     val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
     val suggestions = listOf(
-        Triple(ChatWorkIcons.Sparkles, "Explore ideas", "Give me fresh ideas"),
-        Triple(ChatWorkIcons.Tools, "Write anything", "Help me write something"),
-        Triple(ChatWorkIcons.Vision, "Understand an image", "Help me understand an image"),
-        Triple(ChatWorkIcons.History, "Plan my day", "Help me plan my day")
+        Triple(ChatWorkIcons.Sparkles, "Explore", "Give me fresh ideas"),
+        Triple(ChatWorkIcons.Tools, "Write", "Help me write something"),
+        Triple(ChatWorkIcons.Vision, "Image", "Help me understand an image"),
+        Triple(ChatWorkIcons.History, "Private AI", "Start a private AI conversation. Keep my chat private and do not share my personal information.")
     )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(66.dp).clip(CircleShape)
-                .background(if (dark) Color(0x332F9BFF) else Color(0x222D8FE8)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(ChatWorkIcons.Sparkles, null, tint = if (dark) Color(0xFF79C8FF) else Color(0xFF287FCB), modifier = Modifier.size(34.dp))
-        }
+        AndroidView(
+            factory = { context ->
+                LottieAnimationView(context).apply {
+                    setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
+                    repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
+                    playAnimation()
+                }
+            },
+            update = { view -> if (!view.isAnimating) view.playAnimation() },
+            modifier = Modifier.size(112.dp)
+        )
         Spacer(Modifier.height(17.dp))
-        Text("Hello, Marry!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Text(if (profileName.isNotBlank()) "Hello, ${profileName.trim()}!" else "Hello!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(7.dp))
         Text("How can I help you today?", color = muted, fontSize = 16.sp)
         Spacer(Modifier.height(25.dp))
