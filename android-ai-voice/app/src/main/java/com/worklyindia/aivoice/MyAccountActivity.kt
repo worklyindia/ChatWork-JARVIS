@@ -138,7 +138,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
             bottomMargin = dp(10)
         })
         body.addView(TextView(this).apply {
-            text = if (editing) "Tap photo to change profile picture" else "Profile"
+            text = if (editing) "Tap photo to change profile picture" else ""
             textSize = 12f
             setTextColor(muted)
             gravity = Gravity.CENTER
@@ -177,7 +177,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
         addLabel(body, "JARVIS AI PROFILE ACCESS")
         body.addView(TextView(this).apply {
             val enabled = prefs.getBoolean(KEY_AI_PROFILE_ACCESS, true)
-            text = if (enabled) "✓ Enabled · JARVIS can use relevant profile data" else "Off · JARVIS cannot read My Account data"
+            text = if (enabled) "Enabled" else "Off"
             textSize = 14f
             setTextColor(if (enabled) accent else muted)
             gravity = Gravity.CENTER_VERTICAL
@@ -188,13 +188,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
                 render()
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-        body.addView(TextView(this).apply {
-            text = "Only data relevant to your question is added to the JARVIS prompt. If you use a cloud AI provider, that relevant context is sent to that provider."
-            textSize = 12f
-            setTextColor(muted)
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
-
-        addLabel(body, "LOCATION · FROM THIS PHONE")
+profile access explanation        addLabel(body, "LOCATION · FROM THIS PHONE")
         locationValue = TextView(this).apply {
             text = locationText.ifBlank { "Getting phone location…" }
             textSize = 16f
@@ -204,37 +198,21 @@ class MyAccountActivity : Activity(), SensorEventListener {
             background = rounded(surface, dp(12), border)
         }
         body.addView(locationValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        body.addView(TextView(this).apply {
-            text = "Location is detected from your phone and saved locally. It is not manually editable and is not continuously tracked."
-            textSize = 12f
-            setTextColor(muted)
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        addLabel(body, "WEATHER")
+location explanation        addLabel(body, "WEATHER")
         weatherValue = TextView(this).apply {
             text = "Loading local weather…"; textSize = 15f; setTextColor(muted)
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(14))
             background = rounded(surface, dp(12), border)
         }
         body.addView(weatherValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        body.addView(TextView(this).apply {
-            text = "Current conditions from Open-Meteo using your phone location and internet. No API key or account required."
-            textSize = 12f; setTextColor(muted)
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-
-        addLabel(body, "PHYSICAL ACTIVITY · TODAY")
+weather explanation        addLabel(body, "PHYSICAL ACTIVITY · TODAY")
         stepsValue = TextView(this).apply {
             text = "Waiting for step counter…"; textSize = 20f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(ink); gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14)); background = rounded(surface, dp(12), border)
         }
         body.addView(stepsValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        body.addView(TextView(this).apply {
-            text = "Daily steps are read from your phone's hardware step counter and stored only on this device."
-            textSize = 12f; setTextColor(muted)
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(24) })
-
-        if (editing) {
+steps explanation        if (editing) {
             val cancel = TextView(this).apply {
                 text = "Cancel"
                 textSize = 14f
