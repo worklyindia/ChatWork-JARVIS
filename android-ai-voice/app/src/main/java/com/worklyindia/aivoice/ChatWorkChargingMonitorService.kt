@@ -90,6 +90,15 @@ class ChatWorkChargingMonitorService : Service() {
             ACTION_POWER_CONNECTED -> {
                 stopChargingStoppedPlayback()
                 val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                // Some Android/OEM builds deliver POWER_CONNECTED more than once
+                // for a single cable insertion. A persisted active-session guard
+                // prevents a second event from re-arming and replaying the same clip.
+                if (prefs.getBoolean(KEY_CHARGING_SESSION_ACTIVE, false)) {
+                    android.util.Log.i(TAG, "Ignoring duplicate charger-connected event for the active charge session")
+                    registerBatteryReceiver()
+                    readCurrentBatteryState()
+                    return START_STICKY
+                }
                 // Arm the start clip exactly once per physical plug-in edge.
                 // The receiver passes this explicit action so it cannot race
                 // the sticky BATTERY_CHANGED snapshot during service startup.
