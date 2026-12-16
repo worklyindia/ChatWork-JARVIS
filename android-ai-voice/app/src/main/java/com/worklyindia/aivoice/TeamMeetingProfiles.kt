@@ -121,7 +121,7 @@ object TeamMeetingProfiles {
         }
     }
 
-    fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String, gender: String = gender(context, id)) {
+    fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String, gender: String) {
         require(id in voiceSlots) { "Only AI meeting members have a configurable generated voice." }
         require(model in setOf("supertonic", "indic", "itantra", "mithi", "mobile")) { "Choose a supported meeting voice model." }
         require(language in setOf("hi", "en", "gu")) { "Choose Hindi, English or Gujarati." }
