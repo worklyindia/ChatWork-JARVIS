@@ -138,9 +138,6 @@ class BatteryProtectionActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(14), dp(16), dp(14))
         background = rounded(surface, if (dark) 0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt(), 18)
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.topMargin = dp(16)
-        content.addView(this, lp)
     }
 
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
