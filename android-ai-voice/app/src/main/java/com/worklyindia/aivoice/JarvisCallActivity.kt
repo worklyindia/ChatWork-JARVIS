@@ -768,8 +768,8 @@ class JarvisCallActivity : ComponentActivity() {
 
     private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
 
-    /** JARVIS is configured with a female voice and female portrait only. */
-    private fun portraitGenderFor(@Suppress("UNUSED_PARAMETER") cfg: JarvisSettingsStore.Config): String = "female"
+    /** Keep the Video Call portrait aligned with the saved JARVIS Setup voice gender. */
+    private fun portraitGenderFor(cfg: JarvisSettingsStore.Config): String = cfg.voiceGender
 
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
         check(!(model == "itantra" && language == "hi")) {
