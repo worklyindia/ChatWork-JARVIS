@@ -73,11 +73,11 @@ object TeamMeetingProfiles {
         require(id in voiceSlots) { "Only AI meeting members have a selectable generated voice." }
         require(value == "boy" || value == "girl") { "Choose Boy or Girl voice." }
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString("gender_$id", value).commit()) { "Could not save voice gender." }
+            .edit().putString("gender_$id", value).remove("tts_voice_$id").commit()) { "Could not save voice gender." }
     }
 
     fun voiceFor(context: Context, id: String): String {
-        val voice = voiceId(context, id) ?: return "Host voice · Android"
+        val voice = selectedVoice(context, id)
         return "Supertonic V3 · $voice · " + if (voice.startsWith("M")) "Boy voice" else "Girl voice"
     }
 
