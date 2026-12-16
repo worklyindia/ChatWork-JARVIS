@@ -39,7 +39,7 @@ internal class TeamMeetingSupertonicSpeaker(
         "onnx/tts.json",
         "onnx/unicode_indexer.json"
     )
-    val isReady: Boolean = language in setOf("hi", "en") &&
+    val isReady: Boolean =
         requiredFiles.all { File(modelDirectory, it).let { f -> f.isFile && f.length() > 0L } } &&
         listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5")
             .all { File(modelDirectory, "voice_styles/$it.json").let { f -> f.isFile && f.length() > 0L } }
@@ -51,7 +51,7 @@ internal class TeamMeetingSupertonicSpeaker(
     @Volatile private var sharedEngine: SupertonicTtsEngine? = null
 
     fun enqueue(memberId: String, memberName: String, text: String, append: Boolean, language: String = TeamMeetingProfiles.language(appContext, memberId), voice: String = TeamMeetingProfiles.selectedVoice(appContext, memberId)) {
-        if (!isReady || voice == null) {
+        if (!isReady || voice !in listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5") || language !in setOf("hi","en")) {
             main.post { onError("Supertonic V3 is not ready. Download its 10-voice model pack first.") }
             return
         }
