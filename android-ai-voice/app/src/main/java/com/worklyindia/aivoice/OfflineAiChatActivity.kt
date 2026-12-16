@@ -434,10 +434,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                     if (!chatHasMessages) {
                         ChatWorkWelcome(
                             dark = dark,
+                            profileName = getSharedPreferences("chatwork_local_profile", MODE_PRIVATE)
+                                .getString("profile_name", "").orEmpty(),
                             onSuggestion = { suggestion ->
                                 composeDraft = suggestion
                                 promptInput.setText(suggestion)
                                 promptInput.setSelection(suggestion.length)
+                                sendPrompt()
                             },
                             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                 .padding(horizontal = 10.dp).padding(bottom = 78.dp)
