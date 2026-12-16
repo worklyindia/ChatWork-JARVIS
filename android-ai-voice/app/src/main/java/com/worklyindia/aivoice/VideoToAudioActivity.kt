@@ -35,9 +35,9 @@ class VideoToAudioActivity : Activity() {
     private lateinit var fileName: TextView
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
-    private lateinit var chooseButton: Button
-    private lateinit var convertButton: Button
-    private lateinit var downloadButton: Button
+    private lateinit var actionButton: Button
+    private lateinit var fileCard: LinearLayout
+    private lateinit var removeVideoButton: TextView
 
     private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
     private val fg get() = if (dark) 0xFFECEEF2.toInt() else 0xFF171816.toInt()
@@ -75,38 +75,43 @@ class VideoToAudioActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(22), 0, dp(18))
         }
-        body.addView(TextView(this).apply {
-            text = "Extract audio from a video"
-            textSize = 23f; setTextColor(fg); setTypeface(typeface, android.graphics.Typeface.BOLD)
-        })
-        body.addView(TextView(this).apply {
-            text = "Choose a video from your phone, convert its audio track, then save the audio file to Downloads. The original video is not changed."
-            textSize = 14f; setTextColor(muted); setPadding(0, dp(8), 0, dp(20))
-        })
-        fileName = TextView(this).apply {
-            text = "No video selected"; textSize = 14f; setTextColor(fg)
-            setPadding(dp(14), dp(16), dp(14), dp(16))
+        fileCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(8), dp(8))
             background = rounded(if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt(), if (dark) 0xFF343A44.toInt() else 0xFFD8DAD4.toInt())
+            visibility = View.GONE
         }
-        body.addView(fileName, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-        chooseButton = button("Choose Video")
-        chooseButton.setOnClickListener { chooseVideo() }
-        body.addView(chooseButton, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(10) })
-        convertButton = button("Convert To Audio")
-        convertButton.isEnabled = false
-        convertButton.setOnClickListener { startConversion() }
-        body.addView(convertButton, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
+        fileName = TextView(this).apply {
+            textSize = 14f
+            setTextColor(fg)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        fileCard.addView(fileName, LinearLayout.LayoutParams(0, dp(48), 1f))
+        removeVideoButton = TextView(this).apply {
+            text = "×"
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setTextColor(muted)
+            contentDescription = "Remove uploaded video"
+            setOnClickListener { removeSelectedVideo() }
+        }
+        fileCard.addView(removeVideoButton, LinearLayout.LayoutParams(dp(44), dp(48)))
+        body.addView(fileCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+
+        actionButton = button("Upload")
+        actionButton.setOnClickListener { onPrimaryAction() }
+        body.addView(actionButton, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(12) })
         progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
         body.addView(progress, LinearLayout.LayoutParams(-1, dp(8)))
         status = TextView(this).apply {
-            text = "Supported videos depend on the audio codec available in the file."
-            textSize = 12f; setTextColor(muted); setPadding(0, dp(8), 0, dp(14))
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(14))
+            visibility = View.GONE
         }
         body.addView(status)
-        downloadButton = button("Download Audio")
-        downloadButton.visibility = View.GONE
-        downloadButton.setOnClickListener { saveAudio() }
-        body.addView(downloadButton, LinearLayout.LayoutParams(-1, dp(52)))
         scroll.addView(body)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -128,10 +133,34 @@ class VideoToAudioActivity : Activity() {
         selectedVideo = uri
         convertedFile?.delete()
         convertedFile = null
-        downloadButton.visibility = View.GONE
         fileName.text = queryDisplayName(uri) ?: "Video selected"
-        status.text = "Video ready. Tap Convert To Audio."
-        convertButton.isEnabled = true
+        fileCard.visibility = View.VISIBLE
+        status.text = "Video uploaded."
+        status.visibility = View.VISIBLE
+        actionButton.text = "Convert To Audio"
+        actionButton.isEnabled = true
+    }
+
+    private fun onPrimaryAction() {
+        when {
+            busy -> Unit
+            selectedVideo == null -> chooseVideo()
+            convertedFile == null -> startConversion()
+            else -> saveAudio()
+        }
+    }
+
+    private fun removeSelectedVideo() {
+        if (busy) return
+        selectedVideo = null
+        convertedFile?.delete()
+        convertedFile = null
+        fileName.text = ""
+        fileCard.visibility = View.GONE
+        status.text = ""
+        status.visibility = View.GONE
+        actionButton.text = "Upload"
+        actionButton.isEnabled = true
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -144,23 +173,24 @@ class VideoToAudioActivity : Activity() {
         val source = selectedVideo ?: return
         if (busy) return
         busy = true
-        chooseButton.isEnabled = false
-        convertButton.isEnabled = false
+        actionButton.isEnabled = false
+        actionButton.text = "Converting…"
         progress.visibility = View.VISIBLE
-        downloadButton.visibility = View.GONE
-        status.text = "Extracting audio… Keep ChatWork open."
+        status.text = "Converting video audio…"
+        status.visibility = View.VISIBLE
         worker.execute {
             val result = runCatching { extractAudio(source) }
             runOnUiThread {
                 busy = false
-                chooseButton.isEnabled = true
-                convertButton.isEnabled = selectedVideo != null
                 progress.visibility = View.GONE
                 result.onSuccess { file ->
                     convertedFile = file
-                    status.text = "Audio conversion complete. Download the extracted audio below."
-                    downloadButton.visibility = View.VISIBLE
+                    actionButton.text = "Download Audio"
+                    actionButton.isEnabled = true
+                    status.text = "Audio is ready."
                 }.onFailure { error ->
+                    actionButton.text = "Convert To Audio"
+                    actionButton.isEnabled = selectedVideo != null
                     status.text = error.message ?: "Could not extract audio from this video."
                     Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
                 }
@@ -225,7 +255,10 @@ class VideoToAudioActivity : Activity() {
         val source = convertedFile ?: return
         if (!source.isFile || source.length() == 0L) {
             status.text = "Convert the video again before downloading."
-            downloadButton.visibility = View.GONE
+            status.visibility = View.VISIBLE
+            actionButton.text = "Convert To Audio"
+            actionButton.isEnabled = selectedVideo != null
+            convertedFile = null
             return
         }
         runCatching {
