@@ -67,8 +67,9 @@ object JarvisSettingsStore {
   require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
   require(typingLanguage in setOf("hi", "gu", "en")) { "Choose Hindi, Gujarati or English typing." }
   require(voiceGender in setOf("female", "male")) { "Choose female or male voice and avatar." }
+  // Persist speech preferences independently from AI provider setup.
+  // Activation validates that an AI provider or tested local model is configured.
   val old=read(c)
-  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded and tested local AI model." }
   val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
    .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
