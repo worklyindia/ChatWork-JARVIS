@@ -62,20 +62,25 @@ class BatteryProtectionActivity : Activity() {
         val status = sticky?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val plugged = sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val charging = plugged && status != BatteryManager.BATTERY_STATUS_DISCHARGING
-        content.addView(TextView(this).apply {
-            text = "‹"; textSize = 30f; gravity = Gravity.CENTER; setTextColor(primary)
-            background = rounded(surface, if (dark) 0xFF2A2F37.toInt() else 0xFFE3E3DE.toInt(), 24)
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        header.addView(TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(primary)
+            contentDescription = "Back"
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(46), dp(46)))
-        content.addView(label("Battery Protection", 29, primary, true))
-        content.addView(label(
-            (if (charging) "⚡ Charging" else "🔋 On battery") + if (percent in 0..100) " · $percent%" else "",
-            15, if (charging) 0xFF22A06B.toInt() else secondary, true
-        ))
-        content.addView(label("Manage battery monitoring and each charging alert independently. Your choices are saved on this phone.", 13, secondary, false))
+        }, LinearLayout.LayoutParams(dp(46), dp(48)))
+        header.addView(label("Battery Protection", 21, primary, true), LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(header)
 
         val master = card()
-        addSwitch(master, "Battery Protection", "Master switch · monitor battery and keep the live notification updated", enabled) { checked ->
+        addSwitch(master, "Battery Protection", "", enabled) { checked ->
             prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_MONITOR_ENABLED, checked).commit()
             if (checked) {
                 val service = Intent(this, ChatWorkChargingMonitorService::class.java).setAction(ChatWorkChargingMonitorService.ACTION_START)
@@ -89,24 +94,32 @@ class BatteryProtectionActivity : Activity() {
             }
             render()
         }
-        content.addView(master)
+        master.addView(label(
+            (if (charging) "Charging" else "On battery") + if (percent in 0..100) " $percent%" else "",
+            14, if (charging) 0xFF22A06B.toInt() else secondary, true
+        ))
+        content.addView(master, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
         val alerts = card()
-        alerts.addView(label("Charging alerts", 19, primary, true))
-        addSwitch(alerts, "Charging Start Alert", "Play the charging-connected voice once when the cable is plugged in", prefs.getBoolean(ChatWorkChargingMonitorService.KEY_START_ALERT_ENABLED, true)) {
-            prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_START_ALERT_ENABLED, it).apply(); notifySettingsChanged()
+        alerts.addView(label("Charging alerts", 16, primary, true))
+        addSwitch(alerts, "Charging Start Alert", "", prefs.getBoolean(ChatWorkChargingMonitorService.KEY_START_ALERT_ENABLED, true)) {
+            prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_START_ALERT_ENABLED, it).apply()
+            notifySettingsChanged()
+            render()
         }
         addDivider(alerts)
-        addSwitch(alerts, "Charger Disconnect Alert", "Play the unplug voice once when the cable is removed", prefs.getBoolean(ChatWorkChargingMonitorService.KEY_DISCONNECT_ALERT_ENABLED, true)) {
-            prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_DISCONNECT_ALERT_ENABLED, it).apply(); notifySettingsChanged()
+        addSwitch(alerts, "Charger Disconnect Alert", "", prefs.getBoolean(ChatWorkChargingMonitorService.KEY_DISCONNECT_ALERT_ENABLED, true)) {
+            prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_DISCONNECT_ALERT_ENABLED, it).apply()
+            notifySettingsChanged()
+            render()
         }
         addDivider(alerts)
-        addSwitch(alerts, "100% Battery Alert", "Show the full-charge screen and notification, with alarm / voice alert", prefs.getBoolean(ChatWorkChargingMonitorService.KEY_FULL_ALERT_ENABLED, true)) {
-            prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_FULL_ALERT_ENABLED, it).apply(); notifySettingsChanged()
+        addSwitch(alerts, "100% Battery Alert", "", prefs.getBoolean(ChatWorkChargingMonitorService.KEY_FULL_ALERT_ENABLED, true)) {
+            prefs.edit().putBoolean(ChatWorkChargingMonitorService.KEY_FULL_ALERT_ENABLED, it).apply()
+            notifySettingsChanged()
+            render()
         }
         content.addView(alerts)
-        if (!enabled) content.addView(label("Battery Protection is OFF. All monitoring and alerts are paused until you turn it ON.", 13, 0xFFD97706.toInt(), true))
-        content.addView(label("Audio is triggered only by Android's physical charger-connected / charger-disconnected events. Battery percentage updates do not trigger charging or unplug audio.", 12, secondary, false))
     }
 
     private fun notifySettingsChanged() {
@@ -123,14 +136,23 @@ class BatteryProtectionActivity : Activity() {
             setPadding(dp(2), dp(11), dp(2), dp(11))
         }
         val textColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        textColumn.addView(label(title, 16, primary, true))
-        textColumn.addView(label(detail, 12, secondary, false))
+        textColumn.addView(label(title, 15, primary, true))
+        if (detail.isNotBlank()) textColumn.addView(label(detail, 12, secondary, false))
         row.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(Switch(this).apply {
-            isChecked = checked
-            contentDescription = title
-            setOnCheckedChangeListener { _, value -> changed(value) }
-        })
+        val state = TextView(this).apply {
+            text = if (checked) "ON" else "OFF"
+            textSize = 13f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            minWidth = dp(44)
+            minHeight = dp(44)
+            setPadding(dp(4), 0, dp(4), 0)
+            setTextColor(if (checked) (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else secondary)
+            contentDescription = title + if (checked) ", ON" else ", OFF"
+        }
+        row.addView(state, LinearLayout.LayoutParams(-2, -2))
+        row.setOnClickListener { changed(!checked) }
+        state.setOnClickListener { changed(!checked) }
         parent.addView(row)
     }
 
