@@ -163,7 +163,7 @@ internal object MobileSpeechBridge {
                     override fun onEndOfSpeech() { scheduleFinish(3_000L) }
                     override fun onError(error: Int) {
                         if (generation.get() != session || finalized.get()) { finish(); return }
-                        if (speechSeen.get()) scheduleFinish(3_000L)
+                        if (speechSeen.get() && finalizer.get() == null) scheduleFinish(3_000L)
                         main.postDelayed({ if (generation.get() == session && !finalized.get()) startNextRef.get()?.invoke() }, 450L)
                     }
                     override fun onResults(results: Bundle?) {
