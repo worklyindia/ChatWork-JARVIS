@@ -407,6 +407,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         HorizontalDivider(color = line)
                         ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java)) }
                         ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
+                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java)) }
                         ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
                         ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
