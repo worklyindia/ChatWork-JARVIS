@@ -212,7 +212,7 @@ internal object MobileSpeechBridge {
                             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
                         }
                         runCatching { recognizer.startListening(intent) }.onFailure {
-                            main.postDelayed({ if (generation.get() == session && !finalized.get()) startNext() }, 600L)
+                            main.postDelayed({ if (generation.get() == session && !finalized.get()) startNextRef.get()?.invoke() }, 600L)
                         }
                     }
                 }
@@ -220,7 +220,7 @@ internal object MobileSpeechBridge {
                     if (generation.get() == session && !finalized.get() && !speechSeen.get())
                         finish()
                 }, noSpeechTimeoutMs)
-                startNext()
+                startNextRef.get()?.invoke()
             } catch (_: Throwable) {
                 finish()
             }
