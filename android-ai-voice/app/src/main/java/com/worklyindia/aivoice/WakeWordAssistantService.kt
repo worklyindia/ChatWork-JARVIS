@@ -541,9 +541,15 @@ class WakeWordAssistantService : Service() {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
-                            // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
-                            val answer = answerText
+                            // A native action/provider can return an empty string when it did
+                            // not produce a user-facing result. Never let that blank value
+                            // suppress the spoken reply or leave the recognized command hanging.
+                            // Preserve the exact transcript in the fallback so the user can
+                            // still see what JARVIS heard when no action/reply was confirmed.
+                            val answer = answerText.takeIf { it.isNotBlank() }
+                                ?: "Maine suna: $userText. Main is command ka result confirm nahi kar paaya."
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
+                                .ifBlank { "Maine suna: $userText. Main is command ka result confirm nahi kar paaya." }
                             val moodState = JarvisMoodContinuity.observe(this, userText, cleanAnswer)
                             publishVoicePreview("REPLY", cleanAnswer)
                             val activeProvider = JarvisApiStore.lastUsedProvider(this)
@@ -1029,21 +1035,13 @@ class WakeWordAssistantService : Service() {
             }
         }
 
-        // A continuous-conversation trigger arrives with a buffer already read.
-        // Keep it in the pre-roll even when the first syllable is below the voice threshold.
+        // The buffer that completed wake-word detection contains the wake phrase
+        // itself. Treat it as pre-roll only: counting it as command speech starts
+        // the silence timer before the user has said "open WhatsApp", so a natural
+        // pause after "JARVIS" can consume the whole command window. The first
+        // post-wake audio frame must establish command speech.
         if (initialCount > 0) {
-            val count = initialCount.coerceAtMost(buffer.size)
-            var sum = 0.0
-            for (i in 0 until count) {
-                val value = buffer[i] / 32768.0
-                sum += value * value
-            }
-            rememberPreRoll(count)
-            if (sqrt(sum / count) >= VOICE_RMS_THRESHOLD) {
-                voiceStarted = true
-                lastVoiceAt = startedAt
-                appendPreRoll()
-            }
+            rememberPreRoll(initialCount.coerceAtMost(buffer.size))
         }
 
         while (running.get() && SystemClock.elapsedRealtime() - startedAt < COMMAND_MAX_MS) {
