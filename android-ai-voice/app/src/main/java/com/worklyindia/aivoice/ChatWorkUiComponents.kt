@@ -575,7 +575,7 @@ internal fun ChatWorkWelcome(
         Triple(ChatWorkIcons.Sparkles, "Explore", "Give me fresh ideas"),
         Triple(ChatWorkIcons.Tools, "Write", "Help me write something"),
         Triple(ChatWorkIcons.Vision, "Image", "Help me understand an image"),
-        Triple(ChatWorkIcons.History, "Private AI", "Start a private AI conversation. Keep my chat private and do not share my personal information.")
+        Triple(ChatWorkIcons.Sparkles, "Learn", "Teach me something useful or explain a topic in simple words.")
     )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(
