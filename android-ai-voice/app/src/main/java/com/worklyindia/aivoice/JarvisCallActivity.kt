@@ -535,18 +535,21 @@ class JarvisCallActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        val samples = captureUntilSilence()
-                        if (samples.isEmpty()) "" else
+                        captureAndTranscribeLongSpeech { samples ->
                             JarvisCloudSpeechClient.transcribePcm16(this, cloudSttEntry, samples, cfg.sttLanguage)
+                        }
                     }
                 } else if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
                     transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else if (cfg.sttEngine == "mobile") {
                     runOnUiThread { status.text = "Mobile Google Mic · Speak now…" }
                     MobileSpeechBridge.recognize(this, cfg.sttLanguage)
+                } else if (queuedBargeIn != null) {
+                    transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else {
-                    val samples = queuedBargeIn ?: captureUntilSilence()
-                    if (samples.isEmpty()) "" else transcribeWithSelectedLocalStt(samples, cfg.sttEngine, cfg.sttLanguage)
+                    captureAndTranscribeLongSpeech { samples ->
+                        transcribeWithSelectedLocalStt(samples, cfg.sttEngine, cfg.sttLanguage)
+                    }
                 }
                 if (ended.get()) return@execute
                 if (spoken.isBlank()) {
@@ -733,56 +736,119 @@ class JarvisCallActivity : ComponentActivity() {
         }
     }
 
-    private fun captureUntilSilence(): FloatArray {
+    /**
+     * Disk-backed long-utterance capture for Video Call.
+     * PCM is written continuously to app cache; after trailing silence, bounded
+     * 10-second windows are transcribed one at a time and assembled into one turn.
+     * This avoids retaining a 1–10+ minute FloatArray in the 6 GB device heap.
+     */
+    private fun captureAndTranscribeLongSpeech(transcribe: (FloatArray) -> String): String {
         val sampleRate = OfflineSpeechRecognizer.SAMPLE_RATE
         val minBuffer = AudioRecord.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         check(minBuffer > 0) { "This phone does not support 16 kHz microphone recording (code $minBuffer)." }
         val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuffer, 4096)
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minBuffer, 8192)
         )
         check(recorder.state == AudioRecord.STATE_INITIALIZED) {
             recorder.release()
             "Microphone could not start. Check Android microphone permission."
         }
+        val audioFile = File(cacheDir, "jarvis_call_utterance_${System.currentTimeMillis()}.pcm")
         activeRecorder = recorder
-        val captured = ArrayList<Short>(sampleRate * 8)
-        val buffer = ShortArray(2048)
         var speechStarted = false
-        var silenceSamples = 0
-        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var silenceSamples = 0L
+        val buffer = ShortArray(2048)
         try {
-            recorder.startRecording()
-            while (!ended.get()) {
-                val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
-                if (count <= 0) break
-                var energy = 0.0
-                for (i in 0 until count) energy += buffer[i].toDouble() * buffer[i].toDouble()
-                val rms = kotlin.math.sqrt(energy / count)
-                for (i in 0 until count) captured.add(buffer[i])
-                if (rms >= VOICE_RMS_THRESHOLD) {
-                    speechStarted = true
-                    silenceSamples = 0
-                } else if (speechStarted) {
-                    silenceSamples += count
-                    if (silenceSamples >= sampleRate * SILENCE_SECONDS) break
+            java.io.FileOutputStream(audioFile).use { output ->
+                recorder.startRecording()
+                while (!ended.get()) {
+                    val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                    if (count < 0) throw IllegalStateException("Microphone read failed ($count).")
+                    if (count == 0) continue
+                    var energy = 0.0
+                    for (i in 0 until count) energy += buffer[i].toDouble() * buffer[i].toDouble()
+                    val rms = kotlin.math.sqrt(energy / count)
+                    if (rms >= VOICE_RMS_THRESHOLD) {
+                        speechStarted = true
+                        silenceSamples = 0L
+                    } else if (speechStarted) {
+                        silenceSamples += count
+                    }
+                    // Preserve a short trailing-silence tail for natural word endings.
+                    val bytes = java.nio.ByteBuffer.allocate(count * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                    for (i in 0 until count) bytes.putShort(buffer[i])
+                    output.write(bytes.array())
+                    if (speechStarted && silenceSamples >= sampleRate * SILENCE_SECONDS) break
+                    if (!speechStarted && audioFile.length() / 2 >= sampleRate * (NO_SPEECH_TIMEOUT_MS / 1000L)) break
                 }
-                if (captured.size >= sampleRate * MAX_UTTERANCE_SECONDS) break
-                if (!speechStarted &&
-                    android.os.SystemClock.elapsedRealtime() - startedAt >= NO_SPEECH_TIMEOUT_MS) break
+                output.flush()
             }
         } finally {
             activeRecorder = null
             runCatching { recorder.stop() }
             recorder.release()
         }
-        if (!speechStarted || captured.size < sampleRate / 4) return FloatArray(0)
-        return FloatArray(captured.size) { captured[it].toFloat() / Short.MAX_VALUE.toFloat() }
+        if (!speechStarted || !audioFile.isFile || audioFile.length() < sampleRate / 2 * 2L) {
+            audioFile.delete()
+            return ""
+        }
+        val chunkSamples = sampleRate * 10
+        val overlapSamples = sampleRate / 2
+        val assembled = StringBuilder()
+        var previousText = ""
+        try {
+            java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(audioFile))).use { input ->
+                var carry = ShortArray(0)
+                var eof = false
+                while (!eof && !ended.get()) {
+                    val chunk = ShortArray(chunkSamples + carry.size)
+                    carry.copyInto(chunk)
+                    var count = carry.size
+                    while (count < chunkSamples + carry.size) {
+                        val value = try { input.readShort() } catch (_: java.io.EOFException) { eof = true; break }
+                        chunk[count++] = value
+                    }
+                    if (count <= carry.size) break
+                    val samples = FloatArray(count) { chunk[it].toFloat() / Short.MAX_VALUE.toFloat() }
+                    val decoded = try { transcribe(samples).trim() } finally { samples.fill(0f); chunk.fill(0) }
+                    if (decoded.isNotBlank()) {
+                        val delta = removeTranscriptOverlap(previousText, decoded)
+                        if (delta.isNotBlank()) {
+                            if (assembled.isNotEmpty()) assembled.append(" ")
+                            assembled.append(delta)
+                            previousText = decoded
+                            runOnUiThread {
+                                if (!ended.get()) {
+                                    transcript.text = "You: " + assembled.toString().takeLast(1800)
+                                    showLiveCaption(assembled.toString().takeLast(180))
+                                }
+                            }
+                        }
+                    }
+                    val tailCount = minOf(overlapSamples, count)
+                    carry = ShortArray(tailCount) { chunk[count - tailCount + it] }
+                    if (eof) break
+                }
+            }
+        } finally {
+            audioFile.delete()
+        }
+        return assembled.toString().trim()
+    }
+
+    private fun removeTranscriptOverlap(previous: String, current: String): String {
+        if (previous.isBlank() || current.isBlank()) return current
+        val left = previous.split(Regex("\\s+")).filter(String::isNotBlank)
+        val right = current.split(Regex("\\s+")).filter(String::isNotBlank)
+        for (n in minOf(8, left.size, right.size) downTo 1) {
+            if ((0 until n).all { left[left.size - n + it].equals(right[it], ignoreCase = true) })
+                return right.drop(n).joinToString(" ")
+        }
+        return current
     }
 
     private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
@@ -1172,7 +1238,6 @@ class JarvisCallActivity : ComponentActivity() {
         private const val REQUEST_CAMERA = 4402
         private const val VOICE_RMS_THRESHOLD = 550.0
         private const val SILENCE_SECONDS = 1.1
-        private const val MAX_UTTERANCE_SECONDS = 18
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
     }
 }
