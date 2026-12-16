@@ -1044,7 +1044,10 @@ class WakeWordAssistantService : Service() {
             rememberPreRoll(initialCount.coerceAtMost(buffer.size))
         }
 
-        while (running.get() && SystemClock.elapsedRealtime() - startedAt < COMMAND_MAX_MS) {
+        // Do not impose a fixed command-duration cutoff: after wake-word detection,
+        // keep collecting speech until the user finishes. A short trailing-silence
+        // window commits the complete utterance automatically.
+        while (running.get()) {
             val count = audio.read(buffer, 0, buffer.size)
             if (count < 0) break
             if (count == 0) continue
@@ -1433,11 +1436,11 @@ class WakeWordAssistantService : Service() {
         private const val CHANNEL_ID = "chatwork_wake_assistant"
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
-        // Allow longer spoken requests and natural pauses without cutting the user off.
-        // A bounded capture still prevents a permanently open command recorder.
-        private const val COMMAND_MAX_MS = 60_000L
+        // Wait up to 15 seconds for the first command word after the wake phrase.
+        // Once speech begins there is no fixed duration limit; trailing silence
+        // finalizes the utterance and sends it to the assistant automatically.
         private const val WAIT_FOR_COMMAND_MS = 15_000L
-        private const val SILENCE_AFTER_SPEECH_MS = 6_000L
+        private const val SILENCE_AFTER_SPEECH_MS = 2_500L
         // Lower energy gate accepts softer speech while retaining the pre-roll and
         // a sustained-voice requirement to reduce accidental background activation.
         private const val VOICE_RMS_THRESHOLD = 0.0030
