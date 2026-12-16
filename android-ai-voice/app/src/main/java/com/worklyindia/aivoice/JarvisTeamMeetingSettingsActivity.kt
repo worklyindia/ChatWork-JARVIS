@@ -192,8 +192,14 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
 
     private fun addSpeechProfileSelectors(card: LinearLayout, memberId: String, voiceLabel: TextView) {
         card.addView(label("TEXT TO VOICE MODEL", 10, muted, true).apply { setPadding(0, dp(12), 0, dp(4)) })
-        val modelOptions = listOf("Supertonic V3 · 10 voices" to "supertonic", "Phone TTS · system voice" to "mobile")
-        card.addView(label("Supertonic supports Hindi / English. Phone TTS supports Hindi / English / Gujarati.", 11, muted, false))
+        val modelOptions = listOf(
+            "iTantra VITS" to "itantra",
+            "Indic Tiny TTS" to "indic",
+            "Supertonic V3 · 10 voices" to "supertonic",
+            "Mithi v1 Edge · 10 voices" to "mithi",
+            "Phone TTS · system voice" to "mobile"
+        )
+        card.addView(label("Choose an installed/downloaded model. Model availability is checked when the member speaks.", 11, muted, false))
         val model = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, modelOptions.map { it.first })
             setSelection(modelOptions.indexOfFirst { it.second == TeamMeetingProfiles.model(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
@@ -207,18 +213,28 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
         }
         card.addView(language, LinearLayout.LayoutParams(-1, dp(46)))
         card.addView(label("VOICE SELECT", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
-        val voiceOptions = listOf("M1 · Male", "M2 · Male", "M3 · Male", "M4 · Male", "M5 · Male", "F1 · Female", "F2 · Female", "F3 · Female", "F4 · Female", "F5 · Female")
-        val voice = Spinner(this).apply {
-            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, voiceOptions)
-            val selected = TeamMeetingProfiles.selectedVoice(this@JarvisTeamMeetingSettingsActivity, memberId)
-            setSelection(listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5").indexOf(selected).coerceAtLeast(0), false)
+        fun voiceOptionsFor(modelId: String): List<Pair<String, String>> = when (modelId) {
+            "indic" -> listOf("Male" to "male", "Female" to "female")
+            "itantra" -> listOf("Default VITS voice" to "default")
+            "mithi" -> listOf("Satvik · Male" to "Satvik", "Anirban · Male" to "Anirban", "Nakul · Male" to "Nakul",
+                "Vasant · Male" to "Vasant", "Siddhant · Male" to "Siddhant", "Charvi · Female" to "Charvi",
+                "Ahana · Female" to "Ahana", "Vaidehi · Female" to "Vaidehi", "Malini · Female" to "Malini", "Jahnavi · Female" to "Jahnavi")
+            "mobile" -> listOf("System voice · follows gender" to "system")
+            else -> listOf("M1 · Male" to "M1", "M2 · Male" to "M2", "M3 · Male" to "M3", "M4 · Male" to "M4", "M5 · Male" to "M5",
+                "F1 · Female" to "F1", "F2 · Female" to "F2", "F3 · Female" to "F3", "F4 · Female" to "F4", "F5 · Female" to "F5")
         }
-        voice.isEnabled = model.selectedItemPosition == 0
+        var currentVoiceOptions = voiceOptionsFor(modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second)
+        val voice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, currentVoiceOptions.map { it.first })
+            val selected = TeamMeetingProfiles.selectedVoice(this@JarvisTeamMeetingSettingsActivity, memberId)
+            setSelection(currentVoiceOptions.indexOfFirst { it.second == selected }.coerceAtLeast(0), false)
+        }
+        voice.isEnabled = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second != "mobile"
         card.addView(voice, LinearLayout.LayoutParams(-1, dp(46)))
         fun persist() {
             val modelId = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second
             val languageCode = languages[language.selectedItemPosition.coerceIn(0, languages.lastIndex)].second
-            val voiceId = listOf("M1","M2","M3","M4","M5","F1","F2","F3","F4","F5")[voice.selectedItemPosition.coerceIn(0, 9)]
+            val voiceId = currentVoiceOptions[voice.selectedItemPosition.coerceIn(0, currentVoiceOptions.lastIndex)].second
             runCatching { TeamMeetingProfiles.saveSpeechProfile(this, memberId, modelId, languageCode, voiceId) }
                 .onSuccess { voiceLabel.text = TeamMeetingProfiles.voiceFor(this, memberId) + " · " + modelOptions.first { it.second == modelId }.first + " · " + languageCode.uppercase() }
                 .onFailure { Toast.makeText(this, it.message ?: "Could not save member voice settings.", Toast.LENGTH_LONG).show() }
@@ -227,7 +243,11 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             private var initial = true
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                voice.isEnabled = position == 0
+                val selectedModel = modelOptions[position.coerceIn(0, modelOptions.lastIndex)].second
+                currentVoiceOptions = voiceOptionsFor(selectedModel)
+                voice.adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, currentVoiceOptions.map { it.first })
+                voice.setSelection(0, false)
+                voice.isEnabled = selectedModel != "mobile"
                 if (!initial) persist()
                 initial = false
             }
