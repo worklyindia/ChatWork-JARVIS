@@ -783,33 +783,33 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Text("Add to chat", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                listOf(
-                    Triple("Photos", "▧", "Choose an image"),
-                    Triple("Camera", "◎", "Take a photo"),
-                    Triple("Files", "▤", "Choose a document"),
-                    Triple("Video", "▷", "Choose a video"),
-                    Triple("Audio", "♫", "Choose an audio file")
-                ).forEach { item ->
-                    Surface(
-                        onClick = {
-                            showMeetingAttach = false
-                            when (item.first) {
-                                "Camera" -> meetingCameraPicker.launch(null)
-                                "Photos" -> meetingAttachmentPicker.launch("image/*")
-                                else -> meetingAttachmentPicker.launch("*/*")
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(
+                        Triple("Camera", "◎", listOf(Color(0xFFEC4899), Color(0xFFF97316))),
+                        Triple("Photos", "▧", listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
+                        Triple("Files", "▤", listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
+                    ).forEach { item ->
+                        Column(
+                            modifier = Modifier.weight(1f).clickable {
+                                showMeetingAttach = false
+                                when (item.first) {
+                                    "Camera" -> meetingCameraPicker.launch(null)
+                                    "Photos" -> meetingAttachmentPicker.launch("image/*")
+                                    else -> meetingAttachmentPicker.launch("*/*")
+                                }
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier.size(64.dp).background(Brush.linearGradient(item.third), RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(item.second, color = Color.White, fontSize = 30.sp)
                             }
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(item.second, color = RoomBlue, fontSize = 23.sp, modifier = Modifier.width(42.dp))
-                            Column {
-                                Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                Text(item.third, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                            }
+                            Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
