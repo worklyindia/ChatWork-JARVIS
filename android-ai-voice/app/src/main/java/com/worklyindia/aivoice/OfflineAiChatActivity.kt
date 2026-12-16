@@ -462,13 +462,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
-                            Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
-                        }
                         var showChatMoreMenu by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { showChatMoreMenu = true }) {
-                                Icon(ChatWorkIcons.More, "More options", tint = foreground)
+                                Text("⋮", color = foreground, fontSize = 30.sp, lineHeight = 30.sp)
                             }
                             DropdownMenu(
                                 expanded = showChatMoreMenu,
