@@ -81,9 +81,9 @@ internal class JarvisBargeInMonitor(
             var commandStarted = false
             var lastVoiceAt = 0L
             var waitForCommandUntil = 0L
-            val samples = ArrayList<Float>(rate * 6)
+            val pcmBytes = java.io.ByteArrayOutputStream(rate * 4)
 
-            while (running.get() && SystemClock.elapsedRealtime() - startedAt < 15_000L) {
+            while (running.get()) {
                 val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 if (count <= 0) break
                 val now = SystemClock.elapsedRealtime()
@@ -93,7 +93,7 @@ internal class JarvisBargeInMonitor(
                     val phrase = runCatching { wakeSession.accept(buffer, count) }.getOrNull()
                     if (!phrase.isNullOrBlank()) {
                         wakeDetected.set(true)
-                        waitForCommandUntil = now + 6_000L
+                        waitForCommandUntil = now + 15_000L
                         runCatching { wakeSession.reset() }
                         runCatching { onWakeDetected() }
                     }
@@ -112,15 +112,20 @@ internal class JarvisBargeInMonitor(
                 if (rms >= 600.0) {
                     commandStarted = true
                     lastVoiceAt = now
-                    for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
+                    for (i in 0 until count) { val sample = buffer[i].toInt(); pcmBytes.write(sample and 255); pcmBytes.write((sample shr 8) and 255) }
                 } else if (commandStarted) {
-                    for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
-                    if (now - lastVoiceAt >= 1_000L) break
+                    for (i in 0 until count) { val sample = buffer[i].toInt(); pcmBytes.write(sample and 255); pcmBytes.write((sample shr 8) and 255) }
+                    if (now - lastVoiceAt >= 3_000L) break
                 }
-                if (samples.size >= rate * 10) break
             }
-            if (wakeDetected.get() && commandStarted && samples.size >= rate / 5) {
-                commandSamples = samples.toFloatArray()
+            if (wakeDetected.get() && commandStarted && pcmBytes.size() >= rate / 5 * 2) {
+                val bytes = pcmBytes.toByteArray()
+                commandSamples = FloatArray(bytes.size / 2) { index ->
+                    val low = bytes[index * 2].toInt() and 255
+                    val high = bytes[index * 2 + 1].toInt()
+                    ((low or (high shl 8)).toShort()).toFloat() / 32768.0f
+                }
+                bytes.fill(0)
             }
         } catch (_: SecurityException) {
             // Microphone permission may have been revoked while the session is open.
