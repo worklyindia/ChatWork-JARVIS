@@ -2033,17 +2033,37 @@ class OfflineAiChatActivity : ComponentActivity() {
             if (replyTts == null) {
                 replyTts = TextToSpeech(this) { result ->
                     if (result == TextToSpeech.SUCCESS) {
+                        replyTts?.let(::configureChatReplyVoice)
                         val speechText = JarvisSpeechText.cleanForSpeech(answer)
                         if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
                     }
                 }
             } else {
+                replyTts?.let(::configureChatReplyVoice)
                 val speechText = JarvisSpeechText.cleanForSpeech(answer)
                 if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
             }
         }
         action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
+    }
+
+    /** Select a matching installed Android voice when available; otherwise apply a conservative pitch profile. */
+    private fun configureChatReplyVoice(engine: TextToSpeech) {
+        val cfg = JarvisSettingsStore.read(this)
+        val wanted = cfg.voiceGender
+        val locale = java.util.Locale.forLanguageTag(cfg.ttsLanguage)
+        val candidates = engine.voices.orEmpty().filter { it.locale.language == locale.language }
+        val matching = candidates.firstOrNull { voice ->
+            val name = voice.name.lowercase(java.util.Locale.ROOT)
+            if (wanted == "female") name.contains("female")
+            else !name.contains("female") && name.contains("male")
+        }
+        if (matching != null) {
+            runCatching { engine.voice = matching }
+        } else {
+            runCatching { engine.setPitch(if (wanted == "male") 0.86f else 1.0f) }
+        }
     }
 
     private fun isNightMode(): Boolean =
