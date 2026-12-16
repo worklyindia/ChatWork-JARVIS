@@ -553,12 +553,24 @@ class JarvisPhoneActivity : Activity() {
 
     private fun resolveContactName(number: String): String {
         if (number.isBlank()) return "Unknown caller"
-        if (hasPermission(Manifest.permission.READ_CONTACTS)) {
-            queryContacts().firstOrNull {
-                it.second.filter(Char::isDigit).takeLast(10) == number.filter(Char::isDigit).takeLast(10)
-            }?.let { return it.first }
-        }
-        return number
+        if (!hasPermission(Manifest.permission.READ_CONTACTS)) return number
+        return runCatching {
+            val uri = Uri.withAppendedPath(
+                ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                Uri.encode(number)
+            )
+            contentResolver.query(
+                uri,
+                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getString(0)?.takeIf { it.isNotBlank() } ?: number
+                } else number
+            } ?: number
+        }.getOrDefault(number)
     }
 
     private fun renderContactDetails() {
@@ -634,15 +646,15 @@ class JarvisPhoneActivity : Activity() {
 
     private fun queryCallLog(): List<Triple<String, String, String>> {
         val rows = mutableListOf<Triple<String, String, String>>()
-        val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DATE)
+        val projection = arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE)
         runCatching {
             contentResolver.query(CallLog.Calls.CONTENT_URI, projection, null, null,
                 CallLog.Calls.DATE + " DESC")?.use { cursor ->
                 while (cursor.moveToNext()) {
                     val number = cursor.getString(0).orEmpty()
-                    val name = cursor.getString(1).orEmpty().ifBlank { number.ifBlank { "Unknown" } }
-                    val type = cursor.getInt(2)
-                    val date = android.text.format.DateFormat.getMediumDateFormat(this).format(cursor.getLong(3))
+                    val name = resolveContactName(number)
+                    val type = cursor.getInt(1)
+                    val date = android.text.format.DateFormat.getMediumDateFormat(this).format(cursor.getLong(2))
                     val label = when (type) {
                         CallLog.Calls.MISSED_TYPE -> "Missed · $date"
                         CallLog.Calls.INCOMING_TYPE -> "Incoming · $date"
