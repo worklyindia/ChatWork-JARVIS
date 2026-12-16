@@ -1430,7 +1430,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         attachedDocumentName = null
         getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
         if (::composerHint.isInitialized) composerHint.visibility = View.GONE
-        conversationHistory.append("User: ").append(prompt).append("\\n")
+        conversationHistory.append("User: ").append(prompt).append("\n")
         val stopSignal = AtomicBoolean(false)
         activeReplyStopSignal = stopSignal
         activeCodingStopSignal = null
@@ -1553,7 +1553,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                 }
                 val visibleText = fullText.toString().replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
                 if (visibleText.isNotBlank()) {
-                    conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(visibleText).append("\n")
+                    conversationHistory.append("Assistant: ").append(visibleText).append("\n")
                     runOnUiThread { if (!isFinishing) addMessage(visibleText, false) }
                 } else if (generatedUrl == null) {
                     throw IllegalStateException("The image service finished without returning an image URL.")
@@ -2402,21 +2402,32 @@ class OfflineAiChatActivity : ComponentActivity() {
             contentDescription = "Generated image preview"
             setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> showGeneratedImagePreview(imageUrl, bitmap) } }
         }
-        card.addView(preview, LinearLayout.LayoutParams(-1, dp(230)))
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(0, dp(5), 0, 0)
+        val previewFrame = android.widget.FrameLayout(this).apply {
+            clipToOutline = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFE6E8EC.toInt())
+                cornerRadius = dp(14).toFloat()
+            }
         }
+        previewFrame.addView(preview, android.widget.FrameLayout.LayoutParams(-1, dp(230)))
         val download = TextView(this).apply {
-            text = "⬇  Download"
-            textSize = 13f
-            setTextColor(if (dark) 0xFFECEEF2.toInt() else 0xFF242832.toInt())
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            text = "↓"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE6000000.toInt())
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setStroke(dp(1), 0x55FFFFFF)
+            }
+            contentDescription = "Download generated image"
             setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> saveGeneratedImage(bitmap) } }
         }
-        actions.addView(download)
-        card.addView(actions)
+        previewFrame.addView(download, android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.END or Gravity.BOTTOM).apply {
+            rightMargin = dp(12)
+            bottomMargin = dp(12)
+        })
+        card.addView(previewFrame, LinearLayout.LayoutParams(-1, dp(230)))
         row.addView(card, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
         loadGeneratedImage(imageUrl) { bitmap ->
             if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
