@@ -78,9 +78,8 @@ internal class JarvisDuixAvatarView(
             glView = surface
             renderer = duixRenderer
             addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        } else {
-            showTalkingPortrait()
         }
+        // No other avatar is substituted when the selected model is unavailable.
         // Keep the avatar video clean: no Sophie/Standby status overlay on the call screen.
         statusLabel.visibility = View.GONE
     }
