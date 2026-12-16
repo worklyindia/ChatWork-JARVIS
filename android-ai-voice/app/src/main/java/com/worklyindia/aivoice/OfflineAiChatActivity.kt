@@ -89,6 +89,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
     private val engine by lazy { OfflineAiEngine() }
     @Volatile private var vitsPlayer: MediaPlayer? = null
+    @Volatile private var activeChatReplyStopSignal: AtomicBoolean? = null
+    @Volatile private var activeChatAudioTrack: android.media.AudioTrack? = null
+    private var activeReadAloudAction: AssistantActionIconView? = null
     private var activeAudioRecord: AudioRecord? = null
     @Volatile private var offlineRecording = false
     @Volatile private var googleVoiceActive = false
@@ -1519,7 +1522,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
                 }
                 status.text = "Reply completed in ${elapsedSeconds}s"
-                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
+                // AI reply audio is opt-in and starts only from its speaker control.
             }
         }
     }
@@ -1801,29 +1804,37 @@ class OfflineAiChatActivity : ComponentActivity() {
         status.text = "Stopping microphone and transcribing…"
     }
 
-    /** Automatic voice mode uses the same selected voice path as the reply playback control. */
-    private fun speakAnswer(value: String) {
-        if (continuousVoiceMode) speakChatReply(value)
-    }
-
-    /** Speaks AI replies using the same saved JARVIS Setup TTS model and gender. */
-    private fun speakChatReply(value: String) {
+    /** Start read-aloud only after an explicit tap on this reply's speaker control. */
+    private fun startChatReply(value: String, actionView: AssistantActionIconView) {
+        stopChatReply()
+        val stopSignal = AtomicBoolean(false)
+        activeChatReplyStopSignal = stopSignal
+        activeReadAloudAction = actionView
+        actionView.setIconKind("stop")
+        actionView.contentDescription = "Stop read aloud"
         val speechText = JarvisSpeechText.cleanForSpeech(value)
-
-        if (speechText.isBlank()) return
+        if (speechText.isBlank()) { finishChatReadAloud(actionView, stopSignal); return }
         val cfg = JarvisSettingsStore.read(this)
         if (cfg.ttsEngine == "mobile") {
+            val speakNow = {
+                if (!stopSignal.get()) {
+                    replyTts?.let(::configureChatReplyVoice)
+                    replyTts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id: String?) = Unit
+                        override fun onDone(id: String?) { finishChatReadAloud(actionView, stopSignal) }
+                        @Deprecated("Deprecated in Android")
+                        override fun onError(id: String?) { finishChatReadAloud(actionView, stopSignal) }
+                        override fun onError(id: String?, errorCode: Int) { finishChatReadAloud(actionView, stopSignal) }
+                    })
+                    replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply-" + SystemClock.elapsedRealtime())
+                }
+            }
             if (replyTts == null) {
                 replyTts = TextToSpeech(this) { result ->
-                    if (result == TextToSpeech.SUCCESS) {
-                        replyTts?.let(::configureChatReplyVoice)
-                        replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
-                    }
+                    if (result == TextToSpeech.SUCCESS && !stopSignal.get()) speakNow()
+                    else finishChatReadAloud(actionView, stopSignal)
                 }
-            } else {
-                replyTts?.let(::configureChatReplyVoice)
-                replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
-            }
+            } else speakNow()
             return
         }
         val language = selectedLanguage(speechText)
@@ -1835,18 +1846,21 @@ class OfflineAiChatActivity : ComponentActivity() {
             "mithi" -> SpeechModelCatalog.mithiV1Edge()
             else -> {
                 status.text = "Unsupported selected JARVIS TTS model: " + cfg.ttsModel
+                finishChatReadAloud(actionView, stopSignal)
                 return
             }
         }
         if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
             status.text = "Download " + pack.title + " from Model Downloads to hear AI replies."
+            finishChatReadAloud(actionView, stopSignal)
             return
         }
         status.text = "Preparing " + pack.title + " voice · " + code.uppercase() + "…"
         worker.execute {
             val startedAt = SystemClock.elapsedRealtime()
-            val output = java.io.File(cacheDir, "ai_chat_reply_${System.currentTimeMillis()}.wav")
+            val output = java.io.File(cacheDir, "ai_chat_reply_" + System.currentTimeMillis() + ".wav")
             var player: MediaPlayer? = null
+            var streamTrack: android.media.AudioTrack? = null
             var reserved = false
             try {
                 when (cfg.ttsModel) {
@@ -1865,7 +1879,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         reserved = true
                         val voiceId = if (cfg.voiceGender == "male") "M1" else "F1"
                         val directory = speechPackManager.modelDirectory(pack)
-                        SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/$voiceId.json")).use {
+                        SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/" + voiceId + ".json")).use {
                             it.synthesizeToWav(speechText, code, voiceId, output)
                         }
                     }
@@ -1876,47 +1890,104 @@ class OfflineAiChatActivity : ComponentActivity() {
                         val voice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE)
                             .getString("tts_voice", null)?.takeIf { it in voices }
                             ?: if (cfg.voiceGender == "male") "Satvik" else "Charvi"
-                        MithiTtsEngine.create(this).use { it.synthesizeToWav(speechText, voice, output) }
+                        val minBuffer = android.media.AudioTrack.getMinBufferSize(24000,
+                            android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
+                        val track = android.media.AudioTrack.Builder()
+                            .setAudioAttributes(android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                            .setAudioFormat(android.media.AudioFormat.Builder()
+                                .setSampleRate(24000).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).build())
+                            .setBufferSizeInBytes(minBuffer * 2)
+                            .setTransferMode(android.media.AudioTrack.MODE_STREAM).build()
+                        streamTrack = track
+                        activeChatAudioTrack = track
+                        var frames = 0L
+                        MithiTtsEngine.create(this).use { tts ->
+                            tts.synthesizeToWav(speechText, voice, output, onAudioChunk = { samples ->
+                                if (!stopSignal.get()) {
+                                    if (track.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) track.play()
+                                    val pcm = ShortArray(samples.size) { i ->
+                                        (samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                    }
+                                    var offset = 0
+                                    while (offset < pcm.size && !stopSignal.get()) {
+                                        val written = track.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
+                                        if (written < 0) throw IllegalStateException("Read-aloud audio stream stopped.")
+                                        if (written == 0) Thread.sleep(5L) else offset += written
+                                    }
+                                    frames += samples.size
+                                }
+                            })
+                        }
+                        if (!stopSignal.get()) {
+                            while (track.playState == android.media.AudioTrack.PLAYSTATE_PLAYING &&
+                                track.playbackHeadPosition.toLong() < frames && !stopSignal.get()) Thread.sleep(25L)
+                        }
                     }
                 }
-                check(output.isFile && output.length() > 44L) { "Selected JARVIS TTS model returned no playable audio." }
-                val prepared = MediaPlayer().apply { setDataSource(output.absolutePath); prepare() }
-                player = prepared
-                vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
-                vitsPlayer = prepared
-                prepared.start()
-                while (prepared.isPlaying && !isFinishing) Thread.sleep(60L)
-                runCatching { prepared.release() }
-                if (vitsPlayer === prepared) vitsPlayer = null
-                ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
-                runOnUiThread { if (!isFinishing) status.text = "Voice reply finished · ${code.uppercase()}." }
+                if (!stopSignal.get() && cfg.ttsModel != "mithi") {
+                    check(output.isFile && output.length() > 44L) { "Selected JARVIS TTS model returned no playable audio." }
+                    val prepared = MediaPlayer().apply { setDataSource(output.absolutePath); prepare() }
+                    player = prepared
+                    vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                    vitsPlayer = prepared
+                    if (!stopSignal.get()) {
+                        prepared.start()
+                        while (prepared.isPlaying && !isFinishing && !stopSignal.get()) Thread.sleep(60L)
+                    }
+                }
+                if (!stopSignal.get()) {
+                    ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
+                    runOnUiThread { if (!isFinishing) status.text = "Voice reply finished · " + code.uppercase() + "." }
+                }
             } catch (error: Exception) {
-                player?.let { runCatching { it.release() } }
-                if (vitsPlayer === player) vitsPlayer = null
-                runOnUiThread { if (!isFinishing) status.text = "Selected JARVIS TTS failed: ${error.message ?: error.javaClass.simpleName}" }
+                if (!stopSignal.get()) runOnUiThread { if (!isFinishing) status.text = "Selected JARVIS TTS failed: " + (error.message ?: error.javaClass.simpleName) }
             } finally {
+                runCatching { player?.release() }
+                if (vitsPlayer === player) vitsPlayer = null
+                streamTrack?.let { track ->
+                    if (activeChatAudioTrack === track) activeChatAudioTrack = null
+                    runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
+                    runCatching { track.release() }
+                }
                 if (reserved) JarvisRuntimeArbiter.releaseSpeech()
                 output.delete()
+                finishChatReadAloud(actionView, stopSignal)
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        chatWorkAppUpdater?.onResume()
-        ensureChatWorkFullScreenAlertAccess()
-        // Returning from Downloads must re-check the selected model and load it immediately.
-        // Previously the chat only loaded once in onCreate, so a model downloaded while
-        // this Activity remained alive never became usable until the app was reopened.
-        val wakeActive = WakeWordAssistantService.isRunning
-        if (!wakeActive) {
-            getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).edit()
-                .putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
+    private fun finishChatReadAloud(actionView: AssistantActionIconView, stopSignal: AtomicBoolean) {
+        runOnUiThread {
+            if (activeReadAloudAction === actionView) {
+                actionView.setIconKind("volume")
+                actionView.contentDescription = "Read aloud"
+                activeReadAloudAction = null
+                activeChatReplyStopSignal = null
+                activeChatAudioTrack = null
+            }
         }
-        if (!wakeActive) prepareChatBackend()
     }
 
-    // Language follows the device locale; recognition is allowed to detect the spoken language.
+    private fun stopChatReply() {
+        activeChatReplyStopSignal?.set(true)
+        runCatching { replyTts?.stop() }
+        activeChatAudioTrack?.let { track ->
+            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
+        }
+        vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        vitsPlayer = null
+        activeReadAloudAction?.let {
+            it.setIconKind("volume")
+            it.contentDescription = "Read aloud"
+        }
+        activeReadAloudAction = null
+        activeChatReplyStopSignal = null
+        activeChatAudioTrack = null
+    }
+
     private fun selectedLanguage(sample: String? = null): VoiceLanguage {
         val text = sample.orEmpty()
         val detected = when {
@@ -1996,7 +2067,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     /** Compact website-matched timestamp and working actions below every completed AI reply. */
     /** Draws the same compact 14px Lucide-style outline glyphs used by the website. */
     private inner class AssistantActionIconView(
-        private val kind: String,
+        private var kind: String,
         private var iconTint: Int
     ) : View(this@OfflineAiChatActivity) {
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -2007,6 +2078,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         private val path = android.graphics.Path()
         fun setIconTint(color: Int) { iconTint = color; invalidate() }
+        fun setIconKind(value: String) { kind = value; invalidate() }
         fun setSelectedBackground(selected: Boolean) {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(if (selected) 0x223D9BFF else android.graphics.Color.TRANSPARENT)
@@ -2047,6 +2119,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                     canvas.drawPath(path, paint)
                     path.reset(); path.moveTo(16f, 9f); path.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(path, paint)
                     path.reset(); path.moveTo(18f, 5f); path.quadTo(24f, 12f, 18f, 19f); canvas.drawPath(path, paint)
+                }
+                "stop" -> {
+                    paint.style = android.graphics.Paint.Style.FILL
+                    canvas.drawRoundRect(6f, 6f, 18f, 18f, 2f, 2f, paint)
+                    paint.style = android.graphics.Paint.Style.STROKE
                 }
                 "share" -> {
                     path.reset(); path.moveTo(7f, 12f); path.lineTo(17f, 6f); path.moveTo(7f, 12f); path.lineTo(17f, 18f); canvas.drawPath(path, paint)
@@ -2108,11 +2185,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             like.setSelectedBackground(false)
             status.text = if (feedback == "dislike") "Feedback noted." else "Feedback cleared."
         }
-        action("volume", "Read aloud") {
-            replyTts?.stop()
-            vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
-            vitsPlayer = null
-            speakChatReply(answer)
+        action("volume", "Read aloud") { button ->
+            if (activeReadAloudAction === button) stopChatReply() else startChatReply(answer, button)
         }
         action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
@@ -2279,6 +2353,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     override fun onStop() {
         persistChatViewport()
         if (googleVoiceActive) cancelGoogleVoiceInput()
+        stopChatReply()
         if (offlineRecording) {
             discardVoiceCapture = true
             offlineRecording = false
