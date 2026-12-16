@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.Intent
 import android.content.res.Configuration
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -191,7 +192,7 @@ class VideoToAudioActivity : Activity() {
                 muxer.start()
                 started = true
                 val buffer = ByteBuffer.allocateDirect(1024 * 1024)
-                val info = MediaMuxer.BufferInfo()
+                val info = MediaCodec.BufferInfo()
                 while (true) {
                     buffer.clear()
                     val size = extractor.readSampleData(buffer, 0)
