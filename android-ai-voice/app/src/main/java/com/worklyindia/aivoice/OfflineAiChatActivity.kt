@@ -401,8 +401,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ) {
                         // Keep only the system status-bar inset; remove the extra drawer gap.
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(40.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(36.dp))
                             Column(Modifier.padding(start = 12.dp)) {
                                 Text("ChatWork", color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             }
@@ -440,10 +440,9 @@ class OfflineAiChatActivity : ComponentActivity() {
                             profileName = getSharedPreferences("chatwork_local_profile", MODE_PRIVATE)
                                 .getString("profile_name", "").orEmpty(),
                             onSuggestion = { suggestion ->
-                                composeDraft = suggestion
-                                promptInput.setText(suggestion)
-                                promptInput.setSelection(suggestion.length)
-                                sendPrompt()
+                                composeDraft = ""
+                                promptInput.setText("")
+                                sendPrompt(suggestion)
                             },
                             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                 .padding(horizontal = 10.dp).padding(bottom = 78.dp)
@@ -1279,8 +1278,8 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
     }
 
-    private fun sendPrompt() {
-        val prompt = promptInput.text?.toString()?.trim().orEmpty()
+    private fun sendPrompt(suggestedPrompt: String? = null) {
+        val prompt = suggestedPrompt?.trim().orEmpty().ifBlank { promptInput.text?.toString()?.trim().orEmpty() }
         if (prompt.isEmpty()) {
             promptInput.error = "Enter a message"
             return
