@@ -188,7 +188,7 @@ class MyAccountActivity : Activity(), SensorEventListener {
                 render()
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
-profile access explanation        addLabel(body, "LOCATION · FROM THIS PHONE")
+        addLabel(body, "LOCATION · FROM THIS PHONE")
         locationValue = TextView(this).apply {
             text = locationText.ifBlank { "Getting phone location…" }
             textSize = 16f
@@ -198,21 +198,21 @@ profile access explanation        addLabel(body, "LOCATION · FROM THIS PHONE")
             background = rounded(surface, dp(12), border)
         }
         body.addView(locationValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-location explanation        addLabel(body, "WEATHER")
+        addLabel(body, "WEATHER")
         weatherValue = TextView(this).apply {
             text = "Loading local weather…"; textSize = 15f; setTextColor(muted)
             gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(14))
             background = rounded(surface, dp(12), border)
         }
         body.addView(weatherValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-weather explanation        addLabel(body, "PHYSICAL ACTIVITY · TODAY")
+        addLabel(body, "PHYSICAL ACTIVITY · TODAY")
         stepsValue = TextView(this).apply {
             text = "Waiting for step counter…"; textSize = 20f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(ink); gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14)); background = rounded(surface, dp(12), border)
         }
         body.addView(stepsValue, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-steps explanation        if (editing) {
+        if (editing) {
             val cancel = TextView(this).apply {
                 text = "Cancel"
                 textSize = 14f
