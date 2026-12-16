@@ -77,6 +77,9 @@ object TeamMeetingProfiles {
     }
 
     fun voiceFor(context: Context, id: String): String {
+        if (model(context, id) == "mobile") {
+            return "Phone TTS · " + if (gender(context, id) == "boy") "Boy voice" else "Girl voice"
+        }
         val voice = selectedVoice(context, id)
         return "Supertonic V3 · $voice · " + if (voice.startsWith("M")) "Boy voice" else "Girl voice"
     }
