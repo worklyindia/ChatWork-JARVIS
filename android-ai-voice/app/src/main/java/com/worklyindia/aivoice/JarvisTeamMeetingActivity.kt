@@ -840,9 +840,9 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                                     // lifecycle competing while the destination is being opened.
                                     val hostActivity = context as? android.app.Activity
                                     if (hostActivity != null) {
-                                        hostActivity.startActivity(Intent(hostActivity, JarvisTeamMeetingSettingsActivity::class.java))
+                                        hostActivity.startActivity(Intent(hostActivity, JarvisTeamMeetingSettingsV2Activity::class.java))
                                     } else {
-                                        context.startActivity(Intent(context, JarvisTeamMeetingSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        context.startActivity(Intent(context, JarvisTeamMeetingSettingsV2Activity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
                                 }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
