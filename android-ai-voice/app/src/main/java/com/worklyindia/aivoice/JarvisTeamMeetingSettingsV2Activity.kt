@@ -13,6 +13,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
     private var dark = false
     private var activeMember = "host"
     private val avatars = linkedMapOf<String, ImageView>()
+    private val speechDownloads by lazy { SpeechPackDownloadManager(applicationContext) }
     private val fg get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val muted get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
     private val bg get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
@@ -58,14 +59,14 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         list.addView(text("MEETING MEMBERS · 11", 12, muted, true))
         list.addView(text("Host is permanent. Photos and member preferences stay on this device.", 13, muted, false))
+        setContentView(root)
         TeamMeetingProfiles.members.forEach { member ->
             runCatching { addMemberCard(list, member) }
                 .onFailure { error ->
-                    val warning = text(member.defaultName + " settings could not be loaded: " + (error.message ?: "Unknown error"), 13, 0xFFD45B55.toInt(), false)
+                    val warning = text(member.defaultName + " settings could not be loaded: " + (error.message ?: error.javaClass.simpleName), 13, 0xFFD45B55.toInt(), false)
                     list.addView(warning)
                 }
         }
-        setContentView(root)
     }
 
     private fun addMemberCard(list: LinearLayout, member: TeamMeetingProfiles.Member) {
@@ -107,12 +108,13 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         }
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        actions.addView(actionButton("Upload photo") { activeMember = member.id; picker.launch("image/*") }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(actionButton("Upload photo") { activeMember = member.id; picker.launch("image/*") },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) })
         actions.addView(actionButton("Delete photo") {
             runCatching { TeamMeetingProfiles.deleteAvatar(this, member.id); refreshAvatar(member.id) }
                 .onSuccess { toast("Photo deleted. Member remains in the meeting.") }
                 .onFailure { toast(it.message ?: "Delete failed.") }
-        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) })
         card.addView(actions, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
     }
