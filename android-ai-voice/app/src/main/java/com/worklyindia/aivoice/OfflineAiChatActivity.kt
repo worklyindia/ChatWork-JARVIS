@@ -553,12 +553,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                             dragHandle = { BottomSheetDefaults.DragHandle(color = muted) }
                         ) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                                Text("Add to chat", color = foreground, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     listOf(
-                                        Triple("Camera", "◎", listOf(Color(0xFFEC4899), Color(0xFFF97316))),
-                                        Triple("Photos", "▧", listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
-                                        Triple("Files", "▤", listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
+                                        Triple("Camera", ChatWorkIcons.Camera, listOf(Color(0xFFEC4899), Color(0xFFF97316))),
+                                        Triple("Photos", ChatWorkIcons.Photos, listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
+                                        Triple("Files", ChatWorkIcons.Files, listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
                                     ).forEach { item ->
                                         Column(
                                             modifier = Modifier.weight(1f).clickable {
@@ -576,7 +575,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                                                 Modifier.size(64.dp).background(Brush.linearGradient(item.third), RoundedCornerShape(22.dp)),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text(item.second, color = Color.White, fontSize = 30.sp)
+                                                Icon(item.second, contentDescription = item.first, tint = Color.White, modifier = Modifier.size(30.dp))
                                             }
                                             Text(item.first, color = foreground, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
                                         }
