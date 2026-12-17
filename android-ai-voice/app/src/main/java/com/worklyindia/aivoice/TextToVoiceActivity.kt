@@ -559,7 +559,7 @@ class TextToVoiceActivity : Activity() {
         val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
         val savedVoiceIndex = voices.indexOfFirst { it == savedVoice }
         if (savedVoiceIndex >= 0) voiceSpinner.setSelection(savedVoiceIndex)
-        if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
+        // Keep the editor empty until the user enters text; changing model/language must not inject samples.
         currentOutput = null
         if (::resultActions.isInitialized) resultActions.visibility = View.GONE
         updateStatusOnly()
