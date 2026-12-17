@@ -141,7 +141,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         lateinit var gender: Spinner
         model = addSpinner("TEXT TO VOICE MODEL", models.map { it.first }, models.indexOfFirst { it.second == TeamMeetingProfiles.model(this, id) }.coerceAtLeast(0)) { save(id, models, langs, genders, model, language, gender) }
         language = addSpinner("LANGUAGE", langs.map { it.first }, langs.indexOfFirst { it.second == TeamMeetingProfiles.language(this, id) }.coerceAtLeast(0)) { save(id, models, langs, genders, model, language, gender) }
-        gender = addSpinner("AI SPEAKING STYLE", genders.map { it.first }, genders.indexOfFirst { it.second == TeamMeetingProfiles.gender(this, id) }.coerceAtLeast(0)) { updateVoice(); save(id, models, langs, genders, model, language, gender) }
+        gender = addSpinner("AI SPEAKING STYLE", genders.map { it.first }, genders.indexOfFirst { it.second == TeamMeetingProfiles.gender(this, id) }.coerceAtLeast(0)) { save(id, models, langs, genders, model, language, gender) }
         val voiceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         card.addView(voiceBox)
         fun updateVoice() {
