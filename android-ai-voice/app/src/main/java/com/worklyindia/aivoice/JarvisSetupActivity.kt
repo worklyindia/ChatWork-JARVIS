@@ -318,11 +318,16 @@ class JarvisSetupActivity:Activity(){
      pack.files.all { file -> java.io.File(packs.modelDirectory(pack),file.relativePath).let { it.isFile && it.length()>0L } }
    } }.getOrDefault(false)
    if(shrutiReady) add("shruti" to "Shruti · Downloaded")
-   add("download" to "Download Model")
    add("mobile" to "Mobile Google Mic · Android Speech Recognition")
    sttApiEntries.forEach { add("api:"+it.id to (it.provider.label+" · API")) }
   }
   val selectedSttApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.STT)
+  if (selectedSttApi == null && selectedSttEngine !in sttChoices.map { it.first }) {
+   selectedSttEngine = "mobile"
+   selectedStt.retainAll(sttCatalog.map { it.code }.toSet())
+   if (selectedStt.isEmpty()) selectedStt.add("hi")
+   if (settingsReady) save(false)
+  }
   val selectedSttKey=selectedSttApi?.let{"api:"+it.id} ?: selectedSttEngine
   sttModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,sttChoices.map{it.second})
   sttModel.setSelection(sttChoices.indexOfFirst{it.first==selectedSttKey}.takeIf{it>=0}?:0)
@@ -330,11 +335,7 @@ class JarvisSetupActivity:Activity(){
   sttModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
-    val choice=sttChoices.getOrNull(position)?.first ?: "download"
-    if(choice=="download"){
-     startActivity(Intent(this@JarvisSetupActivity,SpeechDownloadsActivity::class.java))
-     return
-    }
+    val choice=sttChoices.getOrNull(position)?.first ?: "mobile"
     if(choice.startsWith("api:")){
      val entry=sttApiEntries.firstOrNull{it.id==choice.removePrefix("api:")} ?: return
      val changed=selectedSttApi?.id!=entry.id
