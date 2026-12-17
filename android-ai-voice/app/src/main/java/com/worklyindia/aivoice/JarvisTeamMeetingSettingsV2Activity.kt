@@ -13,6 +13,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
     private var dark = false
     private var activeMember = "host"
     private val avatars = linkedMapOf<String, ImageView>()
+    private val installedPackCache = mutableMapOf<String, Boolean>()
     private val speechDownloads by lazy { SpeechPackDownloadManager(applicationContext) }
     private val fg get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val muted get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
@@ -86,7 +87,10 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
         titleColumn.addView(text(if (member.id == "host") "HOST · PERMANENT" else member.role.uppercase(), 10, muted, true))
         titleColumn.addView(text(TeamMeetingProfiles.displayName(this, member.id, member.defaultName), 16, fg, true))
-        if (member.id != "host") titleColumn.addView(text(runCatching { TeamMeetingProfiles.voiceFor(this, member.id) }.getOrDefault("Phone TTS"), 12, muted, false))
+        val speechSummary = if (member.id != "host") text(
+            runCatching { TeamMeetingProfiles.voiceFor(this, member.id) }.getOrDefault("Phone TTS"),
+            12, muted, false
+        ).also { titleColumn.addView(it) } else null
         top.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(top)
 
@@ -102,7 +106,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
                     .onSuccess { toast("Host name updated.") }.onFailure { name.error = it.message }
             })
         } else {
-            addSpeechControls(card, member.id)
+            addSpeechControls(card, member.id, speechSummary)
         }
 
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -117,12 +121,13 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
     }
 
-    private fun addSpeechControls(card: LinearLayout, id: String) {
+    private fun addSpeechControls(card: LinearLayout, id: String, summary: TextView?) {
         val langs = listOf("Hindi" to "hi", "English" to "en", "Gujarati" to "gu")
         val genders = listOf("Masculine style" to "boy", "Feminine style" to "girl")
-        fun installed(pack: SpeechModelCatalog.Pack): Boolean = runCatching {
-            speechDownloads.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE
-        }.getOrDefault(false)
+        fun installed(pack: SpeechModelCatalog.Pack): Boolean = installedPackCache.getOrPut(pack.id) {
+            runCatching { speechDownloads.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE }
+                .getOrDefault(false)
+        }
         fun availableModels(languageCode: String): List<Pair<String, String>> = buildList {
             if (installed(SpeechModelCatalog.supertonic3())) add("Supertonic V3" to "supertonic")
             if (installed(SpeechModelCatalog.indicTinyTts(languageCode))) add("Indic Tiny TTS" to "indic")
@@ -172,10 +177,13 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
                 val genderId = genders[gender.selectedItemPosition.coerceIn(0, genders.lastIndex)].second
                 val chosenVoice = voiceId ?: voiceOptions.getOrNull(voice.selectedItemPosition.coerceIn(0, voiceOptions.lastIndex))?.second ?: voiceOptions.first().second
                 TeamMeetingProfiles.saveSpeechProfile(this, id, modelId, languageId, chosenVoice, genderId)
+                summary?.text = TeamMeetingProfiles.voiceFor(this, id)
             }.onFailure { toast(it.message ?: "Could not save member settings.") }
         }
         refreshVoiceOptions()
         bindingControls = false
+        // Normalize legacy/global defaults to the model actually available for this member.
+        persist()
         fun observe(spinner: Spinner, changed: (Int) -> Unit) {
             spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 private var initialCallback = true
