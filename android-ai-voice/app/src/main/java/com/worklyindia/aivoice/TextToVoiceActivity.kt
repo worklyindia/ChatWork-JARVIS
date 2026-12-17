@@ -747,7 +747,27 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+    private fun <T> adapter(items: List<T>): ArrayAdapter<T> =
+        object : ArrayAdapter<T>(this, android.R.layout.simple_spinner_item, items) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                return (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(primary)
+                    textSize = 16f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(14), 0, dp(14), 0)
+                }
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(primary)
+                    textSize = 16f
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setBackgroundColor(surface)
+                }
+            }
+        }.also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
     private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
     /** Keep the focused editor above the IME while allowing the page to scroll. */
     private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
