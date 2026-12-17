@@ -436,6 +436,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                                 composeDraft = suggestion
                                 promptInput.setText(suggestion)
                                 promptInput.setSelection(suggestion.length)
+                                // Quick actions must submit a real prompt, not only fill the composer.
+                                sendPrompt()
                             },
                             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                 .padding(horizontal = 10.dp).padding(bottom = 78.dp)
