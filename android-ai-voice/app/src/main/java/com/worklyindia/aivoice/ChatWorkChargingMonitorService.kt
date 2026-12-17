@@ -294,6 +294,12 @@ class ChatWorkChargingMonitorService : Service() {
             chargingStartPlayer != null
         ) return
 
+        // Enforce a single audible charging alert even if an OEM delivers
+        // overlapping power/battery events around the same physical edge.
+        stopChargingStoppedPlayback()
+        stopFullChargeVoice()
+        stopAlertAlarm()
+
         runCatching {
             val player = MediaPlayer.create(applicationContext, R.raw.charging_connected, AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
@@ -409,7 +415,10 @@ class ChatWorkChargingMonitorService : Service() {
         // The full-charge notification/screen remains available even when its sound is disabled.
         prefs.edit().putBoolean(KEY_ALERTED, true).putBoolean(KEY_ACKNOWLEDGED, false).apply()
         if (isSoundEnabled(KEY_FULL_ALERT_ENABLED)) {
-            startAlarmLoop()
+            // Keep one audible source only. The bundled full-charge voice is
+            // the alert sound; do not layer the device alarm ringtone over it.
+            stopChargingStartPlayback()
+            stopChargingStoppedPlayback()
             startFullChargeVoice()
         }
     }
@@ -568,7 +577,8 @@ class ChatWorkChargingMonitorService : Service() {
         if (prefs.getBoolean(KEY_ALERTED, false) && !prefs.getBoolean(KEY_ACKNOWLEDGED, false) &&
             isSoundEnabled(KEY_FULL_ALERT_ENABLED)
         ) {
-            startAlarmLoop()
+            // Resume only the bundled voice after service recreation/settings
+            // changes; never start a second system ringtone alongside it.
             startFullChargeVoice()
         }
     }
