@@ -569,10 +569,10 @@ internal fun ChatWorkWelcome(
     val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
     val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
     val suggestions = listOf(
-        Triple(ChatWorkIcons.Sparkles, "Explore ideas", "Give me fresh ideas"),
-        Triple(ChatWorkIcons.Tools, "Write anything", "Help me write something"),
-        Triple(ChatWorkIcons.Vision, "Understand an image", "Help me understand an image"),
-        Triple(ChatWorkIcons.History, "Plan my day", "Help me plan my day")
+        Triple(ChatWorkIcons.Sparkles, "Explore", "Explore useful ideas and possibilities"),
+        Triple(ChatWorkIcons.Tools, "Write", "Help me write a clear, polished draft"),
+        Triple(ChatWorkIcons.Vision, "Image", "Help me understand or work with an image"),
+        Triple(ChatWorkIcons.History, "Learn", "Teach me a topic step by step")
     )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
