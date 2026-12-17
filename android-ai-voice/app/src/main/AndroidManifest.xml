@@ -143,6 +143,11 @@
         <activity android:name=".SpeechDownloadsActivity" android:exported="false" />
         <activity android:name=".AvatarModelDownloadsActivity" android:exported="false" />
         <activity android:name=".OfflineAiChatActivity" android:exported="false" />
+        <activity android:name=".ChatWorkFestivalsActivity" android:exported="false" />
+        <receiver android:name=".ChatWorkDateTimeWidgetProvider" android:label="ChatWork Date &amp; Time" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/chatwork_datetime_widget_info" />
+        </receiver>
         <activity android:name=".BatteryProtectionActivity" android:exported="false" />
         <activity android:name=".JarvisWhatsAppMessageActivity" android:exported="false" />
         <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
