@@ -49,7 +49,26 @@ object ChatWorkFestivalCalendar {
                     val date = row.optString("date")
                     val nameText = row.optString("name").trim()
                     if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) || nameText.isBlank()) continue
-                    unique["$date|$nameText"] = JSONObject().put("date", date).put("name", nameText)
+                    val isNavratriStart = nameText.contains("navratri", true) &&
+                        !Regex("\\b(last|end|day\\s*[2-9])\\b", RegexOption.IGNORE_CASE).containsMatchIn(nameText)
+                    if (!isNavratriStart) {
+                        unique["$date|$nameText"] = JSONObject().put("date", date).put("name", nameText)
+                    } else {
+                        val base = nameText.replace(Regex("^first\\s+day\\s+of\\s+", RegexOption.IGNORE_CASE), "")
+                            .replace(Regex("\\s+day\\s*1\\s*$", RegexOption.IGNORE_CASE), "").trim()
+                        val parts = date.split("-").map { it.toInt() }
+                        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                            set(parts[0], parts[1] - 1, parts[2], 0, 0, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        for (day in 1..9) {
+                            if (day > 1) cal.add(Calendar.DAY_OF_MONTH, 1)
+                            val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                                .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(cal.time)
+                            val n = "$base Day $day"
+                            unique["$d|$n"] = JSONObject().put("date", d).put("name", n)
+                        }
+                    }
                 }
                 val output = JSONArray()
                 unique.values.sortedBy { it.optString("date") }.forEach { output.put(it) }
@@ -59,7 +78,7 @@ object ChatWorkFestivalCalendar {
                 // Retain the local copy and retry on the next open if the annual cache is absent.
             } finally {
                 conn?.disconnect()
-                done?.let { Handler(app.mainLooper).post(it) }
+                done?.let { callback -> Handler(app.mainLooper).post { callback() } }
             }
         }
     }
