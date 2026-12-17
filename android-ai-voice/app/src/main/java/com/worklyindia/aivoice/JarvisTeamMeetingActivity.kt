@@ -162,6 +162,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
     var showMore by remember { mutableStateOf(false) }
+    val meetingSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val meetingNavigationScope = rememberCoroutineScope()
     var profileVersion by remember { mutableStateOf(0) }
     var listening by remember { mutableStateOf(false) }
     var userSpeaking by remember { mutableStateOf(false) }
@@ -819,6 +821,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     if (showPeople || showInvite || showMore) {
         ModalBottomSheet(
             onDismissRequest = { showPeople = false; showInvite = false; showMore = false },
+            sheetState = meetingSheetState,
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
@@ -833,16 +836,17 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         TextButton(onClick = {
                             when (option) {
                                 "Meeting Settings" -> {
-                                    showMore = false
-                                    // Launch directly from the hosting Activity context. The More
-                                    // panel is a Compose modal; routing this navigation through an
-                                    // Activity Result launcher can leave the modal/activity-result
-                                    // lifecycle competing while the destination is being opened.
-                                    val hostActivity = context as? android.app.Activity
-                                    if (hostActivity != null) {
-                                        hostActivity.startActivity(Intent(hostActivity, JarvisTeamMeetingSettingsV2Activity::class.java))
-                                    } else {
-                                        context.startActivity(Intent(context, JarvisTeamMeetingSettingsV2Activity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    // Finish the modal hide animation before opening the new Activity.
+                                    // Keep the sheet composed until hide() has completed.
+                                    meetingNavigationScope.launch {
+                                        runCatching { meetingSheetState.hide() }
+                                        showPeople = false
+                                        showInvite = false
+                                        showMore = false
+                                        val hostActivity = context as? android.app.Activity
+                                        val intent = Intent(context, JarvisTeamMeetingSettingsV2Activity::class.java)
+                                        if (hostActivity != null) hostActivity.startActivity(intent)
+                                        else context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     }
                                 }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
