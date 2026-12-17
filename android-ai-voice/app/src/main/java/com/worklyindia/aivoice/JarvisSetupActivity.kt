@@ -101,9 +101,9 @@ class JarvisSetupActivity:Activity(){
   c.addView(selectionOption("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
   voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(2),0,0)}
   c.addView(selectionOption("Select Voice",voiceSummary){chooseTtsVoice()},match())
-  c.addView(section("Voice Gender"))
+  c.addView(section("AI Speaking Style"))
   genderSpinner=Spinner(this).apply {
-   adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Female voice" to "female","Male voice" to "male").map{it.first})
+   adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Feminine style" to "female","Masculine style" to "male").map{it.first})
    setSelection(if(selectedVoiceGender=="male")1 else 0,false)
    onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
     private var first=true
