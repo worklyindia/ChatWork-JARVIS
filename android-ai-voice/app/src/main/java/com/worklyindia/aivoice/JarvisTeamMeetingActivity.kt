@@ -836,20 +836,30 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         TextButton(onClick = {
                             when (option) {
                                 "Meeting Settings" -> {
-                                    // Use the owning Activity context and normal task stack. The settings
-                                    // screen can now be opened, closed, and reopened without spawning tasks.
-                                    showPeople = false
-                                    showInvite = false
-                                    showMore = false
-                                    val intent = Intent(context, JarvisTeamMeetingSettingsV2Activity::class.java)
-                                    runCatching {
-                                        context.startActivity(intent)
-                                    }.onFailure { error ->
-                                        android.widget.Toast.makeText(
-                                            context,
-                                            "Could not open Meeting Settings: ${error.message ?: error.javaClass.simpleName}",
-                                            android.widget.Toast.LENGTH_LONG
-                                        ).show()
+                                    // Fully finish the Compose bottom-sheet hide animation before
+                                    // navigating. Starting an Activity while the modal window is
+                                    // still attached can race with dismissal and show a black screen.
+                                    meetingNavigationScope.launch {
+                                        runCatching {
+                                            meetingSheetState.hide()
+                                            showPeople = false
+                                            showInvite = false
+                                            showMore = false
+                                            val activity = context as? ComponentActivity
+                                                ?: error("Meeting screen Activity is unavailable.")
+                                            activity.startActivity(
+                                                Intent(activity, JarvisTeamMeetingSettingsV2Activity::class.java)
+                                            )
+                                        }.onFailure { error ->
+                                            showPeople = false
+                                            showInvite = false
+                                            showMore = false
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Could not open Meeting Settings: ${error.message ?: error.javaClass.simpleName}",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     }
                                 }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
