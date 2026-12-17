@@ -836,17 +836,14 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         TextButton(onClick = {
                             when (option) {
                                 "Meeting Settings" -> {
-                                    // Launch from the application context so Compose's modal-sheet
-                                    // ContextWrapper and hide-animation lifecycle cannot swallow navigation.
+                                    // Use the owning Activity context and normal task stack. The settings
+                                    // screen can now be opened, closed, and reopened without spawning tasks.
                                     showPeople = false
                                     showInvite = false
                                     showMore = false
-                                    val intent = Intent(
-                                        context.applicationContext,
-                                        JarvisTeamMeetingSettingsV2Activity::class.java
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    val intent = Intent(context, JarvisTeamMeetingSettingsV2Activity::class.java)
                                     runCatching {
-                                        context.applicationContext.startActivity(intent)
+                                        context.startActivity(intent)
                                     }.onFailure { error ->
                                         android.widget.Toast.makeText(
                                             context,
