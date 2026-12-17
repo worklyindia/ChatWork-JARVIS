@@ -464,10 +464,15 @@ class OfflineAiChatActivity : ComponentActivity() {
                     // controls. Extra scroll padding keeps the first/last message clear
                     // of the overlaid toolbar and composer while allowing the page
                     // background to remain continuous during scrolling.
-                    AndroidView(
-                        factory = { chatScroll },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    // The full-screen AndroidView must not sit above the welcome
+                    // cards: it intercepts Compose taps even while the transcript is empty.
+                    // Mount it only after the first chat message exists.
+                    if (chatHasMessages) {
+                        AndroidView(
+                            factory = { chatScroll },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Row(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
