@@ -489,15 +489,18 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun showComposerAttachmentOptions() {
-        val choices = arrayOf("Photo", "Video", "File", "Audio")
+        // Keep the attachment chooser compact: no redundant "Add to chat" heading.
+        val choices = arrayOf("Camera", "Photos", "Files")
         AlertDialog.Builder(this@OfflineAiChatActivity)
-            .setTitle("Add to chat")
             .setItems(choices) { _, which ->
                 when (which) {
-                    0 -> openChatMediaPicker("image/*")
-                    1 -> openChatMediaPicker("video/*")
+                    0 -> runCatching {
+                        startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                    }.onFailure {
+                        status.text = "Camera is not available on this device."
+                    }
+                    1 -> openPhotoPicker()
                     2 -> openDocumentPicker()
-                    3 -> openChatMediaPicker("audio/*")
                 }
             }
             .setNegativeButton("Cancel", null)
