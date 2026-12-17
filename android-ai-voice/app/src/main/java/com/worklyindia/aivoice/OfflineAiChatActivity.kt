@@ -205,7 +205,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             composeDraft = initial
             promptInput.setSelection(promptInput.text.length)
         }
-        ChatWorkFestivalCalendar.ensureCurrentYear(this)\n        prepareChatBackend()
+        ChatWorkFestivalCalendar.ensureCurrentYear(this)
+        prepareChatBackend()
     }
 
     private fun ensureChatWorkFullScreenAlertAccess() {
