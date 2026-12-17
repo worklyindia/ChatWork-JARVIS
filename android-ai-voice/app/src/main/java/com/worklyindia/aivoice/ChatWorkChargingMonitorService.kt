@@ -17,10 +17,13 @@ import android.media.RingtoneManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
 class ChatWorkChargingMonitorService : Service() {
+    private val edgeHandler = Handler(Looper.getMainLooper())
     private var batteryReceiverRegistered = false
     private var alertRingtone: Ringtone? = null
     private var chargingStartPlayer: MediaPlayer? = null
@@ -87,6 +90,18 @@ class ChatWorkChargingMonitorService : Service() {
             ACTION_POWER_CONNECTED -> {
                 stopChargingStoppedPlayback()
                 val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                // Some Android/OEM builds deliver POWER_CONNECTED more than once
+                // for a single cable insertion. A persisted active-session guard
+                // prevents a second event from re-arming and replaying the same clip.
+                if (prefs.getBoolean(KEY_CHARGING_SESSION_ACTIVE, false) &&
+                    (prefs.getBoolean(KEY_STARTED_ANNOUNCED, false) ||
+                        prefs.getBoolean(KEY_START_ANNOUNCEMENT_PENDING, false))
+                ) {
+                    android.util.Log.i(TAG, "Ignoring duplicate charger-connected event for the active charge session")
+                    registerBatteryReceiver()
+                    readCurrentBatteryState()
+                    return START_STICKY
+                }
                 // Arm the start clip exactly once per physical plug-in edge.
                 // The receiver passes this explicit action so it cannot race
                 // the sticky BATTERY_CHANGED snapshot during service startup.
@@ -110,29 +125,34 @@ class ChatWorkChargingMonitorService : Service() {
                 // POWER_CONNECTED is authoritative even if Android's sticky
                 // battery snapshot still says "not charging". Read the live
                 // capacity and play the pending start clip immediately below 100%.
-                val connectedPercent = getCurrentBatteryPercent()
-                if (connectedPercent in 0..99) {
-                    playChargingStartAnnouncementOnce(connectedPercent)
-                }
+                edgeHandler.postDelayed({
+                    if (!serviceDestroyed && isCurrentlyPlugged()) {
+                        val connectedPercent = getCurrentBatteryPercent()
+                        if (connectedPercent in 0..99) playChargingStartAnnouncementOnce(connectedPercent)
+                    } else {
+                        android.util.Log.i(TAG, "Ignoring stale charger-connected edge; device is no longer plugged in")
+                    }
+                }, 900L)
                 return START_STICKY
             }
             ACTION_POWER_DISCONNECTED -> {
-                // Dismiss the full-charge screen immediately on the authoritative unplug edge.
-                sendBroadcast(Intent(ChatWorkChargingCompleteActivity.ACTION_CLOSE_ON_UNPLUG).setPackage(packageName))
-                // Stop the full-charge alert first, then play one unplug clip for this session.
-                stopChargingStartPlayback()
-                stopFullChargeVoice()
-                stopAlertAlarm()
-                getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
-                // Every genuine unplug edge plays the disconnect clip once,
-                // including when the battery reached 100% before unplugging.
-                val unplugPercent = getCurrentBatteryPercent()
-                playChargingStoppedAnnouncementOnce(unplugPercent)
-                resetChargeCycleAndStopAlert()
-                // Do not process the sticky BATTERY_CHANGED snapshot here: some
-                // devices briefly return the pre-unplug "charging" state. The
-                // next live battery broadcast will update the monitor safely.
-                registerBatteryReceiver(processSticky = false)
+                // Verify the settled cable state before selecting the unplug voice.
+                edgeHandler.postDelayed({
+                    if (!serviceDestroyed && !isCurrentlyPlugged()) {
+                        sendBroadcast(Intent(ChatWorkChargingCompleteActivity.ACTION_CLOSE_ON_UNPLUG).setPackage(packageName))
+                        stopChargingStartPlayback()
+                        stopFullChargeVoice()
+                        stopAlertAlarm()
+                        getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
+                        val unplugPercent = getCurrentBatteryPercent()
+                        playChargingStoppedAnnouncementOnce(unplugPercent)
+                        resetChargeCycleAndStopAlert()
+                        startForeground(MONITOR_NOTIFICATION_ID, buildMonitorNotification(unplugPercent, false))
+                        registerBatteryReceiver(processSticky = false)
+                    } else {
+                        android.util.Log.i(TAG, "Ignoring stale charger-disconnected edge; device is still plugged in")
+                    }
+                }, 900L)
                 return START_STICKY
             }
             ACTION_SETTINGS_CHANGED -> {
@@ -178,15 +198,13 @@ class ChatWorkChargingMonitorService : Service() {
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val percent = if (level >= 0) (level * 100 / scale) else -1
         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL ||
-            (plugged && status != BatteryManager.BATTERY_STATUS_DISCHARGING)
+        val charging = plugged && status != BatteryManager.BATTERY_STATUS_DISCHARGING
 
         // Keep the ongoing foreground notification current for the lock screen
         // and notification shade, even while the app UI is closed.
         // Refresh the foreground-service notification itself on every battery
         // broadcast. This is more reliable than notify() alone across OEM skins.
-        val monitorNotification = buildMonitorNotification(percent)
+        val monitorNotification = buildMonitorNotification(percent, charging)
         // Keep the service in the foreground regardless of full-screen-intent
         // permission. FSI access is checked only when posting the 100% alert.
         startForeground(MONITOR_NOTIFICATION_ID, monitorNotification)
@@ -210,9 +228,10 @@ class ChatWorkChargingMonitorService : Service() {
             // and stop the alarm/voice as well as the alert notification.
             if (wasCharging) {
                 sendBroadcast(Intent(ChatWorkChargingCompleteActivity.ACTION_CLOSE_ON_UNPLUG).setPackage(packageName))
-                // Fallback for OEMs that omit POWER_DISCONNECTED: keep the
-                // same one-shot disconnect announcement at every battery level.
-                playChargingStoppedAnnouncementOnce(percent)
+                // Do not play transition audio from battery snapshots. Some OEMs
+                // briefly publish stale DISCHARGING snapshots while the cable is
+                // still connected; only the explicit POWER_DISCONNECTED edge may
+                // trigger the unplug clip. This prevents reversed audio.
                 resetChargeCycleAndStopAlert()
             } else {
                 prefs.edit().putBoolean(KEY_LAST_CHARGING_STATE, false).apply()
@@ -226,8 +245,6 @@ class ChatWorkChargingMonitorService : Service() {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_START_ANNOUNCEMENT_PENDING, false)
                 .apply()
-        } else if (charging && percent in 0..99) {
-            playChargingStartAnnouncementOnce(percent)
         }
         if (charging && (percent >= 100 || status == BatteryManager.BATTERY_STATUS_FULL)) {
             showChargeCompleteAlert()
@@ -247,6 +264,7 @@ class ChatWorkChargingMonitorService : Service() {
             .putBoolean(KEY_CHARGING_SESSION_ACTIVE, false)
             .putBoolean(KEY_STARTED_ANNOUNCED, false)
             .putBoolean(KEY_START_ANNOUNCEMENT_PENDING, false)
+            .putBoolean(KEY_LAST_CHARGING_STATE, false)
             .apply()
         getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
     }
@@ -438,6 +456,12 @@ class ChatWorkChargingMonitorService : Service() {
     }
 
     /** Reads the current battery percentage at the physical unplug edge. Unknown stays silent. */
+    /** Confirms physical cable state after Android / OEM broadcasts settle. */
+    private fun isCurrentlyPlugged(): Boolean {
+        val sticky = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+    }
+
     private fun getCurrentBatteryPercent(): Int {
         val capacity = getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -584,7 +608,7 @@ class ChatWorkChargingMonitorService : Service() {
         getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
     }
 
-    private fun buildMonitorNotification(percent: Int = -1): Notification {
+    private fun buildMonitorNotification(percent: Int = -1, chargingOverride: Boolean? = null): Notification {
         val openIntent = PendingIntent.getActivity(
             this, MONITOR_REQUEST_CODE, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -607,12 +631,14 @@ class ChatWorkChargingMonitorService : Service() {
                 if (level >= 0) (level * 100 / scale) else -1
             }
         }
+        val chargingNow = chargingOverride ?: prefs.getBoolean(KEY_LAST_CHARGING_STATE, false)
+        val powerState = if (chargingNow) "Charging" else "On battery"
         val notificationText = if (hideDetails) {
             "Battery monitoring is active"
         } else if (livePercent in 0..100) {
-            "Monitoring Your Battery $livePercent% 🔋"
+            "$powerState · $livePercent% 🔋"
         } else {
-            "Monitoring Your Battery --% 🔋"
+            "$powerState · Battery --% 🔋"
         }
         val expandedText = notificationText
         val restoreIntent = Intent(this, ChatWorkChargingPowerReceiver::class.java).apply {
@@ -692,6 +718,7 @@ class ChatWorkChargingMonitorService : Service() {
 
     override fun onDestroy() {
         serviceDestroyed = true
+        edgeHandler.removeCallbacksAndMessages(null)
         stopChargingStartPlayback()
         stopChargingStoppedPlayback()
         stopFullChargeVoice()

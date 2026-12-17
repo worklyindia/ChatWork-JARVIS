@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.Spinner
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -157,6 +159,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                 genderRow.addView(girl, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(6) })
                 card.addView(genderRow)
                 refreshGenderButtons()
+                addSpeechProfileSelectors(card, member.id, voiceLabel)
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val upload = button("Upload")
@@ -185,6 +188,100 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         }
         setContentView(page)
+    }
+
+    private fun addSpeechProfileSelectors(card: LinearLayout, memberId: String, voiceLabel: TextView) {
+        card.addView(label("TEXT TO VOICE MODEL", 10, muted, true).apply { setPadding(0, dp(12), 0, dp(4)) })
+        val modelOptions = listOf(
+            "iTantra VITS" to "itantra",
+            "Indic Tiny TTS" to "indic",
+            "Supertonic V3 · 10 voices" to "supertonic",
+            "Mithi v1 Edge · 10 voices" to "mithi",
+            "Phone TTS · system voice" to "mobile"
+        )
+        card.addView(label("Choose an installed/downloaded model. Model availability is checked when the member speaks.", 11, muted, false))
+        val model = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, modelOptions.map { it.first })
+            setSelection(modelOptions.indexOfFirst { it.second == TeamMeetingProfiles.model(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
+        }
+        card.addView(model, LinearLayout.LayoutParams(-1, dp(46)))
+        card.addView(label("LANGUAGE", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val languages = listOf("Hindi" to "hi", "English" to "en", "Gujarati" to "gu")
+        val language = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, languages.map { it.first })
+            setSelection(languages.indexOfFirst { it.second == TeamMeetingProfiles.language(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
+        }
+        card.addView(language, LinearLayout.LayoutParams(-1, dp(46)))
+        card.addView(label("GENDER", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val genders = listOf("Boy voice" to "boy", "Girl voice" to "girl")
+        val gender = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, genders.map { it.first })
+            setSelection(genders.indexOfFirst { it.second == TeamMeetingProfiles.gender(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
+        }
+        card.addView(gender, LinearLayout.LayoutParams(-1, dp(46)))
+        card.addView(label("VOICE SELECT", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        fun voiceOptionsFor(modelId: String, genderId: String): List<Pair<String, String>> = when (modelId) {
+            "indic" -> listOf(if (genderId == "boy") "Male" to "male" else "Female" to "female")
+            "itantra" -> listOf("Default VITS voice" to "default")
+            "mithi" -> if (genderId == "boy") listOf("Satvik" to "Satvik", "Anirban" to "Anirban", "Nakul" to "Nakul", "Vasant" to "Vasant", "Siddhant" to "Siddhant")
+                else listOf("Charvi" to "Charvi", "Ahana" to "Ahana", "Vaidehi" to "Vaidehi", "Malini" to "Malini", "Jahnavi" to "Jahnavi")
+            "mobile" -> listOf("System voice · follows gender" to "system")
+            else -> if (genderId == "boy") listOf("M1" to "M1", "M2" to "M2", "M3" to "M3", "M4" to "M4", "M5" to "M5")
+                else listOf("F1" to "F1", "F2" to "F2", "F3" to "F3", "F4" to "F4", "F5" to "F5")
+        }
+        var currentVoiceOptions = voiceOptionsFor(modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second,
+            genders[gender.selectedItemPosition.coerceIn(0, genders.lastIndex)].second)
+        val voice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, currentVoiceOptions.map { it.first })
+            val selected = TeamMeetingProfiles.selectedVoice(this@JarvisTeamMeetingSettingsActivity, memberId)
+            setSelection(currentVoiceOptions.indexOfFirst { it.second == selected }.let { if (it >= 0) it else 0 }, false)
+        }
+        card.addView(voice, LinearLayout.LayoutParams(-1, dp(46)))
+        if (modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second == "itantra") {
+            card.addView(label("iTantra voice gender is fixed by its downloaded speaker model; choose another model for selectable male/female voices.", 11, muted, false))
+        }
+        fun refreshVoiceOptions() {
+            val modelId = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second
+            val genderId = genders[gender.selectedItemPosition.coerceIn(0, genders.lastIndex)].second
+            currentVoiceOptions = voiceOptionsFor(modelId, genderId)
+            voice.adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, currentVoiceOptions.map { it.first })
+            voice.setSelection(0, false)
+        }
+        fun persist() {
+            val modelId = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second
+            val languageCode = languages[language.selectedItemPosition.coerceIn(0, languages.lastIndex)].second
+            val genderId = genders[gender.selectedItemPosition.coerceIn(0, genders.lastIndex)].second
+            val voiceId = currentVoiceOptions[voice.selectedItemPosition.coerceIn(0, currentVoiceOptions.lastIndex)].second
+            runCatching { TeamMeetingProfiles.saveSpeechProfile(this, memberId, modelId, languageCode, voiceId, genderId) }
+                .onSuccess { voiceLabel.text = TeamMeetingProfiles.voiceFor(this, memberId) + " · " + modelOptions.first { it.second == modelId }.first + " · " + languageCode.uppercase() }
+                .onFailure { Toast.makeText(this, it.message ?: "Could not save member voice settings.", Toast.LENGTH_LONG).show() }
+        }
+        model.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            private var initial = true
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!initial) { refreshVoiceOptions(); persist() }
+                initial = false
+            }
+        }
+        gender.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            private var initial = true
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!initial) { refreshVoiceOptions(); persist() }
+                initial = false
+            }
+        }
+        listOf(language, voice).forEach { spinner ->
+            spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                private var initial = true
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (initial) { initial = false; return }
+                    persist()
+                }
+            }
+        }
     }
 
     private fun showCropDialog(memberId: String, source: Bitmap) {

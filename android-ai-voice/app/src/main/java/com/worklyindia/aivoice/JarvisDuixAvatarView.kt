@@ -65,7 +65,9 @@ internal class JarvisDuixAvatarView(
 
     init {
         setBackgroundColor(0xFF050B16.toInt())
-        if (supportedOnDevice && portraitGender != "male") {
+        if (avatarModelUrl.isBlank() && avatarName == "Hologram Face") {
+            showTalkingPortrait()
+        } else if (avatarModelUrl.isNotBlank() && supportedOnDevice && portraitGender != "male") {
             val surface = DUIXTextureView(context)
             surface.setEGLContextClientVersion(2)
             surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
@@ -76,24 +78,24 @@ internal class JarvisDuixAvatarView(
             glView = surface
             renderer = duixRenderer
             addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        } else {
-            showTalkingPortrait()
         }
+        // No other avatar is substituted when the selected model is unavailable.
         // Keep the avatar video clean: no Sophie/Standby status overlay on the call screen.
         statusLabel.visibility = View.GONE
     }
 
     fun prepare() {
         if (avatarModelUrl.isBlank()) {
-            statusLabel.text = "AVATAR OFF"
+            if (avatarName == "Hologram Face") return
+            onError("$avatarName is an API avatar. Its live-call renderer is not available in this build.")
             return
         }
         if (portraitGender == "male") {
-            statusLabel.text = "MALE TALKING PORTRAIT · LIGHTWEIGHT MODE"
+            onError("$avatarName requires a supported female Duix model.")
             return
         }
         if (!supportedOnDevice) {
-            statusLabel.text = "TALKING PORTRAIT · LOW-RAM MODE"
+            onError("$avatarName requires a device with at least 8 GB RAM. No substitute avatar was loaded.")
             return
         }
         Thread({
@@ -148,9 +150,8 @@ internal class JarvisDuixAvatarView(
                 duix?.setVolume(1.0f)
             } catch (error: Throwable) {
                 post {
-                    showTalkingPortrait()
-                    statusLabel.text = "TALKING PORTRAIT · FALLBACK"
-                    onError("Duix unavailable. Switched to lightweight Talking Portrait.")
+                    statusLabel.text = "$avatarName · UNAVAILABLE"
+                    onError("$avatarName could not be loaded. No fallback avatar was shown.")
                 }
             }
         }, "ChatWork-Duix-Prepare").start()

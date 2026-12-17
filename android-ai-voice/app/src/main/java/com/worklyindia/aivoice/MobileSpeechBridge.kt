@@ -117,6 +117,134 @@ internal object MobileSpeechBridge {
     }
 
     /**
+     * Keeps Android ASR alive across its short result segments. Segment text is
+     * accumulated and returned once after a genuine trailing-silence window.
+     * There is no total command-duration timer; only a no-speech startup timeout.
+     */
+    fun recognizeContinuous(context: Context, language: String, noSpeechTimeoutMs: Long = 15_000L): String {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile speech recognition must run off the main thread." }
+        check(SpeechRecognizer.isRecognitionAvailable(context)) {
+            "No Android speech-recognition service is installed. Install or enable Google Speech Services."
+        }
+        val session = generation.get()
+        val finished = CountDownLatch(1)
+        val result = AtomicReference("")
+        val recognizerRef = AtomicReference<SpeechRecognizer?>(null)
+        val segments = StringBuilder()
+        val finalizer = AtomicReference<Runnable?>(null)
+        val finalized = java.util.concurrent.atomic.AtomicBoolean(false)
+        val speechSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun finish() {
+            if (!finalized.compareAndSet(false, true)) return
+            synchronized(segments) { result.set(segments.toString().trim()) }
+            finished.countDown()
+        }
+        fun scheduleFinish(delay: Long) {
+            finalizer.getAndSet(null)?.let(main::removeCallbacks)
+            val task = Runnable { if (generation.get() == session) finish() }
+            finalizer.set(task)
+            main.postDelayed(task, delay)
+        }
+        main.post {
+            try {
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
+                recognizerRef.set(recognizer)
+                activeRecognizer.set(recognizer)
+                if (generation.get() != session) { finish(); return@post }
+                val startNextRef = AtomicReference<(() -> Unit)?>(null)
+                val listener = object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {
+                        speechSeen.set(true)
+                        finalizer.getAndSet(null)?.let(main::removeCallbacks)
+                    }
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() { scheduleFinish(3_000L) }
+                    override fun onError(error: Int) {
+                        if (generation.get() != session || finalized.get()) { finish(); return }
+                        if (speechSeen.get() && finalizer.get() == null) scheduleFinish(3_000L)
+                        main.postDelayed({ if (generation.get() == session && !finalized.get()) startNextRef.get()?.invoke() }, 450L)
+                    }
+                    override fun onResults(results: Bundle?) {
+                        if (generation.get() != session || finalized.get()) { finish(); return }
+                        val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                        if (phrase.isNotBlank()) speechSeen.set(true)
+                        if (phrase.isNotBlank()) synchronized(segments) {
+                            val existing = segments.toString().trim()
+                            val left = existing.split(Regex("\\s+")).filter(String::isNotBlank)
+                            val right = phrase.split(Regex("\\s+")).filter(String::isNotBlank)
+                            var overlap = 0
+                            for (n in minOf(8, left.size, right.size) downTo 1) {
+                                if ((0 until n).all { left[left.size - n + it].equals(right[it], true) }) { overlap = n; break }
+                            }
+                            val delta = right.drop(overlap).joinToString(" ")
+                            if (delta.isNotBlank()) {
+                                if (segments.isNotEmpty()) segments.append(" ")
+                                segments.append(delta)
+                            }
+                        }
+                        scheduleFinish(3_000L)
+                        main.postDelayed({ if (generation.get() == session && !finalized.get()) startNextRef.get()?.invoke() }, 280L)
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        if (generation.get() == session && !finalized.get()) {
+                            speechSeen.set(true)
+                            finalizer.getAndSet(null)?.let(main::removeCallbacks)
+                        }
+                    }
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                }
+                recognizer.setRecognitionListener(listener)
+                startNextRef.set {
+                    if (generation.get() != session || finalized.get()) {
+                        finish()
+                    } else {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.forLanguageTag(language).toLanguageTag())
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, Locale.forLanguageTag(language).toLanguageTag())
+                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_000L)
+                            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+                        }
+                        runCatching { recognizer.startListening(intent) }.onFailure {
+                            main.postDelayed({ if (generation.get() == session && !finalized.get()) startNextRef.get()?.invoke() }, 600L)
+                        }
+                    }
+                }
+                main.postDelayed({
+                    if (generation.get() == session && !finalized.get() && !speechSeen.get())
+                        finish()
+                }, noSpeechTimeoutMs)
+                startNextRef.get()?.invoke()
+            } catch (_: Throwable) {
+                finish()
+            }
+        }
+        try {
+            finished.await()
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return ""
+        } finally {
+            finalizer.getAndSet(null)?.let(main::removeCallbacks)
+            main.post {
+                runCatching {
+                    recognizerRef.getAndSet(null)?.let { recognizer ->
+                        activeRecognizer.compareAndSet(recognizer, null)
+                        recognizer.cancel()
+                        recognizer.destroy()
+                    }
+                }
+            }
+        }
+        return if (generation.get() == session) result.get() else ""
+    }
+
+    /**
      * Applies gentle prosody presets when Android's system TTS is selected.
      * These are delivery adjustments, not a claim that the assistant literally feels emotions.
      */

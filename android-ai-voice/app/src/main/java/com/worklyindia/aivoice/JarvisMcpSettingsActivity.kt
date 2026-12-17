@@ -34,40 +34,44 @@ class JarvisMcpSettingsActivity : Activity() {
         val muted = if (dark) 0xFFB6C2D2.toInt() else 0xFF65748B.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(18))
+            setPadding(dp(16), dp(8), dp(16), dp(18))
             setBackgroundColor(if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt())
         }
-        root.addView(TextView(this).apply {
-            text = "JARVIS MCP Connections"
-            textSize = 21f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        header.addView(TextView(this).apply {
+            text = "‹"
+            textSize = 34f
+            gravity = android.view.Gravity.CENTER
             setTextColor(ink)
-        })
-        root.addView(TextView(this).apply {
-            text = "Only add servers you trust. Save with an empty allow-list to discover tool names, then enter only the tools you want JARVIS to use. Remote descriptions and outputs are untrusted data."
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(0, dp(4), 0, dp(10))
-        })
+            contentDescription = "Back"
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(46), dp(48)))
+        header.addView(TextView(this).apply {
+            text = "MCP Connections"
+            textSize = 21f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(ink)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header)
+
         endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp", ink, muted, dark)
         toolsInput = field("Allowed tool names, comma separated", ink, muted, dark)
         tokenInput = field("Optional bearer token (encrypted with Android Keystore)", ink, muted, dark, true)
-        root.addView(endpointInput)
-        root.addView(toolsInput)
-        root.addView(tokenInput)
-        root.addView(TextView(this).apply {
-            text = "Optional OAuth 2.0 PKCE (public client). Register this redirect URI with your identity provider: ${JarvisMcpOAuthPkce.REDIRECT_URI}"
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(4))
-        })
+        root.addView(endpointInput, fieldParams())
+        root.addView(toolsInput, fieldParams())
+        root.addView(tokenInput, fieldParams())
         oauthAuthorizationInput = field("OAuth authorization endpoint (HTTPS)", ink, muted, dark)
         oauthTokenEndpointInput = field("OAuth token endpoint (HTTPS)", ink, muted, dark)
         oauthClientIdInput = field("OAuth public client ID", ink, muted, dark)
         oauthScopeInput = field("OAuth scopes (space separated)", ink, muted, dark)
-        root.addView(oauthAuthorizationInput)
-        root.addView(oauthTokenEndpointInput)
-        root.addView(oauthClientIdInput)
-        root.addView(oauthScopeInput)
+        root.addView(oauthAuthorizationInput, fieldParams())
+        root.addView(oauthTokenEndpointInput, fieldParams())
+        root.addView(oauthClientIdInput, fieldParams())
+        root.addView(oauthScopeInput, fieldParams())
         root.addView(button("Connect with OAuth (PKCE)") { startOAuth() }, JarvisUiStyle.buttonParams(this))
         root.addView(button("Save server and test connection") { saveAndTest() }, JarvisUiStyle.buttonParams(this))
         root.addView(button("Pair trusted PC MCP server") { pairPcServer() }, JarvisUiStyle.buttonParams(this))
@@ -76,7 +80,6 @@ class JarvisMcpSettingsActivity : Activity() {
         root.addView(status)
         serverList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(serverList)
-        root.addView(button("Back") { finish() }, JarvisUiStyle.buttonParams(this))
         setContentView(JarvisUiStyle.scrollView(this, root))
         refreshServers()
     }
@@ -89,9 +92,15 @@ class JarvisMcpSettingsActivity : Activity() {
         setSingleLine(!secret)
         setTextColor(ink)
         setHintTextColor(muted)
-        backgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt())
-        setPadding(dp(4), dp(8), dp(4), dp(8))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(if (dark) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt())
+            setStroke(dp(1), if (dark) 0xFF343A44.toInt() else 0xFFD8DAD4.toInt())
+        }
+        setPadding(dp(14), dp(8), dp(14), dp(8))
     }
+
+    private fun fieldParams() = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(9) }
 
     private fun button(label: String, action: () -> Unit) = JarvisUiStyle.styleButton(this, Button(this).apply {
         text = label

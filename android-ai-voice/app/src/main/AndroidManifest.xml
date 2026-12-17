@@ -133,6 +133,7 @@
             android:launchMode="singleTop"
             android:theme="@style/WorklyVoiceTheme" />
         <activity android:name=".WorklyAccountActivity" android:exported="false" />
+        <activity android:name=".MyAccountActivity" android:exported="false" />
         <activity android:name=".JarvisSetupActivity" android:exported="false" />
         <activity android:name=".JarvisApiManagerActivity" android:exported="false" />
         <activity android:name=".JarvisApiLogsActivity" android:exported="false" />
@@ -141,6 +142,7 @@
         <activity android:name=".SpeechDownloadsActivity" android:exported="false" />
         <activity android:name=".AvatarModelDownloadsActivity" android:exported="false" />
         <activity android:name=".OfflineAiChatActivity" android:exported="false" />
+        <activity android:name=".BatteryProtectionActivity" android:exported="false" />
         <activity android:name=".JarvisWhatsAppMessageActivity" android:exported="false" />
         <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
         <activity android:name=".JarvisHomeAssistantSettingsActivity" android:exported="false" />
@@ -163,6 +165,7 @@
         <activity android:name=".JarvisTeamMeetingSettingsActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
         <activity android:name=".TextToVoiceActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
+        <activity android:name=".VideoToAudioActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".VoiceToTextActivity" android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" />
         <activity android:name=".DataCollectionActivity" android:exported="false" />
         <activity android:name=".WebsiteAiRelayActivity" android:exported="true" android:launchMode="singleTop" android:excludeFromRecents="true">

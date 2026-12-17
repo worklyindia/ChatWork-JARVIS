@@ -73,17 +73,69 @@ object TeamMeetingProfiles {
         require(id in voiceSlots) { "Only AI meeting members have a selectable generated voice." }
         require(value == "boy" || value == "girl") { "Choose Boy or Girl voice." }
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString("gender_$id", value).commit()) { "Could not save voice gender." }
+            .edit().putString("gender_$id", value).remove("tts_voice_$id").commit()) { "Could not save voice gender." }
     }
 
     fun voiceFor(context: Context, id: String): String {
-        val voice = voiceId(context, id) ?: return "Host voice · Android"
-        return "Supertonic V3 · $voice · " + if (voice.startsWith("M")) "Boy voice" else "Girl voice"
+        val modelLabel = when (model(context, id)) {
+            "indic" -> "Indic Tiny TTS"
+            "itantra" -> "iTantra VITS"
+            "mithi" -> "Mithi v1 Edge"
+            "mobile" -> "Phone TTS"
+            else -> "Supertonic V3"
+        }
+        val voice = selectedVoice(context, id)
+        return modelLabel + " · " + voice + " · " + if (gender(context, id) == "boy") "Boy voice" else "Girl voice"
     }
 
     fun voiceId(context: Context, id: String): String? {
         val slot = voiceSlots[id] ?: return null
         return (if (gender(context, id) == "boy") "M" else "F") + slot
+    }
+
+    private fun defaultModel(context: Context): String {
+        val config = JarvisSettingsStore.read(context)
+        if (runCatching { JarvisMediaApiStore.selected(context, JarvisMediaApiStore.Category.TTS) }.getOrNull() != null) return "mobile"
+        return if (config.ttsEngine == "mobile") "mobile" else config.ttsModel
+    }
+
+    fun model(context: Context, id: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("tts_model_$id", null)?.takeIf { it in setOf("supertonic", "indic", "itantra", "mithi", "mobile") }
+            ?: defaultModel(context)
+
+    fun language(context: Context, id: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("tts_language_$id", null)?.takeIf { it in setOf("hi", "en", "gu") }
+            ?: JarvisSettingsStore.read(context).ttsLanguage
+
+    fun selectedVoice(context: Context, id: String): String {
+        val selected = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tts_voice_$id", null)
+        val male = gender(context, id) == "boy"
+        return selected ?: when (model(context, id)) {
+            "indic" -> if (male) "male" else "female"
+            "itantra" -> "default"
+            "mithi" -> if (male) "Satvik" else "Charvi"
+            "mobile" -> "system"
+            else -> (if (male) "M" else "F") + (voiceSlots[id] ?: 1)
+        }
+    }
+
+    fun saveSpeechProfile(context: Context, id: String, model: String, language: String, voice: String, gender: String) {
+        require(id in voiceSlots) { "Only AI meeting members have a configurable generated voice." }
+        require(model in setOf("supertonic", "indic", "itantra", "mithi", "mobile")) { "Choose a supported meeting voice model." }
+        require(language in setOf("hi", "en", "gu")) { "Choose Hindi, English or Gujarati." }
+        require(voice in listOf("M1", "M2", "M3", "M4", "M5", "F1", "F2", "F3", "F4", "F5",
+            "male", "female", "default", "system", "Satvik", "Anirban", "Nakul", "Vasant", "Siddhant",
+            "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")) { "Choose a valid meeting voice." }
+        require(gender in setOf("boy", "girl")) { "Choose boy or girl voice." }
+        val voiceGender = gender
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("gender_$id", voiceGender)
+            .putString("tts_model_$id", model)
+            .putString("tts_language_$id", language)
+            .putString("tts_voice_$id", voice)
+            .commit()) { "Could not save this member's voice settings." }
     }
 
     /** Default voice mapping retained for call sites that only need the original preset. */

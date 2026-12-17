@@ -25,8 +25,8 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("gu","Gujarati"),Language("hi","Hindi"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var voiceSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
- private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var avatarSpinner:Spinner;private lateinit var genderSpinner:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var voiceSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private var selectedVoiceGender="female";private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
  private var servicePollAttempts=0
@@ -73,6 +73,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt=cfg.sttLanguages.toCollection(linkedSetOf())
   selectedTts=cfg.ttsLanguages.toCollection(linkedSetOf())
   selectedTtsModel=cfg.ttsModel
+  selectedVoiceGender=cfg.voiceGender
   selectedSttEngine=cfg.sttEngine
   selectedTtsEngine=cfg.ttsEngine
   selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -100,6 +101,21 @@ class JarvisSetupActivity:Activity(){
   c.addView(selectionOption("Select Voice Languages",ttsSummary){chooseLanguages(false)},match())
   voiceSummary=TextView(this).apply{setTextColor(muted);textSize=13f;text=selectedVoiceLabel();setPadding(0,dp(2),0,0)}
   c.addView(selectionOption("Select Voice",voiceSummary){chooseTtsVoice()},match())
+  c.addView(section("Voice Gender"))
+  genderSpinner=Spinner(this).apply {
+   adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Female voice" to "female","Male voice" to "male").map{it.first})
+   setSelection(if(selectedVoiceGender=="male")1 else 0,false)
+   onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+    private var first=true
+    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+     if(first){first=false;return}
+     selectedVoiceGender=if(position==1)"male" else "female"
+     if(settingsReady)save(false)
+    }
+   }
+  }
+  c.addView(genderSpinner,match())
 
   c.addView(section("Voice To Text"))
   sttModel=Spinner(this);c.addView(sttModel,match())
@@ -190,13 +206,16 @@ class JarvisSetupActivity:Activity(){
   data class AvatarChoice(val key:String,val label:String,val localId:String?=null,val apiId:String?=null,val providerId:String?=null)
   val names=linkedMapOf("yiyao" to "Yi Yao","sophie" to "Sophie","murongxiao" to "Mu Rong Xiao","coldflame" to "Cold Flame","amelia" to "Amelia","zhaoya" to "Zhao Ya","xinyan" to "Xin Yan","xiaoxuan" to "Xiao Xuan","siyao" to "Si Yao","shiya" to "Shi Ya","dearsister" to "Dear Sister")
   val choices=mutableListOf<AvatarChoice>()
+  choices.add(AvatarChoice("local:hologram","Hologram Face · Built-in"))
   names.forEach{(id,name)->val file=java.io.File(getExternalFilesDir("avatar_models"),id+".zip");if(file.isFile&&file.length()>10_000L)choices.add(AvatarChoice("local:"+id,"$name · Local",localId=id))}
   JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.AVATAR).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.AVATAR).isNotEmpty()}.forEach{entry->choices.add(AvatarChoice("api:"+entry.id,entry.provider.label+" · API",apiId=entry.id,providerId=entry.provider.id))}
   if(choices.isEmpty())choices.add(AvatarChoice("none","No avatar available · Download or Add API"))
   avatarSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,choices.map{it.label})
   val selectedApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.AVATAR)?.id
-  val selectedLocal=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).getString("active_id","").orEmpty()
-  val selectedKey=selectedApi?.let{"api:"+it} ?: selectedLocal.takeIf{it.isNotBlank()}?.let{"local:"+it}
+  val avatarPrefs=getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE)
+  if(selectedApi==null && avatarPrefs.getString("active_id","").isNullOrBlank()) avatarPrefs.edit().putString("active_id","hologram").apply()
+  val selectedLocal=avatarPrefs.getString("active_id","").orEmpty()
+  val selectedKey=selectedApi?.let{"api:"+it} ?: "local:"+selectedLocal.ifBlank{"hologram"}
   avatarSpinner.setSelection(choices.indexOfFirst{it.key==selectedKey}.coerceAtLeast(0),false)
   avatarSpinner.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    private var first=true
@@ -206,6 +225,7 @@ class JarvisSetupActivity:Activity(){
     val choice=choices.getOrNull(position)?:return
     when{
      choice.apiId!=null->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,choice.apiId);chooseSavedMediaResource(JarvisMediaApiStore.Category.AVATAR,choice.providerId.orEmpty())}
+     choice.key=="local:hologram"->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,null);getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).edit().putString("active_id","hologram").apply()}
      choice.localId!=null->{JarvisMediaApiStore.select(this@JarvisSetupActivity,JarvisMediaApiStore.Category.AVATAR,null);getSharedPreferences("chatwork_avatar_models",MODE_PRIVATE).edit().putString("active_id",choice.localId).apply()}
      else->startActivity(Intent(this@JarvisSetupActivity,SpeechDownloadsActivity::class.java))
     }
@@ -244,17 +264,19 @@ class JarvisSetupActivity:Activity(){
  private fun sttEngineValue()=selectedSttEngine
  private fun ttsEngineValue()=selectedTtsEngine
  private fun availableStt()=sttCatalog.filter{it.code in if(selectedSttEngine=="shruti") setOf("hi","gu") else sttCatalog.map{entry->entry.code}.toSet()}.filter{runCatching{if(selectedSttEngine=="shruti"){val p=SpeechModelCatalog.shruti(it.code);packs.snapshot(p).state==SpeechPackDownloadManager.State.COMPLETE&&p.files.all{file->java.io.File(packs.modelDirectory(p),file.relativePath).let{it.isFile&&it.length()>0L}}}else{val p=SpeechModelCatalog.indicConformer(it.code);packs.snapshot(p).files.all{f->f.state==SpeechPackDownloadManager.State.COMPLETE}&&OfflineSpeechEngineFactory.isReady(this,p)}}.getOrDefault(false)}
- private fun ttsPack(code:String)=when(selectedTtsModel){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
+ private fun ttsPack(code:String)=when(selectedTtsModel){"mithi"->SpeechModelCatalog.mithiV1Edge();"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)}
  private fun ttsLanguagesForModel()=ttsCatalog
- private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
-  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}}
+ private fun isTtsPackReady(model:String,code:String)=runCatching{val p=when(model){"mithi"->SpeechModelCatalog.mithiV1Edge();"indic"->SpeechModelCatalog.indicTinyTts(code);"supertonic"->if(code=="gu")SpeechModelCatalog.itantraVits("gu") else SpeechModelCatalog.supertonic3();else->SpeechModelCatalog.itantraVits(code)};val snapshot=packs.snapshot(p);snapshot.files.isNotEmpty()&&snapshot.files.all{it.state==SpeechPackDownloadManager.State.COMPLETE}&&snapshot.state==SpeechPackDownloadManager.State.COMPLETE}.getOrDefault(false)
+  private fun availableTtsModels()=listOf("itantra","indic","supertonic").filter{model->(model!="itantra" || primaryLanguage.selectedItemPosition!=0) && listOf("gu","hi","en").any{code->isTtsPackReady(model,code)}} + listOf("mithi")
   private fun availableTts()=ttsLanguagesForModel().filter{isTtsPackReady(selectedTtsModel,it.code)}
  private fun refreshAvailability(){
   if(!::status.isInitialized)return
   val availableSttModels=availableStt()
   val availableTtsModelIds=availableTtsModels()
-  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices")
-  val ttsApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
+  val ttsLabels=mapOf("itantra" to "iTantra VITS","indic" to "Indic Tiny TTS","supertonic" to "Supertonic V3 · 10 voices","mithi" to "Mithi v1 Edge · 10 voices · Offline CPU")
+  val configuredTtsApis=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.TTS)
+  configuredTtsApis.forEach{JarvisMediaResourceCatalog.ensureLegacyEntryResource(this,it)}
+  val ttsApiEntries=configuredTtsApis.filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.TTS).isNotEmpty()}
   val ttsChoices=availableTtsModelIds.map{it to (ttsLabels[it]?:it)} +
    listOf("mobile" to "Mobile TTS · Phone voice") +
    ttsApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
@@ -324,6 +346,7 @@ class JarvisSetupActivity:Activity(){
   if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ttsReady.firstOrNull()?.code ?: "hi")
   sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,sttReady,if(selectedSttEngine=="shruti")"Download Shruti Hindi or Gujarati in Download Models." else "No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
+   if(selectedTtsModel=="mithi"&&selectedTtsEngine=="offline")ttsSummary.text = if(isTtsPackReady("mithi","hi")) "Mithi v1 Edge · Hindi, Gujarati, English · 10 voices · 24 kHz offline CPU." else "Mithi v1 Edge selected · Download the Mithi v1 Edge pack in Model Downloads to enable offline voice."
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
    JarvisApiStore.entries(this).isEmpty()&&JarvisSettingsStore.selectedLocalQwenModel(this)==null&&cfg.apiKey.isBlank()->"No AI API or local model selected. Open AI API Manager to add an API or select a downloaded local AI model."
@@ -348,6 +371,7 @@ class JarvisSetupActivity:Activity(){
    else->when(selectedTtsModel){
     "indic"->listOf("Female","Male")
     "supertonic"->listOf("M1 · Male","M2 · Male","M3 · Male","M4 · Male","M5 · Male","F1 · Female","F2 · Female","F3 · Female","F4 · Female","F5 · Female")
+    "mithi"->listOf("Satvik","Anirban","Nakul","Vasant","Siddhant","Charvi","Ahana","Vaidehi","Malini","Jahnavi")
     else->listOf("Default voice")
    }
   }
@@ -382,7 +406,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },"female")
+   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" },selectedVoiceGender)
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    true
   }.getOrElse{status.text=it.message?: "Save failed";false}
@@ -403,7 +427,7 @@ class JarvisSetupActivity:Activity(){
   if(cfg.sttEngine=="offline"&&!OfflineSpeechEngineFactory.isReady(this,sttPack))missing.add("IndicConformer $stt")
   if(cfg.sttEngine=="shruti"){val shrutiPack=SpeechModelCatalog.shruti(stt);if(packs.snapshot(shrutiPack).state!=SpeechPackDownloadManager.State.COMPLETE||!shrutiPack.files.all{file->java.io.File(packs.modelDirectory(shrutiPack),file.relativePath).let{it.isFile&&it.length()>0L}})missing.add("Shruti $stt")}
   if(cfg.ttsEngine=="offline"&&packs.snapshot(ttsPack).state!=SpeechPackDownloadManager.State.COMPLETE)missing.add("${selectedTtsModel.uppercase()} TTS $tts")
-  if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
+   if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
   if(missing.isNotEmpty()){status.text="Required downloaded models are missing or incomplete: ${missing.joinToString()}. Your saved settings are kept.";return}
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),8101);return}
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),8102);return}

@@ -31,6 +31,7 @@ internal fun ChatWorkHomeScreen(
     onOpenSetup: () -> Unit,
     onOpenVoiceToText: () -> Unit,
     onOpenTextToVoice: () -> Unit,
+    onOpenVideoToAudio: () -> Unit,
     onOpenMemory: () -> Unit,
     onOpenRoles: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -65,15 +66,14 @@ internal fun ChatWorkHomeScreen(
                 ModalDrawerSheet(
                     modifier = Modifier.widthIn(max = 320.dp),
                     drawerContainerColor = surface,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    windowInsets = WindowInsets.statusBars,
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 8.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 0.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
                             Icon(ChatWorkIcons.Sparkles, null, tint = accent, modifier = Modifier.size(23.dp))
                         }
                         Column(Modifier.padding(start = 12.dp)) {
                             Text("ChatWork", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text("JARVIS assistant", color = muted, fontSize = 12.sp)
                         }
                     }
                     HorizontalDivider(color = line)
@@ -94,6 +94,7 @@ internal fun ChatWorkHomeScreen(
                     Text("MORE", Modifier.padding(start = 22.dp, bottom = 6.dp), color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                     ChatWorkDrawerRow("AI Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawer.close() }; onOpenDownloads() }
                     ChatWorkDrawerRow("Text To Voice", ChatWorkIcons.Voice, dark) { scope.launch { drawer.close() }; onOpenTextToVoice() }
+                    ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.Voice, dark) { scope.launch { drawer.close() }; onOpenVideoToAudio() }
                     ChatWorkDrawerRow("Voice To Text", ChatWorkIcons.Voice, dark) { scope.launch { drawer.close() }; onOpenVoiceToText() }
                     ChatWorkDrawerRow("Data Collection", ChatWorkIcons.History, dark) { scope.launch { drawer.close() }; onOpenData() }
                     ChatWorkDrawerRow("Picture-in-Picture", ChatWorkIcons.Phone, dark) { scope.launch { drawer.close() }; onOpenPiP() }
