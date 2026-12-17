@@ -85,7 +85,7 @@ object TeamMeetingProfiles {
             else -> "Supertonic V3"
         }
         val voice = selectedVoice(context, id)
-        return modelLabel + " · " + voice + " · " + if (gender(context, id) == "boy") "Boy voice" else "Girl voice"
+        return modelLabel + " · " + voice + " · " + if (gender(context, id) == "boy") "Masculine speaking style" else "Feminine speaking style"
     }
 
     fun voiceId(context: Context, id: String): String? {
