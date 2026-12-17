@@ -76,7 +76,7 @@ class JarvisSetupActivity:Activity(){
   selectedVoiceGender=cfg.voiceGender
   selectedSttEngine=cfg.sttEngine
   selectedTtsEngine=cfg.ttsEngine
-  selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
+  selectedWakeWordModel=cfg.wakeWordModel
 
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
   val head=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(8),dp(14),dp(8))}
@@ -399,8 +399,8 @@ class JarvisSetupActivity:Activity(){
    .show()
  }
  private fun save(show:Boolean):Boolean{
-  selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
   val oldConfig=JarvisSettingsStore.read(this)
+  if(selectedWakeWordModel.isBlank()) selectedWakeWordModel=oldConfig.wakeWordModel
   if(isActive() && selectedWakeWordModel!=oldConfig.wakeWordModel){status.text="Deactivate JARVIS before switching wake-word engines. Only one engine can own the microphone at a time.";return false}
   val primaryCode=listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" }
   selectedStt.add(primaryCode)
