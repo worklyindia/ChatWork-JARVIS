@@ -84,8 +84,14 @@ object TeamMeetingProfiles {
             "mobile" -> "Phone TTS"
             else -> "Supertonic V3"
         }
+        val languageLabel = when (language(context, id)) {
+            "hi" -> "Hindi"
+            "gu" -> "Gujarati"
+            else -> "English"
+        }
         val voice = selectedVoice(context, id)
-        return modelLabel + " · " + voice + " · " + if (gender(context, id) == "boy") "Masculine speaking style" else "Feminine speaking style"
+        val style = if (gender(context, id) == "boy") "Masculine style" else "Feminine style"
+        return "$modelLabel · $languageLabel · $voice · $style"
     }
 
     fun voiceId(context: Context, id: String): String? {
@@ -93,12 +99,9 @@ object TeamMeetingProfiles {
         return (if (gender(context, id) == "boy") "M" else "F") + slot
     }
 
-    private fun defaultModel(context: Context): String = runCatching {
-        val config = JarvisSettingsStore.read(context)
-        if (runCatching { JarvisMediaApiStore.selected(context, JarvisMediaApiStore.Category.TTS) }.getOrNull() != null) return@runCatching "mobile"
-        config.ttsModel.takeIf { it in setOf("supertonic", "indic", "itantra", "mithi", "mobile") }
-            ?: if (config.ttsEngine == "mobile") "mobile" else "mobile"
-    }.getOrDefault("mobile")
+    // Meeting members have independent local profiles. Never inherit the global JARVIS TTS model.
+    // The UI resolves an unavailable default to Phone TTS and persists that actual selection.
+    private fun defaultModel(context: Context): String = "supertonic"
 
     fun model(context: Context, id: String): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
