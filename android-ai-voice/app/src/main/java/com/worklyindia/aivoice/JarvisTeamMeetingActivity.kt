@@ -52,7 +52,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.GraphicEq
@@ -547,7 +547,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.Group, "People", false) { showPeople = true }
                 RoomControl(Icons.Default.PersonAdd, "Invite", false) { showInvite = true }
                 RoomControl(Icons.Default.ChatBubbleOutline, "Chat", false) { showChat = true }
-                RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
+                RoomControl(Icons.Default.Settings, "Settings", false) {
+                    runCatching {
+                        val activity = context as? ComponentActivity
+                            ?: error("Meeting screen Activity is unavailable.")
+                        activity.startActivity(
+                            Intent(activity, JarvisTeamMeetingSettingsV2Activity::class.java)
+                        )
+                    }.onFailure { error ->
+                        android.widget.Toast.makeText(
+                            context,
+                            "Could not open Meeting Settings: ${error.message ?: error.javaClass.simpleName}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
                         onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
