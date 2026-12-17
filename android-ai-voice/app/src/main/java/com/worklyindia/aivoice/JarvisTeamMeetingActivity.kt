@@ -205,8 +205,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         )
     }
 
-    val engine = remember(providers) {
-        JarvisTeamMeetingEngine(context, providers, object : JarvisTeamMeetingEngine.Listener {
+    val engine = remember(providers, config.voiceGender) {
+        JarvisTeamMeetingEngine(context, providers, config.voiceGender, object : JarvisTeamMeetingEngine.Listener {
             override fun onStatus(message: String) {
                 main.post { status = if (meetingStartedAt == null) "READY" else "LIVE"; if (message.contains("stopped", true)) speaking = "" }
             }
