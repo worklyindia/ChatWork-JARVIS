@@ -836,17 +836,23 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         TextButton(onClick = {
                             when (option) {
                                 "Meeting Settings" -> {
-                                    // Finish the modal hide animation before opening the new Activity.
-                                    // Keep the sheet composed until hide() has completed.
-                                    meetingNavigationScope.launch {
-                                        runCatching { meetingSheetState.hide() }
-                                        showPeople = false
-                                        showInvite = false
-                                        showMore = false
-                                        val hostActivity = context as? android.app.Activity
-                                        val intent = Intent(context, JarvisTeamMeetingSettingsV2Activity::class.java)
-                                        if (hostActivity != null) hostActivity.startActivity(intent)
-                                        else context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    // Launch from the application context so Compose's modal-sheet
+                                    // ContextWrapper and hide-animation lifecycle cannot swallow navigation.
+                                    showPeople = false
+                                    showInvite = false
+                                    showMore = false
+                                    val intent = Intent(
+                                        context.applicationContext,
+                                        JarvisTeamMeetingSettingsV2Activity::class.java
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    runCatching {
+                                        context.applicationContext.startActivity(intent)
+                                    }.onFailure { error ->
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "Could not open Meeting Settings: ${error.message ?: error.javaClass.simpleName}",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
                                     }
                                 }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
