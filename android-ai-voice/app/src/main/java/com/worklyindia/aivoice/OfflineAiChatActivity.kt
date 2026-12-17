@@ -205,7 +205,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             composeDraft = initial
             promptInput.setSelection(promptInput.text.length)
         }
-        prepareChatBackend()
+        ChatWorkFestivalCalendar.ensureCurrentYear(this)\n        prepareChatBackend()
     }
 
     private fun ensureChatWorkFullScreenAlertAccess() {
@@ -432,6 +432,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
+                        ChatWorkDrawerRow("Festivals", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, ChatWorkFestivalsActivity::class.java)) }
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
                         ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) }
@@ -1587,6 +1588,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun sendPrompt(suggestedPrompt: String? = null) {
+        if (!conversationHistory.contains("INDIAN FESTIVAL CALENDAR")) {
+            conversationHistory.append(ChatWorkFestivalCalendar.aiContext(this))
+        }
         val prompt = suggestedPrompt?.trim().orEmpty().ifBlank { promptInput.text?.toString()?.trim().orEmpty() }
         if (prompt.isEmpty()) {
             promptInput.error = "Enter a message"
