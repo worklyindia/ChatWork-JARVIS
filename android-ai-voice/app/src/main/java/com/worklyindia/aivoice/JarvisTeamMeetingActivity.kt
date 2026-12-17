@@ -163,7 +163,6 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     }
     var showMore by remember { mutableStateOf(false) }
     var profileVersion by remember { mutableStateOf(0) }
-    val meetingSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { profileVersion++ }
     var listening by remember { mutableStateOf(false) }
     var userSpeaking by remember { mutableStateOf(false) }
     var assistantAudioActive by remember { mutableStateOf(false) }
@@ -833,7 +832,19 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     listOf("Meeting Settings", "Meeting transcript", "AI provider status", "End meeting").forEach { option ->
                         TextButton(onClick = {
                             when (option) {
-                                "Meeting Settings" -> { showMore = false; meetingSettingsLauncher.launch(Intent(context, JarvisTeamMeetingSettingsActivity::class.java)) }
+                                "Meeting Settings" -> {
+                                    showMore = false
+                                    // Launch directly from the hosting Activity context. The More
+                                    // panel is a Compose modal; routing this navigation through an
+                                    // Activity Result launcher can leave the modal/activity-result
+                                    // lifecycle competing while the destination is being opened.
+                                    val hostActivity = context as? android.app.Activity
+                                    if (hostActivity != null) {
+                                        hostActivity.startActivity(Intent(hostActivity, JarvisTeamMeetingSettingsActivity::class.java))
+                                    } else {
+                                        context.startActivity(Intent(context, JarvisTeamMeetingSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
                                 "AI provider status" -> { showMore = false; showPeople = true }
                                 else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
