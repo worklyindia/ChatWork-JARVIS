@@ -66,8 +66,7 @@ class VoiceToTextActivity : Activity() {
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        // Keep the shared transparent edge-to-edge system bars; the page canvas continues behind them.
         models = downloadedModels()
         languages = downloadedLanguages()
         buildUi()
@@ -189,7 +188,7 @@ class VoiceToTextActivity : Activity() {
             convertButton.isEnabled = false
             resultText.setText("")
             copyButton.isEnabled = false
-            status.text = "Connecting to selected Sarvam API · live captions…"
+            status.text = "PROCESSING"
             val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             worker.execute {
                 try {
@@ -558,7 +557,7 @@ class VoiceToTextActivity : Activity() {
                             resultText.setSelection(resultText.text.length)
                             copyButton.isEnabled = transcript.isNotBlank()
                             conversionProgress.visibility = View.GONE
-                            status.text = "Transcription complete · ${transcript.length} characters"
+                            status.text = "Transcription complete"
                             convertButton.text = "Convert Text"
                             convertButton.isEnabled = true
                         }
@@ -591,7 +590,7 @@ class VoiceToTextActivity : Activity() {
         conversionProgress.visibility = View.VISIBLE
         conversionProgress.isIndeterminate = true
         conversionProgress.progress = 0
-        status.text = "Processing audio · preparing offline speech model…"
+        status.text = "PROCESSING"
         resultText.setText("")
         copyButton.isEnabled = false
         worker.execute {
@@ -604,7 +603,7 @@ class VoiceToTextActivity : Activity() {
                         if (!isFinishing && !isDestroyed) {
                             conversionProgress.isIndeterminate = false
                             conversionProgress.progress = (percent * 0.25f).toInt()
-                            status.text = "Decoding audio · $percent%"
+                            status.text = "PROCESSING · $percent%"
                         }
                     }
                 }
@@ -620,7 +619,7 @@ class VoiceToTextActivity : Activity() {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         conversionProgress.isIndeterminate = true
-                        status.text = "Transcribing · preparing offline recognizer…"
+                        status.text = "PROCESSING"
                     }
                 }
                 val transcript = if (isShruti) {
@@ -633,7 +632,7 @@ class VoiceToTextActivity : Activity() {
                         engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
                         engine.transcribeLong(decodedSamples) { chunk, index, total ->
                             if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; val percent = (25 + (index * 75 / total)).coerceIn(25, 100); conversionProgress.progress = percent; resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · $percent%" } }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; val percent = (25 + (index * 75 / total)).coerceIn(25, 100); conversionProgress.progress = percent; resultText.setText(combined.toString()); status.text = "PROCESSING · $percent%" } }
                         }
                     } finally {
                         runCatching { engine?.close() }
@@ -650,7 +649,7 @@ class VoiceToTextActivity : Activity() {
                                     conversionProgress.isIndeterminate = false
                                     conversionProgress.progress = percent
                                     if (partial.isNotBlank()) resultText.setText(partial)
-                                    status.text = "Transcribing · $done/$total sections · $percent%"
+                                    status.text = "PROCESSING · $percent%"
                                 }
                             }
                         }
@@ -665,7 +664,7 @@ class VoiceToTextActivity : Activity() {
                     resultText.setText(transcript)
                     conversionProgress.visibility = View.GONE
                     copyButton.isEnabled = true
-                    status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
+                    status.text = "Transcription complete"
                     convertButton.isEnabled = true
                     convertButton.text = "Converter Text"
                 }
