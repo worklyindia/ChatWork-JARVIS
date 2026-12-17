@@ -183,7 +183,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
 
         refreshVoiceOptions()
 
-        fun observe(spinner: Spinner, changed: () -> Unit) {
+        fun observe(spinner: Spinner, changed: (Int) -> Unit) {
             spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 private var initialCallback = true
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
@@ -191,23 +191,23 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
                     if (initialCallback) {
                         initialCallback = false
                     } else {
-                        changed()
+                        changed(position)
                     }
                 }
             }
         }
 
-        observe(model) {
+        observe(model) { _ ->
             refreshVoiceOptions()
             persist()
         }
-        observe(language) { persist() }
-        observe(gender) {
+        observe(language) { _ -> persist() }
+        observe(gender) { _ ->
             refreshVoiceOptions()
             persist()
         }
-        observe(voice) {
-            persist(voiceOptions.getOrNull(it.coerceIn(0, voiceOptions.lastIndex))?.second)
+        observe(voice) { position ->
+            persist(voiceOptions.getOrNull(position.coerceIn(0, voiceOptions.lastIndex))?.second)
         }
     }
 
