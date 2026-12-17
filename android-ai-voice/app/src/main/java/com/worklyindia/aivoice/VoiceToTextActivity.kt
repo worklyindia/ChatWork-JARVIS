@@ -620,7 +620,7 @@ class VoiceToTextActivity : Activity() {
             val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
             convertButton.text = "Converting…"
-            showSttProgress("Connecting to ${cloudEntry.provider.label} · 0 characters transcribed")
+            showSttProgress("Preparing transcription…")
             resultText.setText("")
             copyButton.isEnabled = false
             status.text = "Transcribing audio…"
