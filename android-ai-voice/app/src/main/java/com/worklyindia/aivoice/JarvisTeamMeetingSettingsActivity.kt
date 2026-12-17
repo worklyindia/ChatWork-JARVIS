@@ -97,7 +97,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             val memberNameLabel = label(TeamMeetingProfiles.displayName(this, member.id, member.defaultName), 16, primary, true)
             details.addView(memberNameLabel)
             val voiceLabel = label(
-                if (member.id == "host") member.voice else TeamMeetingProfiles.voiceFor(this, member.id),
+                if (member.id == "host") member.voice else runCatching { TeamMeetingProfiles.voiceFor(this, member.id) }.getOrDefault("Phone TTS · AI speaking style"),
                 12, if (member.id == "host") muted else 0xFF397BFF.toInt(), false
             )
             details.addView(voiceLabel)
@@ -319,7 +319,16 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
         val view = images[id] ?: return
         val file = TeamMeetingProfiles.avatarFile(this, id)
         if (file.isFile) {
-            val bitmap = android.graphics.BitmapFactory.decodeFile(file.absolutePath)
+            // Decode only a thumbnail; camera-sized profile photos must not exhaust heap on page open.
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > dp(160) * 2 || bounds.outHeight / sample > dp(160) * 2) sample *= 2
+            val options = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val bitmap = runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath, options) }.getOrNull()
             if (bitmap != null) view.setImageBitmap(bitmap) else view.setImageResource(android.R.drawable.sym_def_app_icon)
         } else view.setImageResource(android.R.drawable.sym_def_app_icon)
     }
