@@ -575,11 +575,13 @@ internal fun ChatWorkWelcome(
     val muted = if (dark) Color(0xFFADB7C6) else Color(0xFF686D78)
     val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
     val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
+    // Each welcome action submits a complete, actionable prompt through the
+    // chat send pipeline. Image explicitly requests generation, not image analysis.
     val suggestions = listOf(
-        Triple(ChatWorkIcons.Sparkles, "Explore", "Give me fresh ideas"),
-        Triple(ChatWorkIcons.Tools, "Write", "Help me write something"),
-        Triple(ChatWorkIcons.Image, "Image", "Help me understand an image"),
-        Triple(ChatWorkIcons.Sparkles, "Learn", "Teach me something useful or explain a topic in simple words.")
+        Triple(ChatWorkIcons.Sparkles, "Explore", "Explore an interesting topic with me. Suggest a few fresh ideas and explain the most useful one."),
+        Triple(ChatWorkIcons.Tools, "Write", "Help me write. Ask what I want to create if the topic or format is not clear."),
+        Triple(ChatWorkIcons.Image, "Image", "Create an image for me. Ask what image I want if I have not described it yet."),
+        Triple(ChatWorkIcons.Sparkles, "Learn", "Teach me a useful topic step by step in simple language, with an example.")
     )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(
