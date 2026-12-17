@@ -647,29 +647,37 @@ internal fun ChatWorkAttachmentSheet(
             )
         },
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 30.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Add to chat", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(
-                    Triple("📷", "Camera", onCamera),
-                    Triple("▧", "Photos", onPhotos),
-                    Triple("▤", "Files", onFiles),
-                ).forEach { option ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .background(if (dark) Color(0xFF20252D) else Color(0xFFF4F5F7))
-                            .border(1.dp, outline, RoundedCornerShape(18.dp))
-                            .clickable(role = Role.Button, onClick = option.third)
-                            .padding(vertical = 17.dp, horizontal = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
+            listOf(
+                Triple(ChatWorkIcons.Camera, "Camera", Color(0xFFF16B8A)) to onCamera,
+                Triple(ChatWorkIcons.Photos, "Photos", Color(0xFF9B6BEE)) to onPhotos,
+                Triple(ChatWorkIcons.Files, "Files", Color(0xFF3999E8)) to onFiles,
+            ).forEach { (option, action) ->
+                val (icon, label, accent) = option
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        .background(if (dark) Color(0xFF20252D) else Color(0xFFF4F5F7))
+                        .border(1.dp, outline, RoundedCornerShape(18.dp))
+                        .clickable(role = Role.Button, onClick = action)
+                        .padding(vertical = 15.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Box(
+                        Modifier.size(54.dp).clip(RoundedCornerShape(17.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(accent.copy(alpha = .95f), accent.copy(alpha = .68f))
+                                )
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(option.first, color = ink, fontSize = 30.sp)
-                        Text(option.second, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(27.dp))
                     }
+                    Text(label, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
