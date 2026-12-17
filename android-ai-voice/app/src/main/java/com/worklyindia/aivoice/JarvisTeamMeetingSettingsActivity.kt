@@ -130,15 +130,15 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                 card.addView(saveName, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             }
             if (member.id != "host") {
-                card.addView(label("VOICE GENDER", 10, muted, true).apply {
+                card.addView(label("AI SPEAKING STYLE", 10, muted, true).apply {
                     setPadding(0, dp(12), 0, dp(4))
                 })
                 val genderRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                 }
-                val boy = button("♂ Boy voice")
-                val girl = button("♀ Girl voice")
+                val boy = button("♂ Masculine style")
+                val girl = button("♀ Feminine style")
                 fun refreshGenderButtons() {
                     val selected = TeamMeetingProfiles.gender(this, member.id)
                     boy.alpha = if (selected == "boy") 1f else 0.55f
@@ -147,12 +147,12 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
                 }
                 boy.setOnClickListener {
                     runCatching { TeamMeetingProfiles.saveGender(this, member.id, "boy") }
-                        .onSuccess { refreshGenderButtons(); Toast.makeText(this, member.defaultName + " will use a boy-style voice.", Toast.LENGTH_SHORT).show() }
+                        .onSuccess { refreshGenderButtons(); Toast.makeText(this, member.defaultName + " will speak in a masculine style.", Toast.LENGTH_SHORT).show() }
                         .onFailure { Toast.makeText(this, it.message ?: "Could not update voice.", Toast.LENGTH_LONG).show() }
                 }
                 girl.setOnClickListener {
                     runCatching { TeamMeetingProfiles.saveGender(this, member.id, "girl") }
-                        .onSuccess { refreshGenderButtons(); Toast.makeText(this, member.defaultName + " will use a girl-style voice.", Toast.LENGTH_SHORT).show() }
+                        .onSuccess { refreshGenderButtons(); Toast.makeText(this, member.defaultName + " will speak in a feminine style.", Toast.LENGTH_SHORT).show() }
                         .onFailure { Toast.makeText(this, it.message ?: "Could not update voice.", Toast.LENGTH_LONG).show() }
                 }
                 genderRow.addView(boy, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
@@ -212,8 +212,8 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
             setSelection(languages.indexOfFirst { it.second == TeamMeetingProfiles.language(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
         }
         card.addView(language, LinearLayout.LayoutParams(-1, dp(46)))
-        card.addView(label("GENDER", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
-        val genders = listOf("Boy voice" to "boy", "Girl voice" to "girl")
+        card.addView(label("AI SPEAKING STYLE", 10, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        val genders = listOf("Masculine style" to "boy", "Feminine style" to "girl")
         val gender = Spinner(this).apply {
             adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsActivity, android.R.layout.simple_spinner_dropdown_item, genders.map { it.first })
             setSelection(genders.indexOfFirst { it.second == TeamMeetingProfiles.gender(this@JarvisTeamMeetingSettingsActivity, memberId) }.coerceAtLeast(0), false)
@@ -238,7 +238,7 @@ class JarvisTeamMeetingSettingsActivity : ComponentActivity() {
         }
         card.addView(voice, LinearLayout.LayoutParams(-1, dp(46)))
         if (modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second == "itantra") {
-            card.addView(label("iTantra voice gender is fixed by its downloaded speaker model; choose another model for selectable male/female voices.", 11, muted, false))
+            card.addView(label("The selected iTantra speaker determines the generated voice sound. AI speaking style still controls how the AI refers to itself.", 11, muted, false))
         }
         fun refreshVoiceOptions() {
             val modelId = modelOptions[model.selectedItemPosition.coerceIn(0, modelOptions.lastIndex)].second
