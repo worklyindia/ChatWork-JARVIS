@@ -59,6 +59,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        ChatWorkTheme.applyContentInsets(this)
         TeamMeetingProfiles.members.forEach { member ->
             runCatching { addMemberCard(list, member) }
                 .onFailure { error ->
@@ -228,6 +229,7 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         page.addView(text(error.message ?: error.javaClass.simpleName, 13, muted, false))
         page.addView(actionButton("Back") { finish() })
         setContentView(page)
+        ChatWorkTheme.applyContentInsets(this)
     }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
