@@ -374,7 +374,7 @@ class TextToVoiceActivity : Activity() {
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
             // Keep Mithi discoverable before download; synthesis remains disabled until its pack is verified.
-            model.id == "mobiletts" || model.id == "mithi" ||
+            model.id == "mobiletts" || (model.id == "mithi" && isPackReady(SpeechModelCatalog.mithiV1Edge())) ||
                 (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
         }
         return cloudModels + localModels
@@ -530,7 +530,7 @@ class TextToVoiceActivity : Activity() {
             voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
             voiceSpinner.isEnabled = voices.isNotEmpty()
             convertButton.isEnabled = entry != null && voices.isNotEmpty()
-            if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
+            // Keep the editor empty until the user enters text; never inject demo/sample speech.
             currentOutput = null
             if (::resultActions.isInitialized) resultActions.visibility = View.GONE
             modelStatus.text = if (voices.isEmpty()) "No saved voices. Fetch or add voices in API Manager." else ""
@@ -828,7 +828,7 @@ class TextToVoiceActivity : Activity() {
         val voice=voiceSpinner.selectedItem?.toString().orEmpty()
         convertButton.isEnabled=false
         convertButton.text="Converting…"
-        showTtsProgress("Preparing ${models.getOrNull(modelSpinner.selectedItemPosition)?.name ?: "offline voice"} · loading speech model")
+        showTtsProgress("Preparing audio…")
         executor.execute {
             conversionRunning = true
             try {
@@ -1222,7 +1222,7 @@ class TextToVoiceActivity : Activity() {
         object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
                 val selected = super.getView(position, convertView, parent) as TextView
-                selected.text = ""
+                selected.text = items.getOrNull(position).orEmpty()
                 selected.contentDescription = items.getOrNull(position)?.let { "Selected model: " + it }.orEmpty()
                 return selected
             }
