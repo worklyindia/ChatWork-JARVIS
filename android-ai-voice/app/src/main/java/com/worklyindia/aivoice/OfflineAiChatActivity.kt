@@ -489,22 +489,76 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun showComposerAttachmentOptions() {
-        // Keep the attachment chooser compact: no redundant "Add to chat" heading.
-        val choices = arrayOf("Camera", "Photos", "Files")
-        AlertDialog.Builder(this@OfflineAiChatActivity)
-            .setItems(choices) { _, which ->
-                when (which) {
-                    0 -> runCatching {
-                        startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
-                    }.onFailure {
-                        status.text = "Camera is not available on this device."
+        // Compact bottom sheet with recognizable Android camera, gallery and file icons.
+        val dialog = android.app.Dialog(this@OfflineAiChatActivity)
+        val sheet = LinearLayout(this@OfflineAiChatActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(28))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surface)
+                cornerRadii = floatArrayOf(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), 0f, 0f, 0f, 0f)
+            }
+        }
+        val options = listOf(
+            Triple("Camera", android.R.drawable.ic_menu_camera, 0),
+            Triple("Photos", android.R.drawable.ic_menu_gallery, 1),
+            Triple("Files", android.R.drawable.ic_menu_save, 2)
+        )
+        val row = LinearLayout(this@OfflineAiChatActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        options.forEach { (label, icon, action) ->
+            val item = LinearLayout(this@OfflineAiChatActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(10), dp(8), dp(10), dp(4))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (dark) 0xFF222832.toInt() else 0xFFF0F1F4.toInt())
+                    cornerRadius = dp(22).toFloat()
+                }
+                setOnClickListener {
+                    dialog.dismiss()
+                    when (action) {
+                        0 -> runCatching {
+                            startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                        }.onFailure { status.text = "Camera is not available on this device." }
+                        1 -> openPhotoPicker()
+                        else -> openDocumentPicker()
                     }
-                    1 -> openPhotoPicker()
-                    2 -> openDocumentPicker()
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            val image = android.widget.ImageView(this@OfflineAiChatActivity).apply {
+                setImageResource(icon)
+                setColorFilter(if (dark) 0xFFECEEF2.toInt() else 0xFF303744.toInt())
+                contentDescription = label
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+            item.addView(image, LinearLayout.LayoutParams(dp(38), dp(38)).apply { bottomMargin = dp(9) })
+            item.addView(TextView(this@OfflineAiChatActivity).apply {
+                text = label
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(primaryText)
+            })
+            row.addView(item, LinearLayout.LayoutParams(0, dp(104), 1f).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
+            })
+        }
+        sheet.addView(row, LinearLayout.LayoutParams(-1, -2))
+        dialog.setContentView(sheet)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM)
+            setLayout(-1, -2)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            attributes = attributes.apply { dimAmount = 0.42f }
+        }
+        dialog.show()
+        dialog.window?.setLayout(-1, -2)
     }
 
     private fun openChatMediaPicker(mimeType: String) {
