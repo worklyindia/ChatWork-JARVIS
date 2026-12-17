@@ -57,8 +57,6 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(28)) }
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        list.addView(text("MEETING MEMBERS · 11", 12, muted, true))
-        list.addView(text("Host is permanent. Photos and member preferences stay on this device.", 13, muted, false))
         setContentView(root)
         TeamMeetingProfiles.members.forEach { member ->
             runCatching { addMemberCard(list, member) }
