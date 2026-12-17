@@ -120,99 +120,89 @@ class JarvisTeamMeetingSettingsV2Activity : ComponentActivity() {
     }
 
     private fun addSpeechControls(card: LinearLayout, id: String) {
-        val models = listOf(
-            "Supertonic V3" to "supertonic",
-            "Indic Tiny TTS" to "indic",
-            "iTantra VITS" to "itantra",
-            "Mithi v1 Edge" to "mithi",
-            "Phone TTS" to "mobile"
-        )
         val langs = listOf("Hindi" to "hi", "English" to "en", "Gujarati" to "gu")
         val genders = listOf("Masculine style" to "boy", "Feminine style" to "girl")
-
+        fun installed(pack: SpeechModelCatalog.Pack): Boolean = runCatching {
+            speechDownloads.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE
+        }.getOrDefault(false)
+        fun availableModels(languageCode: String): List<Pair<String, String>> = buildList {
+            if (installed(SpeechModelCatalog.supertonic3())) add("Supertonic V3" to "supertonic")
+            if (installed(SpeechModelCatalog.indicTinyTts(languageCode))) add("Indic Tiny TTS" to "indic")
+            if (installed(SpeechModelCatalog.itantraVits(languageCode))) add("iTantra VITS" to "itantra")
+            if (installed(SpeechModelCatalog.mithiV1Edge())) add("Mithi v1 Edge" to "mithi")
+            add("Phone TTS" to "mobile")
+        }
         fun makeSpinner(label: String, values: List<String>, selected: Int): Spinner {
             card.addView(text(label, 10, muted, true))
             return Spinner(this).apply {
-                adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsV2Activity,
-                    android.R.layout.simple_spinner_dropdown_item, values)
-                setSelection(selected.coerceIn(0, values.lastIndex), false)
+                adapter = ArrayAdapter(this@JarvisTeamMeetingSettingsV2Activity, android.R.layout.simple_spinner_dropdown_item, values)
+                setSelection(selected.coerceIn(0, (values.size - 1).coerceAtLeast(0)), false)
                 card.addView(this, LinearLayout.LayoutParams(-1, dp(44)))
             }
         }
-
-        val model = makeSpinner("TEXT TO VOICE MODEL", models.map { it.first },
-            models.indexOfFirst { it.second == TeamMeetingProfiles.model(this, id) }.coerceAtLeast(0))
-        val language = makeSpinner("LANGUAGE", langs.map { it.first },
-            langs.indexOfFirst { it.second == TeamMeetingProfiles.language(this, id) }.coerceAtLeast(0))
-        val gender = makeSpinner("AI SPEAKING STYLE", genders.map { it.first },
-            genders.indexOfFirst { it.second == TeamMeetingProfiles.gender(this, id) }.coerceAtLeast(0))
-
+        val language = makeSpinner("LANGUAGE", langs.map { it.first }, langs.indexOfFirst { it.second == TeamMeetingProfiles.language(this, id) }.coerceAtLeast(0))
+        var models = availableModels(langs[language.selectedItemPosition.coerceIn(0, langs.lastIndex)].second)
+        val savedModel = TeamMeetingProfiles.model(this, id)
+        val modelIndex = models.indexOfFirst { it.second == savedModel }.let { if (it >= 0) it else models.lastIndex }
+        val model = makeSpinner("TEXT TO VOICE MODEL", models.map { it.first }, modelIndex)
+        val gender = makeSpinner("AI SPEAKING STYLE", genders.map { it.first }, genders.indexOfFirst { it.second == TeamMeetingProfiles.gender(this, id) }.coerceAtLeast(0))
         card.addView(text("VOICE SELECT", 10, muted, true))
         val voice = Spinner(this)
         card.addView(voice, LinearLayout.LayoutParams(-1, dp(44)))
         var voiceOptions: List<Pair<String, String>> = emptyList()
-
+        var bindingControls = true
         fun refreshVoiceOptions() {
-            val modelId = models[model.selectedItemPosition.coerceIn(0, models.lastIndex)].second
+            val modelId = models.getOrNull(model.selectedItemPosition)?.second ?: "mobile"
             val genderId = genders[gender.selectedItemPosition.coerceIn(0, genders.lastIndex)].second
             voiceOptions = when (modelId) {
                 "indic" -> listOf(if (genderId == "boy") "Male" to "male" else "Female" to "female")
                 "itantra" -> listOf("Default VITS voice" to "default")
-                "mithi" -> if (genderId == "boy")
-                    listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant").map { it to it }
-                else listOf("Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi").map { it to it }
+                "mithi" -> if (genderId == "boy") listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant").map { it to it } else listOf("Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi").map { it to it }
                 "mobile" -> listOf("System voice" to "system")
                 else -> (1..5).map { (if (genderId == "boy") "M" else "F") + it }.map { it to it }
             }
-            voice.adapter = ArrayAdapter(this,
-                android.R.layout.simple_spinner_dropdown_item, voiceOptions.map { it.first })
+            voice.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, voiceOptions.map { it.first })
             val saved = TeamMeetingProfiles.selectedVoice(this, id)
             val selectedIndex = voiceOptions.indexOfFirst { it.second == saved }.let { if (it >= 0) it else 0 }
             voice.setSelection(selectedIndex, false)
         }
-
         fun persist(voiceId: String? = null) {
+            if (bindingControls || voiceOptions.isEmpty()) return
             runCatching {
-                val modelId = models[model.selectedItemPosition.coerceIn(0, models.lastIndex)].second
+                val modelId = models.getOrNull(model.selectedItemPosition)?.second ?: "mobile"
                 val languageId = langs[language.selectedItemPosition.coerceIn(0, langs.lastIndex)].second
                 val genderId = genders[gender.selectedItemPosition.coerceIn(0, genders.lastIndex)].second
-                val chosenVoice = voiceId ?: voiceOptions.getOrNull(
-                    voice.selectedItemPosition.coerceIn(0, (voiceOptions.size - 1).coerceAtLeast(0))
-                )?.second ?: voiceOptions.first().second
+                val chosenVoice = voiceId ?: voiceOptions.getOrNull(voice.selectedItemPosition.coerceIn(0, voiceOptions.lastIndex))?.second ?: voiceOptions.first().second
                 TeamMeetingProfiles.saveSpeechProfile(this, id, modelId, languageId, chosenVoice, genderId)
             }.onFailure { toast(it.message ?: "Could not save member settings.") }
         }
-
         refreshVoiceOptions()
-
+        bindingControls = false
         fun observe(spinner: Spinner, changed: (Int) -> Unit) {
             spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 private var initialCallback = true
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, itemId: Long) {
-                    if (initialCallback) {
-                        initialCallback = false
-                    } else {
-                        changed(position)
-                    }
+                    if (initialCallback) initialCallback = false else if (!bindingControls) changed(position)
                 }
             }
         }
-
-        observe(model) { _ ->
+        observe(model) { refreshVoiceOptions(); persist() }
+        observe(language) { position ->
+            val languageCode = langs[position.coerceIn(0, langs.lastIndex)].second
+            val previousModel = models.getOrNull(model.selectedItemPosition)?.second ?: "mobile"
+            bindingControls = true
+            models = availableModels(languageCode)
+            val nextIndex = models.indexOfFirst { it.second == previousModel }.let { if (it >= 0) it else models.lastIndex }
+            model.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, models.map { it.first })
+            model.setSelection(nextIndex, false)
             refreshVoiceOptions()
+            bindingControls = false
             persist()
         }
-        observe(language) { _ -> persist() }
-        observe(gender) { _ ->
-            refreshVoiceOptions()
-            persist()
-        }
-        observe(voice) { position ->
-            persist(voiceOptions.getOrNull(position.coerceIn(0, voiceOptions.lastIndex))?.second)
-        }
+        observe(gender) { refreshVoiceOptions(); persist() }
+        observe(voice) { position -> persist(voiceOptions.getOrNull(position.coerceIn(0, voiceOptions.lastIndex))?.second) }
     }
-
     private fun refreshAvatar(id: String) {
         val view = avatars[id] ?: return
         val file = runCatching { TeamMeetingProfiles.avatarFile(this, id) }.getOrNull()
