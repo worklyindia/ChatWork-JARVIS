@@ -101,6 +101,9 @@ class ChatWorkDateTimeWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         ids.forEach { id ->
             val views=RemoteViews(context.packageName,R.layout.chatwork_datetime_widget)
+            val hour=java.util.Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(java.util.Calendar.HOUR_OF_DAY)
+            val greeting=when(hour) { in 5..11 -> "☀  Good Morning"; in 12..16 -> "☀  Good Afternoon"; in 17..20 -> "☾  Good Evening"; else -> "☾  Good Night" }
+            views.setTextViewText(R.id.chatwork_widget_greeting,greeting)
             val intent=Intent(context,ChatWorkFestivalsActivity::class.java)
             val pending=PendingIntent.getActivity(context,id,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             views.setOnClickPendingIntent(R.id.chatwork_widget_root,pending)
