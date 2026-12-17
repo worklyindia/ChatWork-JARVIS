@@ -8,7 +8,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -23,10 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
@@ -80,7 +75,6 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 class OfflineAiChatActivity : ComponentActivity() {
-    private var showAttachSheet by mutableStateOf(false)
     private var composeDraft by mutableStateOf("")
     private var chatHasMessages by mutableStateOf(false)
     private var aiReplyRunning by mutableStateOf(false)
@@ -95,9 +89,6 @@ class OfflineAiChatActivity : ComponentActivity() {
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
     private val engine by lazy { OfflineAiEngine() }
     @Volatile private var vitsPlayer: MediaPlayer? = null
-    @Volatile private var activeChatReplyStopSignal: AtomicBoolean? = null
-    @Volatile private var activeChatAudioTrack: android.media.AudioTrack? = null
-    private var activeReadAloudAction: AssistantActionIconView? = null
     private var activeAudioRecord: AudioRecord? = null
     @Volatile private var offlineRecording = false
     @Volatile private var googleVoiceActive = false
@@ -120,9 +111,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var composerHint: TextView
     private lateinit var chatScroll: ScrollView
-    private var attachedDocumentName by mutableStateOf<String?>(null)
-    private var attachedImagePreview by mutableStateOf<android.graphics.Bitmap?>(null)
-    private var attachedImageDataUrl: String? = null
+    private var attachedDocumentName: String? = null
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
@@ -131,9 +120,6 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var chargingAccessPromptVisible = false
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importChatPhoto(uri)
-    }
-    private val cameraPicker = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) importChatBitmap(bitmap, "Camera photo")
     }
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
@@ -241,7 +227,6 @@ class OfflineAiChatActivity : ComponentActivity() {
     private val secondaryText get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
     private val accent get() = 0xFFE4572E.toInt()
 
-    @OptIn(ExperimentalMaterial3Api::class)
     private fun buildUi() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         status = TextView(this).apply {
@@ -411,18 +396,16 @@ class OfflineAiChatActivity : ComponentActivity() {
                         Column(
                             Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         ) {
-                        // Keep only the system status-bar inset; remove the extra drawer gap.
                         Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(36.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(40.dp))
                             Column(Modifier.padding(start = 12.dp)) {
                                 Text("ChatWork", color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                             }
                         }
                         HorizontalDivider(color = line)
-                        ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java)) }
                         ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java)) }
                         ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
                         ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
                         ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
@@ -434,7 +417,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                         ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
                         ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
                         ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
-                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) }
+                        ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
                         }
                     }
                 },
@@ -449,12 +432,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                     if (!chatHasMessages) {
                         ChatWorkWelcome(
                             dark = dark,
-                            profileName = getSharedPreferences("chatwork_local_profile", MODE_PRIVATE)
-                                .getString("profile_name", "").orEmpty(),
                             onSuggestion = { suggestion ->
-                                composeDraft = ""
-                                promptInput.setText("")
-                                sendPrompt(suggestion)
+                                composeDraft = suggestion
+                                promptInput.setText(suggestion)
+                                promptInput.setSelection(suggestion.length)
+                                // Quick actions must submit a real prompt, not only fill the composer.
+                                sendPrompt()
                             },
                             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                 .padding(horizontal = 10.dp).padding(bottom = 78.dp)
@@ -476,56 +459,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
                         Spacer(Modifier.weight(1f))
-                        var showChatMoreMenu by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { showChatMoreMenu = true }) {
-                                Text("⋮", color = foreground, fontSize = 30.sp, lineHeight = 30.sp)
-                            }
-                            DropdownMenu(
-                                expanded = showChatMoreMenu,
-                                onDismissRequest = { showChatMoreMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Clear conversation") },
-                                    leadingIcon = { Icon(ChatWorkIcons.Close, null) },
-                                    onClick = {
-                                        showChatMoreMenu = false
-                                        confirmClearConversation()
-                                    }
-                                )
-                            }
+                        IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
+                            Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
                         }
                     }
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    ) {
-                        attachedDocumentName?.let { attachment ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = surfaceColor,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, line)
-                            ) {
-                                Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    attachedImagePreview?.let { preview ->
-                                        Image(bitmap = preview.asImageBitmap(), contentDescription = "Selected photo preview", contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
-                                    } ?: Text("▧", color = foreground, fontSize = 19.sp)
-                                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                        Text(attachment, color = foreground, fontSize = 13.sp, maxLines = 1)
-                                        Text("Selected · ready to ask", color = muted, fontSize = 11.sp)
-                                    }
-                                    IconButton(onClick = {
-                                        attachedDocumentName = null
-                                        attachedImagePreview = null
-                                        attachedImageDataUrl = null
-                                        getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
-                                        composerHint.visibility = View.GONE
-                                    }) {
-                                        Icon(ChatWorkIcons.Close, contentDescription = "Remove attachment", tint = muted)
-                                    }
-                                }
-                            }
-                        }
                     ChatWorkComposer(
                         value = composeDraft,
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
@@ -542,49 +479,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                         isAiRunning = aiReplyRunning,
                         onStopAi = { stopCurrentAiWork() },
                         dark = dark,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
                     )
-                    }
-                    if (showAttachSheet) {
-                        ModalBottomSheet(
-                            onDismissRequest = { showAttachSheet = false },
-                            containerColor = surfaceColor,
-                            contentColor = foreground,
-                            dragHandle = { BottomSheetDefaults.DragHandle(color = muted) }
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-                                Text("Add to chat", color = foreground, fontSize = 19.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    listOf(
-                                        Triple("Camera", "◎", listOf(Color(0xFFEC4899), Color(0xFFF97316))),
-                                        Triple("Photos", "▧", listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
-                                        Triple("Files", "▤", listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
-                                    ).forEach { item ->
-                                        Column(
-                                            modifier = Modifier.weight(1f).clickable {
-                                                showAttachSheet = false
-                                                when (item.first) {
-                                                    "Camera" -> cameraPicker.launch(null)
-                                                    "Photos" -> openPhotoPicker()
-                                                    else -> openDocumentPicker()
-                                                }
-                                            },
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Box(
-                                                Modifier.size(64.dp).background(Brush.linearGradient(item.third), RoundedCornerShape(22.dp)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(item.second, color = Color.White, fontSize = 30.sp)
-                                            }
-                                            Text(item.first, color = foreground, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -593,7 +489,76 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun showComposerAttachmentOptions() {
-        showAttachSheet = true
+        // Compact bottom sheet with recognizable Android camera, gallery and file icons.
+        val dialog = android.app.Dialog(this@OfflineAiChatActivity)
+        val sheet = LinearLayout(this@OfflineAiChatActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(28))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surface)
+                cornerRadii = floatArrayOf(dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), 0f, 0f, 0f, 0f)
+            }
+        }
+        val options = listOf(
+            Triple("Camera", android.R.drawable.ic_menu_camera, 0),
+            Triple("Photos", android.R.drawable.ic_menu_gallery, 1),
+            Triple("Files", android.R.drawable.ic_menu_save, 2)
+        )
+        val row = LinearLayout(this@OfflineAiChatActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        options.forEach { (label, icon, action) ->
+            val item = LinearLayout(this@OfflineAiChatActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(10), dp(8), dp(10), dp(4))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (dark) 0xFF222832.toInt() else 0xFFF0F1F4.toInt())
+                    cornerRadius = dp(22).toFloat()
+                }
+                setOnClickListener {
+                    dialog.dismiss()
+                    when (action) {
+                        0 -> runCatching {
+                            startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                        }.onFailure { status.text = "Camera is not available on this device." }
+                        1 -> openPhotoPicker()
+                        else -> openDocumentPicker()
+                    }
+                }
+            }
+            val image = android.widget.ImageView(this@OfflineAiChatActivity).apply {
+                setImageResource(icon)
+                setColorFilter(if (dark) 0xFFECEEF2.toInt() else 0xFF303744.toInt())
+                contentDescription = label
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+            item.addView(image, LinearLayout.LayoutParams(dp(38), dp(38)).apply { bottomMargin = dp(9) })
+            item.addView(TextView(this@OfflineAiChatActivity).apply {
+                text = label
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(primaryText)
+            })
+            row.addView(item, LinearLayout.LayoutParams(0, dp(104), 1f).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
+            })
+        }
+        sheet.addView(row, LinearLayout.LayoutParams(-1, -2))
+        dialog.setContentView(sheet)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(Gravity.BOTTOM)
+            setLayout(-1, -2)
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            attributes = attributes.apply { dimAmount = 0.42f }
+        }
+        dialog.show()
+        dialog.window?.setLayout(-1, -2)
     }
 
     private fun openChatMediaPicker(mimeType: String) {
@@ -653,6 +618,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             menu.add("Export conversation").setOnMenuItemClickListener {
                 exportConversation(); true
             }
+            menu.add("Clear conversation").setOnMenuItemClickListener {
+                confirmClearConversation(); true
+            }
             show()
         }
     }
@@ -678,25 +646,16 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Clear conversation?")
-            .setMessage("Permanently delete all saved chat messages and conversation context from this device? This cannot be undone.")
+            .setMessage("This clears the messages shown in this chat and its temporary conversation context. Saved memories and imported files are not deleted.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ ->
+            .setPositiveButton("Clear") { _, _ ->
                 conversationHistory.clear()
                 composeDraft = ""
                 chatHasMessages = false
                 JarvisConversationMemory.clear(this@OfflineAiChatActivity)
-                // Remove any interrupted developer-task transcript that could otherwise
-                // be restored into a freshly cleared chat after the next app launch.
-                getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
-                    .edit().clear().commit()
-                // Reset the saved viewport/draft so no stale chat state is restored.
-                getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE)
-                    .edit().clear().commit()
-                if (::promptInput.isInitialized) promptInput.setText("")
                 chatMessages.removeAllViews()
                 thinkingBubble = null
-                thinkingAvatar = null
-                status.text = "All chat history deleted from this device."
+                status.text = "Conversation cleared. Local saved memories are unchanged."
             }
             .show()
     }
@@ -750,51 +709,24 @@ class OfflineAiChatActivity : ComponentActivity() {
                 } ?: "Selected photo"
                 val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
                     ?: error("Android could not decode this photo.")
-                processChatImageNow(bitmap, name)
+                val extracted = try {
+                    JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+                } finally {
+                    bitmap.recycle()
+                }
+                check(extracted.isNotBlank()) { "No readable text was found in this photo. Try a clearer image with visible text." }
+                val context = "Attached photo: $name\nText recognized locally from the photo:\n$extracted".take(10000)
+                getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit()
+                    .putString("pending_file_context", context).apply()
+                runOnUiThread {
+                    attachedDocumentName = name
+                    composerHint.text = "📷 Attached: $name  ·  Ready to ask"
+                    composerHint.visibility = View.VISIBLE
+                    status.text = "Photo attached. JARVIS extracted its readable text on this phone. Ask a question about it."
+                }
             } catch (error: Exception) {
                 runOnUiThread { status.text = "Could not read this photo: ${error.message ?: error.javaClass.simpleName}" }
             }
-        }
-    }
-
-    private fun importChatBitmap(bitmap: android.graphics.Bitmap, name: String) {
-        status.text = "Reading the selected photo on this phone…"
-        worker.execute { processChatImageNow(bitmap, name) }
-    }
-
-    private fun processChatImageNow(bitmap: android.graphics.Bitmap, name: String) {
-        try {
-            val extracted = JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
-            val visionScale = minOf(1f, 1400f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
-            val visionBitmap = if (visionScale < 1f) android.graphics.Bitmap.createScaledBitmap(
-                bitmap, (bitmap.width * visionScale).toInt().coerceAtLeast(1), (bitmap.height * visionScale).toInt().coerceAtLeast(1), true
-            ) else bitmap
-            if (visionBitmap !== bitmap) bitmap.recycle()
-            val encodedOutput = java.io.ByteArrayOutputStream()
-            visionBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, encodedOutput)
-            val encodedImage = android.util.Base64.encodeToString(encodedOutput.toByteArray(), android.util.Base64.NO_WRAP)
-            require(encodedImage.length <= 10_000_000) { "Photo is too large for AI vision. Choose a smaller image." }
-            val dataUrl = "data:image/jpeg;base64,$encodedImage"
-            val previewScale = minOf(1f, 512f / maxOf(visionBitmap.width, visionBitmap.height).coerceAtLeast(1))
-            val preview = if (previewScale < 1f) android.graphics.Bitmap.createScaledBitmap(
-                visionBitmap, (visionBitmap.width * previewScale).toInt().coerceAtLeast(1), (visionBitmap.height * previewScale).toInt().coerceAtLeast(1), true
-            ) else visionBitmap
-            if (preview !== visionBitmap) visionBitmap.recycle()
-            val imageContext = if (extracted.isNotBlank()) "Text recognized locally from the selected photo:\n$extracted"
-                else "Photo attached. The original image will be sent to the Workly AI vision endpoint for analysis."
-            val context = "Attached photo: $name\n$imageContext".take(10000)
-            getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().putString("pending_file_context", context).apply()
-            runOnUiThread {
-                attachedImagePreview = preview
-                attachedImageDataUrl = dataUrl
-                attachedDocumentName = name
-                composerHint.text = "📷 Attached: $name  ·  Ready to ask"
-                composerHint.visibility = View.VISIBLE
-                status.text = "Photo attached. It will be sent to Workly AI vision with your next message."
-            }
-        } catch (error: Exception) {
-            bitmap.recycle()
-            runOnUiThread { status.text = "Could not prepare this photo: ${error.message ?: error.javaClass.simpleName}" }
         }
     }
 
@@ -1376,221 +1308,10 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
     }
 
-    private fun isImageGenerationRequest(prompt: String): Boolean {
-        val value = prompt.lowercase(Locale.ROOT)
-        val hasImageSubject = listOf("image", "picture", "photo", "wallpaper", "logo", "poster", "banner", "illustration", "artwork", "tasveer", "तस्वीर", "चित्र", "ફોટો", "છબી").any { value.contains(it) }
-        val hasCreateIntent = listOf("generate", "create", "draw", "design", "make", "edit", "bana", "बना", "બનાવ", "દોર").any { value.contains(it) }
-        return hasImageSubject && hasCreateIntent
-    }
-
-    private fun addImageGenerationProgressCard(label: String = "Creating image"): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.START
-            setPadding(dp(2), dp(5), dp(2), dp(5))
-        }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF20242B.toInt() else 0xFFF1F2F4.toInt())
-                cornerRadius = dp(24).toFloat()
-            }
-        }
-        val title = TextView(this).apply {
-            text = label
-            textSize = 15f
-            setTextColor(secondaryText)
-            setPadding(0, 0, 0, dp(10))
-        }
-        val canvas = android.widget.FrameLayout(this).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFE6E8EC.toInt())
-                cornerRadius = dp(18).toFloat()
-            }
-            addView(android.widget.ProgressBar(this@OfflineAiChatActivity).apply { isIndeterminate = true },
-                android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
-        }
-        card.addView(title)
-        card.addView(canvas, LinearLayout.LayoutParams(dp(260), dp(230)))
-        row.addView(card, LinearLayout.LayoutParams(dp(292), -2))
-        chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
-        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-        return row
-    }
-
-    private fun sendImageGenerationPrompt(prompt: String, referenceImageDataUrl: String? = null) {
-        val attachmentLabel = attachedDocumentName?.let { "\n📎 $it" }.orEmpty()
-        promptInput.setText("")
-        composeDraft = ""
-        chatHasMessages = true
-        addMessage(prompt + attachmentLabel, true)
-        attachedImageDataUrl = null
-        attachedImagePreview = null
-        attachedDocumentName = null
-        getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
-        if (::composerHint.isInitialized) composerHint.visibility = View.GONE
-        conversationHistory.append("User: ").append(prompt).append("\n")
-        val stopSignal = AtomicBoolean(false)
-        activeReplyStopSignal = stopSignal
-        activeCodingStopSignal = null
-        aiReplyRunning = true
-        refreshSendStopButton()
-        status.visibility = View.VISIBLE
-        status.text = "Connecting to Workly image generation…"
-        val progressRow = addImageGenerationProgressCard(if (referenceImageDataUrl != null && !isImageGenerationRequest(prompt)) "Analyzing photo" else "Creating image")
-        worker.execute {
-            var connection: java.net.HttpURLConnection? = null
-            var generatedUrl: String? = null
-            var imageRendered = false
-            val fullText = StringBuilder()
-            var failure: String? = null
-            try {
-                activeReplyThread = Thread.currentThread()
-                val publishableKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1Ynd6ZWx1cGJudGJldHBhanFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5MDc3NjIsImV4cCI6MjA3MDQ4Mzc2Mn0.YsA13ya6S-ogDW59wVQ-n1JhVzDSwAuErfG0WZLTqI4"
-                val accessToken = SecureDeviceTokenStore.readAccessToken(this).orEmpty()
-                val bearer = accessToken.ifBlank { publishableKey }
-                val userId = runCatching {
-                    val part = bearer.split(".").getOrNull(1) ?: ""
-                    val decoded = android.util.Base64.decode(part, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
-                    org.json.JSONObject(String(decoded, Charsets.UTF_8)).optString("sub")
-                }.getOrDefault("")
-                val userContent: Any = if (referenceImageDataUrl != null) {
-                    org.json.JSONArray()
-                        .put(org.json.JSONObject().put("type", "text").put("text", prompt))
-                        .put(org.json.JSONObject().put("type", "image_url").put("image_url", org.json.JSONObject().put("url", referenceImageDataUrl)))
-                } else prompt
-                val messages = org.json.JSONArray().put(
-                    org.json.JSONObject().put("role", "user").put("content", userContent)
-                )
-                val body = org.json.JSONObject()
-                    .put("messages", messages)
-                    .put("hasImages", referenceImageDataUrl != null)
-                    .put("currentPage", "/ai-assistant")
-                    .put("audience", "job_seeker")
-                    .put("pageContext", org.json.JSONObject().put("path", "/ai-assistant").put("page", "AI Chat").put("audience", "job_seeker"))
-                    .put("localRequestId", java.util.UUID.randomUUID().toString())
-                if (userId.isNotBlank()) body.put("user_id", userId)
-                connection = (java.net.URL("https://jubwzelupbntbetpajqb.supabase.co/functions/v1/ai-career-chat").openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 20000
-                    readTimeout = 300000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Accept", "text/event-stream, application/json")
-                    setRequestProperty("Authorization", "Bearer $bearer")
-                    setRequestProperty("apikey", publishableKey)
-                }
-                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val code = connection.responseCode
-                if (code !in 200..299) {
-                    val errorBody = (connection.errorStream ?: connection.inputStream).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    throw IllegalStateException("Image service HTTP $code: " + errorBody.take(350))
-                }
-                if (connection.contentType.orEmpty().contains("application/json", true)) {
-                    val jsonText = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    val json = org.json.JSONObject(jsonText)
-                    generatedUrl = json.optString("imageUrl").takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                    fullText.append(json.optString("response").ifBlank { json.optString("message") })
-                } else {
-                    connection.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                        lines.forEach { line ->
-                            if (stopSignal.get()) throw InterruptedException("Image generation stopped.")
-                            if (!line.startsWith("data: ")) return@forEach
-                            val payload = line.removePrefix("data: ").trim()
-                            if (payload.isBlank() || payload == "[DONE]") return@forEach
-                            val event = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return@forEach
-                            when (event.optString("type")) {
-                                "error" -> throw IllegalStateException(event.optString("message", "Image generation failed."))
-                                "image_start" -> runOnUiThread { if (!isFinishing) status.text = "Creating image…" }
-                                "image" -> {
-                                    val url = event.optString("url")
-                                    if (url.startsWith("https://") || url.startsWith("http://")) {
-                                        generatedUrl = url
-                                        imageRendered = true
-                                        runOnUiThread {
-                                            if (!isFinishing) {
-                                                (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
-                                                addMessage("![Generated Image]($url)", false, false)
-                                                status.text = "Image created."
-                                            }
-                                        }
-                                    }
-                                }
-                                "status" -> {
-                                    val label = event.optString("text")
-                                    if (label.isNotBlank()) runOnUiThread { if (!isFinishing && generatedUrl == null) status.text = label }
-                                }
-                            }
-                            val delta = event.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
-                            if (delta.isNotBlank()) fullText.append(delta)
-                        }
-                    }
-                }
-                if (generatedUrl == null) {
-                    val markdownUrl = Regex("""!\[[^\]]*]\((https?://[^)]+)\)""").find(fullText.toString())?.groupValues?.getOrNull(1)
-                    generatedUrl = markdownUrl
-                    if (generatedUrl != null) {
-                        val url = generatedUrl!!
-                        imageRendered = true
-                        runOnUiThread {
-                            if (!isFinishing) {
-                                (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
-                                addMessage("![Generated Image]($url)", false, false)
-                            }
-                        }
-                    }
-                }
-                if (generatedUrl != null && !imageRendered) {
-                    val url = generatedUrl!!
-                    imageRendered = true
-                    runOnUiThread {
-                        if (!isFinishing) {
-                            (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
-                            addMessage("![Generated Image]($url)", false, false)
-                        }
-                    }
-                }
-                val visibleText = fullText.toString().replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
-                if (visibleText.isNotBlank()) {
-                    conversationHistory.append("Assistant: ").append(visibleText).append("\n")
-                    runOnUiThread { if (!isFinishing) addMessage(visibleText, false) }
-                } else if (generatedUrl == null) {
-                    throw IllegalStateException("The image service finished without returning an image URL.")
-                }
-                if (generatedUrl != null) conversationHistory.append("Assistant: [Generated image] ").append(generatedUrl).append("\n")
-            } catch (error: Exception) {
-                failure = error.message ?: error.javaClass.simpleName
-            } finally {
-                connection?.disconnect()
-                runOnUiThread {
-                    if (!isFinishing) {
-                        (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
-                        aiReplyRunning = false
-                        activeReplyStopSignal = null
-                        activeReplyThread = null
-                        refreshSendStopButton()
-                        if (failure != null) {
-                            status.text = "Image generation failed: $failure"
-                            addMessage("Image generation failed: $failure", false, false)
-                        } else {
-                            status.text = "Image generation completed."
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun sendPrompt(suggestedPrompt: String? = null) {
-        val prompt = suggestedPrompt?.trim().orEmpty().ifBlank { promptInput.text?.toString()?.trim().orEmpty() }
+    private fun sendPrompt() {
+        val prompt = promptInput.text?.toString()?.trim().orEmpty()
         if (prompt.isEmpty()) {
             promptInput.error = "Enter a message"
-            return
-        }
-        val selectedImageDataUrl = attachedImageDataUrl
-        if (selectedImageDataUrl != null || isImageGenerationRequest(prompt)) {
-            sendImageGenerationPrompt(prompt, selectedImageDataUrl)
             return
         }
         if (!hasChatBackend()) {
@@ -1640,19 +1361,11 @@ class OfflineAiChatActivity : ComponentActivity() {
         val learnedPreferences = JarvisPersonalLearning.context(this)
         val actionQualityFeedback = JarvisSelfImprovement.context(this)
         val roleAndRules = JarvisRoleRules.promptContext(this)
-        // My Account details are read locally and only matching fields are added for relevant questions.
-        val aiProfileContext = MyAccountActivity.aiProfileContext(this, prompt)
         val importedDocs = importedDocumentContext(prompt)
-        val attachmentPrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
-        val legacyFileContext = attachmentPrefs.getString("pending_file_context", "").orEmpty().trim()
+        val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
+            .getString("pending_file_context", "").orEmpty().trim()
         val chosenFile = importedDocs.ifBlank {
             JarvisKnowledgeRetrieval.retrieveFromText(prompt, legacyFileContext)
-        }
-        if (legacyFileContext.isNotBlank()) {
-            attachmentPrefs.edit().remove("pending_file_context").apply()
-            attachedDocumentName = null
-            attachedImagePreview = null
-            if (::composerHint.isInitialized) composerHint.visibility = View.GONE
         }
         val memoryContext = listOf(
             if (memoryItems.isNotBlank()) "Saved local memory (active and recoverable archived items; use only if relevant):\n$memoryItems" else "",
@@ -1660,8 +1373,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             if (datedEpisodeContext.isNotBlank()) datedEpisodeContext else "",
             if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
             if (actionQualityFeedback.isNotBlank()) actionQualityFeedback else "",
-            if (roleAndRules.isNotBlank()) roleAndRules else "",
-            if (aiProfileContext.isNotBlank()) aiProfileContext else ""
+            if (roleAndRules.isNotBlank()) roleAndRules else ""
         ).filter { it.isNotBlank() }.joinToString("\n\n").let { if (it.isBlank()) "" else "$it\n\n" }
         val fileContext = if (chosenFile.isNotBlank()) "User-selected file content:\n$chosenFile\n\n" else ""
         val replyLanguage = selectedLanguage(prompt).label.substringBefore(" ·")
@@ -1836,7 +1548,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
                 }
                 status.text = "Reply completed in ${elapsedSeconds}s"
-                // AI reply audio is opt-in and starts only from its speaker control.
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
     }
@@ -2118,190 +1830,68 @@ class OfflineAiChatActivity : ComponentActivity() {
         status.text = "Stopping microphone and transcribing…"
     }
 
-    /** Start read-aloud only after an explicit tap on this reply's speaker control. */
-    private fun startChatReply(value: String, actionView: AssistantActionIconView) {
-        stopChatReply()
-        val stopSignal = AtomicBoolean(false)
-        activeChatReplyStopSignal = stopSignal
-        activeReadAloudAction = actionView
-        actionView.setIconKind("stop")
-        actionView.contentDescription = "Stop read aloud"
+    /** Speaks AI replies with the downloaded iTantra VITS Sherpa-ONNX voice. */
+    private fun speakAnswer(value: String) {
+        if (!continuousVoiceMode) return
         val speechText = JarvisSpeechText.cleanForSpeech(value)
-        if (speechText.isBlank()) { finishChatReadAloud(actionView, stopSignal); return }
-        val cfg = JarvisSettingsStore.read(this)
-        if (cfg.ttsEngine == "mobile") {
-            val speakNow = {
-                if (!stopSignal.get()) {
-                    replyTts?.let(::configureChatReplyVoice)
-                    replyTts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                        override fun onStart(id: String?) = Unit
-                        override fun onDone(id: String?) { finishChatReadAloud(actionView, stopSignal) }
-                        @Deprecated("Deprecated in Android")
-                        override fun onError(id: String?) { finishChatReadAloud(actionView, stopSignal) }
-                        override fun onError(id: String?, errorCode: Int) { finishChatReadAloud(actionView, stopSignal) }
-                    })
-                    replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply-" + SystemClock.elapsedRealtime())
-                }
-            }
-            if (replyTts == null) {
-                replyTts = TextToSpeech(this) { result ->
-                    if (result == TextToSpeech.SUCCESS && !stopSignal.get()) speakNow()
-                    else finishChatReadAloud(actionView, stopSignal)
-                }
-            } else speakNow()
-            return
-        }
+        if (speechText.isBlank()) return
         val language = selectedLanguage(speechText)
         val code = when { language.tag.startsWith("hi") -> "hi"; language.tag.startsWith("gu") -> "gu"; else -> "en" }
-        val pack = when (cfg.ttsModel) {
-            "indic" -> SpeechModelCatalog.indicTinyTts(code)
-            "itantra" -> SpeechModelCatalog.itantraVits(code)
-            "supertonic" -> SpeechModelCatalog.supertonic3()
-            "mithi" -> SpeechModelCatalog.mithiV1Edge()
-            else -> {
-                status.text = "Unsupported selected JARVIS TTS model: " + cfg.ttsModel
-                finishChatReadAloud(actionView, stopSignal)
-                return
-            }
-        }
+        val pack = SpeechModelCatalog.itantraVits(code)
         if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
-            status.text = "Download " + pack.title + " from Model Downloads to hear AI replies."
-            finishChatReadAloud(actionView, stopSignal)
+            status.text = "Download iTantra VITS · ${code.uppercase()} from Download Models to hear AI replies."
             return
         }
-        status.text = "Preparing " + pack.title + " voice · " + code.uppercase() + "…"
+        status.text = "Preparing iTantra VITS voice · ${code.uppercase()}…"
         worker.execute {
             val startedAt = SystemClock.elapsedRealtime()
-            val output = java.io.File(cacheDir, "ai_chat_reply_" + System.currentTimeMillis() + ".wav")
+            val output = java.io.File(cacheDir, "ai_chat_reply_${System.currentTimeMillis()}.wav")
             var player: MediaPlayer? = null
-            var streamTrack: android.media.AudioTrack? = null
-            var reserved = false
             try {
-                when (cfg.ttsModel) {
-                    "indic" -> IndicTinyTtsEngine.create(this, code).use {
-                        it.synthesizeToWav(speechText, output, voice = if (cfg.voiceGender == "male") "male" else "female")
-                    }
-                    "itantra" -> {
-                        check(code != "hi" || cfg.voiceGender == "male") {
-                            "iTantra Hindi uses a fixed male speaker. Choose Boy voice or select Indic Tiny TTS / Supertonic V3 / Mithi."
-                        }
-                        SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
-                    }
-                    "supertonic" -> {
-                        check(code in setOf("hi", "en")) { "Supertonic V3 supports Hindi and English. Choose another model for Gujarati." }
-                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget." }
-                        reserved = true
-                        val voiceId = if (cfg.voiceGender == "male") "M1" else "F1"
-                        val directory = speechPackManager.modelDirectory(pack)
-                        SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/" + voiceId + ".json")).use {
-                            it.synthesizeToWav(speechText, code, voiceId, output)
-                        }
-                    }
-                    "mithi" -> {
-                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Mithi v1 Edge is paused by the shared RAM/thermal budget." }
-                        reserved = true
-                        val voices = listOf("Satvik","Anirban","Nakul","Vasant","Siddhant","Charvi","Ahana","Vaidehi","Malini","Jahnavi")
-                        val voice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE)
-                            .getString("tts_voice", null)?.takeIf { it in voices }
-                            ?: if (cfg.voiceGender == "male") "Satvik" else "Charvi"
-                        val minBuffer = android.media.AudioTrack.getMinBufferSize(24000,
-                            android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
-                        val track = android.media.AudioTrack.Builder()
-                            .setAudioAttributes(android.media.AudioAttributes.Builder()
-                                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                            .setAudioFormat(android.media.AudioFormat.Builder()
-                                .setSampleRate(24000).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
-                                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).build())
-                            .setBufferSizeInBytes(minBuffer * 2)
-                            .setTransferMode(android.media.AudioTrack.MODE_STREAM).build()
-                        streamTrack = track
-                        activeChatAudioTrack = track
-                        var frames = 0L
-                        MithiTtsEngine.create(this).use { tts ->
-                            tts.synthesizeToWav(speechText, voice, output, onAudioChunk = { samples ->
-                                if (!stopSignal.get()) {
-                                    if (track.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) track.play()
-                                    val pcm = ShortArray(samples.size) { i ->
-                                        (samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-                                    }
-                                    var offset = 0
-                                    while (offset < pcm.size && !stopSignal.get()) {
-                                        val written = track.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
-                                        if (written < 0) throw IllegalStateException("Read-aloud audio stream stopped.")
-                                        if (written == 0) Thread.sleep(5L) else offset += written
-                                    }
-                                    frames += samples.size
-                                }
-                            })
-                        }
-                        if (!stopSignal.get()) {
-                            while (track.playState == android.media.AudioTrack.PLAYSTATE_PLAYING &&
-                                track.playbackHeadPosition.toLong() < frames && !stopSignal.get()) Thread.sleep(25L)
-                        }
-                    }
+                SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
+                val prepared = MediaPlayer().apply {
+                    setDataSource(output.absolutePath)
+                    prepare()
                 }
-                if (!stopSignal.get() && cfg.ttsModel != "mithi") {
-                    check(output.isFile && output.length() > 44L) { "Selected JARVIS TTS model returned no playable audio." }
-                    val prepared = MediaPlayer().apply { setDataSource(output.absolutePath); prepare() }
-                    player = prepared
-                    vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
-                    vitsPlayer = prepared
-                    if (!stopSignal.get()) {
-                        prepared.start()
-                        while (prepared.isPlaying && !isFinishing && !stopSignal.get()) Thread.sleep(60L)
+                player = prepared
+                vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                vitsPlayer = prepared
+                prepared.start()
+                while (prepared.isPlaying && !isFinishing) Thread.sleep(60L)
+                runCatching { prepared.release() }
+                if (vitsPlayer === prepared) vitsPlayer = null
+                ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
+                runOnUiThread {
+                    if (!isFinishing) {
+                        status.text = "Voice reply finished · ${code.uppercase()}. Microphone is off; tap it when you want to speak again."
                     }
-                }
-                if (!stopSignal.get()) {
-                    ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
-                    runOnUiThread { if (!isFinishing) status.text = "Voice reply finished · " + code.uppercase() + "." }
                 }
             } catch (error: Exception) {
-                if (!stopSignal.get()) runOnUiThread { if (!isFinishing) status.text = "Selected JARVIS TTS failed: " + (error.message ?: error.javaClass.simpleName) }
-            } finally {
-                runCatching { player?.release() }
+                player?.let { runCatching { it.release() } }
                 if (vitsPlayer === player) vitsPlayer = null
-                streamTrack?.let { track ->
-                    if (activeChatAudioTrack === track) activeChatAudioTrack = null
-                    runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
-                    runCatching { track.release() }
-                }
-                if (reserved) JarvisRuntimeArbiter.releaseSpeech()
+                runOnUiThread { if (!isFinishing) status.text = "iTantra VITS voice error: ${error.message ?: "audio generation failed"}." }
+            } finally {
                 output.delete()
-                finishChatReadAloud(actionView, stopSignal)
             }
         }
     }
 
-    private fun finishChatReadAloud(actionView: AssistantActionIconView, stopSignal: AtomicBoolean) {
-        runOnUiThread {
-            if (activeReadAloudAction === actionView) {
-                actionView.setIconKind("volume")
-                actionView.contentDescription = "Read aloud"
-                activeReadAloudAction = null
-                activeChatReplyStopSignal = null
-                activeChatAudioTrack = null
-            }
+    override fun onResume() {
+        super.onResume()
+        chatWorkAppUpdater?.onResume()
+        ensureChatWorkFullScreenAlertAccess()
+        // Returning from Downloads must re-check the selected model and load it immediately.
+        // Previously the chat only loaded once in onCreate, so a model downloaded while
+        // this Activity remained alive never became usable until the app was reopened.
+        val wakeActive = WakeWordAssistantService.isRunning
+        if (!wakeActive) {
+            getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
         }
+        if (!wakeActive) prepareChatBackend()
     }
 
-    private fun stopChatReply() {
-        activeChatReplyStopSignal?.set(true)
-        runCatching { replyTts?.stop() }
-        activeChatAudioTrack?.let { track ->
-            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
-        }
-        vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
-        vitsPlayer = null
-        activeReadAloudAction?.let {
-            it.setIconKind("volume")
-            it.contentDescription = "Read aloud"
-        }
-        activeReadAloudAction = null
-        activeChatReplyStopSignal = null
-        activeChatAudioTrack = null
-    }
-
+    // Language follows the device locale; recognition is allowed to detect the spoken language.
     private fun selectedLanguage(sample: String? = null): VoiceLanguage {
         val text = sample.orEmpty()
         val detected = when {
@@ -2318,14 +1908,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             gravity = if (fromUser) Gravity.END else Gravity.START
             setPadding(dp(2), dp(3), dp(2), dp(3))
         }
-        val generatedImageUrl = if (!fromUser) {
-            Regex("""!\[[^\]]*]\((https?://[^)]+)\)""").find(value)?.groupValues?.getOrNull(1)
-        } else null
-        val visibleMessage = if (generatedImageUrl != null) {
-            value.replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
-        } else value
         val bubble = TextView(this).apply {
-            text = if (fromUser) value else formatAssistantMarkdown(visibleMessage)
+            text = if (fromUser) value else formatAssistantMarkdown(value)
             val isThinkingLabel = !fromUser && value == "Thinking"
             // Match the live developer-progress text size so Thinking does not dominate the timeline.
             textSize = if (isThinkingLabel) 13f else 15f
@@ -2373,7 +1957,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
             row.addView(bubble, params)
-            if (generatedImageUrl != null) addGeneratedImageCard(row, generatedImageUrl)
             if (!fromUser && showAssistantActions) addAssistantActions(row, value)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -2385,127 +1968,10 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
 
-    private fun addGeneratedImageCard(row: LinearLayout, imageUrl: String) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFF5F6F8.toInt())
-                setStroke(dp(1), if (dark) 0xFF343B46.toInt() else 0xFFE4E7EC.toInt())
-                cornerRadius = dp(18).toFloat()
-            }
-        }
-        val preview = android.widget.ImageView(this).apply {
-            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-            adjustViewBounds = true
-            maxHeight = dp(340)
-            contentDescription = "Generated image preview"
-            setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> showGeneratedImagePreview(imageUrl, bitmap) } }
-        }
-        val previewFrame = android.widget.FrameLayout(this).apply {
-            clipToOutline = true
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFE6E8EC.toInt())
-                cornerRadius = dp(14).toFloat()
-            }
-        }
-        previewFrame.addView(preview, android.widget.FrameLayout.LayoutParams(-1, dp(230)))
-        val download = TextView(this).apply {
-            text = "↓"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.WHITE)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xE6000000.toInt())
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setStroke(dp(1), 0x55FFFFFF)
-            }
-            contentDescription = "Download generated image"
-            setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> saveGeneratedImage(bitmap) } }
-        }
-        previewFrame.addView(download, android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.END or Gravity.BOTTOM).apply {
-            rightMargin = dp(12)
-            bottomMargin = dp(12)
-        })
-        card.addView(previewFrame, LinearLayout.LayoutParams(-1, dp(230)))
-        row.addView(card, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
-        loadGeneratedImage(imageUrl) { bitmap ->
-            if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
-        }
-    }
-
-    private fun loadGeneratedImage(url: String, onReady: (android.graphics.Bitmap) -> Unit) {
-        worker.execute {
-            try {
-                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                connection.connectTimeout = 12000
-                connection.readTimeout = 25000
-                connection.instanceFollowRedirects = true
-                val bitmap = connection.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
-                connection.disconnect()
-                if (bitmap != null) runOnUiThread { if (!isFinishing) onReady(bitmap) }
-                else runOnUiThread { status.text = "Could not load the generated image preview." }
-            } catch (error: Exception) {
-                runOnUiThread { if (!isFinishing) status.text = "Image preview failed: ${error.message ?: "network error"}" }
-            }
-        }
-    }
-
-    private fun showGeneratedImagePreview(url: String, bitmap: android.graphics.Bitmap) {
-        val image = android.widget.ImageView(this).apply {
-            setImageBitmap(bitmap)
-            adjustViewBounds = true
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(android.graphics.Color.BLACK)
-        }
-        val download = Button(this).apply {
-            text = "⬇  Download"
-            isAllCaps = false
-            setOnClickListener { saveGeneratedImage(bitmap) }
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(8))
-            addView(image, LinearLayout.LayoutParams(-1, dp(420)))
-            addView(download, LinearLayout.LayoutParams(-1, dp(48)))
-        }
-        AlertDialog.Builder(this)
-            .setView(content)
-            .setPositiveButton("Close", null)
-            .show()
-    }
-
-    private fun saveGeneratedImage(bitmap: android.graphics.Bitmap) {
-        try {
-            val name = "ChatWork-AI-${System.currentTimeMillis()}.png"
-            val values = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                if (Build.VERSION.SDK_INT >= 29) {
-                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/ChatWork")
-                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-                }
-            }
-            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Could not create the Gallery image.")
-            contentResolver.openOutputStream(uri)?.use { output ->
-                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) { "Image encoding failed." }
-            } ?: throw IllegalStateException("Could not open the Gallery image.")
-            if (Build.VERSION.SDK_INT >= 29) {
-                contentResolver.update(uri, android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-                }, null, null)
-            }
-            status.text = "Image saved in Pictures/ChatWork."
-        } catch (error: Exception) {
-            status.text = "Download failed: ${error.message ?: error.javaClass.simpleName}"
-        }
-    }
-
     /** Compact website-matched timestamp and working actions below every completed AI reply. */
     /** Draws the same compact 14px Lucide-style outline glyphs used by the website. */
     private inner class AssistantActionIconView(
-        private var kind: String,
+        private val kind: String,
         private var iconTint: Int
     ) : View(this@OfflineAiChatActivity) {
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -2516,7 +1982,6 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         private val path = android.graphics.Path()
         fun setIconTint(color: Int) { iconTint = color; invalidate() }
-        fun setIconKind(value: String) { kind = value; invalidate() }
         fun setSelectedBackground(selected: Boolean) {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(if (selected) 0x223D9BFF else android.graphics.Color.TRANSPARENT)
@@ -2557,11 +2022,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                     canvas.drawPath(path, paint)
                     path.reset(); path.moveTo(16f, 9f); path.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(path, paint)
                     path.reset(); path.moveTo(18f, 5f); path.quadTo(24f, 12f, 18f, 19f); canvas.drawPath(path, paint)
-                }
-                "stop" -> {
-                    paint.style = android.graphics.Paint.Style.FILL
-                    canvas.drawRoundRect(6f, 6f, 18f, 18f, 2f, 2f, paint)
-                    paint.style = android.graphics.Paint.Style.STROKE
                 }
                 "share" -> {
                     path.reset(); path.moveTo(7f, 12f); path.lineTo(17f, 6f); path.moveTo(7f, 12f); path.lineTo(17f, 18f); canvas.drawPath(path, paint)
@@ -2623,29 +2083,22 @@ class OfflineAiChatActivity : ComponentActivity() {
             like.setSelectedBackground(false)
             status.text = if (feedback == "dislike") "Feedback noted." else "Feedback cleared."
         }
-        action("volume", "Read aloud") { button ->
-            if (activeReadAloudAction === button) stopChatReply() else startChatReply(answer, button)
+        action("volume", "Read aloud") {
+            replyTts?.stop()
+            if (replyTts == null) {
+                replyTts = TextToSpeech(this) { result ->
+                    if (result == TextToSpeech.SUCCESS) {
+                        val speechText = JarvisSpeechText.cleanForSpeech(answer)
+                        if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+                    }
+                }
+            } else {
+                val speechText = JarvisSpeechText.cleanForSpeech(answer)
+                if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
+            }
         }
         action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
-    }
-
-    /** Select a matching installed Android voice when available; otherwise apply a conservative pitch profile. */
-    private fun configureChatReplyVoice(engine: TextToSpeech) {
-        val cfg = JarvisSettingsStore.read(this)
-        val wanted = cfg.voiceGender
-        val locale = java.util.Locale.forLanguageTag(cfg.ttsLanguage)
-        val candidates = engine.voices.orEmpty().filter { it.locale.language == locale.language }
-        val matching = candidates.firstOrNull { voice ->
-            val name = voice.name.lowercase(java.util.Locale.ROOT)
-            if (wanted == "female") name.contains("female")
-            else !name.contains("female") && name.contains("male")
-        }
-        if (matching != null) {
-            runCatching { engine.voice = matching }
-        } else {
-            runCatching { engine.setPitch(if (wanted == "male") 0.86f else 1.0f) }
-        }
     }
 
     private fun isNightMode(): Boolean =
@@ -2791,7 +2244,6 @@ class OfflineAiChatActivity : ComponentActivity() {
     override fun onStop() {
         persistChatViewport()
         if (googleVoiceActive) cancelGoogleVoiceInput()
-        stopChatReply()
         if (offlineRecording) {
             discardVoiceCapture = true
             offlineRecording = false

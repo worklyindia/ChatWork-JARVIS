@@ -53,8 +53,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.airbnb.lottie.LottieAnimationView
 import androidx.compose.ui.layout.Layout
 
 /** Shared, phase-locked ambient motion used by AI Chat, Meeting and both call states.
@@ -198,7 +196,6 @@ internal object ChatWorkIcons {
     val Sparkles by lazy { line("sparkles", "m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z", "m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z") }
     val Voice by lazy { line("voice", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6") }
     val Vision by lazy { line("vision", "M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z", circle(12,12,2)) }
-    val Image by lazy { line("image", "M4 5h16v14H4z", "m4 15 5-5 4 4 3-3 4 4", circle(9,9,1)) }
     val Phone by lazy { line("phone", "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M10 18h4") }
     val Tools by lazy { line("tools", "m14 7 3-3 3 3-3 3M4 20l8-8M5 5l5 5M4 4l5 5M14 14l6 6") }
     val Models by lazy { line("models", "M4 5h16v14H4z", "M8 9h8M8 13h5M8 16h3") }
@@ -564,7 +561,6 @@ internal fun ChatWorkHistorySheet(
 @Composable
 internal fun ChatWorkWelcome(
     dark: Boolean,
-    profileName: String,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -573,25 +569,21 @@ internal fun ChatWorkWelcome(
     val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
     val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
     val suggestions = listOf(
-        Triple(ChatWorkIcons.Sparkles, "Explore", "Give me fresh ideas"),
-        Triple(ChatWorkIcons.Tools, "Write", "Help me write something"),
-        Triple(ChatWorkIcons.Image, "Image", "Help me understand an image"),
-        Triple(ChatWorkIcons.Sparkles, "Learn", "Teach me something useful or explain a topic in simple words.")
+        Triple(ChatWorkIcons.Sparkles, "Explore", "Explore useful ideas and possibilities"),
+        Triple(ChatWorkIcons.Tools, "Write", "Help me write a clear, polished draft"),
+        Triple(ChatWorkIcons.Vision, "Image", "Help me understand or work with an image"),
+        Triple(ChatWorkIcons.History, "Learn", "Teach me a topic step by step")
     )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        AndroidView(
-            factory = { context ->
-                LottieAnimationView(context).apply {
-                    setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-                    repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
-                    playAnimation()
-                }
-            },
-            update = { view -> if (!view.isAnimating) view.playAnimation() },
-            modifier = Modifier.size(112.dp)
-        )
+        Box(
+            Modifier.size(66.dp).clip(CircleShape)
+                .background(if (dark) Color(0x332F9BFF) else Color(0x222D8FE8)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(ChatWorkIcons.Sparkles, null, tint = if (dark) Color(0xFF79C8FF) else Color(0xFF287FCB), modifier = Modifier.size(34.dp))
+        }
         Spacer(Modifier.height(17.dp))
-        Text(if (profileName.isNotBlank()) "Hello, ${profileName.trim()}!" else "Hello!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Text("Hello, Marry!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(7.dp))
         Text("How can I help you today?", color = muted, fontSize = 16.sp)
         Spacer(Modifier.height(25.dp))
@@ -613,60 +605,6 @@ internal fun ChatWorkWelcome(
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChatWorkAttachmentSheet(
-    dark: Boolean,
-    onDismiss: () -> Unit,
-    onCamera: () -> Unit,
-    onPhotos: () -> Unit,
-    onFiles: () -> Unit,
-) {
-    val surface = if (dark) Color(0xFF171A1F) else Color(0xFFFFFFFF)
-    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
-    val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
-    val outline = if (dark) Color(0xFF303640) else Color(0xFFE5E3DE)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = surface,
-        contentColor = ink,
-        dragHandle = {
-            Box(
-                Modifier.padding(vertical = 10.dp).size(36.dp, 4.dp)
-                    .clip(CircleShape).background(outline)
-            )
-        },
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text("Add to chat", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(
-                    Triple("📷", "Camera", onCamera),
-                    Triple("▧", "Photos", onPhotos),
-                    Triple("▤", "Files", onFiles),
-                ).forEach { option ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .background(if (dark) Color(0xFF20252D) else Color(0xFFF4F5F7))
-                            .border(1.dp, outline, RoundedCornerShape(18.dp))
-                            .clickable(role = Role.Button, onClick = option.third)
-                            .padding(vertical = 17.dp, horizontal = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        Text(option.first, color = ink, fontSize = 30.sp)
-                        Text(option.second, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
                 }
             }
         }

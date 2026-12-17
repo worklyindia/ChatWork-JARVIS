@@ -44,56 +44,20 @@ class TextToVoiceActivity : Activity() {
     private var dark = false
     private var currentOutput: File? = null
     private var player: MediaPlayer? = null
-    @Volatile private var activeStreamTrack: android.media.AudioTrack? = null
-    @Volatile private var activeStreamGate: CountDownLatch? = null
-    @Volatile private var streamPlaybackStarted = false
-    @Volatile private var streamPlaybackStopped = false
-    private var resumeAfterGeneration = false
-    private var previewPlaybackPositionMs = 0
     // Reuse the loaded Indic Tiny ONNX sessions for repeat conversions in this screen.
     private var cachedTinyEngine: IndicTinyTtsEngine? = null
     private var cachedTinyLanguage: String? = null
     private var cachedVitsEngine: SherpaVitsTtsEngine? = null
     private var cachedVitsPackId: String? = null
-    private var cachedMithiEngine: MithiTtsEngine? = null
     @Volatile private var conversionRunning = false
-    @Volatile private var playbackExplicitlyStopped = false
     @Volatile private var activityStopped = false
     private var speechLeaseHeld = false
-    @Volatile private var apiVoiceFetchInFlight = false
 
     @Synchronized
-    private fun ensureSpeechLease(modelId: String) {
-        // Mithi must not compete with cached Tiny/VITS sessions from an earlier selection.
-        if (modelId == "mithi") {
-            releaseCachedEnginesOnly()
-            // ONNX/eSpeak native allocations are released by close(); ask ART to reclaim
-            // their Java-side wrappers before measuring the available device budget.
-            System.runFinalization()
-            System.gc()
-            try { Thread.sleep(150L) } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                throw IllegalStateException("Mithi loading was interrupted.")
-            }
-        }
+    private fun ensureSpeechLease() {
         if (speechLeaseHeld) return
-        val admitted = if (modelId == "mithi") JarvisRuntimeArbiter.acquireMithiSpeech(this)
-            else JarvisRuntimeArbiter.acquireSpeech(this)
-        if (!admitted && modelId == "mithi") {
-            val p = JarvisRuntimeArbiter.profile(this)
-            val reason = when {
-                p.lowMemory -> "Android is reporting low memory."
-                p.localLlmActive -> "Close the active local AI model first."
-                p.embeddingSessionActive -> "Close the active semantic-memory model first."
-                p.speechModelActive -> "Another speech model is still active. Close it and retry."
-                p.ocrActive -> "Wait for screen OCR to finish."
-                p.availableRamBytes < 384L * 1024L * 1024L -> "Only ${p.availableRamMb} MB RAM is currently free; Mithi needs 384 MB."
-                else -> "Another local inference task is holding the shared model slot."
-            }
-            throw IllegalStateException("Mithi cannot start: $reason")
-        }
-        check(admitted) {
-            "Local text-to-voice is paused by the available-memory budget. Close other local models and retry."
+        check(JarvisRuntimeArbiter.acquireSpeech(this)) {
+            "Local text-to-voice is paused by the shared RAM/thermal budget. Close other local models and retry."
         }
         speechLeaseHeld = true
     }
@@ -106,8 +70,6 @@ class TextToVoiceActivity : Activity() {
         runCatching { cachedVitsEngine?.close() }
         cachedVitsEngine = null
         cachedVitsPackId = null
-        runCatching { cachedMithiEngine?.close() }
-        cachedMithiEngine = null
     }
 
     @Synchronized
@@ -129,18 +91,13 @@ class TextToVoiceActivity : Activity() {
     private lateinit var modelStatus: TextView
     private lateinit var convertButton: Button
     private lateinit var conversionProgress: ProgressBar
-    private lateinit var progressDetail: TextView
-    private lateinit var progressPercent: TextView
     private lateinit var playButton: Button
     private lateinit var saveButton: Button
-    private lateinit var stopButton: Button
-    private lateinit var clearButton: Button
     private lateinit var textInput: EditText
     private val allModels = listOf(
         ModelChoice("Indic Tiny TTS", "indic"),
         ModelChoice("iTantra VITS · Sherpa-ONNX", "itantra"),
         ModelChoice("Supertonic V3 · 10 voices", "supertonic"),
-        ModelChoice("Mithi v1 Edge · 10 voices · Offline CPU", "mithi"),
         ModelChoice("Mobile TTS · Phone voice", "mobiletts")
     )
     private var models: List<ModelChoice> = emptyList()
@@ -163,11 +120,6 @@ class TextToVoiceActivity : Activity() {
             Language("Hindi", "hi", "नमस्ते! यह आपके फोन की हिंदी आवाज़ का परीक्षण है।"),
             Language("Gujarati", "gu", "નમસ્તે! આ તમારા ફોનના ગુજરાતી અવાજની કસોટી છે."),
             Language("English", "en", "Hello! This is your phone built-in voice test.")
-        ),
-        "mithi" to listOf(
-            Language("Hindi", "hi", "नमस्ते! यह Mithi v1 Edge हिंदी वॉइस चयन परीक्षण है।"),
-            Language("Gujarati", "gu", "નમસ્તે! આ Mithi v1 Edge ગુજરાતી વૉઇસ પસંદગી પરીક્ષણ છે."),
-            Language("English", "en", "Hello! This is the Mithi v1 Edge English voice selection test.")
         )
     )
     private val background get() = if (dark) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
@@ -182,8 +134,7 @@ class TextToVoiceActivity : Activity() {
         // The page and its ScrollView are laid out below the status bar, never behind it.
         ChatWorkTheme.applyWindow(this)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        // Keep the shared transparent edge-to-edge system bars; the page canvas continues behind them.
         models = downloadedModels()
         buildUi()
         updateModel()
@@ -226,7 +177,7 @@ class TextToVoiceActivity : Activity() {
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(18),dp(18),dp(18),dp(36)) }
         scroll.addView(content)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        modelSpinner = Spinner(this).apply { adapter = modelAdapter(models.map { it.name }) }
+        modelSpinner = Spinner(this).apply { adapter = adapter(models.map { it.name }) }
         val selectedCloudId = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.TTS)?.id
         val cfgModel = JarvisSettingsStore.read(this).let { if (it.ttsEngine == "mobile") "mobiletts" else it.ttsModel }
         val selectedModelKey = selectedCloudId?.let { "api:" + it } ?: cfgModel
@@ -260,6 +211,12 @@ class TextToVoiceActivity : Activity() {
         }
         content.addView(textInput,LinearLayout.LayoutParams(-1,dp(160)).apply { bottomMargin = dp(12) })
         attachImeAwareScroll(scroll, textInput)
+        val speakTextButton=Button(this).apply {
+            text="Speak Text"
+            isAllCaps=false
+            setOnClickListener { startSpeechInput() }
+        }
+        content.addView(JarvisUiStyle.styleButton(this, speakTextButton),LinearLayout.LayoutParams(-1,dp(50)).apply { bottomMargin = dp(10) })
         convertButton=Button(this).apply { text="Convert To Voice"; isAllCaps=false; setOnClickListener { convert() } }
         content.addView(JarvisUiStyle.styleButton(this, convertButton),LinearLayout.LayoutParams(-1,dp(52)).apply { bottomMargin = dp(8) })
         conversionProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -267,76 +224,15 @@ class TextToVoiceActivity : Activity() {
             progress = 0
             visibility = View.GONE
             isIndeterminate = true
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
-            }
-            progressDrawable = android.graphics.drawable.ClipDrawable(
-                android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp(8).toFloat()
-                    setColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-                },
-                Gravity.START,
-                android.graphics.drawable.ClipDrawable.HORIZONTAL
-            )
-            isIndeterminate = false
-            minimumHeight = dp(10)
         }
-        content.addView(LinearLayout(this).apply {
-            // Inline progress uses the page's existing surface and spacing; no extra card.
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            tag = "tts-progress-panel"
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
-                setColor(if (dark) 0xFF171C24.toInt() else 0xFFF8FAFC.toInt())
-                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
-            }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            addView(LinearLayout(this@TextToVoiceActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(TextView(this@TextToVoiceActivity).apply {
-                    text = "PROCESSING"
-                    textSize = 10f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(secondary)
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-                progressPercent = TextView(this@TextToVoiceActivity).apply {
-                    text = "Working…"
-                    textSize = 12f
-                    setTypeface(typeface, android.graphics.Typeface.BOLD)
-                    setTextColor(primary)
-                }
-                addView(progressPercent)
-            })
-            progressDetail = TextView(this@TextToVoiceActivity).apply {
-                text = "Preparing audio…"
-                textSize = 12f
-                setTextColor(secondary)
-                setPadding(0, dp(5), 0, dp(7))
-            }
-            addView(progressDetail)
-            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(10)))
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(12) })
         val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; visibility=View.GONE }
-        playButton=Button(this).apply { text="▶ Play"; isAllCaps=false; setOnClickListener { toggleOutputPlayback() } }
-        stopButton=Button(this).apply { text="■ Stop"; isAllCaps=false; setOnClickListener { stopOutput() } }
-        saveButton=Button(this).apply { text="Download"; isAllCaps=false; setOnClickListener { saveOutput() } }
-        clearButton=Button(this).apply { text="Clear"; isAllCaps=false; setOnClickListener { clearOutput() } }
-        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginEnd = dp(4) })
-        stopButton.visibility = View.GONE
-        actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        actions.addView(clearButton,LinearLayout.LayoutParams(0,dp(50),1f).apply { marginStart = dp(4) })
-        // Keep the playback/download row visually separated from the conversion controls.
-        content.addView(actions, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(14)
-            // Keep the normal spacing below the row; the extra gap belongs between the two buttons.
-            bottomMargin = dp(16)
-        })
+        playButton=Button(this).apply { text="Play"; isAllCaps=false; setOnClickListener { playOutput() } }
+        saveButton=Button(this).apply { text="Download Audio"; isAllCaps=false; setOnClickListener { saveOutput() } }
+        actions.addView(playButton,LinearLayout.LayoutParams(0,dp(50),1f))
+        actions.addView(saveButton,LinearLayout.LayoutParams(0,dp(50),1f))
+        content.addView(actions)
         resultActions=actions
-        saveButton.visibility = View.GONE
-        clearButton.visibility = View.GONE
         modelSpinner.onItemSelectedListener=selectionListener { updateModel() }
         languageSpinner.onItemSelectedListener=selectionListener { updateLanguage() }
         setContentView(page)
@@ -353,7 +249,6 @@ class TextToVoiceActivity : Activity() {
         "indic" -> SpeechModelCatalog.indicTinyTts(language)
         "itantra" -> SpeechModelCatalog.itantraVits(language)
         "supertonic" -> SpeechModelCatalog.supertonic3()
-        "mithi" -> SpeechModelCatalog.mithiV1Edge()
         else -> error("Unknown text-to-voice model.")
     }
 
@@ -364,17 +259,11 @@ class TextToVoiceActivity : Activity() {
 
     private fun downloadedModels(): List<ModelChoice> {
         val cfg = JarvisSettingsStore.read(this)
-        // Show every configured TTS API, even before its voice catalogue has been
-        // fetched. Previously an API with zero saved voices was filtered out here,
-        // so updateModel() could never run its automatic voice discovery.
-        val configuredTtsApis = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
-        configuredTtsApis.forEach { JarvisMediaResourceCatalog.ensureLegacyEntryResource(this, it) }
-        val cloudModels = configuredTtsApis
-            .filter { it.apiKey.isNotBlank() }
+        val cloudModels = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
+            .filter { entry -> JarvisMediaResourceCatalog.selected(this, entry.provider.id, JarvisMediaApiStore.Category.TTS).isNotEmpty() }
             .map { ModelChoice(it.provider.label + " · API", "api:" + it.id) }
         val localModels = allModels.filter { model ->
-            // Keep Mithi discoverable before download; synthesis remains disabled until its pack is verified.
-            model.id == "mobiletts" || model.id == "mithi" ||
+            model.id == "mobiletts" ||
                 (languages[model.id] ?: emptyList()).any { language -> isPackReady(packFor(model.id, language.code)) }
         }
         return cloudModels + localModels
@@ -386,7 +275,7 @@ class TextToVoiceActivity : Activity() {
         val available = downloadedModels()
         if (available.map { it.id } != models.map { it.id }) {
             models = available
-            modelSpinner.adapter = modelAdapter(models.map { it.name })
+            modelSpinner.adapter = adapter(models.map { it.name })
             val index = models.indexOfFirst { it.id == previous }
             if (models.isNotEmpty()) modelSpinner.setSelection(if (index >= 0) index else 0)
             else {
@@ -403,26 +292,6 @@ class TextToVoiceActivity : Activity() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
         val cfg = JarvisSettingsStore.read(this)
-        if (key == "mithi") {
-            val choices = languages.getValue("mithi")
-            languageSpinner.adapter = adapter(choices.map { it.name })
-            val selectedLanguage = choices.indexOfFirst { it.code == cfg.primaryLanguage }
-            if (selectedLanguage >= 0) languageSpinner.setSelection(selectedLanguage, false)
-            voiceSpinner.adapter = adapter(listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi"))
-            voiceSpinner.isEnabled = true
-            val pack = SpeechModelCatalog.mithiV1Edge()
-            val ready = isPackReady(pack)
-            val tested = ready && manager.isModelTested(pack)
-            modelStatus.text = when {
-                !ready -> "Download the complete Mithi v1 Edge pack to enable offline synthesis."
-                tested -> "Mithi v1 Edge tested · offline CPU · 24 kHz"
-                else -> "Mithi pack downloaded · Generate & Play to verify native synthesis."
-            }
-            modelStatus.visibility = View.VISIBLE
-            convertButton.isEnabled = ready
-            JarvisUiStyle.styleButton(this, convertButton)
-            return
-        }
         if (key.startsWith("api:")) {
             val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == key.removePrefix("api:") }
             JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, entry?.id)
@@ -430,9 +299,7 @@ class TextToVoiceActivity : Activity() {
             languageSpinner.adapter = adapter(languageChoices.map { it.name })
             val languageIndex = languageChoices.indexOfFirst { it.code == cfg.primaryLanguage }
             if (languageIndex >= 0) languageSpinner.setSelection(languageIndex)
-            var voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
-            // API-backed models use the app's supported language list; do not let the
-            // generic local-model language listener replace it with "Language unavailable".
+            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
             voiceSpinner.onItemSelectedListener = null
             voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
             val savedDefault = entry?.let { JarvisMediaResourceCatalog.default(this, it.provider.id, JarvisMediaApiStore.Category.TTS)?.id }
@@ -450,40 +317,11 @@ class TextToVoiceActivity : Activity() {
                 modelStatus.text = "No saved voice IDs. Add or fetch voices in API Manager."
                 modelStatus.visibility = View.VISIBLE
             }
-            val canAutoFetch = entry != null && JarvisMediaResourceCatalog.supportsAutomatic(entry.provider.id)
-            modelStatus.text = when {
-                voices.isNotEmpty() -> ""
-                canAutoFetch -> "Fetching ${entry!!.provider.label} voices/models…"
-                else -> "No saved voices. Open API Manager and use Manual Add for this provider."
-            }
+            modelStatus.text = if (voices.isEmpty()) "No saved voice IDs. Add or fetch voices in API Manager." else ""
             modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
             modelSpinner.isEnabled = true; languageSpinner.isEnabled = true; voiceSpinner.isEnabled = voices.isNotEmpty()
             convertButton.isEnabled = entry != null && voices.isNotEmpty()
             JarvisUiStyle.styleButton(this, convertButton)
-            // Fetch every provider whose API Manager card advertises Automatic Fetch,
-            // not just ElevenLabs. Manual-only providers remain available after Manual Add.
-            if (canAutoFetch && voices.isEmpty() && !apiVoiceFetchInFlight) {
-                apiVoiceFetchInFlight = true
-                executor.execute {
-                    val result = runCatching {
-                        JarvisMediaResourceCatalog.fetch(this, entry!!, forceRefresh = false).also {
-                            JarvisMediaResourceCatalog.mergeFetched(this, entry!!.provider.id, JarvisMediaApiStore.Category.TTS, it)
-                        }
-                    }
-                    runOnUiThread {
-                        apiVoiceFetchInFlight = false
-                        if (!isFinishing && !isDestroyed) {
-                            if (result.isSuccess) updateModel()
-                            else {
-                                modelStatus.text = "${entry!!.provider.label} voice fetch failed · ${result.exceptionOrNull()?.message ?: "Check API key"}"
-                                modelStatus.visibility = View.VISIBLE
-                                voiceSpinner.isEnabled = false
-                                convertButton.isEnabled = false
-                            }
-                        }
-                    }
-                }
-            }
             return
         }
         JarvisMediaApiStore.select(this, JarvisMediaApiStore.Category.TTS, null)
@@ -509,35 +347,12 @@ class TextToVoiceActivity : Activity() {
         }
         updateLanguage()
         currentOutput = null
-        resumeAfterGeneration = false
-        previewPlaybackPositionMs = 0
         resultActions.visibility = View.GONE
     }
 
     private fun updateLanguage() {
         if (models.isEmpty()) return
         val key = models[modelSpinner.selectedItemPosition.coerceIn(models.indices)].id
-        if (key.startsWith("api:")) {
-            val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
-                .firstOrNull { it.id == key.removePrefix("api:") }
-            entry?.let { JarvisMediaResourceCatalog.ensureLegacyEntryResource(this, it) }
-            val languageChoices = languages.getValue("mobiletts")
-            val language = languageChoices.getOrNull(languageSpinner.selectedItemPosition)
-                ?: languageChoices.first()
-            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
-            // Do not replace the cloud provider's voice catalogue with the local
-            // model voice list when the language spinner changes.
-            voiceSpinner.adapter = adapter(if (voices.isEmpty()) listOf("No saved voices · Open API Manager") else voices.map { it.name + " · " + it.id })
-            voiceSpinner.isEnabled = voices.isNotEmpty()
-            convertButton.isEnabled = entry != null && voices.isNotEmpty()
-            if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
-            currentOutput = null
-            if (::resultActions.isInitialized) resultActions.visibility = View.GONE
-            modelStatus.text = if (voices.isEmpty()) "No saved voices. Fetch or add voices in API Manager." else ""
-            modelStatus.visibility = if (voices.isEmpty()) View.VISIBLE else View.GONE
-            JarvisUiStyle.styleButton(this, convertButton)
-            return
-        }
         val langs = if (key == "mobiletts") languages.getValue("mobiletts") else
             (languages[key] ?: emptyList()).filter { isPackReady(packFor(key, it.code)) }
                 .ifEmpty { languages[key] ?: emptyList() }
@@ -548,7 +363,6 @@ class TextToVoiceActivity : Activity() {
         }
         val language = langs[languageSpinner.selectedItemPosition.coerceIn(langs.indices)]
         val voices = when (key) {
-            "mithi" -> listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")
             "indic" -> listOf("Female", "Male")
             "itantra" -> listOf("Default voice")
             "supertonic" -> listOf("M1 · Male", "M2 · Male", "M3 · Male", "M4 · Male", "M5 · Male", "F1 · Female", "F2 · Female", "F3 · Female", "F4 · Female", "F5 · Female")
@@ -559,7 +373,7 @@ class TextToVoiceActivity : Activity() {
         val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
         val savedVoiceIndex = voices.indexOfFirst { it == savedVoice }
         if (savedVoiceIndex >= 0) voiceSpinner.setSelection(savedVoiceIndex)
-        if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
+        // Leave the editor empty. Never insert a model/language demo sentence automatically.
         currentOutput = null
         if (::resultActions.isInitialized) resultActions.visibility = View.GONE
         updateStatusOnly()
@@ -577,19 +391,6 @@ class TextToVoiceActivity : Activity() {
     private fun updateStatusOnly() {
         if (!::modelStatus.isInitialized) return
         val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
-        if (selectedModel?.startsWith("api:") == true) {
-            val entry = JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS)
-                .firstOrNull { it.id == selectedModel.removePrefix("api:") }
-            entry?.let { JarvisMediaResourceCatalog.ensureLegacyEntryResource(this, it) }
-            val voices = entry?.let { JarvisMediaResourceCatalog.selected(this, it.provider.id, JarvisMediaApiStore.Category.TTS) }.orEmpty()
-            val ready = entry != null && voices.isNotEmpty()
-            modelStatus.text = if (ready) "" else "No saved voices. Fetch or add voices in API Manager."
-            modelStatus.visibility = if (ready) View.GONE else View.VISIBLE
-            modelStatus.isClickable = !ready
-            convertButton.isEnabled = ready
-            JarvisUiStyle.styleButton(this, convertButton)
-            return
-        }
         val ready = selectedModel == "mobiletts" || runCatching { isPackReady(selectedPack()) }.getOrDefault(false)
         val showStatus = !ready
         modelStatus.text = if (showStatus) "No downloaded model selected. Tap here to manage speech models." else ""
@@ -640,84 +441,9 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun showTtsProgress(detail: String, percent: Int? = null) {
-        val panel = (conversionProgress.parent as? LinearLayout)
-        panel?.visibility = View.VISIBLE
-        setSelectionLocked(true)
-        conversionProgress.visibility = View.VISIBLE
-        progressDetail.text = detail
-        progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
-        conversionProgress.isIndeterminate = percent == null
-        conversionProgress.progress = if (percent == null) 0 else maxOf(1, percent.coerceIn(0, 100))
-        if (percent == null) progressPercent.text = "Preparing…"
-        else if (percent == 0) progressPercent.text = "Starting…"
-        modelStatus.visibility = View.GONE
-    }
-
-    private fun hideTtsProgress() {
-        (conversionProgress.parent as? LinearLayout)?.visibility = View.GONE
-        setSelectionLocked(false)
-        conversionProgress.progress = 0
-        conversionProgress.isIndeterminate = false
-    }
-
-    private fun showAudioPreview(file: File) {
-        val ready = file.isFile && file.length() > 44L
-        if (!ready) return
-        currentOutput = file
-        playButton.isEnabled = true
-        saveButton.isEnabled = false
-        saveButton.visibility = View.GONE
-        clearButton.visibility = View.GONE
-        stopButton.visibility = View.GONE
-        stopButton.isEnabled = false
-        playButton.visibility = View.VISIBLE
-        if (player?.isPlaying != true) playButton.text = "▶ Play"
-        resultActions.visibility = View.VISIBLE
-    }
-
-    private fun showAudioReady(file: File) {
-        streamPlaybackStopped = false
-        streamPlaybackStarted = false
-        val ready = file.isFile && file.length() > 44L
-        if (ready) currentOutput = file
-        playButton.isEnabled = ready
-        saveButton.isEnabled = ready
-        saveButton.visibility = if (ready) View.VISIBLE else View.GONE
-        clearButton.visibility = if (ready) View.VISIBLE else View.GONE
-        clearButton.isEnabled = ready
-        playButton.isEnabled = ready
-        stopButton.visibility = View.GONE
-        stopButton.isEnabled = false
-        playButton.visibility = if (ready) View.VISIBLE else View.GONE
-        resultActions.visibility = if (ready) View.VISIBLE else View.GONE
-        playButton.text = "▶ Play"
-        playButton.textSize = 12f
-        saveButton.textSize = 12f
-        clearButton.textSize = 12f
-    }
-
     private fun convert() {
         val text=textInput.text.toString().trim()
         if(text.isBlank()) { textInput.error="Enter text to convert"; return }
-        // Never leave a previous audio/Play action available while a new conversion runs.
-        currentOutput = null
-        conversionRunning = true
-        playbackExplicitlyStopped = false
-        resumeAfterGeneration = false
-        previewPlaybackPositionMs = 0
-        resultActions.visibility = View.GONE
-        playButton.isEnabled = false
-        playButton.textSize = 14f
-        saveButton.textSize = 14f
-        clearButton.textSize = 14f
-        stopButton.visibility = View.VISIBLE
-        stopButton.isEnabled = false
-        saveButton.isEnabled = false
-        saveButton.visibility = View.GONE
-        clearButton.visibility = View.GONE
-        hideTtsProgress()
-        modelStatus.visibility = View.GONE
         val selectedModelKey = models.getOrNull(modelSpinner.selectedItemPosition)?.id.orEmpty()
         val selectedApiId = selectedModelKey.removePrefix("api:").takeIf { selectedModelKey.startsWith("api:") }
         val selectedApi = selectedApiId?.let { id -> JarvisMediaApiStore.entries(this, JarvisMediaApiStore.Category.TTS).firstOrNull { it.id == id } }
@@ -727,7 +453,6 @@ class TextToVoiceActivity : Activity() {
         }
         val cloudEntry = selectedApi?.let { entry -> selectedVoice?.let { entry.copy(resourceId = it.id, resourceName = it.name) } }
         if (cloudEntry != null) {
-            conversionRunning = true
             val selectedModel = models.getOrNull(modelSpinner.selectedItemPosition)?.id
             val language = if (selectedModel == null || selectedModel.startsWith("api:") || selectedModel == "mobiletts") {
                 languages.getValue("mobiletts").getOrNull(languageSpinner.selectedItemPosition)?.code
@@ -737,31 +462,20 @@ class TextToVoiceActivity : Activity() {
             } ?: JarvisSettingsStore.read(this).primaryLanguage
             convertButton.isEnabled = false
             convertButton.text = "Generating…"
-            showTtsProgress("Connecting to ${cloudEntry.provider.label} · preparing speech chunks")
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            modelStatus.visibility = View.VISIBLE
+            modelStatus.text = "PROCESSING"
             executor.execute {
                 try {
                     val requested = File(cacheDir, "cloud_voice_${System.currentTimeMillis()}.wav")
-                    val generated = JarvisCloudSpeechClient.synthesize(
-                        this, cloudEntry, text, language, requested,
-                        onProgress = { done, total ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Cloud synthesis · $done of $total text sections completed", (done * 100 / total).coerceIn(0, 100)) }
-                        },
-                        onFirstAudioReady = { preview ->
-                            runOnUiThread {
-                                if (!isFinishing && !isDestroyed) {
-                                    showAudioPreview(preview)
-                                }
-                            }
-                        }
-                    )
+                    val generated = JarvisCloudSpeechClient.synthesize(this, cloudEntry, text, language, requested)
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             currentOutput = generated
-                            showAudioReady(generated)
-                            resumePlaybackOnFinalOutput()
-                            conversionRunning = false
-                            hideTtsProgress()
-                            modelStatus.visibility = View.GONE
+                            resultActions.visibility = View.VISIBLE
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Voice ready"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -769,10 +483,8 @@ class TextToVoiceActivity : Activity() {
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            conversionRunning = false
-                            resumeAfterGeneration = false
-                            hideTtsProgress()
-                            modelStatus.text = "Failed · ${error.message ?: error.javaClass.simpleName}"
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Conversion failed · ${error.message ?: error.javaClass.simpleName}"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -783,26 +495,25 @@ class TextToVoiceActivity : Activity() {
         }
         val model = models.getOrNull(modelSpinner.selectedItemPosition)?.id ?: run { modelStatus.text = "Select a text-to-voice model."; return }
         if (model == "mobiletts") {
-            conversionRunning = true
             val mobileLanguages = languages.getValue("mobiletts")
             val language = mobileLanguages[languageSpinner.selectedItemPosition.coerceIn(0, mobileLanguages.lastIndex)]
             convertButton.isEnabled = false
             convertButton.text = "Converting…"
-            showTtsProgress("Phone voice · preparing text for synthesis")
+            conversionProgress.visibility = View.VISIBLE
+            conversionProgress.isIndeterminate = true
+            modelStatus.text = "PROCESSING"
             executor.execute {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
                     synthesizeWithSystemVoice(text, language.code, output) { percent ->
-                        runOnUiThread { if (!isFinishing && !isDestroyed) showTtsProgress("Generating audio · $percent%", percent) }
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "PROCESSING · $percent%" } }
                     }
                     runOnUiThread {
                         if (!isFinishing) {
                             currentOutput = output
-                            showAudioReady(output)
-                            resumePlaybackOnFinalOutput()
-                            conversionRunning = false
-                            hideTtsProgress()
-                            modelStatus.visibility = View.GONE
+                            resultActions.visibility = View.VISIBLE
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Voice ready"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -810,10 +521,8 @@ class TextToVoiceActivity : Activity() {
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing) {
-                            conversionRunning = false
-                            resumeAfterGeneration = false
-                            hideTtsProgress()
-                            modelStatus.text = "Failed · " + (error.message ?: error.javaClass.simpleName)
+                            conversionProgress.visibility = View.GONE
+                            modelStatus.text = "Conversion failed: " + (error.message ?: error.javaClass.simpleName)
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -828,17 +537,18 @@ class TextToVoiceActivity : Activity() {
         val voice=voiceSpinner.selectedItem?.toString().orEmpty()
         convertButton.isEnabled=false
         convertButton.text="Converting…"
-        showTtsProgress("Preparing ${models.getOrNull(modelSpinner.selectedItemPosition)?.name ?: "offline voice"} · loading speech model")
+        conversionProgress.visibility = View.VISIBLE
+        conversionProgress.isIndeterminate = true
+        conversionProgress.progress = 0
+        modelStatus.text="PROCESSING"
         executor.execute {
             conversionRunning = true
             try {
-                ensureSpeechLease(model)
+                ensureSpeechLease()
                 val conversionStartedAt = SystemClock.elapsedRealtime()
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
                     "indic" -> {
-                        runCatching { cachedMithiEngine?.close() }
-                        cachedMithiEngine = null
                         runCatching { cachedVitsEngine?.close() }
                         cachedVitsEngine = null
                         cachedVitsPackId = null
@@ -855,7 +565,7 @@ class TextToVoiceActivity : Activity() {
                                 }
                             }
                             engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
-                                runOnUiThread { if (!isFinishing) { showTtsProgress("Generating audio · $done of $total parts completed", (done * 100 / total).coerceIn(0, 100)) } }
+                                runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "PROCESSING · ${done * 100 / total}%" } }
                             })
                         } catch (error: Throwable) {
                             throw IllegalStateException("Selected Indic Tiny TTS failed; no alternate voice will be used: " +
@@ -863,8 +573,6 @@ class TextToVoiceActivity : Activity() {
                         }
                     }
                     "itantra" -> {
-                        runCatching { cachedMithiEngine?.close() }
-                        cachedMithiEngine = null
                         runCatching { cachedTinyEngine?.close() }
                         cachedTinyEngine = null
                         cachedTinyLanguage = null
@@ -879,125 +587,26 @@ class TextToVoiceActivity : Activity() {
                             }
                         }
                         engine.synthesizeToWav(text, output) { done, total ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "PROCESSING · $percent%" } }
                         }
                     }
 
-                    "mithi" -> {
-                        runCatching { cachedTinyEngine?.close() }
-                        cachedTinyEngine = null
-                        cachedTinyLanguage = null
-                        runCatching { cachedVitsEngine?.close() }
-                        cachedVitsEngine = null
-                        cachedVitsPackId = null
-                        val speaker = voice.lowercase(Locale.ROOT).substringBefore(" ·")
-                        val voiceId = "mithi:" + language.code + ":" + speaker
-                        val engine = cachedMithiEngine ?: MithiTtsEngine.create(this).also { cachedMithiEngine = it }
-                        val minBuffer = android.media.AudioTrack.getMinBufferSize(
-                            24000,
-                            android.media.AudioFormat.CHANNEL_OUT_MONO,
-                            android.media.AudioFormat.ENCODING_PCM_16BIT
-                        ).coerceAtLeast(4096)
-                        val streamPlayer = android.media.AudioTrack.Builder()
-                            .setAudioAttributes(
-                                android.media.AudioAttributes.Builder()
-                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                                    .build()
-                            )
-                            .setAudioFormat(
-                                android.media.AudioFormat.Builder()
-                                    .setSampleRate(24000)
-                                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
-                                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
-                                    .build()
-                            )
-                            .setBufferSizeInBytes(minBuffer * 2)
-                            .setTransferMode(android.media.AudioTrack.MODE_STREAM)
-                            .build()
-                        activeStreamTrack = streamPlayer
-                        activeStreamGate = null
-                        streamPlaybackStarted = false
-                        streamPlaybackStopped = false
-                        var firstAudioChunk = true
-                        var totalFrames = 0L
-                        try {
-                            engine.synthesizeToWav(text, voiceId, output, onAudioChunk = { samples ->
-                                if (firstAudioChunk) {
-                                    firstAudioChunk = false
-                                    val gate = CountDownLatch(1)
-                                    activeStreamGate = gate
-                                    runOnUiThread {
-                                        if (!isFinishing && !isDestroyed) {
-                                            showAudioPreview(output)
-                                            modelStatus.text = "Audio part ready · tap Play to listen."
-                                        }
-                                    }
-                                    while (!isFinishing && !streamPlaybackStarted && !streamPlaybackStopped) {
-                                        gate.await(250L, TimeUnit.MILLISECONDS)
-                                    }
-                                    if (!streamPlaybackStarted || streamPlaybackStopped) return@synthesizeToWav
-                                }
-                                if (streamPlaybackStarted && !streamPlaybackStopped) {
-                                    if (streamPlayer.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) streamPlayer.play()
-                                    val pcm = ShortArray(samples.size) { index ->
-                                        (samples[index].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-                                    }
-                                    var offset = 0
-                                    while (offset < pcm.size && !streamPlaybackStopped) {
-                                        val written = streamPlayer.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
-                                        check(written > 0 || streamPlaybackStopped) { "Live audio playback stopped unexpectedly." }
-                                        if (written > 0) offset += written
-                                    }
-                                    totalFrames += samples.size
-                                }
-                            })
-                            if (streamPlaybackStarted && !streamPlaybackStopped) {
-                                while (streamPlayer.playState == android.media.AudioTrack.PLAYSTATE_PLAYING &&
-                                    streamPlayer.playbackHeadPosition.toLong() < totalFrames && !streamPlaybackStopped) Thread.sleep(25L)
-                            }
-                        } finally {
-                            activeStreamGate?.countDown()
-                            activeStreamGate = null
-                            if (activeStreamTrack === streamPlayer) activeStreamTrack = null
-                            runCatching { if (streamPlayer.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) streamPlayer.stop() }
-                            streamPlayer.release()
-                        }
-                        // A real user-requested offline synthesis is the readiness check; no separate Download Models test button.
-                        SpeechPackDownloadManager(this).markModelTested(pack, true)
-                    }
                     "supertonic" -> {
-                        runCatching { cachedMithiEngine?.close() }
-                        cachedMithiEngine = null
                         releaseCachedEnginesOnly()
                         if (language.code == "gu") {
                             val engine = SherpaVitsTtsEngine.create(this, pack)
                             try {
                                 engine.synthesizeToWav(text, output) { done, total ->
-                                    runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); showTtsProgress("Generating audio · $done of $total parts completed", percent) } }
+                                    runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
                                 }
                             } finally { engine.close() }
                         } else {
                             val voiceId = voice.substringBefore(" ·")
                             val modelDirectory = manager.modelDirectory(pack)
                             SupertonicTtsEngine(modelDirectory, File(modelDirectory, "voice_styles/$voiceId.json")).use { engine ->
-                                engine.synthesizeToWav(
-                                    text, language.code, voiceId, output,
-                                    onProgress = { done, total ->
-                                        runOnUiThread {
-                                            if (!isFinishing && !isDestroyed) {
-                                                showTtsProgress("Generating audio · $done of $total parts completed", (done * 100 / total).coerceIn(0, 100))
-                                            }
-                                        }
-                                    },
-                                    onFirstAudioReady = { preview ->
-                                        runOnUiThread {
-                                            if (!isFinishing && !isDestroyed) {
-                                                showAudioPreview(preview)
-                                            }
-                                        }
-                                    }
-                                )
+                                engine.synthesizeToWav(text, language.code, voiceId, output) { done, total ->
+                                    runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}%" } }
+                                }
                             }
                         }
                     }
@@ -1016,14 +625,13 @@ class TextToVoiceActivity : Activity() {
                 )
                 runOnUiThread {
                     currentOutput=output
-                    hideTtsProgress()
+                    conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
-                    modelStatus.visibility = View.GONE
-                    showAudioReady(output)
+                    modelStatus.text="Voice ready"
+                    resultActions.visibility=View.VISIBLE
                 }
             } catch(error:Throwable) {
-                resumeAfterGeneration = false
                 releaseCachedSpeechEngines()
                 android.util.Log.e("ChatWorkTTS", "Voice conversion failed for model=$model language=${language.code}", error)
                 val details = generateSequence(error as Throwable?) { it.cause }
@@ -1031,7 +639,7 @@ class TextToVoiceActivity : Activity() {
                     .take(5)
                     .joinToString("\nCaused by: ")
                 runOnUiThread {
-                    hideTtsProgress()
+                    conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
                     modelStatus.text="Conversion failed · see error details"
@@ -1049,7 +657,7 @@ class TextToVoiceActivity : Activity() {
     }
 
     /**
-     * Safe fallback when the shared memory arbiter blocks an ONNX TTS load.
+     * Safe fallback when the shared RAM/thermal arbiter blocks an ONNX TTS load.
      * This uses Android's installed speech engine and never bypasses the model budget.
      */
     private fun synthesizeWithSystemVoice(text: String, language: String, output: File, onProgress: (Int) -> Unit = {}) {
@@ -1107,100 +715,21 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun toggleOutputPlayback() {
-        val streamingNow = activeStreamTrack?.playState == android.media.AudioTrack.PLAYSTATE_PLAYING
-        if (player?.isPlaying == true || streamingNow) {
-            // Stop playback only; the background conversion continues uninterrupted.
-            playbackExplicitlyStopped = true
-            resumeAfterGeneration = false
-            stopOutput()
-        } else {
-            playbackExplicitlyStopped = false
-            playOutput()
-        }
-    }
-
-    private fun playOutput(startAtMs: Int = 0) {
-        val streaming = activeStreamTrack
-        if (streaming != null && conversionRunning) {
-            if (streamPlaybackStopped) return
-            streamPlaybackStarted = true
-            if (streaming.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) streaming.play()
-            playButton.text = "Ⅱ Stop"
-            activeStreamGate?.countDown()
-            return
-        }
-        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
+    private fun playOutput() {
+        val file=currentOutput ?: return
         runCatching {
             player?.release()
-            player = MediaPlayer().apply {
+            player=MediaPlayer().apply {
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { completed ->
-                    val endedAt = completed.duration.coerceAtLeast(0)
-                    completed.release()
-                    player = null
-                    if (conversionRunning) {
-                        previewPlaybackPositionMs = endedAt
-                        resumeAfterGeneration = true
-                    } else playButton.text = "▶ Play"
-                }
-                setOnPreparedListener { prepared ->
-                    if (startAtMs > 0) prepared.seekTo(startAtMs.coerceAtMost(prepared.duration))
-                    prepared.start()
-                    playButton.text = "Ⅱ Stop"
-                }
+                setOnCompletionListener { it.release(); player=null }
+                setOnPreparedListener { it.start() }
                 prepareAsync()
             }
-        }.onFailure {
-            player = null
-            playButton.text = "▶ Play"
-            Toast.makeText(this, it.message ?: "Audio playback failed.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun resumePlaybackOnFinalOutput() {
-        val activePreview = player?.takeIf { runCatching { it.isPlaying }.getOrDefault(false) }
-        val shouldContinue = activePreview != null || resumeAfterGeneration
-        if (!shouldContinue) return
-        val position = if (activePreview != null) runCatching { activePreview.currentPosition }.getOrDefault(0)
-            else previewPlaybackPositionMs
-        resumeAfterGeneration = false
-        previewPlaybackPositionMs = 0
-        stopOutput()
-        playOutput(position)
-    }
-
-    private fun stopOutput() {
-        runCatching { player?.stop() }
-        runCatching { player?.release() }
-        player = null
-        activeStreamTrack?.let { track ->
-            streamPlaybackStopped = true
-            activeStreamGate?.countDown()
-            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
-            if (conversionRunning) playButton.isEnabled = false
-        }
-        playButton.text = "▶ Play"
-    }
-
-    private fun clearOutput() {
-        stopOutput()
-        currentOutput?.let { runCatching { it.delete() } }
-        currentOutput = null
-        resultActions.visibility = View.GONE
-        playButton.isEnabled = false
-        saveButton.isEnabled = false
-        clearButton.isEnabled = false
-    }
-
-    private fun setSelectionLocked(locked: Boolean) {
-        if (::modelSpinner.isInitialized) modelSpinner.isEnabled = !locked
-        if (::languageSpinner.isInitialized) languageSpinner.isEnabled = !locked
-        if (::voiceSpinner.isInitialized) voiceSpinner.isEnabled = !locked
+        }.onFailure { Toast.makeText(this,it.message ?: "Audio playback failed.",Toast.LENGTH_LONG).show() }
     }
 
     private fun saveOutput() {
-        val file = currentOutput?.takeIf { it.isFile && it.length() > 44L } ?: return
+        val file=currentOutput ?: return
         try {
             val values=ContentValues().apply {
                 val extension = file.extension.ifBlank { "wav" }
@@ -1218,19 +747,27 @@ class TextToVoiceActivity : Activity() {
         }
     }
 
-    private fun modelAdapter(items: List<String>): ArrayAdapter<String> =
-        object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
+    private fun <T> adapter(items: List<T>): ArrayAdapter<T> =
+        object : ArrayAdapter<T>(this, android.R.layout.simple_spinner_item, items) {
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
-                val selected = super.getView(position, convertView, parent) as TextView
-                selected.text = ""
-                selected.contentDescription = items.getOrNull(position)?.let { "Selected model: " + it }.orEmpty()
-                return selected
+                return (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(primary)
+                    textSize = 16f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(14), 0, dp(14), 0)
+                }
             }
-            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View =
-                super.getDropDownView(position, convertView, parent)
-        }.also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 
-    private fun <T> adapter(items: List<T>): ArrayAdapter<T> = ArrayAdapter(this,android.R.layout.simple_spinner_item,items).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(primary)
+                    textSize = 16f
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    setBackgroundColor(surface)
+                }
+            }
+        }.also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
     private fun label(value:String,size:Int,color:Int,bold:Boolean)=TextView(this).apply { text=value; textSize=size.toFloat(); setTextColor(color); if(bold) setTypeface(typeface,android.graphics.Typeface.BOLD); setPadding(0,dp(12),0,dp(5)) }
     /** Keep the focused editor above the IME while allowing the page to scroll. */
     private fun scrollFocusedEditor(scroll: ScrollView, editor: View) {
@@ -1273,12 +810,6 @@ class TextToVoiceActivity : Activity() {
     }
     override fun onDestroy() {
         activityStopped = true
-        activeStreamGate?.countDown()
-        activeStreamTrack?.let { track ->
-            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
-        }
-        activeStreamGate?.countDown()
-        activeStreamTrack = null
         player?.release()
         player = null
         executor.shutdownNow()
