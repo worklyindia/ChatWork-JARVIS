@@ -134,8 +134,7 @@ class TextToVoiceActivity : Activity() {
         // The page and its ScrollView are laid out below the status bar, never behind it.
         ChatWorkTheme.applyWindow(this)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        window.statusBarColor = background
-        window.navigationBarColor = background
+        // Keep the shared transparent edge-to-edge system bars; the page canvas continues behind them.
         models = downloadedModels()
         buildUi()
         updateModel()
@@ -374,7 +373,7 @@ class TextToVoiceActivity : Activity() {
         val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
         val savedVoiceIndex = voices.indexOfFirst { it == savedVoice }
         if (savedVoiceIndex >= 0) voiceSpinner.setSelection(savedVoiceIndex)
-        if (textInput.text.isNullOrBlank() || currentOutput == null) textInput.setText(language.sample)
+        // Leave the editor empty. Never insert a model/language demo sentence automatically.
         currentOutput = null
         if (::resultActions.isInitialized) resultActions.visibility = View.GONE
         updateStatusOnly()
@@ -466,7 +465,7 @@ class TextToVoiceActivity : Activity() {
             conversionProgress.visibility = View.VISIBLE
             conversionProgress.isIndeterminate = true
             modelStatus.visibility = View.VISIBLE
-            modelStatus.text = "Cloud voice · ${cloudEntry.provider.label} · connecting…"
+            modelStatus.text = "PROCESSING"
             executor.execute {
                 try {
                     val requested = File(cacheDir, "cloud_voice_${System.currentTimeMillis()}.wav")
@@ -476,7 +475,7 @@ class TextToVoiceActivity : Activity() {
                             currentOutput = generated
                             resultActions.visibility = View.VISIBLE
                             conversionProgress.visibility = View.GONE
-                            modelStatus.text = "Cloud voice ready · ${cloudEntry.provider.label} · ${generated.length() / 1024} KB"
+                            modelStatus.text = "Voice ready"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -485,7 +484,7 @@ class TextToVoiceActivity : Activity() {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             conversionProgress.visibility = View.GONE
-                            modelStatus.text = "Cloud TTS failed · ${error.message ?: error.javaClass.simpleName}"
+                            modelStatus.text = "Conversion failed · ${error.message ?: error.javaClass.simpleName}"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -502,19 +501,19 @@ class TextToVoiceActivity : Activity() {
             convertButton.text = "Converting…"
             conversionProgress.visibility = View.VISIBLE
             conversionProgress.isIndeterminate = true
-            modelStatus.text = "Generating audio · preparing phone voice…"
+            modelStatus.text = "PROCESSING"
             executor.execute {
                 try {
                     val output = File(cacheDir, "text_to_voice_" + System.currentTimeMillis() + ".wav")
                     synthesizeWithSystemVoice(text, language.code, output) { percent ->
-                        runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent%" } }
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "PROCESSING · $percent%" } }
                     }
                     runOnUiThread {
                         if (!isFinishing) {
                             currentOutput = output
                             resultActions.visibility = View.VISIBLE
                             conversionProgress.visibility = View.GONE
-                            modelStatus.text = "Voice ready · phone voice"
+                            modelStatus.text = "Voice ready"
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -523,7 +522,7 @@ class TextToVoiceActivity : Activity() {
                     runOnUiThread {
                         if (!isFinishing) {
                             conversionProgress.visibility = View.GONE
-                            modelStatus.text = "Phone TTS failed: " + (error.message ?: error.javaClass.simpleName)
+                            modelStatus.text = "Conversion failed: " + (error.message ?: error.javaClass.simpleName)
                             convertButton.text = "Convert To Voice"
                             convertButton.isEnabled = true
                         }
@@ -541,7 +540,7 @@ class TextToVoiceActivity : Activity() {
         conversionProgress.visibility = View.VISIBLE
         conversionProgress.isIndeterminate = true
         conversionProgress.progress = 0
-        modelStatus.text="Preparing offline voice…"
+        modelStatus.text="PROCESSING"
         executor.execute {
             conversionRunning = true
             try {
@@ -566,7 +565,7 @@ class TextToVoiceActivity : Activity() {
                                 }
                             }
                             engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
-                                runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" } }
+                                runOnUiThread { if (!isFinishing) { conversionProgress.isIndeterminate = false; conversionProgress.progress = (done * 100 / total).coerceIn(0, 100); modelStatus.text = "PROCESSING · ${done * 100 / total}%" } }
                             })
                         } catch (error: Throwable) {
                             throw IllegalStateException("Selected Indic Tiny TTS failed; no alternate voice will be used: " +
@@ -588,7 +587,7 @@ class TextToVoiceActivity : Activity() {
                             }
                         }
                         engine.synthesizeToWav(text, output) { done, total ->
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "Generating audio · $percent% · $done/$total parts" } }
+                            runOnUiThread { if (!isFinishing && !isDestroyed) { val percent = (done * 100 / total).coerceIn(0, 100); conversionProgress.isIndeterminate = false; conversionProgress.progress = percent; modelStatus.text = "PROCESSING · $percent%" } }
                         }
                     }
 
@@ -629,7 +628,7 @@ class TextToVoiceActivity : Activity() {
                     conversionProgress.visibility = View.GONE
                     convertButton.isEnabled=true
                     convertButton.text="Convert To Voice"
-                    modelStatus.text="Voice ready · ${language.name} · ${output.length()/1024} KB"
+                    modelStatus.text="Voice ready"
                     resultActions.visibility=View.VISIBLE
                 }
             } catch(error:Throwable) {
