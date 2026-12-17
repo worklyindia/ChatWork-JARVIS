@@ -310,8 +310,18 @@ class JarvisSetupActivity:Activity(){
    }
   }
   val sttApiEntries=JarvisMediaApiStore.entries(this,JarvisMediaApiStore.Category.STT).filter{JarvisMediaResourceCatalog.selected(this,it.provider.id,JarvisMediaApiStore.Category.STT).isNotEmpty()}
-  val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","shruti" to "Shruti · Hindi / Gujarati + English","mobile" to "Mobile Google Mic · Android Speech Recognition") +
-   sttApiEntries.map{"api:"+it.id to (it.provider.label+" · API")}
+  val sttChoices=buildList {
+   if(availableSttModels.isNotEmpty()) add("offline" to "AI4Bharat IndicConformer INT8 · Downloaded")
+   val shrutiReady=runCatching { listOf("hi","gu").any { code ->
+    val pack=SpeechModelCatalog.shruti(code)
+    packs.snapshot(pack).state==SpeechPackDownloadManager.State.COMPLETE &&
+     pack.files.all { file -> java.io.File(packs.modelDirectory(pack),file.relativePath).let { it.isFile && it.length()>0L } }
+   } }.getOrDefault(false)
+   if(shrutiReady) add("shruti" to "Shruti · Downloaded")
+   add("download" to "Download Model")
+   add("mobile" to "Mobile Google Mic · Android Speech Recognition")
+   sttApiEntries.forEach { add("api:"+it.id to (it.provider.label+" · API")) }
+  }
   val selectedSttApi=JarvisMediaApiStore.selected(this,JarvisMediaApiStore.Category.STT)
   val selectedSttKey=selectedSttApi?.let{"api:"+it.id} ?: selectedSttEngine
   sttModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,sttChoices.map{it.second})
@@ -320,7 +330,11 @@ class JarvisSetupActivity:Activity(){
   sttModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(p:android.widget.AdapterView<*>?){}
    override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){
-    val choice=sttChoices.getOrNull(position)?.first ?: "offline"
+    val choice=sttChoices.getOrNull(position)?.first ?: "download"
+    if(choice=="download"){
+     startActivity(Intent(this@JarvisSetupActivity,SpeechDownloadsActivity::class.java))
+     return
+    }
     if(choice.startsWith("api:")){
      val entry=sttApiEntries.firstOrNull{it.id==choice.removePrefix("api:")} ?: return
      val changed=selectedSttApi?.id!=entry.id
