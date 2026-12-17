@@ -10,6 +10,7 @@ import java.util.Locale
 class JarvisTeamMeetingEngine(
     private val context: Context,
     private val providers: List<JarvisApiStore.Entry>,
+    private val voiceGender: String,
     private val listener: Listener
 ) : AutoCloseable {
     data class Agent(val id: String, val name: String, val role: String, val system: String)
@@ -133,7 +134,7 @@ class JarvisTeamMeetingEngine(
                         val (actualProvider, result) = JarvisApiStore.generateWithFallback(
                             context, prompt,
                             agent.system + " You are the sole user-facing speaker for this turn. No other agent will reply. " +
-                                if (config.voiceGender == "male" || config.voiceGender == "boy")
+                                if (voiceGender == "male" || voiceGender == "boy")
                                     "When speaking Hindi or Gujarati, use masculine first-person self-reference and grammatically masculine verb forms, for example Hindi: main aapka kaam kar raha hoon; Gujarati: hu tamaru kaam kari rahyo chhu. Never use feminine forms for yourself."
                                 else
                                     "When speaking Hindi or Gujarati, use feminine first-person self-reference and grammatically feminine verb forms, for example Hindi: main aapka kaam kar rahi hoon; Gujarati: hu tamaru kaam kari rahi chhu. Never use masculine forms for yourself.",
