@@ -74,6 +74,11 @@ class JarvisCallActivity : ComponentActivity() {
         applyImmersiveCallUi()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
+        // Reuse the shared AI Chat conversation context in Video Call.
+        JarvisConversationMemory.recentTurns(this, 100).forEach { turn ->
+            history.append("User: ").append(turn.user).append("\n")
+                .append("Assistant: ").append(turn.assistant).append("\n")
+        }
         intent.getStringExtra(EXTRA_VISION_CONTEXT)?.takeIf { it.isNotBlank() }?.let {
             history.append("Visual context from the user's live camera analysis (text only; no image was shared): ")
                 .append(it).append("\n")
@@ -614,6 +619,8 @@ class JarvisCallActivity : ComponentActivity() {
                 ) else rawAnswer
                 val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
                 history.append("Assistant: ").append(cleanAnswer).append("\n")
+                // Save completed Video Call turns into the same local history shown in AI Chat.
+                JarvisConversationMemory.remember(this, spoken, cleanAnswer)
                 if (ended.get()) return@execute
                 runOnUiThread {
                     if (!ended.get()) {
