@@ -2,6 +2,14 @@ package com.worklyindia.aivoice
 
 import android.content.Intent
 import androidx.media3.common.MediaItem
+import android.graphics.Color as AndroidColor
+import android.text.style.ForegroundColorSpan
+import android.text.SpannableString
+import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.effect.TextOverlay
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.common.C
+import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -70,6 +78,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var audioVolume by mutableFloatStateOf(1f)
     private var titleOverlay by mutableStateOf("")
     private var filterStyle by mutableStateOf("Original")
+    private var rotationDegrees by mutableIntStateOf(0)
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
@@ -223,6 +232,10 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         Slider(value = audioVolume, onValueChange = { audioVolume = it }, modifier = Modifier.weight(1f))
                         Text("${(audioVolume * 100).toInt()}%", color = muted, style = MaterialTheme.typography.labelSmall)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Rotate", color = ink, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("↻ 90° · ${rotationDegrees}°") }
+                    }
                     Text("FILTERS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Contrast", "B&W", "Negative").forEach { filter ->
@@ -262,7 +275,11 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 .setEndPositionMs(clip.trimEndMs)
                 .build()
             val mediaItem = MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(clipping).build()
-            EditedMediaItem.Builder(mediaItem).build()
+            val speedProvider = object : SpeedProvider {
+                override fun getSpeed(timeUs: Long): Float = playbackRate
+                override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = C.TIME_UNSET
+            }
+            EditedMediaItem.Builder(mediaItem).setSpeed(speedProvider).build()
         }
         val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
         val videoEffects = when (filterStyle) {
@@ -270,6 +287,15 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             "B&W" -> listOf(RgbFilter.createGrayscaleFilter())
             "Negative" -> listOf(RgbFilter.createInvertedFilter())
             else -> emptyList()
+        }.toMutableList<androidx.media3.common.Effect>()
+        if (rotationDegrees != 0) {
+            videoEffects.add(ScaleAndRotateTransformation.Builder().setRotationDegrees(rotationDegrees.toFloat()).build())
+        }
+        if (titleOverlay.isNotBlank()) {
+            val styledTitle = SpannableString(titleOverlay).apply {
+                setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            videoEffects.add(OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledTitle))))
         }
         val composition = Composition.Builder(sequence)
             .setEffects(Effects(emptyList(), videoEffects))
@@ -334,7 +360,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
         }) }
         projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
-            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).apply()
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).apply()
     }
 
     private fun restoreProject(): List<EditorClip> = runCatching {
@@ -350,6 +376,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         audioVolume = projectPrefs.getFloat("volume", 1f)
         titleOverlay = projectPrefs.getString("overlay", "") ?: ""
         filterStyle = projectPrefs.getString("filter", "Original") ?: "Original"
+        rotationDegrees = projectPrefs.getInt("rotation", 0)
     }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
