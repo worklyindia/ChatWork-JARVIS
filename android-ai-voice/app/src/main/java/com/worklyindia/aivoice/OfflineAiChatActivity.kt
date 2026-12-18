@@ -413,11 +413,13 @@ class OfflineAiChatActivity : ComponentActivity() {
                             Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         ) {
                         // Keep the drawer header close to the status bar with a compact top inset.
-                        Spacer(Modifier.height(24.dp))
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(36.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(46.dp))
                             Column(Modifier.padding(start = 12.dp)) {
-                                Text("ChatWork", color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                val titleTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "chatwork-title-gradient")
+                                val titleShift by titleTransition.animateFloat(initialValue = 0f, targetValue = 1f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(animation = androidx.compose.animation.core.tween(3200, easing = androidx.compose.animation.core.LinearEasing), repeatMode = androidx.compose.animation.core.RepeatMode.Restart), label = "chatwork-title-shift")
+                                Text("ChatWork", style = androidx.compose.ui.text.TextStyle(brush = androidx.compose.ui.graphics.Brush.linearGradient(colors = listOf(Color(0xFF55D7FF), Color(0xFF8B7CFF), Color(0xFFFF70C8), Color(0xFF55D7FF)), start = androidx.compose.ui.geometry.Offset(titleShift * 260f, 0f), end = androidx.compose.ui.geometry.Offset(titleShift * 260f + 260f, 0f)), fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif))
                             }
                         }
                         HorizontalDivider(color = line)
