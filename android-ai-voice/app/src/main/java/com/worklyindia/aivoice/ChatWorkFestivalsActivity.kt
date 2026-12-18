@@ -58,7 +58,10 @@ class ChatWorkFestivalsActivity : ComponentActivity() {
             setPadding(0,dp(64),0,dp(64))
         })
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val today = dateFormat.format(Date())
+        val indiaTodayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+        }
+        val today = indiaTodayFormat.format(Date())
         val todayUtc = dateFormat.parse(today)!!.time
         byMonth.forEach { (month,days) ->
             val label=SimpleDateFormat("MMMM yyyy",Locale.US).format(SimpleDateFormat("yyyy-MM",Locale.US).parse(month)!!)
