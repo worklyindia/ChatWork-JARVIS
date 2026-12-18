@@ -43,8 +43,27 @@ jobs:
         run: |
           set -euo pipefail
           TARGET="android-ai-voice/app/src/main/res/drawable-nodpi/chatwork_logo_remote.png"
+          URL="https://jubwzelupbntbetpajqb.supabase.co/storage/v1/object/public/chatwork/file_0000000049308211a3eef338cd02aaae.png"
           mkdir -p "$(dirname "$TARGET")"
-          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "https://jubwzelupbntbetpajqb.supabase.co/storage/v1/object/public/chatwork/file_0000000049308211a3eef338cd02aaae.png" -o "$TARGET"
+          # The public object store can briefly return transient gateway errors.
+          # Retry explicitly with a bounded wait before validating the downloaded PNG.
+          downloaded=false
+          for attempt in $(seq 1 10); do
+            if curl --connect-timeout 20 --max-time 90 -fsSL "$URL" -o "$TARGET"; then
+              downloaded=true
+              break
+            fi
+            rm -f "$TARGET"
+            if [ "$attempt" -lt 10 ]; then
+              delay=$((attempt * 5))
+              echo "Logo download attempt $attempt/10 failed; retrying in ${delay}s."
+              sleep "$delay"
+            fi
+          done
+          if [ "$downloaded" != true ]; then
+            echo "::error::Could not download the requested ChatWork launcher logo after 10 attempts."
+            exit 1
+          fi
           python - "$TARGET" <<'PY'
           import struct, sys
           data = open(sys.argv[1], 'rb').read()
@@ -86,15 +105,11 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "cmake;3.18.1"
-          # Runner images already include curl and unzip. Install only the
-          # missing host compiler; APT's own retry policy handles transient mirrors.
           APT_OPTS='-o Acquire::Retries=10 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o Acquire::ForceIPv4=true -o DPkg::Lock::Timeout=120'
           command -v curl
           command -v unzip
           sudo apt-get $APT_OPTS update
           sudo apt-get $APT_OPTS install -y flatbuffers-compiler
-          # SentencePiece's pinned protobuf runtime is v36.2. Reuse the cached
-          # verified archive so both parallel workflows avoid downloading it.
           PROTOC_ZIP="$HOME/.cache/chatwork/protoc-36.2-linux-x86_64.zip"
           mkdir -p "$(dirname "$PROTOC_ZIP")"
           if [ ! -s "$PROTOC_ZIP" ]; then
