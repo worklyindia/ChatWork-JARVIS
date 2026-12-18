@@ -146,7 +146,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
-            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio) { saveProject() }
+            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri, musicVolume) { saveProject() }
             val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
             val surface = if (dark) Color(0xFF191D23) else Color.White
             val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
