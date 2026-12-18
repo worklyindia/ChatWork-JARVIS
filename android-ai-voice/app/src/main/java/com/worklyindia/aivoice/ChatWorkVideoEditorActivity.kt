@@ -86,7 +86,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         projectPrefs = getSharedPreferences("chatwork_video_editor_project", MODE_PRIVATE)
         importedClips = restoreProject()
-        selectedClipId = importedClips.firstOrNull()?.id
+        selectedClipId = projectPrefs.getString("selected", null)?.takeIf { id -> importedClips.any { it.id == id } } ?: importedClips.firstOrNull()?.id
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
@@ -258,6 +258,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 outputMuxer.start()
                 trackMap.keys.forEach { source.selectTrack(it) }
                 source.seekTo(clip.trimStartMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                val actualStartUs = source.sampleTime.coerceAtLeast(0L)
                 val buffer = ByteBuffer.allocate(8 * 1024 * 1024)
                 val info = MediaCodec.BufferInfo()
                 var wroteVideo = false
@@ -266,11 +267,11 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     if (sourceTrack < 0) break
                     val sampleTime = source.sampleTime
                     if (sampleTime > clip.trimEndMs * 1000L) break
-                    if (trackMap.containsKey(sourceTrack) && sampleTime >= clip.trimStartMs * 1000L) {
+                    if (trackMap.containsKey(sourceTrack) && sampleTime >= actualStartUs) {
                         buffer.clear()
                         val size = source.readSampleData(buffer, 0)
                         if (size > 0) {
-                            info.set(0, size, sampleTime - clip.trimStartMs * 1000L, source.sampleFlags)
+                            info.set(0, size, sampleTime - actualStartUs, source.sampleFlags)
                             outputMuxer.writeSampleData(trackMap.getValue(sourceTrack), buffer, info)
                             if (source.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) wroteVideo = true
                         }
