@@ -6,6 +6,9 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Effects
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.RgbFilter
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -66,6 +69,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var playbackRate by mutableFloatStateOf(1f)
     private var audioVolume by mutableFloatStateOf(1f)
     private var titleOverlay by mutableStateOf("")
+    private var filterStyle by mutableStateOf("Original")
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
@@ -219,6 +223,12 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         Slider(value = audioVolume, onValueChange = { audioVolume = it }, modifier = Modifier.weight(1f))
                         Text("${(audioVolume * 100).toInt()}%", color = muted, style = MaterialTheme.typography.labelSmall)
                     }
+                    Text("FILTERS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Original", "Contrast", "B&W", "Negative").forEach { filter ->
+                            FilterChip(selected = filterStyle == filter, onClick = { filterStyle = filter }, label = { Text(filter) })
+                        }
+                    }
                     OutlinedTextField(
                         value = titleOverlay,
                         onValueChange = { titleOverlay = it },
@@ -255,7 +265,15 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             EditedMediaItem.Builder(mediaItem).build()
         }
         val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
-        val composition = Composition.Builder(sequence).build()
+        val videoEffects = when (filterStyle) {
+            "Contrast" -> listOf(Contrast(0.25f))
+            "B&W" -> listOf(RgbFilter.createGrayscaleFilter())
+            "Negative" -> listOf(RgbFilter.createInvertedFilter())
+            else -> emptyList()
+        }
+        val composition = Composition.Builder(sequence)
+            .setEffects(Effects(emptyList(), videoEffects))
+            .build()
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, result: ExportResult) {
                 try {
@@ -316,7 +334,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
         }) }
         projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
-            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).apply()
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).apply()
     }
 
     private fun restoreProject(): List<EditorClip> = runCatching {
@@ -331,6 +349,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         playbackRate = projectPrefs.getFloat("speed", 1f)
         audioVolume = projectPrefs.getFloat("volume", 1f)
         titleOverlay = projectPrefs.getString("overlay", "") ?: ""
+        filterStyle = projectPrefs.getString("filter", "Original") ?: "Original"
     }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
