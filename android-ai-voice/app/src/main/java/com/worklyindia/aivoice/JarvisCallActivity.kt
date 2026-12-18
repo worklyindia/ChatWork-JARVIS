@@ -18,6 +18,8 @@ import android.widget.FrameLayout
 import android.graphics.drawable.Drawable
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -27,6 +29,14 @@ import android.widget.TextView
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.ObjectDetector
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
 
 /**
  * Hands-free foreground voice conversation. Uses the exact downloaded STT/TTS
@@ -47,6 +57,11 @@ class JarvisCallActivity : ComponentActivity() {
     private var cameraPreviewFrame: FrameLayout? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraLensFacing = CameraSelector.LENS_FACING_FRONT
+    private val cameraAnalysisBusy = AtomicBoolean(false)
+    @Volatile private var lastCameraAnalysisAt = 0L
+    @Volatile private var liveCameraContext = "No live camera scene has been analyzed yet."
+    private var liveObjectDetector: ObjectDetector? = null
+    private var liveTextRecognizer: TextRecognizer? = null
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
@@ -478,9 +493,12 @@ class JarvisCallActivity : ComponentActivity() {
                 val provider = future.get()
                 cameraProvider = provider
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build().also { useCase -> useCase.setAnalyzer(executor) { image -> analyzeLiveCameraFrame(image) } }
                 provider.unbindAll()
                 val selector = CameraSelector.Builder().requireLensFacing(cameraLensFacing).build()
-                provider.bindToLifecycle(this, selector, preview)
+                provider.bindToLifecycle(this, selector, preview, analysis)
             }.onFailure {
                 status.text = "Front camera unavailable: ${it.message ?: "camera error"}"
                 cameraPreviewFrame?.visibility = View.GONE
@@ -489,10 +507,77 @@ class JarvisCallActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    /** Analyze a throttled stream of live camera frames on-device. Frames are never saved or uploaded. */
+    private fun analyzeLiveCameraFrame(proxy: ImageProxy) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!cameraEnabled || ended.get() || now - lastCameraAnalysisAt < 2500L ||
+            !cameraAnalysisBusy.compareAndSet(false, true)) {
+            proxy.close()
+            return
+        }
+        lastCameraAnalysisAt = now
+        val mediaImage = proxy.image
+        if (mediaImage == null) {
+            cameraAnalysisBusy.set(false)
+            proxy.close()
+            return
+        }
+        try {
+            val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
+            val objectTask = getLiveObjectDetector().process(input)
+            val textTask = getLiveTextRecognizer().process(input)
+            Tasks.whenAllComplete(objectTask, textTask).addOnCompleteListener(executor) {
+                try {
+                    if (!cameraEnabled || ended.get()) return@addOnCompleteListener
+                    val objects = if (objectTask.isSuccessful) objectTask.result.orEmpty() else emptyList()
+                    val labels = objects.flatMap { it.labels }.map { it.text }.distinct().take(6)
+                    val readableText = if (textTask.isSuccessful) textTask.result?.text.orEmpty()
+                        .replace(Regex("\\s+"), " ").trim().take(420) else ""
+                    val details = buildList {
+                        if (labels.isNotEmpty()) add("Visible objects: " + labels.joinToString(", "))
+                        if (readableText.isNotBlank()) add("Visible text: " + readableText)
+                    }
+                    if (details.isNotEmpty()) {
+                        liveCameraContext = details.joinToString(". ").take(700)
+                    }
+                } catch (_: Exception) {
+                    // A failed frame must not interrupt the active voice conversation.
+                } finally {
+                    cameraAnalysisBusy.set(false)
+                    proxy.close()
+                }
+            }
+        } catch (_: Exception) {
+            cameraAnalysisBusy.set(false)
+            proxy.close()
+        }
+    }
+
+    private fun getLiveObjectDetector(): ObjectDetector {
+        if (liveObjectDetector == null) {
+            liveObjectDetector = ObjectDetection.getClient(
+                ObjectDetectorOptions.Builder()
+                    .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
+                    .enableClassification()
+                    .enableMultipleObjects()
+                    .build()
+            )
+        }
+        return liveObjectDetector!!
+    }
+
+    private fun getLiveTextRecognizer(): TextRecognizer {
+        if (liveTextRecognizer == null) {
+            liveTextRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        }
+        return liveTextRecognizer!!
+    }
+
     private fun stopFrontCamera() {
         cameraEnabled = false
         runCatching { cameraProvider?.unbindAll() }
         cameraProvider = null
+        liveCameraContext = "Camera is off; no current scene is available."
         cameraPreviewFrame?.visibility = View.GONE
         cameraPreview?.visibility = View.GONE
     }
@@ -595,7 +680,9 @@ class JarvisCallActivity : ComponentActivity() {
                     JarvisEmotionEngine.guidance(userEmotion)
                 val conversation = if (memoryContext.isBlank()) history.toString()
                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
-                val guidedConversation = "$conversation\n\n$emotionalContext"
+                val cameraContext = if (cameraEnabled && liveCameraContext != "No live camera scene has been analyzed yet.")
+                    "Current live camera scene, detected on this phone (may be incomplete): $liveCameraContext" else ""
+                val guidedConversation = listOf(conversation, emotionalContext, cameraContext).filter { it.isNotBlank() }.joinToString("\n\n")
                 var rawAnswer = memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
                     this, JarvisSpeechText.conversationPrompt(guidedConversation, responseLanguage), cfg
                 )
@@ -1233,6 +1320,10 @@ class JarvisCallActivity : ComponentActivity() {
         player?.release()
         player = null
         hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
+        runCatching { liveObjectDetector?.close() }
+        runCatching { liveTextRecognizer?.close() }
+        liveObjectDetector = null
+        liveTextRecognizer = null
         executor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
