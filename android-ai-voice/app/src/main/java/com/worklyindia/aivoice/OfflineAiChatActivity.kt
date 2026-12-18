@@ -1677,60 +1677,76 @@ class OfflineAiChatActivity : ComponentActivity() {
     private fun tryHandleExternalAppAction(rawPrompt: String): Boolean {
         val prompt = rawPrompt.trim()
         val normalized = prompt.lowercase(Locale.ROOT)
-        val whatsappMatch = Regex(
+
+        // Support both "send hello to Ashvin on WhatsApp" and
+        // "Ashvin bhai ko WhatsApp par hello bhejo". WhatsApp itself asks
+        // the user to choose the recipient and press Send; nothing is sent silently.
+        val englishMessage = Regex(
             """^(?:please\\s+)?(?:send|message|text)\\s+(.+?)\\s+to\\s+(.+?)(?:\\s+on\\s+whatsapp)?[.! ]*$""",
             RegexOption.IGNORE_CASE
         ).find(prompt)
-        if (whatsappMatch != null && normalized.contains("whatsapp")) {
-            val message = whatsappMatch.groupValues[1].trim().trim('"', '\'')
-            val recipient = whatsappMatch.groupValues[2].trim()
-            if (message.isNotBlank() && recipient.isNotBlank()) {
-                return try {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        setPackage("com.whatsapp")
-                        putExtra(Intent.EXTRA_TEXT, message)
-                    }
-                    startActivity(intent)
-                    addMessage("WhatsApp opened with your message ready. Select $recipient and tap Send to send it.", false, false)
-                    true
-                } catch (_: android.content.ActivityNotFoundException) {
-                    addMessage("WhatsApp is not installed. I couldn't open the message composer.", false, false)
-                    true
-                } catch (error: SecurityException) {
-                    addMessage("Android couldn't open WhatsApp: " + (error.message ?: "access denied"), false, false)
-                    true
+        val hindiMessage = Regex(
+            """^(.+?)\\s+ko\\s+whatsapp\\s+par\\s+(.+?)\\s+(?:bhejo|bhej\\s+do|send\\s+karo)[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val message = englishMessage?.groupValues?.get(1)?.trim()?.trim('"', '\'')
+            ?: hindiMessage?.groupValues?.get(2)?.trim()?.trim('"', '\'')
+        val recipient = englishMessage?.groupValues?.get(2)?.trim()
+            ?: hindiMessage?.groupValues?.get(1)?.trim()
+        if (message != null && recipient != null && normalized.contains("whatsapp") &&
+            message.isNotBlank() && recipient.isNotBlank()) {
+            return try {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    setPackage("com.whatsapp")
+                    putExtra(Intent.EXTRA_TEXT, message)
                 }
+                startActivity(intent)
+                addMessage("WhatsApp opened with your message ready. Select $recipient and tap Send to send it.", false, false)
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                addMessage("WhatsApp is not installed. I couldn't open the message composer.", false, false)
+                true
+            } catch (error: SecurityException) {
+                addMessage("Android couldn't open WhatsApp: " + (error.message ?: "access denied"), false, false)
+                true
             }
         }
 
-        val youtubeSearch = Regex(
-            """^(?:please\\s+)?(?:youtube\\s+(?:par|pe)\\s+)?(.+?)\\s+(?:youtube\\s+)?(?:search|find|play|chalao|bajao|sunao)(?:\\s+on\\s+youtube)?[.! ]*$""",
+        // Open the actual YouTube results page for explicit search/play commands.
+        val youtubePrefix = Regex(
+            """^(?:please\\s+)?youtube\\s+(?:par|pe)\\s+(.+)$""",
             RegexOption.IGNORE_CASE
         ).find(prompt)
-        val youtubeQuery = when {
-            normalized.startsWith("youtube") && (normalized.contains("search") || normalized.contains("play")) ->
-                prompt.replace(Regex("(?i)^youtube\\\\s+(?:par|pe)\\\\s+"), "")
-                    .replace(Regex("(?i)\\\\s+(?:search|find|play|chalao|bajao|sunao)(?:\\\\s+on\\\\s+youtube)?[.! ]*$"), "").trim()
-            youtubeSearch != null -> youtubeSearch.groupValues[1].trim()
+        val youtubeSuffix = Regex(
+            """^(?:please\\s+)?(.+?)\\s+(?:on\\s+)?youtube\\s+(?:search|play)[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val query = when {
+            youtubePrefix != null -> youtubePrefix.groupValues[1]
+                .replace(Regex("(?i)\\\\s+(?:search(?:\\\\s+karke)?(?:\\\\s+play)?|play|chalao|bajao|sunao)(?:\\\\s+karo)?[.! ]*$"), "")
+                .trim()
+            youtubeSuffix != null -> youtubeSuffix.groupValues[1].trim()
             else -> ""
         }
-        if (youtubeQuery.isNotBlank() && (normalized.contains("youtube") || normalized.contains("search") || normalized.contains("play") || normalized.contains("chalao") || normalized.contains("bajao"))) {
+        val isYoutubeAction = normalized.contains("youtube") &&
+            listOf("search", "play", "chalao", "bajao", "sunao").any { normalized.contains(it) }
+        if (isYoutubeAction && query.isNotBlank()) {
             return try {
-                val uri = android.net.Uri.parse("https://www.youtube.com/results?search_query=" +
-                    java.net.URLEncoder.encode(youtubeQuery, "UTF-8"))
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    setPackage("com.google.android.youtube")
-                }
-                startActivity(intent)
-                addMessage("Searching YouTube for: $youtubeQuery", false, false)
+                val uri = android.net.Uri.parse(
+                    "https://www.youtube.com/results?search_query=" +
+                        java.net.URLEncoder.encode(query, "UTF-8")
+                )
+                startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.youtube"))
+                addMessage("Searching YouTube for: $query", false, false)
                 true
             } catch (_: android.content.ActivityNotFoundException) {
-                val browserIntent = Intent(Intent.ACTION_VIEW,
-                    android.net.Uri.parse("https://www.youtube.com/results?search_query=" +
-                        java.net.URLEncoder.encode(youtubeQuery, "UTF-8")))
-                runCatching { startActivity(browserIntent) }
-                addMessage("Opening YouTube search for: $youtubeQuery", false, false)
+                val uri = android.net.Uri.parse(
+                    "https://www.youtube.com/results?search_query=" +
+                        java.net.URLEncoder.encode(query, "UTF-8")
+                )
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                addMessage("Opening YouTube search for: $query", false, false)
                 true
             } catch (error: Exception) {
                 addMessage("Couldn't open YouTube search: " + (error.message ?: error.javaClass.simpleName), false, false)
