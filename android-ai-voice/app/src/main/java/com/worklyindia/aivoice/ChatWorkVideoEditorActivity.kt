@@ -2,6 +2,8 @@ package com.worklyindia.aivoice
 
 import android.content.Intent
 import androidx.media3.common.MediaItem
+import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import android.graphics.Color as AndroidColor
 import android.text.style.ForegroundColorSpan
 import android.text.SpannableString
@@ -67,7 +69,9 @@ private data class EditorSnapshot(
     val rotation: Int,
     val exportHeight: Int,
     val cropToFill: Boolean,
-    val outputRatio: String
+    val outputRatio: String,
+    val musicUri: String?,
+    val musicVolume: Float
 )
 
 private data class EditorClip(
@@ -96,6 +100,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var exportHeight by mutableIntStateOf(720)
     private var cropToFill by mutableStateOf(false)
     private var outputRatio by mutableStateOf("Source")
+    private var musicUri by mutableStateOf<Uri?>(null)
+    private var musicVolume by mutableFloatStateOf(0.13f)
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
@@ -123,6 +129,13 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         }
         importedClips = importedClips + additions
         if (selectedClipId == null) selectedClipId = additions.firstOrNull()?.id
+    }
+
+    private val openMusic = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            musicUri = uri
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -278,6 +291,19 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         Text("Frame fit · Crop to fill", color = ink, modifier = Modifier.weight(1f))
                         Switch(checked = cropToFill, onCheckedChange = { cropToFill = it })
                     }
+                    Text("MUSIC BED", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { openMusic.launch(arrayOf("audio/*")) }) { Text(if (musicUri == null) "＋ Add music" else "Change music") }
+                        Text(if (musicUri == null) "No track" else (musicUri?.lastPathSegment ?: "Track added").take(22), color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1)
+                        if (musicUri != null) TextButton(onClick = { musicUri = null }) { Text("Remove") }
+                    }
+                    if (musicUri != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Music level", color = ink, modifier = Modifier.width(90.dp))
+                            Slider(value = musicVolume, onValueChange = { musicVolume = it }, valueRange = 0f..1f, modifier = Modifier.weight(1f))
+                            Text("${(musicVolume * 100).toInt()}%", color = muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     Text("FILTERS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Contrast", "B&W", "Negative").forEach { filter ->
@@ -324,6 +350,26 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             EditedMediaItem.Builder(mediaItem).setSpeed(speedProvider).build()
         }
         val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
+        val compositionSequences = mutableListOf(sequence)
+        musicUri?.let { trackUri ->
+            val totalTimelineMs = clips.sumOf { it.selectedDurationMs }.coerceAtLeast(1000L)
+            val musicClip = MediaItem.Builder().setUri(trackUri)
+                .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setEndPositionMs(totalTimelineMs).build())
+                .build()
+            val musicProcessor = ChannelMixingAudioProcessor().apply {
+                putChannelMixingMatrix(ChannelMixingMatrix(1, 1, floatArrayOf(musicVolume)))
+                putChannelMixingMatrix(ChannelMixingMatrix(2, 2, floatArrayOf(musicVolume, 0f, 0f, musicVolume)))
+            }
+            val musicItem = EditedMediaItem.Builder(musicClip)
+                .setEffects(Effects(listOf(musicProcessor), emptyList()))
+                .build()
+            compositionSequences.add(
+                EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
+                    .addItem(musicItem)
+                    .setIsLooping(true)
+                    .build()
+            )
+        }
         val videoEffects = when (filterStyle) {
             "Contrast" -> listOf(Contrast(0.25f))
             "B&W" -> listOf(RgbFilter.createGrayscaleFilter())
@@ -354,7 +400,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             }
             videoEffects.add(OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledTitle))))
         }
-        val composition = Composition.Builder(sequence)
+        val composition = Composition.Builder(compositionSequences)
             .setEffects(Effects(emptyList(), videoEffects))
             .build()
         val listener = object : Transformer.Listener {
@@ -413,7 +459,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
 
     private fun currentSnapshot() = EditorSnapshot(
         importedClips.toList(), selectedClipId, playbackRate, audioVolume, titleOverlay,
-        filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio
+        filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri?.toString(), musicVolume
     )
 
     private fun recordUndo() {
@@ -433,6 +479,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         exportHeight = snapshot.exportHeight
         cropToFill = snapshot.cropToFill
         outputRatio = snapshot.outputRatio
+        musicUri = snapshot.musicUri?.let(Uri::parse)
+        musicVolume = snapshot.musicVolume
     }
 
     private fun undoEdit() {
@@ -455,7 +503,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
         }) }
         projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
-            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).putString("outputRatio", outputRatio).apply()
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).putString("outputRatio", outputRatio).putString("musicUri", musicUri?.toString()).putFloat("musicVolume", musicVolume).apply()
     }
 
     private fun restoreProject(): List<EditorClip> = runCatching {
@@ -475,6 +523,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         exportHeight = projectPrefs.getInt("exportHeight", 720)
         cropToFill = projectPrefs.getBoolean("cropToFill", false)
         outputRatio = projectPrefs.getString("outputRatio", "Source") ?: "Source"
+        musicUri = projectPrefs.getString("musicUri", null)?.let(Uri::parse)
+        musicVolume = projectPrefs.getFloat("musicVolume", 0.13f)
     }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
