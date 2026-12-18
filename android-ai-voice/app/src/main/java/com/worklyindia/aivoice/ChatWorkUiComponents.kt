@@ -510,14 +510,26 @@ internal fun ChatWorkDrawerRow(
     onClick: () -> Unit,
 ) {
     val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
-    NavigationDrawerItem(
-        label = { Text(label, color = ink, fontSize = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif) },
-        icon = { Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp)) },
-        selected = false,
-        onClick = onClick,
-        modifier = Modifier.padding(horizontal = 10.dp),
-        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
-    )
+    // Use one full-width touch target instead of NavigationDrawerItem's
+    // internally constrained row so taps on both label and icon always dispatch.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(
+            label,
+            color = ink,
+            fontSize = 14.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+            maxLines = 1,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
