@@ -513,9 +513,9 @@ class JarvisPermissionSetupActivity : Activity() {
     /** Read the current user's actual Android assistant screen-context grants. */
     private fun assistantSecureFlagEnabled(key: String): Boolean {
         if (Build.VERSION.SDK_INT < 23) return false
-        val assistantSelected = Build.VERSION.SDK_INT >= 29 &&
-            runCatching { getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT) }.getOrDefault(false)
-        if (!assistantSelected) return false
+        // Some OEM builds expose Digital assistant through VoiceInteractionService
+        // even when RoleManager does not report ROLE_ASSISTANT. Read the actual
+        // Android secure setting instead of incorrectly forcing the row to OFF.
         return runCatching { Settings.Secure.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
     }
 
