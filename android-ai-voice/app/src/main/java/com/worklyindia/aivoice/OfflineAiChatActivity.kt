@@ -398,6 +398,29 @@ class OfflineAiChatActivity : ComponentActivity() {
             val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
+            var drawerNavigationInProgress by remember { mutableStateOf(false) }
+            val openDrawerDestination: (Intent, String) -> Unit = { destination, label ->
+                if (!drawerNavigationInProgress) {
+                    drawerNavigationInProgress = true
+                    scope.launch {
+                        try {
+                            // Wait for the drawer's close animation to finish before
+                            // launching another Activity. Starting immediately can leave
+                            // the old drawer/scrim layer intercepting touches intermittently.
+                            drawerState.close()
+                            startActivity(destination)
+                        } catch (error: Exception) {
+                            android.widget.Toast.makeText(
+                                this@OfflineAiChatActivity,
+                                "Could not open $label: ${error.message ?: error.javaClass.simpleName}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        } finally {
+                            drawerNavigationInProgress = false
+                        }
+                    }
+                }
+            }
 
             ModalNavigationDrawer(
                 drawerState = drawerState,
@@ -424,22 +447,22 @@ class OfflineAiChatActivity : ComponentActivity() {
                             }
                         }
                         HorizontalDivider(color = line)
-                        ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open My Account", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open JARVIS Manager", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Battery Protection", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Phone · One UI 8.5", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open API Manager", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open API Logs", android.widget.Toast.LENGTH_LONG).show() } }
+                        ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java), "My Account") }
+                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java), "JARVIS Manager") }
+                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java), "Battery Protection") }
+                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java), "Phone · One UI 8.5") }
+                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java), "API Manager") }
+                        ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java), "API Logs") }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open System Permissions", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Team Meeting", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open MCP & OAuth", android.widget.Toast.LENGTH_LONG).show() } }
+                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java), "System Permissions") }
+                        ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java), "Team Meeting") }
+                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java), "MCP & OAuth") }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Download, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Model Downloads", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Festivals", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, ChatWorkFestivalsActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Festivals", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Text to Voice", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Voice to Text", android.widget.Toast.LENGTH_LONG).show() } }
-                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; runCatching { startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) }.onFailure { android.widget.Toast.makeText(this@OfflineAiChatActivity, "Could not open Video To Audio", android.widget.Toast.LENGTH_LONG).show() } }
+                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Download, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java), "Model Downloads") }
+                        ChatWorkDrawerRow("Festivals", ChatWorkIcons.Models, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, ChatWorkFestivalsActivity::class.java), "Festivals") }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java), "Text to Voice") }
+                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java), "Voice to Text") }
+                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java), "Video To Audio") }
                         }
                     }
                 },
