@@ -424,22 +424,22 @@ class OfflineAiChatActivity : ComponentActivity() {
                             }
                         }
                         HorizontalDivider(color = line)
-                        ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java)) }
-                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java)) }
-                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
-                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
-                        ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
+                        ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java)) } }
+                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) } }
+                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java)) } }
+                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) } }
+                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) } }
+                        ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) } }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java)) }
-                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
+                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) } }
+                        ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java)) } }
+                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) } }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Download, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
-                        ChatWorkDrawerRow("Festivals", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, ChatWorkFestivalsActivity::class.java)) }
-                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
-                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
-                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) }
+                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Download, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) } }
+                        ChatWorkDrawerRow("Festivals", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, ChatWorkFestivalsActivity::class.java)) } }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) } }
+                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) } }
+                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close(); startActivity(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java)) } }
                         }
                     }
                 },
