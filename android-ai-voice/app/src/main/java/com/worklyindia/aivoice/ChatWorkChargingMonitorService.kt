@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ChatWorkChargingMonitorService : Service() {
     private val edgeHandler = Handler(Looper.getMainLooper())
@@ -293,6 +294,13 @@ class ChatWorkChargingMonitorService : Service() {
             prefs.getBoolean(KEY_STARTED_ANNOUNCED, false) ||
             chargingStartPlayer != null
         ) return
+        // The persisted per-session guard protects across service restarts; this
+        // process-wide gate also prevents overlapping MediaPlayers from duplicate
+        // OEM broadcasts or re-entrant start callbacks.
+        if (!START_AUDIO_ACTIVE.compareAndSet(false, true)) {
+            android.util.Log.w(TAG, "Duplicate charging-start playback request suppressed")
+            return
+        }
 
         // Enforce a single audible charging alert even if an OEM delivers
         // overlapping power/battery events around the same physical edge.
@@ -311,6 +319,7 @@ class ChatWorkChargingMonitorService : Service() {
                 android.util.Log.i(TAG, "Bundled charging-connected audio completed")
                 completed.release()
                 if (chargingStartPlayer === completed) chargingStartPlayer = null
+                START_AUDIO_ACTIVE.set(false)
             }
             player.setOnErrorListener { failed, what, extra ->
                 android.util.Log.e(TAG, "Bundled charging-connected audio failed: what=$what extra=$extra")
@@ -319,6 +328,7 @@ class ChatWorkChargingMonitorService : Service() {
                     .putBoolean(KEY_STARTED_ANNOUNCED, false)
                     .putBoolean(KEY_START_ANNOUNCEMENT_PENDING, true)
                     .apply()
+                START_AUDIO_ACTIVE.set(false)
                 failed.release()
                 if (chargingStartPlayer === failed) chargingStartPlayer = null
                 true
@@ -341,6 +351,7 @@ class ChatWorkChargingMonitorService : Service() {
                 .putBoolean(KEY_STARTED_ANNOUNCED, false)
                 .putBoolean(KEY_START_ANNOUNCEMENT_PENDING, true)
                 .apply()
+            START_AUDIO_ACTIVE.set(false)
             stopChargingStartPlayback()
         }
     }
@@ -349,6 +360,7 @@ class ChatWorkChargingMonitorService : Service() {
         runCatching { chargingStartPlayer?.stop() }
         runCatching { chargingStartPlayer?.release() }
         chargingStartPlayer = null
+        START_AUDIO_ACTIVE.set(false)
     }
 
     private fun showChargeCompleteAlert() {
@@ -746,6 +758,7 @@ class ChatWorkChargingMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private val START_AUDIO_ACTIVE = AtomicBoolean(false)
         const val PREFS = "chatwork_charging_alert"
         const val KEY_ALERTED = "alerted_this_charge"
         const val KEY_ACKNOWLEDGED = "alert_acknowledged"
