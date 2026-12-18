@@ -85,7 +85,8 @@ private data class EditorSnapshot(
     val outputRatio: String,
     val musicUri: String?,
     val musicVolume: Float,
-    val captions: List<CaptionCue>
+    val captions: List<CaptionCue>,
+    val captionStyle: String
 )
 
 private data class EditorClip(
@@ -117,6 +118,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var musicUri by mutableStateOf<Uri?>(null)
     private var musicVolume by mutableFloatStateOf(0.13f)
     private var captionCues by mutableStateOf<List<CaptionCue>>(emptyList())
+    private var captionStyle by mutableStateOf("Classic")
     private var captionDraft by mutableStateOf("")
     private var captionStart by mutableStateOf("0")
     private var captionEnd by mutableStateOf("3")
@@ -168,7 +170,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
-            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri, musicVolume, captionCues) { saveProject() }
+            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri, musicVolume, captionCues, captionStyle) { saveProject() }
             val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
             val surface = if (dark) Color(0xFF191D23) else Color.White
             val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
@@ -211,8 +213,17 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     val active = captionCues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs }?.text ?: " "
                     return SpannableString(active).apply {
                         if (isNotEmpty() && isNotBlank()) {
-                            setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                            setSpan(BackgroundColorSpan(AndroidColor.argb(190, 0, 0, 0)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            when (captionStyle) {
+                                "Creator" -> {
+                                    setSpan(ForegroundColorSpan(AndroidColor.BLACK), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                    setSpan(BackgroundColorSpan(AndroidColor.rgb(255, 224, 70)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                }
+                                "Minimal" -> setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                else -> {
+                                    setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                    setSpan(BackgroundColorSpan(AndroidColor.argb(190, 0, 0, 0)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                }
+                            }
                             setSpan(StyleSpan(Typeface.BOLD), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
                     }
@@ -381,6 +392,12 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         LinearProgressIndicator(progress = { whisperDownloadProgress }, modifier = Modifier.fillMaxWidth())
                     }
                     Text("Offline model download is about 142 MB. Word timing is estimated inside Whisper speech segments; exact forced alignment is a separate pending step.", color = muted, style = MaterialTheme.typography.labelSmall)
+                    Text("CAPTION STYLE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Classic", "Creator", "Minimal").forEach { style ->
+                            FilterChip(selected = captionStyle == style, onClick = { captionStyle = style }, label = { Text(style) })
+                        }
+                    }
                     Text("TIMED CAPTIONS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = captionStart, onValueChange = { captionStart = it.filter(Char::isDigit).take(5) }, label = { Text("Start s") }, modifier = Modifier.weight(0.7f), singleLine = true)
@@ -770,7 +787,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
 
     private fun currentSnapshot() = EditorSnapshot(
         importedClips.toList(), selectedClipId, playbackRate, audioVolume, titleOverlay,
-        filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri?.toString(), musicVolume, captionCues.toList()
+        filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri?.toString(), musicVolume, captionCues.toList(), captionStyle
     )
 
     private fun recordUndo() {
@@ -793,6 +810,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         musicUri = snapshot.musicUri?.let(Uri::parse)
         musicVolume = snapshot.musicVolume
         captionCues = snapshot.captions
+        captionStyle = snapshot.captionStyle
     }
 
     private fun undoEdit() {
@@ -815,7 +833,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
         }) }
         projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
-            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).putString("outputRatio", outputRatio).putString("musicUri", musicUri?.toString()).putFloat("musicVolume", musicVolume).putString("captions", JSONArray().apply { captionCues.forEach { put(JSONObject().put("start", it.startMs).put("end", it.endMs).put("text", it.text)) } }.toString()).apply()
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).putString("outputRatio", outputRatio).putString("musicUri", musicUri?.toString()).putFloat("musicVolume", musicVolume).putString("captions", JSONArray().apply { captionCues.forEach { put(JSONObject().put("start", it.startMs).put("end", it.endMs).put("text", it.text)) } }.toString())
+            .putString("captionStyle", captionStyle).apply()
     }
 
     private fun restoreProject(): List<EditorClip> = runCatching {
@@ -838,6 +857,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         musicUri = projectPrefs.getString("musicUri", null)?.let(Uri::parse)
         musicVolume = projectPrefs.getFloat("musicVolume", 0.13f)
         captionCues = runCatching { val arr = JSONArray(projectPrefs.getString("captions", "[]")); buildList { for (i in 0 until arr.length()) { val cue = arr.getJSONObject(i); add(CaptionCue(cue.getLong("start"), cue.getLong("end"), cue.getString("text"))) } } }.getOrDefault(emptyList())
+        captionStyle = projectPrefs.getString("captionStyle", "Classic") ?: "Classic"
     }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
