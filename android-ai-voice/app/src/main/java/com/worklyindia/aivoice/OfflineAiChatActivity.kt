@@ -254,6 +254,12 @@ class OfflineAiChatActivity : ComponentActivity() {
             composeDraft = initial
             promptInput.setSelection(promptInput.text.length)
         }
+        intent.getStringExtra(EXTRA_INITIAL_SCREENSHOT_PATH)?.let { path ->
+            val file = java.io.File(path)
+            val bitmap = runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            file.delete()
+            if (bitmap != null) importChatBitmap(bitmap, "JARVIS screen screenshot")
+        }
         ChatWorkFestivalCalendar.ensureCurrentYear(this)
         prepareChatBackend()
     }
@@ -2916,6 +2922,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             private set
         const val EXTRA_VOICE_TEST_MODE = "com.worklyindia.aivoice.EXTRA_VOICE_TEST_MODE"
         const val EXTRA_INITIAL_PROMPT = "com.worklyindia.aivoice.EXTRA_INITIAL_PROMPT"
+        const val EXTRA_INITIAL_SCREENSHOT_PATH = "com.worklyindia.aivoice.EXTRA_INITIAL_SCREENSHOT_PATH"
         private const val REQUEST_CHARGING_NOTIFICATIONS = 5111
         private const val REQUEST_AUDIO = 5101
         private const val REQUEST_WAKE_ASSISTANT = 5103
