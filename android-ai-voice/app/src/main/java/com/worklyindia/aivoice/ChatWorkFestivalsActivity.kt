@@ -57,7 +57,9 @@ class ChatWorkFestivalsActivity : ComponentActivity() {
             text="Loading festivals…"; textSize=14f; setTextColor(muted); gravity=Gravity.CENTER
             setPadding(0,dp(64),0,dp(64))
         })
-        val today=SimpleDateFormat("yyyy-MM-dd",Locale.US).apply { timeZone=TimeZone.getTimeZone("Asia/Kolkata") }.format(Date())
+        val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val today = dateFormat.format(Date())
+        val todayUtc = dateFormat.parse(today)!!.time
         byMonth.forEach { (month,days) ->
             val label=SimpleDateFormat("MMMM yyyy",Locale.US).format(SimpleDateFormat("yyyy-MM",Locale.US).parse(month)!!)
             list.addView(TextView(this).apply {
@@ -65,27 +67,66 @@ class ChatWorkFestivalsActivity : ComponentActivity() {
                 setPadding(dp(3),dp(14),0,dp(8))
             })
             days.forEach { (date,names) ->
+                val parsedDate = dateFormat.parse(date) ?: return@forEach
+                val daysUntil = ((parsedDate.time - todayUtc) / 86_400_000L).toInt()
+                val isToday = daysUntil == 0
+                val isPast = daysUntil < 0
+                val dateTint = when {
+                    isToday -> 0xFF39C978.toInt()
+                    isPast -> 0xFF747D89.toInt()
+                    else -> 0xFF82AFFF.toInt()
+                }
                 val card=LinearLayout(this).apply {
                     orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL
                     setPadding(dp(12),dp(12),dp(12),dp(12))
                     background=android.graphics.drawable.GradientDrawable().apply {
-                        cornerRadius=dp(14).toFloat()
-                        setColor(if(date==today) 0xFF1D3555.toInt() else 0xFF171A1F.toInt())
-                        setStroke(dp(1),if(date==today) 0xFF397BFF.toInt() else 0xFF2A2F37.toInt())
+                        cornerRadius=dp(18).toFloat()
+                        setColor(when {
+                            isToday -> 0xFF142B20.toInt()
+                            isPast -> 0xFF14171B.toInt()
+                            else -> 0xFF171A1F.toInt()
+                        })
+                        setStroke(dp(1),when {
+                            isToday -> 0xFF258B55.toInt()
+                            isPast -> 0xFF252A31.toInt()
+                            else -> 0xFF2A2F37.toInt()
+                        })
                     }
+                    alpha = if (isPast) 0.78f else 1f
                 }
                 card.addView(TextView(this).apply {
-                    text=date.substring(8,10)+"\n"+date.substring(5,7)
-                    textSize=13f; setTextColor(0xFF76A7FF.toInt()); gravity=Gravity.CENTER
-                    setTypeface(null,android.graphics.Typeface.BOLD); minWidth=dp(46)
+                    text=SimpleDateFormat("dd",Locale.US).format(parsedDate)+"\\n"+SimpleDateFormat("MMM",Locale.US).format(parsedDate)
+                    textSize=13f; setTextColor(dateTint); gravity=Gravity.CENTER
+                    setTypeface(null,android.graphics.Typeface.BOLD); minWidth=dp(54)
                 })
                 card.addView(TextView(this).apply {
-                    text=names.joinToString("\n")+"\n"+date.substring(8,10)+"/"+date.substring(5,7)+"/"+date.substring(0,4)
-                    textSize=14f; setTextColor(if(date==today) 0xFF8CB6FF.toInt() else fg)
-                    setPadding(dp(12),0,0,0)
+                    text=names.joinToString("\\n")
+                    textSize=14f; setTextColor(if(isPast) 0xFF9299A3.toInt() else fg)
+                    setPadding(dp(12),0,dp(8),0)
                 },LinearLayout.LayoutParams(0,-2,1f))
-                if(date==today) card.addView(TextView(this).apply {
-                    text="Today"; textSize=11f; setTextColor(0xFF8CB6FF.toInt())
+                val statusLabel = when {
+                    isToday -> "Today's Tahevar"
+                    isPast -> "Passed"
+                    else -> "$daysUntil days left"
+                }
+                val statusColor = when {
+                    isToday -> 0xFF75E5A4.toInt()
+                    isPast -> 0xFF89919D.toInt()
+                    else -> 0xFF9ABEFF.toInt()
+                }
+                val statusBg = when {
+                    isToday -> 0xFF1B5638.toInt()
+                    isPast -> 0xFF252A31.toInt()
+                    else -> 0xFF23334A.toInt()
+                }
+                card.addView(TextView(this).apply {
+                    text=statusLabel; textSize=10f; setTextColor(statusColor)
+                    gravity=Gravity.CENTER
+                    setPadding(dp(8),dp(6),dp(8),dp(6))
+                    background=android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius=dp(20).toFloat()
+                        setColor(statusBg)
+                    }
                 })
                 list.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
             }
