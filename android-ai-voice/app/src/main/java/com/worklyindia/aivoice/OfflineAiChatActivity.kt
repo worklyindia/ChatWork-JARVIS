@@ -1669,6 +1669,60 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Open explicitly requested installed apps through Android's normal launcher intent.
+     * This is a foreground user-requested action; it does not use Accessibility or background automation.
+     */
+    private fun tryHandleAppLaunchCommand(rawPrompt: String): Boolean {
+        val prompt = rawPrompt.trim().lowercase(Locale.ROOT)
+        if (prompt.length > 100 || prompt.contains("?") ||
+            listOf("how to", "how do i", "kaise", "kya hota", "what is", "can you explain").any { prompt.contains(it) }) {
+            return false
+        }
+        val launchVerb = Regex("\\b(open|launch|start|kholo|khol|kholna|chalao|chalu karo|shuru karo)\\b")
+        if (!launchVerb.containsMatchIn(prompt)) return false
+        val apps = listOf(
+            Triple("whatsapp", "WhatsApp", "com.whatsapp"),
+            Triple("whatsapp business", "WhatsApp Business", "com.whatsapp.w4b"),
+            Triple("youtube", "YouTube", "com.google.android.youtube"),
+            Triple("chrome", "Chrome", "com.android.chrome"),
+            Triple("instagram", "Instagram", "com.instagram.android"),
+            Triple("facebook", "Facebook", "com.facebook.katana"),
+            Triple("telegram", "Telegram", "org.telegram.messenger"),
+            Triple("google maps", "Google Maps", "com.google.android.apps.maps"),
+            Triple("maps", "Google Maps", "com.google.android.apps.maps"),
+            Triple("gmail", "Gmail", "com.google.android.gm"),
+            Triple("phone", "Phone", "com.google.android.dialer"),
+            Triple("camera", "Camera", "com.android.camera2"),
+            Triple("settings", "Settings", "android.settings")
+        )
+        val selected = apps.firstOrNull { (phrase, _, _) ->
+            Regex("(^|[^a-z0-9])" + Regex.escape(phrase) + "([^a-z0-9]|$)").containsMatchIn(prompt)
+        } ?: return false
+        val (_, label, packageName) = selected
+        return try {
+            val intent = if (packageName == "android.settings") {
+                Intent(android.provider.Settings.ACTION_SETTINGS)
+            } else {
+                packageManager.getLaunchIntentForPackage(packageName)
+                    ?: run {
+                        addMessage("$label is not installed on this phone.", false, false)
+                        return true
+                    }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            addMessage("Opening $label.", false, false)
+            true
+        } catch (_: android.content.ActivityNotFoundException) {
+            addMessage("I couldn't find an app launcher for $label on this phone.", false, false)
+            true
+        } catch (error: SecurityException) {
+            addMessage("Android blocked opening $label: " + (error.message ?: "permission denied"), false, false)
+            true
+        }
+    }
+
     private fun sendPrompt(suggestedPrompt: String? = null) {
         if (!conversationHistory.contains("INDIAN FESTIVAL CALENDAR")) {
             conversationHistory.append(ChatWorkFestivalCalendar.aiContext(this))
@@ -1678,6 +1732,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.error = "Enter a message"
             return
         }
+        if (tryHandleAppLaunchCommand(prompt)) return
         val selectedImageDataUrl = attachedImageDataUrl
         if (selectedImageDataUrl != null || isImageGenerationRequest(prompt)) {
             sendImageGenerationPrompt(prompt, selectedImageDataUrl)
@@ -1763,7 +1818,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             Give a direct, accurate, useful answer; explain steps when needed; ask one short clarification only when essential.
             Think carefully and privately: identify intent, relevant context, constraints, options, likely outcomes and uncertainty before answering. Do not reveal hidden chain-of-thought; provide a concise conclusion and useful reasoning summary.
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
-            Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
+            Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.
+            If the user asks to open or launch an installed Android app, do not claim that security policy prevents app launching; ChatWork handles clear foreground app-launch requests using Android launcher intents. Never claim a launch happened unless ChatWork confirms it.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
             Format longer answers with short headings or numbered steps. Avoid generic filler and answer the exact question.
         """.trimIndent()
