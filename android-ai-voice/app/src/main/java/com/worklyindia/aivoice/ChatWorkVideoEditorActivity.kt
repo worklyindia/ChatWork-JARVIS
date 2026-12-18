@@ -353,7 +353,13 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         enabled = clip != null && !isAutoCutting && !isTranscribing && !isExporting,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (isAutoCutting) "Analyzing speech and silence…" else "✂ Remove long silences (local)") }
-                    Text("Auto-cut uses audio energy and keeps a short breath around speech. Filler words and repeated takes are not removed yet.", color = muted, style = MaterialTheme.typography.labelSmall)
+                    Text("Auto-cut uses audio energy and keeps a short breath around speech.", color = muted, style = MaterialTheme.typography.labelSmall)
+                    OutlinedButton(
+                        onClick = { removeDetectedFillerWords() },
+                        enabled = clip != null && captionCues.isNotEmpty() && !isAutoCutting && !isTranscribing && !isExporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("✂ Cut detected filler words from captions") }
+                    Text("Uses caption timestamps for a conservative filler-word list (um, uh, hmm, matlab). Review the timeline; Undo restores cuts. Repeated-take detection remains separate.", color = muted, style = MaterialTheme.typography.labelSmall)
                     Text("WHISPER AUTO CAPTIONS · ON-DEVICE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("auto" to "Auto", "hi" to "Hindi", "en" to "English", "gu" to "Gujarati").forEach { (code, label) ->
@@ -464,6 +470,63 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 isAutoCutting = false
             }
         }
+    }
+
+    /**
+     * Removes only conservative filler tokens already present in the caption track.
+     * Caption word times are estimated; this edit is reversible and must be reviewed.
+     */
+    private fun removeDetectedFillerWords() {
+        val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
+        val clipIndex = importedClips.indexOfFirst { it.id == clip.id }
+        if (clipIndex < 0) return
+        val timelineOffset = importedClips.take(clipIndex).sumOf { it.selectedDurationMs }
+        val fillers = setOf("um", "uh", "erm", "hmm", "umm", "uhh", "मतलब", "matlab")
+        val cuts = captionCues.mapNotNull { cue ->
+            val token = cue.text.lowercase().trim().trim(',', '.', '!', '?', ':', ';', '"', '(', ')', '[', ']')
+            if (token !in fillers) null else {
+                val localStart = (cue.startMs - timelineOffset - 90L).coerceAtLeast(0L)
+                val localEnd = (cue.endMs - timelineOffset + 90L).coerceAtMost(clip.selectedDurationMs)
+                if (localEnd > localStart) localStart to localEnd else null
+            }
+        }.sortedBy { it.first }
+        if (cuts.isEmpty()) {
+            exportStatus = "No supported filler words found in this clip's captions."
+            return
+        }
+        val merged = mutableListOf<Pair<Long, Long>>()
+        cuts.forEach { cut ->
+            val last = merged.lastOrNull()
+            if (last != null && cut.first <= last.second + 80L) {
+                merged[merged.lastIndex] = last.first to maxOf(last.second, cut.second)
+            } else merged.add(cut)
+        }
+        val kept = mutableListOf<Pair<Long, Long>>()
+        var cursor = 0L
+        merged.forEach { cut ->
+            if (cut.first - cursor >= 180L) kept.add(cursor to cut.first)
+            cursor = maxOf(cursor, cut.second)
+        }
+        if (clip.selectedDurationMs - cursor >= 180L) kept.add(cursor to clip.selectedDurationMs)
+        val pieces = kept.mapIndexed { index, range ->
+            clip.copy(
+                id = UUID.randomUUID().toString(),
+                name = if (kept.size == 1) clip.name else "\${clip.name} · keep \${index + 1}",
+                trimStartMs = (clip.trimStartMs + range.first).coerceAtMost(clip.trimEndMs),
+                trimEndMs = (clip.trimStartMs + range.second).coerceAtMost(clip.trimEndMs)
+            )
+        }.filter { it.selectedDurationMs >= 180L }
+        if (pieces.isEmpty()) {
+            exportStatus = "Filler cuts would remove too much of this clip; nothing changed."
+            return
+        }
+        recordUndo()
+        importedClips = importedClips.toMutableList().apply {
+            removeAt(clipIndex)
+            addAll(clipIndex, pieces)
+        }
+        selectedClipId = pieces.first().id
+        exportStatus = "Cut \${merged.size} filler interval(s). Review the timeline; Undo is available."
     }
 
     private fun whisperModelFile(): File {
