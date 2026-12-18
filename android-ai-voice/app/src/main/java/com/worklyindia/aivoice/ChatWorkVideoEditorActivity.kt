@@ -238,12 +238,13 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             var extractor: MediaExtractor? = null
             val temp = File(cacheDir, "chatwork-export-" + UUID.randomUUID() + ".mp4")
             try {
-                extractor = MediaExtractor()
-                contentResolver.openFileDescriptor(clip.uri, "r")?.use { extractor.setDataSource(it.fileDescriptor) } ?: error("Cannot open source video")
+                val source = MediaExtractor()
+                extractor = source
+                contentResolver.openFileDescriptor(clip.uri, "r")?.use { source.setDataSource(it.fileDescriptor) } ?: error("Cannot open source video")
                 val trackMap = mutableMapOf<Int, Int>()
                 var hasVideo = false
-                for (index in 0 until extractor.trackCount) {
-                    val format = extractor.getTrackFormat(index)
+                for (index in 0 until source.trackCount) {
+                    val format = source.getTrackFormat(index)
                     val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
                     if (mime.startsWith("video/") || mime.startsWith("audio/")) {
                         trackMap[index] = -1
@@ -254,30 +255,30 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 muxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                 trackMap.keys.toList().forEach { trackMap[it] = muxer!!.addTrack(extractor.getTrackFormat(it)) }
                 muxer.start()
-                trackMap.keys.forEach { extractor.selectTrack(it) }
-                extractor.seekTo(clip.trimStartMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                trackMap.keys.forEach { source.selectTrack(it) }
+                source.seekTo(clip.trimStartMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 val buffer = ByteBuffer.allocate(8 * 1024 * 1024)
                 val info = MediaCodec.BufferInfo()
                 var wroteVideo = false
                 while (true) {
-                    val sourceTrack = extractor.sampleTrackIndex
+                    val sourceTrack = source.sampleTrackIndex
                     if (sourceTrack < 0) break
-                    val sampleTime = extractor.sampleTime
+                    val sampleTime = source.sampleTime
                     if (sampleTime > clip.trimEndMs * 1000L) break
                     if (trackMap.containsKey(sourceTrack) && sampleTime >= clip.trimStartMs * 1000L) {
                         buffer.clear()
-                        val size = extractor.readSampleData(buffer, 0)
+                        val size = source.readSampleData(buffer, 0)
                         if (size > 0) {
-                            info.set(0, size, sampleTime - clip.trimStartMs * 1000L, extractor.sampleFlags)
-                            muxer.writeSampleData(trackMap.getValue(sourceTrack), buffer, info)
+                            info.set(0, size, sampleTime - clip.trimStartMs * 1000L, source.sampleFlags)
+                            outputMuxer.writeSampleData(trackMap.getValue(sourceTrack), buffer, info)
                             if (extractor.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) wroteVideo = true
                         }
                     }
-                    if (!extractor.advance()) break
+                    if (!source.advance()) break
                 }
                 check(wroteVideo) { "No video frames found in this trim range; adjust the trim start near a keyframe." }
-                muxer.stop(); muxer.release(); muxer = null
-                extractor.release(); extractor = null
+                outputMuxer.stop(); outputMuxer.release(); muxer = null
+                source.release(); extractor = null
                 val values = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, "ChatWork_Edit_" + System.currentTimeMillis() + ".mp4")
                     put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
