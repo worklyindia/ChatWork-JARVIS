@@ -57,6 +57,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.UUID
 
+private data class EditorSnapshot(
+    val clips: List<EditorClip>,
+    val selectedClipId: String?,
+    val speed: Float,
+    val volume: Float,
+    val title: String,
+    val filter: String,
+    val rotation: Int,
+    val exportHeight: Int,
+    val cropToFill: Boolean
+)
+
 private data class EditorClip(
     val id: String = UUID.randomUUID().toString(),
     val uri: Uri,
@@ -86,6 +98,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
     private var activeTransformer: Transformer? = null
+    private val undoHistory = mutableListOf<EditorSnapshot>()
+    private val redoHistory = mutableListOf<EditorSnapshot>()
 
     private val openVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
@@ -162,6 +176,10 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
 
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { undoEdit() }, enabled = undoHistory.isNotEmpty()) { Text("↶ Undo") }
+                        OutlinedButton(onClick = { redoEdit() }, enabled = redoHistory.isNotEmpty()) { Text("↷ Redo") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(onClick = { openVideos.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f)) {
                             Text(if (importedClips.isEmpty()) "＋ Add videos" else "＋ Add clips")
                         }
@@ -170,7 +188,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                             clip?.let {
                                 val index = importedClips.indexOf(it)
                                 if (index > 0) {
-                                    val reordered = importedClips.toMutableList()
+                                    recordUndo()\n                                    val reordered = importedClips.toMutableList()
                                     reordered.removeAt(index)
                                     reordered.add(index - 1, it)
                                     importedClips = reordered
@@ -192,7 +210,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                                     Text("${index + 1}. ${item.name}", color = ink, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                                     Text(formatTime(item.selectedDurationMs), color = muted, style = MaterialTheme.typography.labelSmall)
                                     TextButton(onClick = {
-                                        importedClips = importedClips.filterNot { it.id == item.id }
+                                        recordUndo()\n                                        importedClips = importedClips.filterNot { it.id == item.id }
                                         if (selectedClipId == item.id) selectedClipId = importedClips.firstOrNull()?.id
                                     }, contentPadding = PaddingValues(0.dp)) { Text("Remove", color = accent) }
                                 }
@@ -362,11 +380,47 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
         val midpoint = clip.trimStartMs + clip.selectedDurationMs / 2L
         if (midpoint - clip.trimStartMs < 250L || clip.trimEndMs - midpoint < 250L) return
-        val first = clip.copy(trimEndMs = midpoint)
+        recordUndo()\n        val first = clip.copy(trimEndMs = midpoint)
         val second = clip.copy(id = UUID.randomUUID().toString(), name = clip.name + " (2)", trimStartMs = midpoint)
         val index = importedClips.indexOf(clip)
         importedClips = importedClips.toMutableList().apply { this[index] = first; add(index + 1, second) }
         selectedClipId = second.id
+    }
+
+
+    private fun currentSnapshot() = EditorSnapshot(
+        importedClips.toList(), selectedClipId, playbackRate, audioVolume, titleOverlay,
+        filterStyle, rotationDegrees, exportHeight, cropToFill
+    )
+
+    private fun recordUndo() {
+        undoHistory.add(currentSnapshot())
+        if (undoHistory.size > 30) undoHistory.removeAt(0)
+        redoHistory.clear()
+    }
+
+    private fun applySnapshot(snapshot: EditorSnapshot) {
+        importedClips = snapshot.clips
+        selectedClipId = snapshot.selectedClipId
+        playbackRate = snapshot.speed
+        audioVolume = snapshot.volume
+        titleOverlay = snapshot.title
+        filterStyle = snapshot.filter
+        rotationDegrees = snapshot.rotation
+        exportHeight = snapshot.exportHeight
+        cropToFill = snapshot.cropToFill
+    }
+
+    private fun undoEdit() {
+        if (undoHistory.isEmpty()) return
+        redoHistory.add(currentSnapshot())
+        applySnapshot(undoHistory.removeAt(undoHistory.lastIndex))
+    }
+
+    private fun redoEdit() {
+        if (redoHistory.isEmpty()) return
+        undoHistory.add(currentSnapshot())
+        applySnapshot(redoHistory.removeAt(redoHistory.lastIndex))
     }
 
     private fun saveProject() {
