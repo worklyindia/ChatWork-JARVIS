@@ -416,6 +416,10 @@ dependencies {
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
     implementation(project(":duix-sdk"))
     implementation("com.google.android.exoplayer:exoplayer:2.14.2")
+    // AndroidX Media3 offline video transformation and GPU effect pipeline.
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.media3:media3-effect:1.11.1")
+    implementation("androidx.media3:media3-common:1.11.1")
     // Audio-only WebRTC media engine for ChatWork-owned VoIP calls (BSD-3-Clause upstream).
     implementation("io.github.webrtc-sdk:android:150.7871.09")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
