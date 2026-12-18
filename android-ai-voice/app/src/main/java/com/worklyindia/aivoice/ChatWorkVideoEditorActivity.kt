@@ -626,7 +626,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val pieces = kept.mapIndexed { index, range ->
             clip.copy(
                 id = UUID.randomUUID().toString(),
-                name = if (kept.size == 1) clip.name else "\${clip.name} · keep \${index + 1}",
+                name = if (kept.size == 1) clip.name else "${clip.name} · keep ${index + 1}",
                 trimStartMs = (clip.trimStartMs + range.first).coerceAtMost(clip.trimEndMs),
                 trimEndMs = (clip.trimStartMs + range.second).coerceAtMost(clip.trimEndMs)
             )
@@ -641,7 +641,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             addAll(clipIndex, pieces)
         }
         selectedClipId = pieces.first().id
-        exportStatus = "Cut \${merged.size} filler interval(s). Review the timeline; Undo is available."
+        exportStatus = "Cut ${merged.size} filler interval(s). Review the timeline; Undo is available."
     }
 
     private fun whisperModelFile(): File {
