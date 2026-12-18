@@ -94,16 +94,42 @@ class ChatWorkFestivalsActivity : ComponentActivity() {
                     }
                     alpha = if (isPast) 0.78f else 1f
                 }
-                card.addView(TextView(this).apply {
-                    text=SimpleDateFormat("dd",Locale.US).format(parsedDate)+"\\n"+SimpleDateFormat("MMM",Locale.US).format(parsedDate)
-                    textSize=13f; setTextColor(dateTint); gravity=Gravity.CENTER
-                    setTypeface(null,android.graphics.Typeface.BOLD); minWidth=dp(54)
-                })
-                card.addView(TextView(this).apply {
-                    text=names.joinToString("\\n")
-                    textSize=14f; setTextColor(if(isPast) 0xFF9299A3.toInt() else fg)
-                    setPadding(dp(12),0,dp(8),0)
-                },LinearLayout.LayoutParams(0,-2,1f))
+                val dateColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    minWidth = dp(54)
+                    addView(TextView(this@ChatWorkFestivalsActivity).apply {
+                        text = SimpleDateFormat("dd", Locale.US).format(parsedDate)
+                        textSize = 13f
+                        setTextColor(dateTint)
+                        gravity = Gravity.CENTER
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                    })
+                    addView(TextView(this@ChatWorkFestivalsActivity).apply {
+                        text = SimpleDateFormat("MMM", Locale.US).format(parsedDate)
+                        textSize = 11f
+                        setTextColor(dateTint)
+                        gravity = Gravity.CENTER
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                    })
+                }
+                card.addView(dateColumn)
+                val detailsColumn = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), 0, dp(8), 0)
+                    addView(TextView(this@ChatWorkFestivalsActivity).apply {
+                        text = names.joinToString("\n")
+                        textSize = 14f
+                        setTextColor(if (isPast) 0xFF9299A3.toInt() else fg)
+                    })
+                    addView(TextView(this@ChatWorkFestivalsActivity).apply {
+                        text = SimpleDateFormat("dd/MM/yyyy", Locale.US).format(parsedDate)
+                        textSize = 11f
+                        setTextColor(if (isPast) 0xFF747D89.toInt() else muted)
+                        setPadding(0, dp(3), 0, 0)
+                    })
+                }
+                card.addView(detailsColumn, LinearLayout.LayoutParams(0, -2, 1f))
                 val statusLabel = when {
                     isToday -> "Today's Tahevar"
                     isPast -> "Passed"
