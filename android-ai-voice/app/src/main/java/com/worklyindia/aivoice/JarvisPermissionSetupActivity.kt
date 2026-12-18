@@ -252,7 +252,7 @@ class JarvisPermissionSetupActivity : Activity() {
         }
         3 -> getSystemService(AppOpsManager::class.java).checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
         4 -> Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
-        6 -> appOpAllowed("android:change_wifi_state")
+        6 -> checkSelfPermission(android.Manifest.permission.CHANGE_WIFI_STATE) == PackageManager.PERMISSION_GRANTED
         7 -> Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)
         8 -> Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)
         9 -> Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")
@@ -282,9 +282,9 @@ class JarvisPermissionSetupActivity : Activity() {
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        28 -> isAssistantScreenPermissionEnabled("assist_structure_enabled", "android:read_assist_structure")
-        29 -> isAssistantScreenPermissionEnabled("assist_screenshot_enabled", "android:read_assist_screenshot")
-        30 -> isAssistantDisclosureEnabled()
+        // Android does not provide a stable public query for these assistant grants.
+        // The real capability is confirmed only when the VoiceInteractionSession receives callbacks.
+        28, 29, 30 -> false
         31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
         32 -> JarvisConversationMemory.isEnabled(this)
         33 -> JarvisDailyAwareness.isEnabled(this)
@@ -319,7 +319,7 @@ class JarvisPermissionSetupActivity : Activity() {
             if (mode == AppOpsManager.MODE_ALLOWED) "Status: Allowed" else "Status: Not allowed"
         }
         4 -> if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
-        6 -> if (appOpAllowed("android:change_wifi_state")) "Status: Wi-Fi control app-op allowed; direct toggle still blocked on Android 10+" else "Status: Wi-Fi control app-op not allowed / unsupported"
+        6 -> if (checkSelfPermission(android.Manifest.permission.CHANGE_WIFI_STATE) == PackageManager.PERMISSION_GRANTED) "Status: CHANGE_WIFI_STATE permission present; Android 10+ still blocks direct Wi-Fi toggling for ordinary apps." else "Status: CHANGE_WIFI_STATE permission missing"
         7 -> if (Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
         8 -> if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) "Status: Allowed" else "Status: Not allowed"
         9 -> if (Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")) "Status: Allowed by Android app-op" else "Status: Not allowed / PiP unavailable"
@@ -525,28 +525,6 @@ class JarvisPermissionSetupActivity : Activity() {
             Settings.Secure.getString(contentResolver, "voice_interaction_service").orEmpty()
         }.getOrDefault("")
         return roleHeld || configuredService.substringBefore("/").contains(packageName)
-    }
-
-    /** Android exposes assistant grants through secure toggles on some OEM builds and app-ops on others. */
-    private fun isAssistantScreenPermissionEnabled(secureKey: String, appOp: String): Boolean {
-        if (Build.VERSION.SDK_INT < 29 || !isChatWorkDefaultAssistant()) return false
-        val secureEnabled = runCatching {
-            Settings.Secure.getInt(contentResolver, secureKey, 0) == 1
-        }.getOrDefault(false)
-        val appOpEnabled = runCatching {
-            getSystemService(AppOpsManager::class.java).checkOpNoThrow(
-                appOp, android.os.Process.myUid(), packageName
-            ) == AppOpsManager.MODE_ALLOWED
-        }.getOrDefault(false)
-        return secureEnabled || appOpEnabled
-    }
-
-    /** Flash Screen is the system's assistant disclosure preference, separate from text/screenshot access. */
-    private fun isAssistantDisclosureEnabled(): Boolean {
-        if (Build.VERSION.SDK_INT < 29 || !isChatWorkDefaultAssistant()) return false
-        return runCatching {
-            Settings.Secure.getInt(contentResolver, "assist_disclosure_enabled", 1) == 1
-        }.getOrDefault(false)
     }
 
     /** OPPO/realme expose this special access through a vendor settings page; Android has no public status API. */
