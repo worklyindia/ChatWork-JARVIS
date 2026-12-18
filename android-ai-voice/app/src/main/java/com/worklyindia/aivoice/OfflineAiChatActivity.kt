@@ -1670,6 +1670,77 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     /**
+     * Handle explicit user-directed WhatsApp share and YouTube search/play requests.
+     * WhatsApp opens its recipient picker with the message prefilled; the user chooses
+     * the recipient and taps Send. No message is sent silently.
+     */
+    private fun tryHandleExternalAppAction(rawPrompt: String): Boolean {
+        val prompt = rawPrompt.trim()
+        val normalized = prompt.lowercase(Locale.ROOT)
+        val whatsappMatch = Regex(
+            """^(?:please\\s+)?(?:send|message|text)\\s+(.+?)\\s+to\\s+(.+?)(?:\\s+on\\s+whatsapp)?[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        if (whatsappMatch != null && normalized.contains("whatsapp")) {
+            val message = whatsappMatch.groupValues[1].trim().trim('"', '\'')
+            val recipient = whatsappMatch.groupValues[2].trim()
+            if (message.isNotBlank() && recipient.isNotBlank()) {
+                return try {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        setPackage("com.whatsapp")
+                        putExtra(Intent.EXTRA_TEXT, message)
+                    }
+                    startActivity(intent)
+                    addMessage("WhatsApp opened with your message ready. Select $recipient and tap Send to send it.", false, false)
+                    true
+                } catch (_: android.content.ActivityNotFoundException) {
+                    addMessage("WhatsApp is not installed. I couldn't open the message composer.", false, false)
+                    true
+                } catch (error: SecurityException) {
+                    addMessage("Android couldn't open WhatsApp: " + (error.message ?: "access denied"), false, false)
+                    true
+                }
+            }
+        }
+
+        val youtubeSearch = Regex(
+            """^(?:please\\s+)?(?:youtube\\s+(?:par|pe)\\s+)?(.+?)\\s+(?:youtube\\s+)?(?:search|find|play|chalao|bajao|sunao)(?:\\s+on\\s+youtube)?[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val youtubeQuery = when {
+            normalized.startsWith("youtube") && (normalized.contains("search") || normalized.contains("play")) ->
+                prompt.replace(Regex("(?i)^youtube\\\\s+(?:par|pe)\\\\s+"), "")
+                    .replace(Regex("(?i)\\\\s+(?:search|find|play|chalao|bajao|sunao)(?:\\\\s+on\\\\s+youtube)?[.! ]*$"), "").trim()
+            youtubeSearch != null -> youtubeSearch.groupValues[1].trim()
+            else -> ""
+        }
+        if (youtubeQuery.isNotBlank() && (normalized.contains("youtube") || normalized.contains("search") || normalized.contains("play") || normalized.contains("chalao") || normalized.contains("bajao"))) {
+            return try {
+                val uri = android.net.Uri.parse("https://www.youtube.com/results?search_query=" +
+                    java.net.URLEncoder.encode(youtubeQuery, "UTF-8"))
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage("com.google.android.youtube")
+                }
+                startActivity(intent)
+                addMessage("Searching YouTube for: $youtubeQuery", false, false)
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                val browserIntent = Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://www.youtube.com/results?search_query=" +
+                        java.net.URLEncoder.encode(youtubeQuery, "UTF-8")))
+                runCatching { startActivity(browserIntent) }
+                addMessage("Opening YouTube search for: $youtubeQuery", false, false)
+                true
+            } catch (error: Exception) {
+                addMessage("Couldn't open YouTube search: " + (error.message ?: error.javaClass.simpleName), false, false)
+                true
+            }
+        }
+        return false
+    }
+
+    /**
      * Open explicitly requested installed apps through Android's normal launcher intent.
      * This is a foreground user-requested action; it does not use Accessibility or background automation.
      */
@@ -1732,7 +1803,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             promptInput.error = "Enter a message"
             return
         }
-        if (tryHandleAppLaunchCommand(prompt)) return
+        if (tryHandleExternalAppAction(prompt) || tryHandleAppLaunchCommand(prompt)) return
         val selectedImageDataUrl = attachedImageDataUrl
         if (selectedImageDataUrl != null || isImageGenerationRequest(prompt)) {
             sendImageGenerationPrompt(prompt, selectedImageDataUrl)
