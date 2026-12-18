@@ -1724,7 +1724,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         ).find(prompt)
         val query = when {
             youtubePrefix != null -> youtubePrefix.groupValues[1]
-                .replace(Regex("(?i)\s+(?:search(?:\s+karke)?(?:\s+play)?|play|chalao|bajao|sunao)(?:\s+karo)?[.! ]*$"), "")
+                .replace(Regex("""(?i)\s+(?:search(?:\s+karke)?(?:\s+play)?|play|chalao|bajao|sunao)(?:\s+karo)?[.! ]*$"""), "")
                 .trim()
             youtubeSuffix != null -> youtubeSuffix.groupValues[1].trim()
             else -> ""
