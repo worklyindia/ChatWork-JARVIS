@@ -61,6 +61,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.UUID
+import java.net.URL
+import java.net.HttpURLConnection
+import dev.ffmpegkit.whisper.WhisperConfig
+import dev.ffmpegkit.whisper.Whisper
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.lifecycleScope
 
 private data class CaptionCue(val startMs: Long, val endMs: Long, val text: String)
 
@@ -112,6 +120,9 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var captionDraft by mutableStateOf("")
     private var captionStart by mutableStateOf("0")
     private var captionEnd by mutableStateOf("3")
+    private var captionLanguage by mutableStateOf("auto")
+    private var isTranscribing by mutableStateOf(false)
+    private var whisperDownloadProgress by mutableFloatStateOf(0f)
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
@@ -336,6 +347,27 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                             FilterChip(selected = filterStyle == filter, onClick = { filterStyle = filter }, label = { Text(filter) })
                         }
                     }
+                    Text("WHISPER AUTO CAPTIONS · ON-DEVICE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        listOf("auto" to "Auto", "hi" to "Hindi", "en" to "English", "gu" to "Gujarati").forEach { (code, label) ->
+                            FilterChip(selected = captionLanguage == code, onClick = { captionLanguage = code }, label = { Text(label) })
+                        }
+                    }
+                    Button(
+                        onClick = { generateWhisperCaptions() },
+                        enabled = clip != null && !isTranscribing && !isExporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(when {
+                            isTranscribing && whisperDownloadProgress > 0f -> "Downloading Whisper model ${(whisperDownloadProgress * 100).toInt()}%"
+                            isTranscribing -> "Transcribing selected clip…"
+                            else -> "✨ Generate captions from speech"
+                        })
+                    }
+                    if (isTranscribing && whisperDownloadProgress > 0f) {
+                        LinearProgressIndicator(progress = { whisperDownloadProgress }, modifier = Modifier.fillMaxWidth())
+                    }
+                    Text("Offline model download is about 142 MB. Word timing is estimated inside Whisper speech segments; exact forced alignment is a separate pending step.", color = muted, style = MaterialTheme.typography.labelSmall)
                     Text("TIMED CAPTIONS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = captionStart, onValueChange = { captionStart = it.filter(Char::isDigit).take(5) }, label = { Text("Start s") }, modifier = Modifier.weight(0.7f), singleLine = true)
@@ -376,6 +408,111 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     if (exportStatus.isNotBlank()) Text(exportStatus, color = muted, style = MaterialTheme.typography.labelSmall)
                     Text("Local edit workspace · source videos stay on this device", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp))
                 }
+            }
+        }
+    }
+
+    private fun whisperModelFile(): File {
+        val directory = getExternalFilesDir("models") ?: File(filesDir, "models")
+        return File(directory, "ggml-base.bin")
+    }
+
+    private fun generateWhisperCaptions() {
+        val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
+        if (isTranscribing) return
+        isTranscribing = true
+        whisperDownloadProgress = 0f
+        exportStatus = "Preparing offline Whisper transcription…"
+        lifecycleScope.launch {
+            val wav = File(cacheDir, "awk-whisper-${UUID.randomUUID()}.wav")
+            var loadedModel: dev.ffmpegkit.whisper.WhisperModel? = null
+            try {
+                val modelFile = whisperModelFile()
+                if (!modelFile.isFile || modelFile.length() < 100_000_000L) {
+                    exportStatus = "Downloading multilingual Whisper base model…"
+                    withContext(Dispatchers.IO) {
+                        modelFile.parentFile?.mkdirs()
+                        val partial = File(modelFile.parentFile, modelFile.name + ".part")
+                        partial.delete()
+                        val connection = (URL("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin").openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 30_000
+                            readTimeout = 180_000
+                            instanceFollowRedirects = true
+                        }
+                        try {
+                            connection.inputStream.use { input ->
+                                partial.outputStream().buffered().use { output ->
+                                    val buffer = ByteArray(256 * 1024)
+                                    var total = 0L
+                                    val expected = connection.contentLengthLong
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                        total += count
+                                        if (expected > 0L) {
+                                            val progress = (total.toFloat() / expected).coerceIn(0f, 1f)
+                                            withContext(Dispatchers.Main) { whisperDownloadProgress = progress }
+                                        }
+                                    }
+                                }
+                            }
+                            check(partial.length() >= 100_000_000L) { "Whisper model download is incomplete." }
+                            if (modelFile.exists()) modelFile.delete()
+                            check(partial.renameTo(modelFile)) { "Could not install Whisper model file." }
+                        } catch (failure: Throwable) {
+                            partial.delete()
+                            throw failure
+                        } finally {
+                            connection.disconnect()
+                        }
+                    }
+                }
+                whisperDownloadProgress = 0f
+                exportStatus = "Extracting audio from ${clip.name}…"
+                withContext(Dispatchers.IO) {
+                    AwkAudioTranscoder.videoAudioToWhisperWav(this@ChatWorkVideoEditorActivity, clip.uri, clip.trimStartMs, clip.trimEndMs, wav)
+                }
+                exportStatus = "Whisper is transcribing locally…"
+                loadedModel = Whisper.loadModel(this@ChatWorkVideoEditorActivity, modelFile.absolutePath)
+                val result = Whisper.transcribe(
+                    loadedModel,
+                    wav.absolutePath,
+                    WhisperConfig(language = captionLanguage, threads = 2, printTimestamps = true)
+                )
+                val clipIndex = importedClips.indexOfFirst { it.id == clip.id }.coerceAtLeast(0)
+                val timelineOffset = importedClips.take(clipIndex).sumOf { it.selectedDurationMs }
+                val generated = result.segments.flatMap { segment ->
+                    val words = segment.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                    if (words.isEmpty()) emptyList() else {
+                        val duration = (segment.endMs - segment.startMs).coerceAtLeast(words.size.toLong())
+                        val totalWeight = words.sumOf { it.length.coerceAtLeast(1) }.toFloat()
+                        var cursor = segment.startMs
+                        var consumedWeight = 0f
+                        words.mapIndexed { index, word ->
+                            val start = cursor
+                            consumedWeight += word.length.coerceAtLeast(1)
+                            val end = if (index == words.lastIndex) segment.endMs else
+                                segment.startMs + (duration * consumedWeight / totalWeight).toLong()
+                            cursor = end
+                            CaptionCue(timelineOffset + start, timelineOffset + end.coerceAtLeast(start + 1L), word)
+                        }
+                    }
+                }
+                if (generated.isNotEmpty()) {
+                    recordUndo()
+                    captionCues = captionCues + generated
+                    exportStatus = "Added ${generated.size} timed caption words · Whisper ${result.processingTimeMs} ms · review timing before export."
+                } else {
+                    exportStatus = "Whisper returned no speech segments for this clip."
+                }
+            } catch (failure: Throwable) {
+                exportStatus = "Auto captions failed: " + (failure.message ?: "unknown error")
+            } finally {
+                loadedModel?.let { runCatching { Whisper.releaseModel(it) } }
+                wav.delete()
+                isTranscribing = false
+                whisperDownloadProgress = 0f
             }
         }
     }
