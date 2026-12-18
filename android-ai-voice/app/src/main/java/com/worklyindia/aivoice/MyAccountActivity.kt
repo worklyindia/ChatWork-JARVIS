@@ -41,11 +41,14 @@ class MyAccountActivity : Activity(), SensorEventListener {
     private var weatherLoading = false
 
     private val prefs by lazy { getSharedPreferences("chatwork_local_profile", Context.MODE_PRIVATE) }
-    private val ink get() = ChatWorkTheme.color(this, 0xFFECEEF2.toInt())
-    private val muted get() = ChatWorkTheme.color(this, 0xFF9BA3AF.toInt())
-    private val page get() = ChatWorkTheme.color(this, 0xFF0E1013.toInt())
-    private val surface get() = ChatWorkTheme.color(this, 0xFF171A1F.toInt())
-    private val border get() = ChatWorkTheme.color(this, 0xFF303640.toInt())
+    // Use explicit light/dark pairs. ChatWorkTheme.color() accepts light-palette
+    // values, so passing dark-palette values here kept the profile dark in light mode.
+    private val darkMode get() = ChatWorkTheme.isDark(this)
+    private val ink get() = if (darkMode) 0xFFECEEF2.toInt() else 0xFF171816.toInt()
+    private val muted get() = if (darkMode) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
+    private val page get() = if (darkMode) 0xFF0E1013.toInt() else 0xFFF2F2EF.toInt()
+    private val surface get() = if (darkMode) 0xFF171A1F.toInt() else 0xFFFFFFFF.toInt()
+    private val border get() = if (darkMode) 0xFF303640.toInt() else 0xFFDADAD4.toInt()
     private val accent = 0xFF83B4FF.toInt()
     private var editing = false
     private var avatarUri = ""
@@ -284,7 +287,9 @@ class MyAccountActivity : Activity(), SensorEventListener {
         val year = parsed.get(Calendar.YEAR)
         val month = parsed.get(Calendar.MONTH)
         val day = parsed.get(Calendar.DAY_OF_MONTH)
-        DatePickerDialog(this, { _, y, m, d ->
+        val pickerTheme = if (darkMode) android.R.style.Theme_Material_Dialog_Alert
+            else android.R.style.Theme_Material_Light_Dialog_Alert
+        DatePickerDialog(this, pickerTheme, { _, y, m, d ->
             birthdayValue.text = "%02d/%02d/%04d".format(Locale.US, d, m + 1, y)
             birthdayValue.setTextColor(ink)
         }, year, month, day).show()
