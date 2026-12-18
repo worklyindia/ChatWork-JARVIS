@@ -63,13 +63,15 @@ private class ChatWorkVoiceInteractionSession(
                     val prompt = if (screenContext.isNotBlank()) "Please help me understand or use the current screen. Screen content (provided by Android Assist):\\n$screenContext" else "Help me with the current screen. Android did not share screen text; ask me what I need."
                     val screenshotFile = latestScreenshot?.let { bitmap ->
                         runCatching {
-                            val file = java.io.File(context.cacheDir, "jarvis-assist-\${System.currentTimeMillis()}.jpg")
+                            val file = java.io.File(context.cacheDir, "jarvis-assist-${System.currentTimeMillis()}.jpg")
                             java.io.FileOutputStream(file).use { output ->
                                 check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)) { "Screenshot encoding failed" }
                             }
                             file.absolutePath
                         }.getOrNull()
                     }
+                    latestScreenshot?.let { runCatching { it.recycle() } }
+                    latestScreenshot = null
                     context.startActivity(Intent(context, OfflineAiChatActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                         putExtra(OfflineAiChatActivity.EXTRA_INITIAL_PROMPT, prompt)
@@ -105,6 +107,7 @@ private class ChatWorkVoiceInteractionSession(
         // Keep a transient in-memory copy only. It is forwarded to chat only after
         // the user taps "Ask JARVIS about this screen" in the assistant surface.
         screenshotAvailable = screenshot != null && !screenshot.isRecycled
+        latestScreenshot?.let { runCatching { it.recycle() } }
         latestScreenshot = if (screenshotAvailable) runCatching {
             screenshot!!.copy(Bitmap.Config.ARGB_8888, false)
         }.getOrNull() else null
