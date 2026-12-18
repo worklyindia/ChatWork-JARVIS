@@ -82,7 +82,7 @@ private object MithiCatalog {
     }
 }
 private data class MithiVoice(val id: String)
-private object VoiceDefinitions {
+internal object MithiVoiceDefinitions {
     fun getVoicesForModel(id: String): List<MithiVoice> {
         val speakers = listOf("satvik", "anirban", "nakul", "vasant", "siddhant", "charvi", "ahana", "vaidehi", "malini", "jahnavi")
         return listOf("hi", "gu", "en").flatMap { lang -> speakers.map { MithiVoice("mithi:$lang:$it") } }
@@ -353,7 +353,7 @@ class MithiEngine(
 
     override fun getSampleRate() = 24000
 
-    override fun getVoices() = VoiceDefinitions.getVoicesForModel(id).map { it.id }
+    override fun getVoices() = MithiVoiceDefinitions.getVoicesForModel(id).map { it.id }
 
     override fun stop() {
         stopped = true
