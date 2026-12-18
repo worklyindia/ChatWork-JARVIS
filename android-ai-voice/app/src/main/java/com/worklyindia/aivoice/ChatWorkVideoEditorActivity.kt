@@ -4,6 +4,9 @@ import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
 import android.widget.VideoView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -44,6 +47,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var playbackRate by mutableFloatStateOf(1f)
     private var audioVolume by mutableFloatStateOf(1f)
     private var titleOverlay by mutableStateOf("")
+    private lateinit var projectPrefs: SharedPreferences
 
     private val openVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
@@ -69,9 +73,13 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        projectPrefs = getSharedPreferences("chatwork_video_editor_project", MODE_PRIVATE)
+        importedClips = restoreProject()
+        selectedClipId = importedClips.firstOrNull()?.id
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
+            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay) { saveProject() }
             val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
             val surface = if (dark) Color(0xFF191D23) else Color.White
             val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
@@ -119,6 +127,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         Button(onClick = { openVideos.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f)) {
                             Text(if (importedClips.isEmpty()) "＋ Add videos" else "＋ Add clips")
                         }
+                        OutlinedButton(onClick = { splitSelectedClip() }, enabled = clip != null && clip.selectedDurationMs >= 500L) { Text("Split") }
                         OutlinedButton(onClick = {
                             clip?.let {
                                 val index = importedClips.indexOf(it)
@@ -129,7 +138,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                                     importedClips = reordered
                                 }
                             }
-                        }, enabled = clip != null) { Text("Move left") }
+                        }, enabled = clip != null) { Text("←") }
                     }
 
                     Text("TIMELINE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
@@ -208,6 +217,41 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         }
     }
 
+    private fun splitSelectedClip() {
+        val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
+        val midpoint = clip.trimStartMs + clip.selectedDurationMs / 2L
+        if (midpoint - clip.trimStartMs < 250L || clip.trimEndMs - midpoint < 250L) return
+        val first = clip.copy(trimEndMs = midpoint)
+        val second = clip.copy(id = UUID.randomUUID().toString(), name = clip.name + " (2)", trimStartMs = midpoint)
+        val index = importedClips.indexOf(clip)
+        importedClips = importedClips.toMutableList().apply { this[index] = first; add(index + 1, second) }
+        selectedClipId = second.id
+    }
+
+    private fun saveProject() {
+        if (!::projectPrefs.isInitialized) return
+        val clips = JSONArray()
+        importedClips.forEach { clip -> clips.put(JSONObject().apply {
+            put("id", clip.id); put("uri", clip.uri.toString()); put("name", clip.name)
+            put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
+        }) }
+        projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).apply()
+    }
+
+    private fun restoreProject(): List<EditorClip> = runCatching {
+        val clips = JSONArray(projectPrefs.getString("clips", "[]"))
+        buildList { for (index in 0 until clips.length()) {
+            val item = clips.getJSONObject(index)
+            add(EditorClip(id = item.getString("id"), uri = Uri.parse(item.getString("uri")),
+                name = item.getString("name"), durationMs = item.getLong("duration"),
+                trimStartMs = item.getLong("start"), trimEndMs = item.getLong("end")))
+        } }
+    }.getOrDefault(emptyList()).also {
+        playbackRate = projectPrefs.getFloat("speed", 1f)
+        audioVolume = projectPrefs.getFloat("volume", 1f)
+        titleOverlay = projectPrefs.getString("overlay", "") ?: ""
+    }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
         return "%d:%02d".format(seconds / 60L, seconds % 60L)
