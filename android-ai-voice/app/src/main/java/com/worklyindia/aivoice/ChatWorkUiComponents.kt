@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.TimeZone
+import java.text.SimpleDateFormat
+import java.util.Locale
 import android.os.SystemClock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -577,12 +579,33 @@ internal fun ChatWorkWelcome(
 ) {
     val ink = if (dark) Color(0xFFF3F5FA) else Color(0xFF20232A)
     val muted = if (dark) Color(0xFFADB7C6) else Color(0xFF686D78)
+    val context = androidx.compose.ui.platform.LocalContext.current
     var hour by remember { mutableStateOf(Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(Calendar.HOUR_OF_DAY)) }
+    var festivalRefresh by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
+        ChatWorkFestivalCalendar.ensureCurrentYear(context)
         while (true) {
             delay(60_000L)
-            hour = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(Calendar.HOUR_OF_DAY)
+            val indiaCalendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
+            hour = indiaCalendar.get(Calendar.HOUR_OF_DAY)
+            festivalRefresh++
         }
+    }
+    val indiaToday = remember(festivalRefresh) {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+        }.format(java.util.Date())
+    }
+    val festivalNames = remember(indiaToday, festivalRefresh) {
+        val rows = ChatWorkFestivalCalendar.cached(context)
+        buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                if (row.optString("date") == indiaToday) {
+                    row.optString("name").trim().takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        }.distinct().joinToString(" · ")
     }
     val greeting = when (hour) {
         in 5..11 -> "Good Morning"
@@ -590,6 +613,7 @@ internal fun ChatWorkWelcome(
         in 17..20 -> "Good Evening"
         else -> "Good Night"
     }
+    val welcomeTitle = if (festivalNames.isNotBlank()) "Happy $festivalNames" else greeting
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(
             factory = { context ->
@@ -603,7 +627,7 @@ internal fun ChatWorkWelcome(
             modifier = Modifier.size(112.dp)
         )
         Spacer(Modifier.height(17.dp))
-        Text(greeting, color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Text(welcomeTitle, color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         if (profileName.isNotBlank()) {
             Spacer(Modifier.height(3.dp))
             Text(profileName.trim(), color = muted, fontSize = 17.sp, fontWeight = FontWeight.Medium)
