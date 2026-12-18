@@ -31,4 +31,17 @@ class MithiV1EdgeCatalogTest {
         )
         assertEquals("Apache-2.0", source.license)
     }
+    @Test
+    fun allThirtyVoiceIdsAreUniqueAndGroupedByLanguage() {
+        val voices = MithiVoiceDefinitions.getVoicesForModel("mithi_edge")
+
+        assertEquals(30, voices.size)
+        assertEquals(30, voices.map { it.id }.toSet().size)
+        for (language in listOf("hi", "gu", "en")) {
+            val languageVoices = voices.filter { it.id.startsWith("mithi:$language:") }
+            assertEquals(10, languageVoices.size)
+        }
+        assertTrue(voices.all { it.id.matches(Regex("mithi:(hi|gu|en):[a-z]+")) })
+    }
+
 }
