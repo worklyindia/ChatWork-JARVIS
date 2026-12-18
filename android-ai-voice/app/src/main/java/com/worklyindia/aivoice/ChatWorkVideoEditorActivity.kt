@@ -396,7 +396,14 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 override fun getSpeed(timeUs: Long): Float = playbackRate
                 override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = C.TIME_UNSET
             }
-            EditedMediaItem.Builder(mediaItem).setSpeed(speedProvider).build()
+            val sourceAudioGain = ChannelMixingAudioProcessor().apply {
+                putChannelMixingMatrix(ChannelMixingMatrix(1, 1, floatArrayOf(audioVolume)))
+                putChannelMixingMatrix(ChannelMixingMatrix(2, 2, floatArrayOf(audioVolume, 0f, 0f, audioVolume)))
+            }
+            EditedMediaItem.Builder(mediaItem)
+                .setSpeed(speedProvider)
+                .setEffects(Effects(listOf(sourceAudioGain), emptyList()))
+                .build()
         }
         val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
         val compositionSequences = mutableListOf(sequence)
