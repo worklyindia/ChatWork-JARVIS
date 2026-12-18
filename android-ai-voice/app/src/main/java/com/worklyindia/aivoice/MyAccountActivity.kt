@@ -177,20 +177,6 @@ class MyAccountActivity : Activity(), SensorEventListener {
         }
         body.addView(birthdayValue, fieldParams())
 
-        addLabel(body, "JARVIS AI PROFILE ACCESS")
-        body.addView(TextView(this).apply {
-            val enabled = prefs.getBoolean(KEY_AI_PROFILE_ACCESS, true)
-            text = if (enabled) "Enabled" else "Off"
-            textSize = 14f
-            setTextColor(if (enabled) accent else muted)
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = rounded(surface, dp(12), border)
-            setOnClickListener {
-                prefs.edit().putBoolean(KEY_AI_PROFILE_ACCESS, !prefs.getBoolean(KEY_AI_PROFILE_ACCESS, true)).apply()
-                render()
-            }
-        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         addLabel(body, "LOCATION · FROM THIS PHONE")
         locationValue = TextView(this).apply {
             text = locationText.ifBlank { "Getting phone location…" }
@@ -459,7 +445,6 @@ class MyAccountActivity : Activity(), SensorEventListener {
         /** Adds only profile fields relevant to the current question; account email is never included automatically. */
         fun aiProfileContext(context: Context, userPrompt: String): String {
             val prefs = context.getSharedPreferences("chatwork_local_profile", Context.MODE_PRIVATE)
-            if (!prefs.getBoolean("ai_profile_access_enabled", true)) return ""
             val q = userPrompt.lowercase(Locale.ROOT)
             val allProfile = listOf("my profile", "profile details", "my account", "about me", "what do you know about me", "meri profile", "meri details", "mere bare", "mere baare", "mara vishe", "mari mahiti").any { q.contains(it) }
             val asksBirthday = allProfile || listOf("birthday", "birth date", "date of birth", "dob", "janamdin", "જન્મદિવસ", "जन्मदिन", "जन्मतिथि").any { q.contains(it) }
@@ -490,7 +475,6 @@ class MyAccountActivity : Activity(), SensorEventListener {
             return "Relevant My Account data (use only to answer the current question; do not infer missing values):\n" + parts.joinToString("\n")
         }
 
-        private const val KEY_AI_PROFILE_ACCESS = "ai_profile_access_enabled"
         private const val KEY_WEATHER_SUMMARY = "profile_weather_summary"
         private const val KEY_WEATHER_UPDATED_AT = "profile_weather_updated_at"
         private const val KEY_STEP_TOTAL = "activity_step_total"
