@@ -474,9 +474,10 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     AwkAudioTranscoder.videoAudioToWhisperWav(this@ChatWorkVideoEditorActivity, clip.uri, clip.trimStartMs, clip.trimEndMs, wav)
                 }
                 exportStatus = "Whisper is transcribing locally…"
-                loadedModel = Whisper.loadModel(this@ChatWorkVideoEditorActivity, modelFile.absolutePath)
+                val model = Whisper.loadModel(this@ChatWorkVideoEditorActivity, modelFile.absolutePath)
+                loadedModel = model
                 val result = Whisper.transcribe(
-                    loadedModel,
+                    model,
                     wav.absolutePath,
                     WhisperConfig(language = captionLanguage, threads = 2, printTimestamps = true)
                 )
