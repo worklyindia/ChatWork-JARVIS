@@ -28,7 +28,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.TimeZone
@@ -68,10 +67,11 @@ import androidx.compose.ui.layout.Layout
 internal fun ChatWorkAmbientBackground(dark: Boolean, modifier: Modifier = Modifier) {
     var frameTimeMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) {
+        // Keep the ambient canvas fluid without invalidating the whole drawing
+        // surface on every 60 Hz display frame.
         while (true) {
-            withFrameNanos {
-                frameTimeMs = SystemClock.elapsedRealtime()
-            }
+            frameTimeMs = SystemClock.elapsedRealtime()
+            delay(32L)
         }
     }
 
