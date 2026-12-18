@@ -303,7 +303,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             else -> emptyList()
         }.toMutableList<androidx.media3.common.Effect>()
         videoEffects.add(Presentation.createForHeight(exportHeight).let { presentation ->
-            if (cropToFill) Presentation.createForWidthAndHeight(1080, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP) else presentation
+            if (cropToFill) Presentation.createForAspectRatio(16f / 9f, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP) else presentation
         })
         if (rotationDegrees != 0) {
             videoEffects.add(ScaleAndRotateTransformation.Builder().setRotationDegrees(rotationDegrees.toFloat()).build())
