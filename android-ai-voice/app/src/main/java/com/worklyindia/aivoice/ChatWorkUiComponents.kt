@@ -205,6 +205,7 @@ internal object ChatWorkIcons {
     val Phone by lazy { line("phone", "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M10 18h4") }
     val Tools by lazy { line("tools", "m14 7 3-3 3 3-3 3M4 20l8-8M5 5l5 5M4 4l5 5M14 14l6 6") }
     val Models by lazy { line("models", "M4 5h16v14H4z", "M8 9h8M8 13h5M8 16h3") }
+    val Download by lazy { line("download", "M12 3v12", "m7 10 5 5 5-5", "M4 19v2h16v-2") }
     val Api by lazy { line("api", "M4 7h16M4 12h16M4 17h16", "M8 4v6M16 14v6") }
     val ApiKey by lazy { line("api-key", circle(8,9,4), "M12 9h9v3h-3v3h-3v-3h-3") }
     val Shield by lazy { line("shield", "M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z", "m9 12 2 2 4-4") }
