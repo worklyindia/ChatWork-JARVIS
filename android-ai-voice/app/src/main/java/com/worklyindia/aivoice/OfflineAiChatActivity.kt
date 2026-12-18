@@ -511,7 +511,6 @@ class OfflineAiChatActivity : ComponentActivity() {
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java), "System Permissions") }
                         ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java), "Team Meeting") }
-                        ChatWorkDrawerRow("QuickMeet", ChatWorkIcons.Live, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, QuickMeetActivity::class.java), "QuickMeet") }
                         ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java), "MCP & OAuth") }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
                         ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Download, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java), "Model Downloads") }
