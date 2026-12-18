@@ -1,6 +1,14 @@
 package com.worklyindia.aivoice
 
 import android.content.Intent
+import androidx.media3.common.MediaItem
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import android.os.Handler
+import android.os.Looper
 import android.content.ContentValues
 import android.media.MediaExtractor
 import android.media.MediaMuxer
@@ -59,6 +67,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
+    private var activeTransformer: Transformer? = null
 
     private val openVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
@@ -232,76 +241,51 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private fun exportTrimmedClip(clip: EditorClip) {
         if (isExporting) return
         isExporting = true
-        exportStatus = "Preparing MP4 export…"
-        Thread {
-            var muxer: MediaMuxer? = null
-            var extractor: MediaExtractor? = null
-            val temp = File(cacheDir, "chatwork-export-" + UUID.randomUUID() + ".mp4")
-            try {
-                val source = MediaExtractor()
-                extractor = source
-                contentResolver.openFileDescriptor(clip.uri, "r")?.use { source.setDataSource(it.fileDescriptor) } ?: error("Cannot open source video")
-                val trackMap = mutableMapOf<Int, Int>()
-                var hasVideo = false
-                for (index in 0 until source.trackCount) {
-                    val format = source.getTrackFormat(index)
-                    val mime = format.getString(android.media.MediaFormat.KEY_MIME) ?: continue
-                    if (mime.startsWith("video/") || mime.startsWith("audio/")) {
-                        trackMap[index] = -1
-                        if (mime.startsWith("video/")) hasVideo = true
-                    }
-                }
-                check(hasVideo) { "The selected file has no video track" }
-                val outputMuxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                muxer = outputMuxer
-                trackMap.keys.toList().forEach { trackMap[it] = outputMuxer.addTrack(source.getTrackFormat(it)) }
-                outputMuxer.start()
-                trackMap.keys.forEach { source.selectTrack(it) }
-                source.seekTo(clip.trimStartMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                val actualStartUs = source.sampleTime.coerceAtLeast(0L)
-                val buffer = ByteBuffer.allocate(8 * 1024 * 1024)
-                val info = MediaCodec.BufferInfo()
-                var wroteVideo = false
-                while (true) {
-                    val sourceTrack = source.sampleTrackIndex
-                    if (sourceTrack < 0) break
-                    val sampleTime = source.sampleTime
-                    if (sampleTime > clip.trimEndMs * 1000L) break
-                    if (trackMap.containsKey(sourceTrack) && sampleTime >= actualStartUs) {
-                        buffer.clear()
-                        val size = source.readSampleData(buffer, 0)
-                        if (size > 0) {
-                            info.set(0, size, sampleTime - actualStartUs, source.sampleFlags)
-                            outputMuxer.writeSampleData(trackMap.getValue(sourceTrack), buffer, info)
-                            if (source.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) wroteVideo = true
+        exportStatus = "Preparing video render…"
+        val output = File(cacheDir, "chatwork-render-" + UUID.randomUUID() + ".mp4")
+        val clipping = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(clip.trimStartMs)
+            .setEndPositionMs(clip.trimEndMs)
+            .build()
+        val mediaItem = MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(clipping).build()
+        val editedItem = EditedMediaItem.Builder(mediaItem).build()
+        val listener = object : Transformer.Listener {
+            override fun onCompleted(composition: Composition, result: ExportResult) {
+                try {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Video.Media.DISPLAY_NAME, "ChatWork_Edit_" + System.currentTimeMillis() + ".mp4")
+                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                        if (Build.VERSION.SDK_INT >= 29) {
+                            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ChatWork")
+                            put(MediaStore.Video.Media.IS_PENDING, 1)
                         }
                     }
-                    if (!source.advance()) break
+                    val collection = if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    val savedUri = contentResolver.insert(collection, values) ?: error("Could not create Gallery file")
+                    try {
+                        contentResolver.openOutputStream(savedUri)?.use { outputStream -> output.inputStream().use { input -> input.copyTo(outputStream) } } ?: error("Could not write Gallery file")
+                        if (Build.VERSION.SDK_INT >= 29) contentResolver.update(savedUri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+                    } catch (failure: Throwable) { contentResolver.delete(savedUri, null, null); throw failure }
+                    exportStatus = "Rendered MP4 saved · Movies/ChatWork"
+                } catch (failure: Throwable) {
+                    exportStatus = "Gallery save failed: " + (failure.message ?: "unknown error")
+                } finally {
+                    output.delete(); activeTransformer = null; isExporting = false
                 }
-                check(wroteVideo) { "No video frames found in this trim range; adjust the trim start near a keyframe." }
-                outputMuxer.stop(); outputMuxer.release(); muxer = null
-                source.release(); extractor = null
-                val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, "ChatWork_Edit_" + System.currentTimeMillis() + ".mp4")
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    if (Build.VERSION.SDK_INT >= 29) {
-                        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/ChatWork")
-                        put(MediaStore.Video.Media.IS_PENDING, 1)
-                    }
-                }
-                val collection = if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                val savedUri = contentResolver.insert(collection, values) ?: error("Could not create Gallery file")
-                try {
-                    contentResolver.openOutputStream(savedUri)?.use { output -> temp.inputStream().use { input -> input.copyTo(output) } } ?: error("Could not write Gallery file")
-                    if (Build.VERSION.SDK_INT >= 29) contentResolver.update(savedUri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-                } catch (failure: Throwable) { contentResolver.delete(savedUri, null, null); throw failure }
-                runOnUiThread { exportStatus = "Saved to Gallery · Movies/ChatWork"; isExporting = false }
-            } catch (failure: Throwable) {
-                runOnUiThread { exportStatus = "Export failed: " + (failure.message ?: "unknown error"); isExporting = false }
-            } finally {
-                runCatching { muxer?.release() }; runCatching { extractor?.release() }; temp.delete()
             }
-        }.start()
+            override fun onError(composition: Composition, result: ExportResult, exception: ExportException) {
+                exportStatus = "Render failed: " + (exception.message ?: "unsupported media or codec error")
+                output.delete(); activeTransformer = null; isExporting = false
+            }
+        }
+        try {
+            val transformer = Transformer.Builder(this).addListener(listener).build()
+            activeTransformer = transformer
+            transformer.start(editedItem, output.absolutePath)
+        } catch (failure: Throwable) {
+            output.delete(); activeTransformer = null; isExporting = false
+            exportStatus = "Could not start render: " + (failure.message ?: "unknown error")
+        }
     }
     private fun splitSelectedClip() {
         val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
