@@ -3,16 +3,26 @@ package com.worklyindia.aivoice
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,13 +78,42 @@ internal fun ChatWorkHomeScreen(
                     drawerContainerColor = surface,
                     windowInsets = WindowInsets.statusBars,
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 0.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(42.dp).clip(CircleShape).background(accent.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
-                            Icon(ChatWorkIcons.Sparkles, null, tint = accent, modifier = Modifier.size(23.dp))
-                        }
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text("ChatWork", color = ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        }
+                    val brandMotion = rememberInfiniteTransition(label = "chatwork-brand-gradient")
+                    val gradientShift by brandMotion.animateFloat(
+                        initialValue = -320f,
+                        targetValue = 640f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 5200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                        label = "chatwork-brand-gradient-shift",
+                    )
+                    Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 0.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painter = painterResource(id = R.drawable.chatwork_logo_remote),
+                            contentDescription = "ChatWork logo",
+                            modifier = Modifier.size(50.dp),
+                        )
+                        Text(
+                            text = "ChatWork",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                            style = androidx.compose.ui.text.TextStyle(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF35D7FF),
+                                        Color(0xFF477BFF),
+                                        Color(0xFF9B5CFF),
+                                        Color(0xFFFF58B8),
+                                        Color(0xFF35D7FF),
+                                    ),
+                                    start = Offset(gradientShift, 0f),
+                                    end = Offset(gradientShift + 420f, 100f),
+                                ),
+                            ),
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
                     }
                     HorizontalDivider(color = line)
                     ChatWorkDrawerRow("New chat", ChatWorkIcons.Chat, dark) { scope.launch { drawer.close() }; onOpenChat() }
