@@ -6,6 +6,7 @@ import android.graphics.Color as AndroidColor
 import android.text.style.ForegroundColorSpan
 import android.text.SpannableString
 import androidx.media3.effect.ScaleAndRotateTransformation
+import androidx.media3.effect.Presentation
 import androidx.media3.effect.TextOverlay
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.common.C
@@ -79,6 +80,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var titleOverlay by mutableStateOf("")
     private var filterStyle by mutableStateOf("Original")
     private var rotationDegrees by mutableIntStateOf(0)
+    private var exportHeight by mutableIntStateOf(720)
+    private var cropToFill by mutableStateOf(false)
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
@@ -114,7 +117,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
-            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees) { saveProject() }
+            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill) { saveProject() }
             val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
             val surface = if (dark) Color(0xFF191D23) else Color.White
             val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
@@ -236,6 +239,17 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         Text("Rotate", color = ink, modifier = Modifier.weight(1f))
                         OutlinedButton(onClick = { rotationDegrees = (rotationDegrees + 90) % 360 }) { Text("↻ 90° · ${rotationDegrees}°") }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Export resolution", color = ink, modifier = Modifier.weight(1f))
+                        listOf(480, 720, 1080).forEach { height ->
+                            FilterChip(selected = exportHeight == height, onClick = { exportHeight = height }, label = { Text("${height}p") })
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("Frame fit · Crop to fill", color = ink, modifier = Modifier.weight(1f))
+                        Switch(checked = cropToFill, onCheckedChange = { cropToFill = it })
+                    }
                     Text("FILTERS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Contrast", "B&W", "Negative").forEach { filter ->
@@ -288,6 +302,9 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             "Negative" -> listOf(RgbFilter.createInvertedFilter())
             else -> emptyList()
         }.toMutableList<androidx.media3.common.Effect>()
+        videoEffects.add(Presentation.createForHeight(exportHeight).let { presentation ->
+            if (cropToFill) Presentation.createForWidthAndHeight(1080, exportHeight, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP) else presentation
+        })
         if (rotationDegrees != 0) {
             videoEffects.add(ScaleAndRotateTransformation.Builder().setRotationDegrees(rotationDegrees.toFloat()).build())
         }
@@ -360,7 +377,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
         }) }
         projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
-            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).apply()
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).apply()
     }
 
     private fun restoreProject(): List<EditorClip> = runCatching {
@@ -377,6 +394,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         titleOverlay = projectPrefs.getString("overlay", "") ?: ""
         filterStyle = projectPrefs.getString("filter", "Original") ?: "Original"
         rotationDegrees = projectPrefs.getInt("rotation", 0)
+        exportHeight = projectPrefs.getInt("exportHeight", 720)
+        cropToFill = projectPrefs.getBoolean("cropToFill", false)
     }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
