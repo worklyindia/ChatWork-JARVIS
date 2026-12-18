@@ -80,43 +80,54 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-@Composable
-private fun ChatWorkAnimatedTitle() {
-    // Keep the frame-by-frame gradient animation isolated to this tiny composable.
-    // The navigation drawer and its clickable rows must not recompose on every frame.
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "chatwork-title-gradient")
-    val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(
-                durationMillis = 4200,
-                easing = androidx.compose.animation.core.LinearEasing
-            ),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+/**
+ * Native View animation deliberately keeps frame updates outside Compose.
+ * This prevents the animated ChatWork wordmark from invalidating the drawer
+ * composition or competing with menu-row pointer input.
+ */
+private class ChatWorkAnimatedTitleView(context: Context) : TextView(context) {
+    private val gradient = android.graphics.LinearGradient(
+        0f, 0f, 280f, 0f,
+        intArrayOf(
+            android.graphics.Color.rgb(85, 215, 255),
+            android.graphics.Color.rgb(139, 124, 255),
+            android.graphics.Color.rgb(255, 112, 200),
+            android.graphics.Color.rgb(85, 215, 255)
         ),
-        label = "chatwork-title-shift"
+        null,
+        android.graphics.Shader.TileMode.MIRROR
     )
-    Text(
-        text = "ChatWork",
-        style = androidx.compose.ui.text.TextStyle(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF55D7FF),
-                    Color(0xFF8B7CFF),
-                    Color(0xFFFF70C8),
-                    Color(0xFF55D7FF)
-                ),
-                start = androidx.compose.ui.geometry.Offset(shift * 260f, 0f),
-                end = androidx.compose.ui.geometry.Offset(shift * 260f + 260f, 0f)
-            ),
-            fontSize = 24.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif
-        )
-    )
-}
+    private val gradientMatrix = android.graphics.Matrix()
+    private val gradientAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 4200L
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { animation ->
+            gradientMatrix.setTranslate((animation.animatedValue as Float) * 280f, 0f)
+            gradient.setLocalMatrix(gradientMatrix)
+            invalidate()
+        }
+    }
 
+    init {
+        text = "ChatWork"
+        textSize = 24f
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        includeFontPadding = false
+        setTextColor(android.graphics.Color.WHITE)
+        paint.shader = gradient
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!gradientAnimator.isStarted) gradientAnimator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        gradientAnimator.cancel()
+        super.onDetachedFromWindow()
+    }
+}
 class OfflineAiChatActivity : ComponentActivity() {
     private var showAttachSheet by mutableStateOf(false)
     private var composeDraft by mutableStateOf("")
@@ -478,7 +489,10 @@ class OfflineAiChatActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(46.dp))
                             Column(Modifier.padding(start = 12.dp)) {
-                                ChatWorkAnimatedTitle()
+                                AndroidView(
+                                    factory = { context -> ChatWorkAnimatedTitleView(context) },
+                                    modifier = Modifier.wrapContentWidth()
+                                )
                             }
                         }
                         HorizontalDivider(color = line)
