@@ -164,7 +164,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 val enabled = permissionEnabled(row.number)
                 setTextColor(if (permissionStateLabel(row.number, enabled) == "ON") (if (dark) 0xFF7DD3FC.toInt() else 0xFF1879B8.toInt()) else muted)
-                contentDescription = row.name + if (enabled) ", ON" else ", OFF"
+                contentDescription = row.name + ", " + permissionStateLabel(row.number, enabled)
                 setOnClickListener { openPermissionControl(row.number, !permissionEnabled(row.number)) }
             }
             permissionSwitches[row.number] = toggle
@@ -198,7 +198,7 @@ class JarvisPermissionSetupActivity : Activity() {
         7 -> "Manage media files when required"
         8 -> "Show JARVIS floating controls over apps"
         9 -> "Keep the call screen in a small floating window"
-        10 -> "Allow background pop-ups on supported devices"
+        10 -> "Allow background pop-ups; status may be OEM-restricted"
         11 -> "Show eligible urgent call notifications"
         12 -> "Schedule exact reminders"
         13 -> "Allow supported features to wake the display"
@@ -216,9 +216,9 @@ class JarvisPermissionSetupActivity : Activity() {
         25 -> "Access music and audio files"
         26 -> "Use approximate or precise location"
         27 -> "Show JARVIS notifications"
-        28 -> "Share screen text with JARVIS"
-        29 -> "Share screenshots with JARVIS"
-        30 -> "Show screen-sharing visual indicator"
+        28 -> "Share screen text; Android may hide the exact grant state"
+        29 -> "Share screenshots; Android may hide the exact grant state"
+        30 -> "System disclosure setting; status may not be readable"
         31 -> "Share limited diagnostics metadata"
         32 -> "Keep recent chat context locally"
         33 -> "Receive a daily JARVIS briefing"
@@ -228,6 +228,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     private fun permissionStateLabel(id: Int, enabled: Boolean): String = when {
         id == 10 -> backgroundPopupState()
+        id in 28..30 -> "CHECK"
         id == 4 && Build.VERSION.SDK_INT < 30 -> "N/A"
         id == 7 && Build.VERSION.SDK_INT < 31 -> "N/A"
         id == 9 && Build.VERSION.SDK_INT < 26 -> "N/A"
@@ -339,9 +340,7 @@ class JarvisPermissionSetupActivity : Activity() {
         25 -> if (permissionEnabled(25)) "Status: Allowed" else "Status: Not allowed"
         26 -> if (permissionEnabled(26)) "Status: Allowed" else "Status: Not allowed"
         27 -> if (permissionEnabled(27)) "Status: Allowed" else "Status: Not allowed"
-        28 -> if (permissionEnabled(28)) "Status: ON" else "Status: OFF"
-        29 -> if (permissionEnabled(29)) "Status: ON" else "Status: OFF"
-        30 -> if (permissionEnabled(30)) "Status: ON" else "Status: OFF"
+        28, 29, 30 -> if (!isChatWorkDefaultAssistant()) "Status: Choose ChatWork as the default digital assistant first" else "Status: CHECK — Android/OEM does not expose a reliable public grant query; invoke JARVIS and verify that Android supplies screen context."
         31 -> if (permissionEnabled(31)) "Status: ON" else "Status: OFF"
         32 -> if (permissionEnabled(32)) "Status: ON" else "Status: OFF"
         33 -> if (permissionEnabled(33)) "Status: ON" else "Status: OFF"
@@ -557,9 +556,13 @@ class JarvisPermissionSetupActivity : Activity() {
                 "android:background_activity_starts", android.os.Process.myUid(), packageName
             )
         }.getOrNull()
-        // Keep the requested two-state UI. Android/OEM default or unavailable modes
-        // are treated as OFF until the system reports an explicit allowed grant.
-        return if (mode == AppOpsManager.MODE_ALLOWED) "ON" else "OFF"
+        // A default/unavailable app-op is not proof of denial or approval. ColorOS
+        // may keep the authoritative background-popup toggle outside public APIs.
+        return when (mode) {
+            AppOpsManager.MODE_ALLOWED -> "ON"
+            AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> "OFF"
+            else -> "CHECK"
+        }
     }
 
     private fun openBackgroundPopupSettings(): Intent {
