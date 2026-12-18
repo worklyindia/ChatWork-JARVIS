@@ -264,7 +264,7 @@ class JarvisPermissionSetupActivity : Activity() {
         14 -> isMobileControlEnabled()
         15 -> checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
         16 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_DIALER)
-        17 -> Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+        17 -> isChatWorkDefaultAssistant()
         18 -> checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         19 -> checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         20 -> Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") == PackageManager.PERMISSION_GRANTED
@@ -281,9 +281,9 @@ class JarvisPermissionSetupActivity : Activity() {
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        28 -> assistantSecureFlagEnabled("assist_structure_enabled")
-        29 -> assistantSecureFlagEnabled("assist_screenshot_enabled")
-        30 -> assistantSecureFlagEnabled("assist_disclosure_enabled")
+        28 -> isAssistantScreenPermissionEnabled("assist_structure_enabled", "android:read_assist_structure")
+        29 -> isAssistantScreenPermissionEnabled("assist_screenshot_enabled", "android:read_assist_screenshot")
+        30 -> isAssistantScreenPermissionEnabled("assist_disclosure_enabled", "android:read_assist_disclosure")
         31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
         32 -> JarvisConversationMemory.isEnabled(this)
         33 -> JarvisDailyAwareness.isEnabled(this)
@@ -462,7 +462,7 @@ class JarvisPermissionSetupActivity : Activity() {
             17 -> {
                 if (Build.VERSION.SDK_INT >= 29) {
                     val roleManager = getSystemService(android.app.role.RoleManager::class.java)
-                    if (!roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) {
+                    if (!isChatWorkDefaultAssistant()) {
                         val roleIntent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT)
                         if (tryOpen(roleIntent)) return
                     }
@@ -517,13 +517,32 @@ class JarvisPermissionSetupActivity : Activity() {
         }
     }
 
-    /** Read the current user's actual Android assistant screen-context grants. */
-    private fun assistantSecureFlagEnabled(key: String): Boolean {
+    /** Android/OEM builds expose assistant selection through either ROLE_ASSISTANT or VoiceInteractionService. */
+    private fun isChatWorkDefaultAssistant(): Boolean {
         if (Build.VERSION.SDK_INT < 23) return false
-        // Some OEM builds expose Digital assistant through VoiceInteractionService
-        // even when RoleManager does not report ROLE_ASSISTANT. Read the actual
-        // Android secure setting instead of incorrectly forcing the row to OFF.
-        return runCatching { Settings.Secure.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
+        val roleHeld = runCatching {
+            Build.VERSION.SDK_INT >= 29 &&
+                getSystemService(android.app.role.RoleManager::class.java)
+                    .isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+        }.getOrDefault(false)
+        val configuredService = runCatching {
+            Settings.Secure.getString(contentResolver, "voice_interaction_service").orEmpty()
+        }.getOrDefault("")
+        return roleHeld || configuredService.substringBefore("/").contains(packageName)
+    }
+
+    /** Read Android's assistant toggles and app-ops so the page reflects system grants. */
+    private fun isAssistantScreenPermissionEnabled(secureKey: String, appOp: String): Boolean {
+        if (Build.VERSION.SDK_INT < 23 || !isChatWorkDefaultAssistant()) return false
+        val secureEnabled = runCatching {
+            Settings.Secure.getInt(contentResolver, secureKey, 0) == 1
+        }.getOrDefault(false)
+        val appOpEnabled = runCatching {
+            getSystemService(AppOpsManager::class.java).checkOpNoThrow(
+                appOp, android.os.Process.myUid(), packageName
+            ) == AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
+        return secureEnabled || appOpEnabled
     }
 
     private fun isMobileControlEnabled(): Boolean {
