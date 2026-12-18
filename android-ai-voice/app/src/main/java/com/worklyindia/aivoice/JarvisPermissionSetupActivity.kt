@@ -281,8 +281,8 @@ class JarvisPermissionSetupActivity : Activity() {
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        28 -> isAssistantAppOpAllowed("android:read_assist_structure")
-        29 -> isAssistantAppOpAllowed("android:read_assist_screenshot")
+        28 -> isAssistantScreenPermissionEnabled("assist_structure_enabled", "android:read_assist_structure")
+        29 -> isAssistantScreenPermissionEnabled("assist_screenshot_enabled", "android:read_assist_screenshot")
         30 -> isAssistantDisclosureEnabled()
         31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
         32 -> JarvisConversationMemory.isEnabled(this)
@@ -346,7 +346,7 @@ class JarvisPermissionSetupActivity : Activity() {
         32 -> if (permissionEnabled(32)) "Status: ON" else "Status: OFF"
         33 -> if (permissionEnabled(33)) "Status: ON" else "Status: OFF"
         34 -> if (permissionEnabled(34)) "Status: ON" else "Status: OFF"
-        17 -> if (Build.VERSION.SDK_INT >= 29 && getSystemService(android.app.role.RoleManager::class.java).isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)) "Status: ChatWork is default assistant; review screen text and screenshot access" else "Status: Choose ChatWork as the default digital assistant"
+        17 -> if (isChatWorkDefaultAssistant()) "Status: ChatWork is the default digital assistant" else "Status: Choose ChatWork as the default digital assistant"
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
         } else "Status: Android version does not expose this special-access switch"
@@ -528,17 +528,21 @@ class JarvisPermissionSetupActivity : Activity() {
         return roleHeld || configuredService.substringBefore("/").contains(packageName)
     }
 
-    /** Screen text and screenshot access are per-assistant app-ops on supported Android builds. */
-    private fun isAssistantAppOpAllowed(appOp: String): Boolean {
+    /** Android exposes assistant grants through secure toggles on some OEM builds and app-ops on others. */
+    private fun isAssistantScreenPermissionEnabled(secureKey: String, appOp: String): Boolean {
         if (Build.VERSION.SDK_INT < 29 || !isChatWorkDefaultAssistant()) return false
-        return runCatching {
+        val secureEnabled = runCatching {
+            Settings.Secure.getInt(contentResolver, secureKey, 0) == 1
+        }.getOrDefault(false)
+        val appOpEnabled = runCatching {
             getSystemService(AppOpsManager::class.java).checkOpNoThrow(
                 appOp, android.os.Process.myUid(), packageName
             ) == AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
+        return secureEnabled || appOpEnabled
     }
 
-    /** Flash Screen is an Android assistant disclosure preference, not screen-content permission. */
+    /** Flash Screen is the system's assistant disclosure preference, separate from text/screenshot access. */
     private fun isAssistantDisclosureEnabled(): Boolean {
         if (Build.VERSION.SDK_INT < 29 || !isChatWorkDefaultAssistant()) return false
         return runCatching {
