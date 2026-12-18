@@ -227,7 +227,7 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     private fun permissionStateLabel(id: Int, enabled: Boolean): String = when {
-        id == 10 -> if (permissionEnabled(10)) "ON" else "CHECK"
+        id == 10 -> backgroundPopupState()
         id == 4 && Build.VERSION.SDK_INT < 30 -> "N/A"
         id == 7 && Build.VERSION.SDK_INT < 31 -> "N/A"
         id == 9 && Build.VERSION.SDK_INT < 26 -> "N/A"
@@ -257,7 +257,7 @@ class JarvisPermissionSetupActivity : Activity() {
         9 -> Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")
         // ColorOS/realme background pop-up access has no public cross-OEM API.
         // Check the Android app-op when the OS exposes it; otherwise show CHECK.
-        10 -> appOpAllowed("android:background_activity_starts")
+        10 -> backgroundPopupState() == "ON"
         11 -> Build.VERSION.SDK_INT >= 34 && getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         12 -> Build.VERSION.SDK_INT >= 31 && (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
         13 -> Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")
@@ -281,9 +281,9 @@ class JarvisPermissionSetupActivity : Activity() {
         26 -> checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
               checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        28 -> isAssistantScreenPermissionEnabled("assist_structure_enabled", "android:read_assist_structure")
-        29 -> isAssistantScreenPermissionEnabled("assist_screenshot_enabled", "android:read_assist_screenshot")
-        30 -> isAssistantScreenPermissionEnabled("assist_disclosure_enabled", "android:read_assist_disclosure")
+        28 -> isAssistantAppOpAllowed("android:read_assist_structure")
+        29 -> isAssistantAppOpAllowed("android:read_assist_screenshot")
+        30 -> isAssistantDisclosureEnabled()
         31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
         32 -> JarvisConversationMemory.isEnabled(this)
         33 -> JarvisDailyAwareness.isEnabled(this)
@@ -322,7 +322,7 @@ class JarvisPermissionSetupActivity : Activity() {
         7 -> if (Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
         8 -> if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) "Status: Allowed" else "Status: Not allowed"
         9 -> if (Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")) "Status: Allowed by Android app-op" else "Status: Not allowed / PiP unavailable"
-        10 -> "Status: Device/OEM-controlled; verify in the opened settings"
+        10 -> "Status: " + backgroundPopupState() + " — realme may restrict direct status access"
         13 -> if (Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")) "Status: Allowed" else if (Build.VERSION.SDK_INT >= 34) "Status: Off / device policy may restrict it" else "Status: Android 14+ permission not available"
         14 -> when {
             !isMobileControlEnabled() -> "Status: OFF — enable ChatWork Mobile Control in Accessibility settings"
@@ -436,10 +436,7 @@ class JarvisPermissionSetupActivity : Activity() {
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
-            10 -> Intent("android.settings.SPECIAL_ACCESS_SETTINGS").apply {
-                putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
-                putExtra("android.provider.extra.APP_PACKAGE", packageName)
-            }
+            10 -> openBackgroundPopupSettings()
             13 -> Intent("android.settings.TURN_SCREEN_ON_SETTINGS", appUri)
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             15 -> {
@@ -531,18 +528,49 @@ class JarvisPermissionSetupActivity : Activity() {
         return roleHeld || configuredService.substringBefore("/").contains(packageName)
     }
 
-    /** Read Android's assistant toggles and app-ops so the page reflects system grants. */
-    private fun isAssistantScreenPermissionEnabled(secureKey: String, appOp: String): Boolean {
-        if (Build.VERSION.SDK_INT < 23 || !isChatWorkDefaultAssistant()) return false
-        val secureEnabled = runCatching {
-            Settings.Secure.getInt(contentResolver, secureKey, 0) == 1
-        }.getOrDefault(false)
-        val appOpEnabled = runCatching {
+    /** Screen text and screenshot access are per-assistant app-ops on supported Android builds. */
+    private fun isAssistantAppOpAllowed(appOp: String): Boolean {
+        if (Build.VERSION.SDK_INT < 29 || !isChatWorkDefaultAssistant()) return false
+        return runCatching {
             getSystemService(AppOpsManager::class.java).checkOpNoThrow(
                 appOp, android.os.Process.myUid(), packageName
             ) == AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
-        return secureEnabled || appOpEnabled
+    }
+
+    /** Flash Screen is an Android assistant disclosure preference, not screen-content permission. */
+    private fun isAssistantDisclosureEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT < 29 || !isChatWorkDefaultAssistant()) return false
+        return runCatching {
+            Settings.Secure.getInt(contentResolver, "assist_disclosure_enabled", 1) == 1
+        }.getOrDefault(false)
+    }
+
+    /** OPPO/realme expose this special access through a vendor settings page; Android has no public status API. */
+    private fun backgroundPopupState(): String {
+        val mode = runCatching {
+            getSystemService(AppOpsManager::class.java).checkOpNoThrow(
+                "android:background_activity_starts", android.os.Process.myUid(), packageName
+            )
+        }.getOrNull() ?: return "CHECK"
+        return when (mode) {
+            AppOpsManager.MODE_ALLOWED -> "ON"
+            AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> "OFF"
+            else -> "CHECK"
+        }
+    }
+
+    private fun openBackgroundPopupSettings(): Intent {
+        val vendor = Intent("com.coloros.safecenter.permission.PermissionManagerActivity").apply {
+            putExtra("packageName", packageName)
+            putExtra("pkgName", packageName)
+            putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+        }
+        if (vendor.resolveActivity(packageManager) != null) return vendor
+        return Intent("android.settings.SPECIAL_ACCESS_SETTINGS").apply {
+            putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+            putExtra("android.provider.extra.APP_PACKAGE", packageName)
+        }
     }
 
     private fun isMobileControlEnabled(): Boolean {
