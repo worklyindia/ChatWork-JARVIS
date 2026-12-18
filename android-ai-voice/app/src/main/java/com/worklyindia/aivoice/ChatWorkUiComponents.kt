@@ -505,7 +505,7 @@ internal fun ChatWorkDrawerRow(
 ) {
     val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
     NavigationDrawerItem(
-        label = { Text(label, color = ink, fontSize = 14.sp) },
+        label = { Text(label, color = ink, fontSize = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif) },
         icon = { Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp)) },
         selected = false,
         onClick = onClick,
