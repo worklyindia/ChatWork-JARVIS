@@ -1679,11 +1679,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             listOf("how to", "how do i", "kaise", "kya hota", "what is", "can you explain").any { prompt.contains(it) }) {
             return false
         }
-        val launchVerb = Regex("\\b(open|launch|start|kholo|khol|kholna|chalao|chalu karo|shuru karo)\\b")
-        if (!launchVerb.containsMatchIn(prompt)) return false
         val apps = listOf(
-            Triple("whatsapp", "WhatsApp", "com.whatsapp"),
             Triple("whatsapp business", "WhatsApp Business", "com.whatsapp.w4b"),
+            Triple("whatsapp", "WhatsApp", "com.whatsapp"),
             Triple("youtube", "YouTube", "com.google.android.youtube"),
             Triple("chrome", "Chrome", "com.android.chrome"),
             Triple("instagram", "Instagram", "com.instagram.android"),
@@ -1697,7 +1695,9 @@ class OfflineAiChatActivity : ComponentActivity() {
             Triple("settings", "Settings", "android.settings")
         )
         val selected = apps.firstOrNull { (phrase, _, _) ->
-            Regex("(^|[^a-z0-9])" + Regex.escape(phrase) + "([^a-z0-9]|$)").containsMatchIn(prompt)
+            val appName = Regex.escape(phrase).replace("\\\\ ", "\\\\s+")
+            val directCommand = Regex("\\\\b(?:open|launch|start)\\\\s+(?:the\\\\s+)?$appName\\\\b|\\\\b$appName\\\\s+(?:open|kholo|khol(?:\\\\s+do)?|chalao|chalu\\\\s+karo)\\\\b")
+            directCommand.containsMatchIn(prompt)
         } ?: return false
         val (_, label, packageName) = selected
         return try {
