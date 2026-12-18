@@ -145,7 +145,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(bg).padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { finish() }) { Text("‹ Back", color = ink) }
-                        Text("Video Editor", color = ink, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        Text("AWK Studio", color = ink, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                         Text("${importedClips.size} clips", color = muted, style = MaterialTheme.typography.labelMedium)
                     }
 
