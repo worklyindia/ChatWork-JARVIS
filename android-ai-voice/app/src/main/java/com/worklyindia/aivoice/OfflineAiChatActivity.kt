@@ -1682,11 +1682,11 @@ class OfflineAiChatActivity : ComponentActivity() {
         // "Ashvin bhai ko WhatsApp par hello bhejo". WhatsApp itself asks
         // the user to choose the recipient and press Send; nothing is sent silently.
         val englishMessage = Regex(
-            """^(?:please\\s+)?(?:send|message|text)\\s+(.+?)\\s+to\\s+(.+?)(?:\\s+on\\s+whatsapp)?[.! ]*$""",
+            """^(?:please\s+)?(?:send|message|text)\s+(.+?)\s+to\s+(.+?)(?:\s+on\s+whatsapp)?[.! ]*$""",
             RegexOption.IGNORE_CASE
         ).find(prompt)
         val hindiMessage = Regex(
-            """^(.+?)\\s+ko\\s+whatsapp\\s+par\\s+(.+?)\\s+(?:bhejo|bhej\\s+do|send\\s+karo)[.! ]*$""",
+            """^(.+?)\s+ko\s+whatsapp\s+par\s+(.+?)\s+(?:bhejo|bhej\s+do|send\s+karo)[.! ]*$""",
             RegexOption.IGNORE_CASE
         ).find(prompt)
         val message = englishMessage?.groupValues?.get(1)?.trim()?.trim('"', '\'')
@@ -1715,16 +1715,16 @@ class OfflineAiChatActivity : ComponentActivity() {
 
         // Open the actual YouTube results page for explicit search/play commands.
         val youtubePrefix = Regex(
-            """^(?:please\\s+)?youtube\\s+(?:par|pe)\\s+(.+)$""",
+            """^(?:please\s+)?youtube\s+(?:par|pe)\s+(.+)$""",
             RegexOption.IGNORE_CASE
         ).find(prompt)
         val youtubeSuffix = Regex(
-            """^(?:please\\s+)?(.+?)\\s+(?:on\\s+)?youtube\\s+(?:search|play)[.! ]*$""",
+            """^(?:please\s+)?(.+?)\s+(?:on\s+)?youtube\s+(?:search|play)[.! ]*$""",
             RegexOption.IGNORE_CASE
         ).find(prompt)
         val query = when {
             youtubePrefix != null -> youtubePrefix.groupValues[1]
-                .replace(Regex("(?i)\\s+(?:search(?:\\s+karke)?(?:\\s+play)?|play|chalao|bajao|sunao)(?:\\s+karo)?[.! ]*$"), "")
+                .replace(Regex("(?i)\s+(?:search(?:\s+karke)?(?:\s+play)?|play|chalao|bajao|sunao)(?:\s+karo)?[.! ]*$"), "")
                 .trim()
             youtubeSuffix != null -> youtubeSuffix.groupValues[1].trim()
             else -> ""
