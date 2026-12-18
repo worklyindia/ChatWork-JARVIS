@@ -122,6 +122,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var captionEnd by mutableStateOf("3")
     private var captionLanguage by mutableStateOf("auto")
     private var isTranscribing by mutableStateOf(false)
+    private var isAutoCutting by mutableStateOf(false)
     private var whisperDownloadProgress by mutableFloatStateOf(0f)
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
@@ -347,6 +348,12 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                             FilterChip(selected = filterStyle == filter, onClick = { filterStyle = filter }, label = { Text(filter) })
                         }
                     }
+                    OutlinedButton(
+                        onClick = { removeLongSilencesFromSelectedClip() },
+                        enabled = clip != null && !isAutoCutting && !isTranscribing && !isExporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (isAutoCutting) "Analyzing speech and silence…" else "✂ Remove long silences (local)") }
+                    Text("Auto-cut uses audio energy and keeps a short breath around speech. Filler words and repeated takes are not removed yet.", color = muted, style = MaterialTheme.typography.labelSmall)
                     Text("WHISPER AUTO CAPTIONS · ON-DEVICE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("auto" to "Auto", "hi" to "Hindi", "en" to "English", "gu" to "Gujarati").forEach { (code, label) ->
@@ -408,6 +415,53 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     if (exportStatus.isNotBlank()) Text(exportStatus, color = muted, style = MaterialTheme.typography.labelSmall)
                     Text("Local edit workspace · source videos stay on this device", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp))
                 }
+            }
+        }
+    }
+
+    private fun removeLongSilencesFromSelectedClip() {
+        val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
+        if (isAutoCutting) return
+        isAutoCutting = true
+        exportStatus = "Analyzing selected clip audio locally…"
+        lifecycleScope.launch {
+            val wav = File(cacheDir, "awk-autocut-${UUID.randomUUID()}.wav")
+            try {
+                val regions = withContext(Dispatchers.IO) {
+                    AwkAudioTranscoder.videoAudioToWhisperWav(this@ChatWorkVideoEditorActivity, clip.uri, clip.trimStartMs, clip.trimEndMs, wav)
+                    AwkAudioTranscoder.detectSpeechRegions(wav, thresholdDb = -42f)
+                }
+                if (regions.isEmpty()) {
+                    exportStatus = "No clear speech regions found. Try a quieter threshold or check the clip audio."
+                } else {
+                    val pieces = regions.mapIndexedNotNull { index, region ->
+                        val start = (clip.trimStartMs + region.first).coerceAtMost(clip.trimEndMs)
+                        val end = (clip.trimStartMs + region.second).coerceAtMost(clip.trimEndMs)
+                        if (end - start < 250L) null else clip.copy(
+                            id = UUID.randomUUID().toString(),
+                            name = if (regions.size == 1) clip.name else "${clip.name} · ${index + 1}",
+                            trimStartMs = start,
+                            trimEndMs = end
+                        )
+                    }
+                    if (pieces.isEmpty()) {
+                        exportStatus = "Speech sections were too short to keep safely."
+                    } else {
+                        val index = importedClips.indexOfFirst { it.id == clip.id }
+                        recordUndo()
+                        importedClips = importedClips.toMutableList().apply {
+                            removeAt(index)
+                            addAll(index, pieces)
+                        }
+                        selectedClipId = pieces.first().id
+                        exportStatus = "Auto-cut kept ${pieces.size} speech section(s). Review the timeline; re-generate captions after cutting."
+                    }
+                }
+            } catch (failure: Throwable) {
+                exportStatus = "Auto-cut failed: " + (failure.message ?: "unknown audio error")
+            } finally {
+                wav.delete()
+                isAutoCutting = false
             }
         }
     }
