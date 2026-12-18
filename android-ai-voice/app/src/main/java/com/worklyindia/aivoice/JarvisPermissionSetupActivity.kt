@@ -227,7 +227,7 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     private fun permissionStateLabel(id: Int, enabled: Boolean): String = when {
-        id == 10 -> "CHECK"
+        id == 10 -> if (permissionEnabled(10)) "ON" else "CHECK"
         id == 4 && Build.VERSION.SDK_INT < 30 -> "N/A"
         id == 7 && Build.VERSION.SDK_INT < 31 -> "N/A"
         id == 9 && Build.VERSION.SDK_INT < 26 -> "N/A"
@@ -255,7 +255,9 @@ class JarvisPermissionSetupActivity : Activity() {
         7 -> Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)
         8 -> Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)
         9 -> Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")
-        10 -> false
+        // ColorOS/realme background pop-up access has no public cross-OEM API.
+        // Check the Android app-op when the OS exposes it; otherwise show CHECK.
+        10 -> appOpAllowed("android:background_activity_starts")
         11 -> Build.VERSION.SDK_INT >= 34 && getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         12 -> Build.VERSION.SDK_INT >= 31 && (getSystemService(ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
         13 -> Build.VERSION.SDK_INT >= 34 && permissionOrAppOpAllowed("android.permission.TURN_SCREEN_ON", "android:turn_screen_on")
@@ -281,7 +283,7 @@ class JarvisPermissionSetupActivity : Activity() {
         27 -> Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         28 -> assistantSecureFlagEnabled("assist_structure_enabled")
         29 -> assistantSecureFlagEnabled("assist_screenshot_enabled")
-        30 -> Settings.Secure.getInt(contentResolver, "assist_disclosure_enabled", 1) == 1
+        30 -> assistantSecureFlagEnabled("assist_disclosure_enabled")
         31 -> JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)
         32 -> JarvisConversationMemory.isEnabled(this)
         33 -> JarvisDailyAwareness.isEnabled(this)
@@ -434,7 +436,10 @@ class JarvisPermissionSetupActivity : Activity() {
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
-            10 -> Intent("android.settings.SPECIAL_ACCESS_SETTINGS")
+            10 -> Intent("android.settings.SPECIAL_ACCESS_SETTINGS").apply {
+                putExtra(Intent.EXTRA_PACKAGE_NAME, packageName)
+                putExtra("android.provider.extra.APP_PACKAGE", packageName)
+            }
             13 -> Intent("android.settings.TURN_SCREEN_ON_SETTINGS", appUri)
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             15 -> {
@@ -501,7 +506,9 @@ class JarvisPermissionSetupActivity : Activity() {
             Toast.makeText(this, "Opened ChatWork App Info. Find the matching permission under app settings if your phone provides it.", Toast.LENGTH_LONG).show()
         } else if (!opened) {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
-        } else if (id == 10 || id == 6) {
+        } else if (id == 10) {
+            Toast.makeText(this, "Open Apps > Special app access > Display pop-ups while in background > ChatWork.", Toast.LENGTH_LONG).show()
+        } else if (id == 6) {
             // The destination is now visible; do not replace it with a toast-only instruction.
         } else if (id == 13) {
             Toast.makeText(this, "Check Android Settings > Apps > Special app access > Turn screen on, if your device exposes this switch. It may be OEM-restricted.", Toast.LENGTH_LONG).show()
