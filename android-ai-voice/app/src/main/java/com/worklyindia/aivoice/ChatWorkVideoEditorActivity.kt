@@ -252,9 +252,10 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     }
                 }
                 check(hasVideo) { "The selected file has no video track" }
-                muxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                trackMap.keys.toList().forEach { trackMap[it] = muxer!!.addTrack(extractor.getTrackFormat(it)) }
-                muxer.start()
+                val outputMuxer = MediaMuxer(temp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                muxer = outputMuxer
+                trackMap.keys.toList().forEach { trackMap[it] = outputMuxer.addTrack(source.getTrackFormat(it)) }
+                outputMuxer.start()
                 trackMap.keys.forEach { source.selectTrack(it) }
                 source.seekTo(clip.trimStartMs * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 val buffer = ByteBuffer.allocate(8 * 1024 * 1024)
@@ -271,7 +272,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         if (size > 0) {
                             info.set(0, size, sampleTime - clip.trimStartMs * 1000L, source.sampleFlags)
                             outputMuxer.writeSampleData(trackMap.getValue(sourceTrack), buffer, info)
-                            if (extractor.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) wroteVideo = true
+                            if (source.getTrackFormat(sourceTrack).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true) wroteVideo = true
                         }
                     }
                     if (!source.advance()) break
