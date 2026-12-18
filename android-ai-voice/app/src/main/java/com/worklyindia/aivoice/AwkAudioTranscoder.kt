@@ -10,6 +10,8 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
  * Decodes a video's audio track to the 16 kHz mono PCM WAV format expected by
@@ -158,6 +160,70 @@ internal object AwkAudioTranscoder {
             runCatching { extractor.release() }
             runCatching { wav.close() }
         }
+    }
+
+    /**
+     * Finds speech-like energy regions in the normalized 16 kHz mono WAV.
+     * This is acoustic silence trimming only; it does not identify filler words
+     * or repeated takes.
+     */
+    fun detectSpeechRegions(
+        wavFile: File,
+        thresholdDb: Float = -42f,
+        mergeSilenceMs: Long = 420L,
+        paddingMs: Long = 120L,
+        minimumRegionMs: Long = 250L
+    ): List<Pair<Long, Long>> {
+        val windowSamples = 320 // 20 ms at 16 kHz
+        val threshold = 10.0.pow(thresholdDb.toDouble() / 20.0)
+        val activeWindows = mutableListOf<Boolean>()
+        RandomAccessFile(wavFile, "r").use { input ->
+            require(input.length() >= 44L) { "Invalid WAV audio." }
+            input.seek(44L)
+            val totalSamples = (input.length() - 44L) / 2L
+            while (input.filePointer < input.length()) {
+                val remaining = ((input.length() - input.filePointer) / 2L).toInt()
+                val count = minOf(windowSamples, remaining)
+                if (count <= 0) break
+                var energy = 0.0
+                repeat(count) {
+                    val lo = input.read()
+                    val hi = input.read()
+                    if (lo < 0 || hi < 0) return@repeat
+                    val sample = ((hi shl 8) or lo).toShort().toDouble() / 32768.0
+                    energy += sample * sample
+                }
+                val rms = sqrt(energy / count)
+                activeWindows.add(rms >= threshold)
+            }
+            check(totalSamples > 0L) { "WAV contains no audio samples." }
+        }
+
+        val maxGapWindows = (mergeSilenceMs / 20L).toInt().coerceAtLeast(0)
+        val durationMs = ((wavFile.length() - 44L) / 2L * 1000L) / 16_000L
+        val regions = mutableListOf<Pair<Long, Long>>()
+        var startWindow = -1
+        var lastActiveWindow = -1
+        fun finishRegion() {
+            if (startWindow < 0 || lastActiveWindow < startWindow) return
+            val rawStart = startWindow * 20L
+            val rawEnd = minOf(durationMs, (lastActiveWindow + 1L) * 20L)
+            val start = (rawStart - paddingMs).coerceAtLeast(0L)
+            val end = (rawEnd + paddingMs).coerceAtMost(durationMs)
+            if (end - start >= minimumRegionMs) regions.add(start to end)
+            startWindow = -1
+            lastActiveWindow = -1
+        }
+        activeWindows.forEachIndexed { index, active ->
+            if (active) {
+                if (startWindow < 0) startWindow = index
+                lastActiveWindow = index
+            } else if (startWindow >= 0 && index - lastActiveWindow > maxGapWindows) {
+                finishRegion()
+            }
+        }
+        finishRegion()
+        return regions
     }
 
     private fun writeLe16(file: RandomAccessFile, value: Int) {
