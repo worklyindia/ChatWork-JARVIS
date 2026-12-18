@@ -29,6 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
+import java.util.Calendar
+import java.util.TimeZone
 import android.os.SystemClock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -564,7 +567,7 @@ internal fun ChatWorkHistorySheet(
 }
 
 
-/** First-run/empty conversation welcome panel with four one-tap prompt starters. */
+/** First-run/empty conversation welcome panel. */
 @Composable
 internal fun ChatWorkWelcome(
     dark: Boolean,
@@ -574,16 +577,19 @@ internal fun ChatWorkWelcome(
 ) {
     val ink = if (dark) Color(0xFFF3F5FA) else Color(0xFF20232A)
     val muted = if (dark) Color(0xFFADB7C6) else Color(0xFF686D78)
-    val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
-    val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
-    // Each welcome action submits a complete, actionable prompt through the
-    // chat send pipeline. Image explicitly requests generation, not image analysis.
-    val suggestions = listOf(
-        Triple(ChatWorkIcons.Sparkles, "Explore", "Explore an interesting topic with me. Suggest a few fresh ideas and explain the most useful one."),
-        Triple(ChatWorkIcons.Tools, "Write", "Help me write. Ask what I want to create if the topic or format is not clear."),
-        Triple(ChatWorkIcons.Image, "Image", "Create an image for me. Ask what image I want if I have not described it yet."),
-        Triple(ChatWorkIcons.Sparkles, "Learn", "Teach me a useful topic step by step in simple language, with an example.")
-    )
+    var hour by remember { mutableStateOf(Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(Calendar.HOUR_OF_DAY)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            hour = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(Calendar.HOUR_OF_DAY)
+        }
+    }
+    val greeting = when (hour) {
+        in 5..11 -> "Good Morning"
+        in 12..16 -> "Good Afternoon"
+        in 17..20 -> "Good Evening"
+        else -> "Good Night"
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AndroidView(
             factory = { context ->
@@ -597,34 +603,15 @@ internal fun ChatWorkWelcome(
             modifier = Modifier.size(112.dp)
         )
         Spacer(Modifier.height(17.dp))
-        Text(if (profileName.isNotBlank()) "Hello, ${profileName.trim()}!" else "Hello!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Text(greeting, color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        if (profileName.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(profileName.trim(), color = muted, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        }
         Spacer(Modifier.height(7.dp))
         Text("How can I help you today?", color = muted, fontSize = 16.sp)
-        Spacer(Modifier.height(25.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            suggestions.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { item ->
-                        Row(
-                            Modifier.weight(1f).heightIn(min = 66.dp)
-                                .clip(RoundedCornerShape(17.dp))
-                                .background(tile)
-                                .border(1.dp, outline, RoundedCornerShape(17.dp))
-                                .clickable(role = Role.Button) { onSuggestion(item.third) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(item.first, null, tint = if (dark) Color(0xFF83C8FF) else Color(0xFF367FC1), modifier = Modifier.size(21.dp))
-                            Text(item.second, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
-                        }
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
     }
 }
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
