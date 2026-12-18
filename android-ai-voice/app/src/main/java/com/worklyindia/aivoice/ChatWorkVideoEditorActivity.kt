@@ -11,6 +11,9 @@ import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.TextOverlay
 import androidx.media3.effect.OverlayEffect
+import android.text.style.StyleSpan
+import android.graphics.Typeface
+import android.text.style.BackgroundColorSpan
 import androidx.media3.common.C
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.transformer.Composition
@@ -59,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.util.UUID
 
+private data class CaptionCue(val startMs: Long, val endMs: Long, val text: String)
+
 private data class EditorSnapshot(
     val clips: List<EditorClip>,
     val selectedClipId: String?,
@@ -71,7 +76,8 @@ private data class EditorSnapshot(
     val cropToFill: Boolean,
     val outputRatio: String,
     val musicUri: String?,
-    val musicVolume: Float
+    val musicVolume: Float,
+    val captions: List<CaptionCue>
 )
 
 private data class EditorClip(
@@ -102,6 +108,10 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var outputRatio by mutableStateOf("Source")
     private var musicUri by mutableStateOf<Uri?>(null)
     private var musicVolume by mutableFloatStateOf(0.13f)
+    private var captionCues by mutableStateOf<List<CaptionCue>>(emptyList())
+    private var captionDraft by mutableStateOf("")
+    private var captionStart by mutableStateOf("0")
+    private var captionEnd by mutableStateOf("3")
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
     private var exportStatus by mutableStateOf("")
@@ -146,7 +156,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         setContent {
-            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri, musicVolume) { saveProject() }
+            LaunchedEffect(importedClips, selectedClipId, playbackRate, audioVolume, titleOverlay, filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri, musicVolume, captionCues) { saveProject() }
             val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
             val surface = if (dark) Color(0xFF191D23) else Color.White
             val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
@@ -182,7 +192,23 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
-                                if (titleOverlay.isNotBlank()) {
+                                if (captionCues.isNotEmpty()) {
+            val timedCaptionOverlay = object : TextOverlay() {
+                override fun getText(presentationTimeUs: Long): SpannableString {
+                    val timeMs = presentationTimeUs / 1000L
+                    val active = captionCues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs }?.text ?: " "
+                    return SpannableString(active).apply {
+                        if (isNotEmpty() && isNotBlank()) {
+                            setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(BackgroundColorSpan(AndroidColor.argb(190, 0, 0, 0)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(StyleSpan(Typeface.BOLD), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    }
+                }
+            }
+            videoEffects.add(OverlayEffect(listOf(timedCaptionOverlay)))
+        }
+        if (titleOverlay.isNotBlank()) {
                                     Text(titleOverlay, color = Color.White, style = MaterialTheme.typography.headlineSmall)
                                 }
                             }
@@ -308,6 +334,29 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Original", "Contrast", "B&W", "Negative").forEach { filter ->
                             FilterChip(selected = filterStyle == filter, onClick = { filterStyle = filter }, label = { Text(filter) })
+                        }
+                    }
+                    Text("TIMED CAPTIONS", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = captionStart, onValueChange = { captionStart = it.filter(Char::isDigit).take(5) }, label = { Text("Start s") }, modifier = Modifier.weight(0.7f), singleLine = true)
+                        OutlinedTextField(value = captionEnd, onValueChange = { captionEnd = it.filter(Char::isDigit).take(5) }, label = { Text("End s") }, modifier = Modifier.weight(0.7f), singleLine = true)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(value = captionDraft, onValueChange = { captionDraft = it }, label = { Text("Hindi / Hinglish caption") }, modifier = Modifier.weight(1f), singleLine = true)
+                        Button(onClick = {
+                            val s = captionStart.toLongOrNull() ?: 0L
+                            val e = captionEnd.toLongOrNull() ?: 0L
+                            if (captionDraft.isNotBlank() && e > s) {
+                                recordUndo()
+                                captionCues = captionCues + CaptionCue(s * 1000L, e * 1000L, captionDraft.trim())
+                                captionDraft = ""
+                            }
+                        }, enabled = captionDraft.isNotBlank() && (captionEnd.toLongOrNull() ?: 0L) > (captionStart.toLongOrNull() ?: 0L)) { Text("Add") }
+                    }
+                    captionCues.forEachIndexed { index, cue ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${cue.startMs / 1000}s–${cue.endMs / 1000}s  ${cue.text}", color = ink, maxLines = 1, modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                            TextButton(onClick = { recordUndo(); captionCues = captionCues.filterIndexed { i, _ -> i != index } }) { Text("×") }
                         }
                     }
                     OutlinedTextField(
@@ -459,7 +508,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
 
     private fun currentSnapshot() = EditorSnapshot(
         importedClips.toList(), selectedClipId, playbackRate, audioVolume, titleOverlay,
-        filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri?.toString(), musicVolume
+        filterStyle, rotationDegrees, exportHeight, cropToFill, outputRatio, musicUri?.toString(), musicVolume, captionCues.toList()
     )
 
     private fun recordUndo() {
@@ -481,6 +530,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         outputRatio = snapshot.outputRatio
         musicUri = snapshot.musicUri?.let(Uri::parse)
         musicVolume = snapshot.musicVolume
+        captionCues = snapshot.captions
     }
 
     private fun undoEdit() {
@@ -503,7 +553,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
             put("duration", clip.durationMs); put("start", clip.trimStartMs); put("end", clip.trimEndMs)
         }) }
         projectPrefs.edit().putString("clips", clips.toString()).putString("selected", selectedClipId)
-            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).putString("outputRatio", outputRatio).putString("musicUri", musicUri?.toString()).putFloat("musicVolume", musicVolume).apply()
+            .putFloat("speed", playbackRate).putFloat("volume", audioVolume).putString("overlay", titleOverlay).putString("filter", filterStyle).putInt("rotation", rotationDegrees).putInt("exportHeight", exportHeight).putBoolean("cropToFill", cropToFill).putString("outputRatio", outputRatio).putString("musicUri", musicUri?.toString()).putFloat("musicVolume", musicVolume).putString("captions", JSONArray().apply { captionCues.forEach { put(JSONObject().put("start", it.startMs).put("end", it.endMs).put("text", it.text)) } }.toString()).apply()
     }
 
     private fun restoreProject(): List<EditorClip> = runCatching {
@@ -525,6 +575,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         outputRatio = projectPrefs.getString("outputRatio", "Source") ?: "Source"
         musicUri = projectPrefs.getString("musicUri", null)?.let(Uri::parse)
         musicVolume = projectPrefs.getFloat("musicVolume", 0.13f)
+        captionCues = runCatching { val arr = JSONArray(projectPrefs.getString("captions", "[]")); buildList { for (i in 0 until arr.length()) { val cue = arr.getJSONObject(i); add(CaptionCue(cue.getLong("start"), cue.getLong("end"), cue.getString("text"))) } } }.getOrDefault(emptyList())
     }
     private fun formatTime(ms: Long): String {
         val seconds = (ms / 1000L).coerceAtLeast(0L)
