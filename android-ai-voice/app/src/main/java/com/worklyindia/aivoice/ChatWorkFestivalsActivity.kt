@@ -100,7 +100,7 @@ class ChatWorkFestivalsActivity : ComponentActivity() {
                 val dateColumn = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
-                    minWidth = dp(54)
+                    setMinimumWidth(dp(54))
                     addView(TextView(this@ChatWorkFestivalsActivity).apply {
                         text = SimpleDateFormat("dd", Locale.US).format(parsedDate)
                         textSize = 13f
