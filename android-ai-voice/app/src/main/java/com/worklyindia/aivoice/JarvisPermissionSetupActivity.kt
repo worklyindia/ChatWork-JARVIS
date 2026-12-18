@@ -556,12 +556,10 @@ class JarvisPermissionSetupActivity : Activity() {
             getSystemService(AppOpsManager::class.java).checkOpNoThrow(
                 "android:background_activity_starts", android.os.Process.myUid(), packageName
             )
-        }.getOrNull() ?: return "CHECK"
-        return when (mode) {
-            AppOpsManager.MODE_ALLOWED -> "ON"
-            AppOpsManager.MODE_IGNORED, AppOpsManager.MODE_ERRORED -> "OFF"
-            else -> "CHECK"
-        }
+        }.getOrNull()
+        // Keep the requested two-state UI. Android/OEM default or unavailable modes
+        // are treated as OFF until the system reports an explicit allowed grant.
+        return if (mode == AppOpsManager.MODE_ALLOWED) "ON" else "OFF"
     }
 
     private fun openBackgroundPopupSettings(): Intent {
