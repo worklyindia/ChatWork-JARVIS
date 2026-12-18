@@ -72,6 +72,12 @@ import androidx.lifecycle.lifecycleScope
 
 private data class CaptionCue(val startMs: Long, val endMs: Long, val text: String)
 
+private data class AutoEditPlan(
+    val sourceClipId: String,
+    val keepRangesMs: List<Pair<Long, Long>>,
+    val removedDurationMs: Long
+)
+
 private data class EditorSnapshot(
     val clips: List<EditorClip>,
     val selectedClipId: String?,
@@ -125,6 +131,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
     private var captionLanguage by mutableStateOf("auto")
     private var isTranscribing by mutableStateOf(false)
     private var isAutoCutting by mutableStateOf(false)
+    private var pendingAutoEditPlan by mutableStateOf<AutoEditPlan?>(null)
     private var whisperDownloadProgress by mutableFloatStateOf(0f)
     private lateinit var projectPrefs: SharedPreferences
     private var isExporting by mutableStateOf(false)
@@ -250,6 +257,27 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                         }, enabled = clip != null) { Text("←") }
                     }
 
+                    OutlinedButton(
+                        onClick = { createAutoEditPlan() },
+                        enabled = clip != null && !isAutoCutting && !isTranscribing && !isExporting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (isAutoCutting) "Analyzing clips…" else "✨ Create AI Auto Edit plan") }
+                    pendingAutoEditPlan?.let { plan ->
+                        val source = importedClips.firstOrNull { it.id == plan.sourceClipId }
+                        if (source != null) {
+                            Card(colors = CardDefaults.cardColors(containerColor = surface), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("AUTO EDIT · REVIEW BEFORE APPLY", color = ink, style = MaterialTheme.typography.labelMedium)
+                                    Text("${plan.keepRangesMs.size} keep sections · ${formatTime(plan.keepRangesMs.sumOf { it.second - it.first })} kept · ${formatTime(plan.removedDurationMs)} removed", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    Text("Cuts are based on local audio-energy analysis. Review the timeline after applying; captions may need regeneration.", color = muted, style = MaterialTheme.typography.bodySmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { applyAutoEditPlan(plan) }, modifier = Modifier.weight(1f)) { Text("Apply to timeline") }
+                                        TextButton(onClick = { pendingAutoEditPlan = null }) { Text("Discard") }
+                                    }
+                                }
+                            }
+                        } else pendingAutoEditPlan = null
+                    }
                     Text("TIMELINE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         importedClips.forEachIndexed { index, item ->
@@ -428,6 +456,88 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Builds a non-destructive edit decision list from local speech-region analysis.
+     * No timeline changes occur until the user explicitly applies the reviewed plan.
+     */
+    private fun createAutoEditPlan() {
+        val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
+        if (isAutoCutting) return
+        isAutoCutting = true
+        pendingAutoEditPlan = null
+        exportStatus = "Analyzing audio and preparing an editable cut plan…"
+        lifecycleScope.launch {
+            val wav = File(cacheDir, "awk-auto-edit-${UUID.randomUUID()}.wav")
+            try {
+                val regions = withContext(Dispatchers.IO) {
+                    AwkAudioTranscoder.videoAudioToWhisperWav(this@ChatWorkVideoEditorActivity, clip.uri, clip.trimStartMs, clip.trimEndMs, wav)
+                    AwkAudioTranscoder.detectSpeechRegions(wav, thresholdDb = -42f)
+                }
+                val ranges = regions.mapNotNull { region ->
+                    val start = region.first.coerceIn(0L, clip.selectedDurationMs)
+                    val end = region.second.coerceIn(0L, clip.selectedDurationMs)
+                    if (end - start >= 250L) start to end else null
+                }.sortedBy { it.first }
+                val merged = mutableListOf<Pair<Long, Long>>()
+                ranges.forEach { range ->
+                    val previous = merged.lastOrNull()
+                    if (previous != null && range.first <= previous.second + 120L) {
+                        merged[merged.lastIndex] = previous.first to maxOf(previous.second, range.second)
+                    } else merged.add(range)
+                }
+                val keptMs = merged.sumOf { it.second - it.first }
+                if (merged.isEmpty() || keptMs < 250L) {
+                    exportStatus = "No reliable speech sections found. No edits were made."
+                } else {
+                    pendingAutoEditPlan = AutoEditPlan(
+                        sourceClipId = clip.id,
+                        keepRangesMs = merged,
+                        removedDurationMs = (clip.selectedDurationMs - keptMs).coerceAtLeast(0L)
+                    )
+                    exportStatus = "Auto Edit plan is ready. Review the proposed cuts before applying."
+                }
+            } catch (failure: Throwable) {
+                exportStatus = "Auto Edit analysis failed: " + (failure.message ?: "unknown audio error")
+            } finally {
+                wav.delete()
+                isAutoCutting = false
+            }
+        }
+    }
+
+    private fun applyAutoEditPlan(plan: AutoEditPlan) {
+        val clipIndex = importedClips.indexOfFirst { it.id == plan.sourceClipId }
+        if (clipIndex < 0) {
+            pendingAutoEditPlan = null
+            exportStatus = "The source clip is no longer on the timeline. Plan discarded."
+            return
+        }
+        val source = importedClips[clipIndex]
+        val pieces = plan.keepRangesMs.mapIndexedNotNull { index, range ->
+            val start = (source.trimStartMs + range.first).coerceIn(source.trimStartMs, source.trimEndMs)
+            val end = (source.trimStartMs + range.second).coerceIn(start, source.trimEndMs)
+            if (end - start < 250L) null else source.copy(
+                id = UUID.randomUUID().toString(),
+                name = "${source.name} · Auto ${index + 1}",
+                trimStartMs = start,
+                trimEndMs = end
+            )
+        }
+        if (pieces.isEmpty()) {
+            pendingAutoEditPlan = null
+            exportStatus = "The proposed sections were too short. Timeline unchanged."
+            return
+        }
+        recordUndo()
+        importedClips = importedClips.toMutableList().apply {
+            removeAt(clipIndex)
+            addAll(clipIndex, pieces)
+        }
+        selectedClipId = pieces.first().id
+        pendingAutoEditPlan = null
+        exportStatus = "Applied ${pieces.size} Auto Edit sections. Undo is available; regenerate captions if needed."
     }
 
     private fun removeLongSilencesFromSelectedClip() {
