@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.widget.VideoView
@@ -8,7 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,77 +21,195 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.util.UUID
+
+private data class EditorClip(
+    val id: String = UUID.randomUUID().toString(),
+    val uri: Uri,
+    val name: String,
+    val durationMs: Long,
+    val trimStartMs: Long = 0L,
+    val trimEndMs: Long = durationMs
+) {
+    val selectedDurationMs: Long get() = (trimEndMs - trimStartMs).coerceAtLeast(0L)
+}
 
 /**
- * ChatWork mobile video editor entry point.
- * First milestone: local media import and preview. Editing/export tools are added
- * incrementally so the editor never advertises actions that are not implemented.
+ * Local-first mult clip editing workspace. Source media remains in Android's
+ * content provider; only persisted URI grants and edit decisions are retained.
  */
 class ChatWorkVideoEditorActivity : ComponentActivity() {
-    private var selectedVideo by mutableStateOf<Uri?>(null)
-    private val openVideo = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            runCatching { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            selectedVideo = it
+    private var importedClips by mutableStateOf<List<EditorClip>>(emptyList())
+    private var selectedClipId by mutableStateOf<String?>(null)
+    private var playbackRate by mutableFloatStateOf(1f)
+    private var audioVolume by mutableFloatStateOf(1f)
+    private var titleOverlay by mutableStateOf("")
+
+    private val openVideos = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val additions = uris.mapNotNull { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val retriever = MediaMetadataRetriever()
+                val duration = try {
+                    retriever.setDataSource(this, uri)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally {
+                    retriever.release()
+                }
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+                    ?: "Video ${importedClips.size + 1}"
+                if (duration > 0L) EditorClip(uri = uri, name = name, durationMs = duration) else null
+            }.getOrNull()
         }
+        importedClips = importedClips + additions
+        if (selectedClipId == null) selectedClipId = additions.firstOrNull()?.id
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        ChatWorkTheme.applyWindow(this)
         setContent {
             val bg = if (dark) Color(0xFF0E1013) else Color(0xFFF2F2EF)
-            val surface = if (dark) Color(0xFF171A1F) else Color.White
+            val surface = if (dark) Color(0xFF191D23) else Color.White
             val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
             val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF65665F)
-            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFFE4572E), background = bg, surface = surface)
-                else lightColorScheme(primary = Color(0xFFE4572E), background = bg, surface = surface)) {
-                Column(Modifier.fillMaxSize().background(bg).padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            val accent = Color(0xFFE4572E)
+            val clip = importedClips.firstOrNull { it.id == selectedClipId }
+            MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = accent, background = bg, surface = surface)
+                else lightColorScheme(primary = accent, background = bg, surface = surface)) {
+                Column(Modifier.fillMaxSize().background(bg).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         TextButton(onClick = { finish() }) { Text("‹ Back", color = ink) }
                         Text("Video Editor", color = ink, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { }) { Text("Export", color = muted) }
+                        Text("${importedClips.size} clips", color = muted, style = MaterialTheme.typography.labelMedium)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = surface), shape = RoundedCornerShape(20.dp)) {
-                        Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
-                            val video = selectedVideo
-                            if (video == null) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("▶", color = muted, style = MaterialTheme.typography.displayMedium)
-                                    Text("Import a video to start editing", color = ink)
-                                    Text("Your media stays on this device", color = muted, style = MaterialTheme.typography.bodySmall)
-                                }
+
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.Black), shape = RoundedCornerShape(18.dp)) {
+                        Box(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
+                            if (clip == null) {
+                                Text("Import videos to start", color = Color.White)
                             } else {
-                                AndroidView(
-                                    factory = { context -> VideoView(context).apply { setVideoURI(video); setOnPreparedListener { it.isLooping = true; start() } } },
-                                    update = { it.setVideoURI(video) },
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                                key(clip.id) {
+                                    AndroidView(
+                                        factory = { context ->
+                                            VideoView(context).apply {
+                                                setVideoURI(clip.uri)
+                                                setOnPreparedListener { player ->
+                                                    player.isLooping = true
+                                                    player.seekTo(clip.trimStartMs.toInt())
+                                                    start()
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                if (titleOverlay.isNotBlank()) {
+                                    Text(titleOverlay, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                                }
                             }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Button(onClick = { openVideo.launch(arrayOf("video/*")) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (selectedVideo == null) "Import video" else "Replace video")
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { openVideos.launch(arrayOf("video/*")) }, modifier = Modifier.weight(1f)) {
+                            Text(if (importedClips.isEmpty()) "＋ Add videos" else "＋ Add clips")
+                        }
+                        OutlinedButton(onClick = {
+                            clip?.let {
+                                val index = importedClips.indexOf(it)
+                                if (index > 0) {
+                                    val reordered = importedClips.toMutableList()
+                                    reordered.removeAt(index)
+                                    reordered.add(index - 1, it)
+                                    importedClips = reordered
+                                }
+                            }
+                        }, enabled = clip != null) { Text("Move left") }
                     }
-                    Spacer(Modifier.height(18.dp))
-                    Text("EDITING TOOLS", color = muted, style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.height(8.dp))
-                    listOf("Trim & split", "Auto captions", "Audio & volume", "Text & stickers", "Transitions & effects", "Crop & aspect ratio").forEach { tool ->
-                        Card(colors = CardDefaults.cardColors(containerColor = surface), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tool, color = ink, modifier = Modifier.weight(1f))
-                                Text("Coming next", color = muted, style = MaterialTheme.typography.labelSmall)
+
+                    Text("TIMELINE", color = muted, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        importedClips.forEachIndexed { index, item ->
+                            Surface(
+                                color = if (item.id == selectedClipId) accent.copy(alpha = 0.22f) else surface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = if (item.id == selectedClipId) androidx.compose.foundation.BorderStroke(1.dp, accent) else null,
+                                modifier = Modifier.width(142.dp).clickable { selectedClipId = item.id }
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text("${index + 1}. ${item.name}", color = ink, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                                    Text(formatTime(item.selectedDurationMs), color = muted, style = MaterialTheme.typography.labelSmall)
+                                    TextButton(onClick = {
+                                        importedClips = importedClips.filterNot { it.id == item.id }
+                                        if (selectedClipId == item.id) selectedClipId = importedClips.firstOrNull()?.id
+                                    }, contentPadding = PaddingValues(0.dp)) { Text("Remove", color = accent) }
+                                }
                             }
                         }
                     }
+
+                    if (clip != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("TRIM · ${clip.name}", color = ink, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                        Text("Start: ${formatTime(clip.trimStartMs)}", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Slider(
+                            value = clip.trimStartMs.toFloat(),
+                            onValueChange = { value ->
+                                val start = value.toLong().coerceAtMost(clip.trimEndMs - 250L).coerceAtLeast(0L)
+                                importedClips = importedClips.map { if (it.id == clip.id) it.copy(trimStartMs = start) else it }
+                            },
+                            valueRange = 0f..clip.durationMs.toFloat().coerceAtLeast(1f)
+                        )
+                        Text("End: ${formatTime(clip.trimEndMs)} · Original: ${formatTime(clip.durationMs)}", color = muted, style = MaterialTheme.typography.labelSmall)
+                        Slider(
+                            value = clip.trimEndMs.toFloat(),
+                            onValueChange = { value ->
+                                val end = value.toLong().coerceAtLeast(clip.trimStartMs + 250L).coerceAtMost(clip.durationMs)
+                                importedClips = importedClips.map { if (it.id == clip.id) it.copy(trimEndMs = end) else it }
+                            },
+                            valueRange = 1f..clip.durationMs.toFloat().coerceAtLeast(1f)
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Speed", color = ink, modifier = Modifier.width(60.dp))
+                        listOf(0.5f, 1f, 1.5f, 2f).forEach { speed ->
+                            FilterChip(selected = playbackRate == speed, onClick = { playbackRate = speed }, label = { Text("${speed}x") })
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Volume", color = ink, modifier = Modifier.width(60.dp))
+                        Slider(value = audioVolume, onValueChange = { audioVolume = it }, modifier = Modifier.weight(1f))
+                        Text("${(audioVolume * 100).toInt()}%", color = muted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    OutlinedTextField(
+                        value = titleOverlay,
+                        onValueChange = { titleOverlay = it },
+                        label = { Text("Text overlay") },
+                        placeholder = { Text("Add a title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(Modifier.weight(1f))
-                    Text("Mobile editor · Local media import preview", color = muted, style = MaterialTheme.typography.labelSmall)
+                    Button(
+                        onClick = { /* Rendering/export pipeline is a separate verified milestone. */ },
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Export MP4 · rendering engine in progress") }
+                    Text("Local edit workspace · source videos stay on this device", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp))
                 }
             }
         }
+    }
+
+    private fun formatTime(ms: Long): String {
+        val seconds = (ms / 1000L).coerceAtLeast(0L)
+        return "%d:%02d".format(seconds / 60L, seconds % 60L)
     }
 }
