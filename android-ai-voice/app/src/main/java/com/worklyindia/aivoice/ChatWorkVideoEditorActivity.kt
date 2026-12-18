@@ -207,32 +207,20 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                                     )
                                 }
                                 if (captionCues.isNotEmpty()) {
-            val timedCaptionOverlay = object : TextOverlay() {
-                override fun getText(presentationTimeUs: Long): SpannableString {
-                    val timeMs = presentationTimeUs / 1000L
-                    val active = captionCues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs }?.text ?: " "
-                    return SpannableString(active).apply {
-                        if (isNotEmpty() && isNotBlank()) {
-                            when (captionStyle) {
-                                "Creator" -> {
-                                    setSpan(ForegroundColorSpan(AndroidColor.BLACK), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                    setSpan(BackgroundColorSpan(AndroidColor.rgb(255, 224, 70)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                    Text(
+                                        captionCues.firstOrNull()?.text.orEmpty(),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)
+                                    )
                                 }
-                                "Minimal" -> setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                else -> {
-                                    setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                    setSpan(BackgroundColorSpan(AndroidColor.argb(190, 0, 0, 0)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                                }
-                            }
-                            setSpan(StyleSpan(Typeface.BOLD), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        }
-                    }
-                }
-            }
-            videoEffects.add(OverlayEffect(listOf(timedCaptionOverlay)))
-        }
-        if (titleOverlay.isNotBlank()) {
-                                    Text(titleOverlay, color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                                if (titleOverlay.isNotBlank()) {
+                                    Text(
+                                        titleOverlay,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        modifier = Modifier.align(Alignment.TopCenter).padding(12.dp)
+                                    )
                                 }
                             }
                         }
@@ -721,6 +709,31 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         }
         if (rotationDegrees != 0) {
             videoEffects.add(ScaleAndRotateTransformation.Builder().setRotationDegrees(rotationDegrees.toFloat()).build())
+        }
+        if (captionCues.isNotEmpty()) {
+            val timedCaptionOverlay = object : TextOverlay() {
+                override fun getText(presentationTimeUs: Long): SpannableString {
+                    val timeMs = presentationTimeUs / 1000L
+                    val active = captionCues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs }?.text ?: " "
+                    return SpannableString(active).apply {
+                        if (isNotEmpty() && isNotBlank()) {
+                            when (captionStyle) {
+                                "Creator" -> {
+                                    setSpan(ForegroundColorSpan(AndroidColor.BLACK), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                    setSpan(BackgroundColorSpan(AndroidColor.rgb(255, 224, 70)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                }
+                                "Minimal" -> setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                else -> {
+                                    setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                    setSpan(BackgroundColorSpan(AndroidColor.argb(190, 0, 0, 0)), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                                }
+                            }
+                            setSpan(StyleSpan(Typeface.BOLD), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    }
+                }
+            }
+            videoEffects.add(OverlayEffect(listOf(timedCaptionOverlay)))
         }
         if (titleOverlay.isNotBlank()) {
             val styledTitle = SpannableString(titleOverlay).apply {
