@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.media3.common.MediaItem
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -227,10 +229,10 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     )
                     Spacer(Modifier.weight(1f))
                     Button(
-                        onClick = { clip?.let { exportTrimmedClip(it) } },
-                        enabled = clip != null && !isExporting,
+                        onClick = { if (importedClips.isNotEmpty()) exportTimeline(importedClips) },
+                        enabled = importedClips.isNotEmpty() && !isExporting,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (isExporting) "Exporting…" else "Export selected trim · MP4") }
+                    ) { Text(if (isExporting) "Rendering…" else "Export full timeline · MP4") }
                     if (exportStatus.isNotBlank()) Text(exportStatus, color = muted, style = MaterialTheme.typography.labelSmall)
                     Text("Local edit workspace · source videos stay on this device", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 4.dp))
                 }
@@ -238,17 +240,22 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         }
     }
 
-    private fun exportTrimmedClip(clip: EditorClip) {
-        if (isExporting) return
+    @OptIn(UnstableApi::class)
+    private fun exportTimeline(clips: List<EditorClip>) {
+        if (isExporting || clips.isEmpty()) return
         isExporting = true
-        exportStatus = "Preparing video render…"
+        exportStatus = "Preparing " + clips.size + "-clip timeline render…"
         val output = File(cacheDir, "chatwork-render-" + UUID.randomUUID() + ".mp4")
-        val clipping = MediaItem.ClippingConfiguration.Builder()
-            .setStartPositionMs(clip.trimStartMs)
-            .setEndPositionMs(clip.trimEndMs)
-            .build()
-        val mediaItem = MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(clipping).build()
-        val editedItem = EditedMediaItem.Builder(mediaItem).build()
+        val editedItems = clips.map { clip ->
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clip.trimStartMs)
+                .setEndPositionMs(clip.trimEndMs)
+                .build()
+            val mediaItem = MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(clipping).build()
+            EditedMediaItem.Builder(mediaItem).build()
+        }
+        val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(editedItems)
+        val composition = Composition.Builder(sequence).build()
         val listener = object : Transformer.Listener {
             override fun onCompleted(composition: Composition, result: ExportResult) {
                 try {
@@ -265,8 +272,11 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                     try {
                         contentResolver.openOutputStream(savedUri)?.use { outputStream -> output.inputStream().use { input -> input.copyTo(outputStream) } } ?: error("Could not write Gallery file")
                         if (Build.VERSION.SDK_INT >= 29) contentResolver.update(savedUri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-                    } catch (failure: Throwable) { contentResolver.delete(savedUri, null, null); throw failure }
-                    exportStatus = "Rendered MP4 saved · Movies/ChatWork"
+                    } catch (failure: Throwable) {
+                        contentResolver.delete(savedUri, null, null)
+                        throw failure
+                    }
+                    exportStatus = "Full timeline rendered · Movies/ChatWork"
                 } catch (failure: Throwable) {
                     exportStatus = "Gallery save failed: " + (failure.message ?: "unknown error")
                 } finally {
@@ -281,7 +291,7 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         try {
             val transformer = Transformer.Builder(this).addListener(listener).build()
             activeTransformer = transformer
-            transformer.start(editedItem, output.absolutePath)
+            transformer.start(composition, output.absolutePath)
         } catch (failure: Throwable) {
             output.delete(); activeTransformer = null; isExporting = false
             exportStatus = "Could not start render: " + (failure.message ?: "unknown error")
