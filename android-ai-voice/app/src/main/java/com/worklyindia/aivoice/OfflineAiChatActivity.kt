@@ -412,8 +412,8 @@ class OfflineAiChatActivity : ComponentActivity() {
                         Column(
                             Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         ) {
-                        // Keep only the system status-bar inset; remove the extra drawer gap.
-                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+                        // Keep the drawer header close to the status bar with a compact top inset.
+                        Spacer(Modifier.height(24.dp))
                         Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(36.dp))
                             Column(Modifier.padding(start = 12.dp)) {
