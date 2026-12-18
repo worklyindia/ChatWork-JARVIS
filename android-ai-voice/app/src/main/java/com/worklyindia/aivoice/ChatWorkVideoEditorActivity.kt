@@ -188,7 +188,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                             clip?.let {
                                 val index = importedClips.indexOf(it)
                                 if (index > 0) {
-                                    recordUndo()\n                                    val reordered = importedClips.toMutableList()
+                                    recordUndo()
+                                    val reordered = importedClips.toMutableList()
                                     reordered.removeAt(index)
                                     reordered.add(index - 1, it)
                                     importedClips = reordered
@@ -210,7 +211,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
                                     Text("${index + 1}. ${item.name}", color = ink, maxLines = 1, style = MaterialTheme.typography.labelMedium)
                                     Text(formatTime(item.selectedDurationMs), color = muted, style = MaterialTheme.typography.labelSmall)
                                     TextButton(onClick = {
-                                        recordUndo()\n                                        importedClips = importedClips.filterNot { it.id == item.id }
+                                        recordUndo()
+                                        importedClips = importedClips.filterNot { it.id == item.id }
                                         if (selectedClipId == item.id) selectedClipId = importedClips.firstOrNull()?.id
                                     }, contentPadding = PaddingValues(0.dp)) { Text("Remove", color = accent) }
                                 }
@@ -380,7 +382,8 @@ class ChatWorkVideoEditorActivity : ComponentActivity() {
         val clip = importedClips.firstOrNull { it.id == selectedClipId } ?: return
         val midpoint = clip.trimStartMs + clip.selectedDurationMs / 2L
         if (midpoint - clip.trimStartMs < 250L || clip.trimEndMs - midpoint < 250L) return
-        recordUndo()\n        val first = clip.copy(trimEndMs = midpoint)
+        recordUndo()
+        val first = clip.copy(trimEndMs = midpoint)
         val second = clip.copy(id = UUID.randomUUID().toString(), name = clip.name + " (2)", trimStartMs = midpoint)
         val index = importedClips.indexOf(clip)
         importedClips = importedClips.toMutableList().apply { this[index] = first; add(index + 1, second) }
