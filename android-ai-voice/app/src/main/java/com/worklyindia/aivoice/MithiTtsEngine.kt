@@ -81,7 +81,7 @@ private object MithiCatalog {
         )
     }
 }
-private data class MithiVoice(val id: String)
+internal data class MithiVoice(val id: String)
 internal object MithiVoiceDefinitions {
     fun getVoicesForModel(id: String): List<MithiVoice> {
         val speakers = listOf("satvik", "anirban", "nakul", "vasant", "siddhant", "charvi", "ahana", "vaidehi", "malini", "jahnavi")
