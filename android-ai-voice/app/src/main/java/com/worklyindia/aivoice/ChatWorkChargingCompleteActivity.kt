@@ -24,6 +24,7 @@ import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.LottieDrawable
 
 class ChatWorkChargingCompleteActivity : Activity() {
+    private var ambientAnimator: ValueAnimator? = null
     private val unplugReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action == ACTION_CLOSE_ON_UNPLUG) {
@@ -60,6 +61,12 @@ class ChatWorkChargingCompleteActivity : Activity() {
             finish()
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         }
+    }
+
+    override fun onDestroy() {
+        ambientAnimator?.cancel()
+        ambientAnimator = null
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -210,7 +217,7 @@ class ChatWorkChargingCompleteActivity : Activity() {
         // Subtle animated ambient glow, using the same dark/light page palette.
         val glowStart = if (darkMode) Color.rgb(14, 16, 19) else Color.rgb(242, 242, 239)
         val glowEnd = if (darkMode) Color.rgb(25, 39, 43) else Color.rgb(218, 234, 225)
-        ValueAnimator.ofFloat(0f, 1f).apply {
+        ambientAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 4200
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
