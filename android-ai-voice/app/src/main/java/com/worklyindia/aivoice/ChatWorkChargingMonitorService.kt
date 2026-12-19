@@ -228,12 +228,22 @@ class ChatWorkChargingMonitorService : Service() {
             // transition from ACTION_BATTERY_CHANGED, dismiss the full-charge UI,
             // and stop the alarm/voice as well as the alert notification.
             if (wasCharging) {
-                sendBroadcast(Intent(ChatWorkChargingCompleteActivity.ACTION_CLOSE_ON_UNPLUG).setPackage(packageName))
-                // Do not play transition audio from battery snapshots. Some OEMs
-                // briefly publish stale DISCHARGING snapshots while the cable is
-                // still connected; only the explicit POWER_DISCONNECTED edge may
-                // trigger the unplug clip. This prevents reversed audio.
-                resetChargeCycleAndStopAlert()
+                // Some Android 16/OEM builds omit ACTION_POWER_DISCONNECTED.
+                // Confirm the physical cable state after the broadcast settles,
+                // then use the same one-shot playback guard as the explicit edge.
+                edgeHandler.postDelayed({
+                    if (!serviceDestroyed && !isCurrentlyPlugged()) {
+                        sendBroadcast(Intent(ChatWorkChargingCompleteActivity.ACTION_CLOSE_ON_UNPLUG).setPackage(packageName))
+                        stopChargingStartPlayback()
+                        stopFullChargeVoice()
+                        stopAlertAlarm()
+                        getSystemService(NotificationManager::class.java).cancel(ALERT_NOTIFICATION_ID)
+                        val unplugPercent = getCurrentBatteryPercent()
+                        playChargingStoppedAnnouncementOnce(unplugPercent)
+                        resetChargeCycleAndStopAlert()
+                        startForeground(MONITOR_NOTIFICATION_ID, buildMonitorNotification(unplugPercent, false))
+                    }
+                }, 900L)
             } else {
                 prefs.edit().putBoolean(KEY_LAST_CHARGING_STATE, false).apply()
             }
