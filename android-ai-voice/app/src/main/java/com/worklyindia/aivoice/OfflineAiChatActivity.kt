@@ -7,7 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +24,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
@@ -74,7 +80,56 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
+/**
+ * Native View animation deliberately keeps frame updates outside Compose.
+ * This prevents the animated ChatWork wordmark from invalidating the drawer
+ * composition or competing with menu-row pointer input.
+ */
+private class ChatWorkAnimatedTitleView(context: Context) : TextView(context) {
+    private val gradient = android.graphics.LinearGradient(
+        0f, 0f, 280f, 0f,
+        intArrayOf(
+            android.graphics.Color.rgb(85, 215, 255),
+            android.graphics.Color.rgb(139, 124, 255),
+            android.graphics.Color.rgb(255, 112, 200),
+            android.graphics.Color.rgb(85, 215, 255)
+        ),
+        null,
+        android.graphics.Shader.TileMode.MIRROR
+    )
+    private val gradientMatrix = android.graphics.Matrix()
+    private val gradientAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 4200L
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { animation ->
+            gradientMatrix.setTranslate((animation.animatedValue as Float) * 280f, 0f)
+            gradient.setLocalMatrix(gradientMatrix)
+            invalidate()
+        }
+    }
+
+    init {
+        text = "ChatWork"
+        textSize = 24f
+        typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+        includeFontPadding = false
+        setTextColor(android.graphics.Color.WHITE)
+        paint.shader = gradient
+        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!gradientAnimator.isStarted) gradientAnimator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        gradientAnimator.cancel()
+        super.onDetachedFromWindow()
+    }
+}
 class OfflineAiChatActivity : ComponentActivity() {
+    private var showAttachSheet by mutableStateOf(false)
     private var composeDraft by mutableStateOf("")
     private var chatHasMessages by mutableStateOf(false)
     private var aiReplyRunning by mutableStateOf(false)
@@ -89,6 +144,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
     private val engine by lazy { OfflineAiEngine() }
     @Volatile private var vitsPlayer: MediaPlayer? = null
+    @Volatile private var activeChatReplyStopSignal: AtomicBoolean? = null
+    @Volatile private var activeChatAudioTrack: android.media.AudioTrack? = null
+    private var activeReadAloudAction: AssistantActionIconView? = null
     private var activeAudioRecord: AudioRecord? = null
     @Volatile private var offlineRecording = false
     @Volatile private var googleVoiceActive = false
@@ -111,7 +169,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var composerHint: TextView
     private lateinit var chatScroll: ScrollView
-    private var attachedDocumentName: String? = null
+    private var attachedDocumentName by mutableStateOf<String?>(null)
+    private var attachedImagePreview by mutableStateOf<android.graphics.Bitmap?>(null)
+    private var attachedImageDataUrl: String? = null
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
@@ -120,6 +180,9 @@ class OfflineAiChatActivity : ComponentActivity() {
     private var chargingAccessPromptVisible = false
     private val photoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importChatPhoto(uri)
+    }
+    private val cameraPicker = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) importChatBitmap(bitmap, "Camera photo")
     }
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
@@ -191,6 +254,13 @@ class OfflineAiChatActivity : ComponentActivity() {
             composeDraft = initial
             promptInput.setSelection(promptInput.text.length)
         }
+        intent.getStringExtra(EXTRA_INITIAL_SCREENSHOT_PATH)?.let { path ->
+            val file = java.io.File(path)
+            val bitmap = runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            file.delete()
+            if (bitmap != null) importChatBitmap(bitmap, "JARVIS screen screenshot")
+        }
+        ChatWorkFestivalCalendar.ensureCurrentYear(this)
         prepareChatBackend()
     }
 
@@ -227,6 +297,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     private val secondaryText get() = if (dark) 0xFF9BA3AF.toInt() else 0xFF5F605A.toInt()
     private val accent get() = 0xFFE4572E.toInt()
 
+    @OptIn(ExperimentalMaterial3Api::class)
     private fun buildUi() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         status = TextView(this).apply {
@@ -381,6 +452,29 @@ class OfflineAiChatActivity : ComponentActivity() {
             val line = if (dark) Color(0xFF2A2F37) else Color(0xFFE3E3DE)
             val drawerState = rememberDrawerState(DrawerValue.Closed)
             val scope = rememberCoroutineScope()
+            var drawerNavigationInProgress by remember { mutableStateOf(false) }
+            val openDrawerDestination: (Intent, String) -> Unit = { destination, label ->
+                if (!drawerNavigationInProgress) {
+                    drawerNavigationInProgress = true
+                    scope.launch {
+                        try {
+                            // Wait for the drawer's close animation to finish before
+                            // launching another Activity. Starting immediately can leave
+                            // the old drawer/scrim layer intercepting touches intermittently.
+                            drawerState.close()
+                            startActivity(destination)
+                        } catch (error: Exception) {
+                            android.widget.Toast.makeText(
+                                this@OfflineAiChatActivity,
+                                "Could not open $label: ${error.message ?: error.javaClass.simpleName}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        } finally {
+                            drawerNavigationInProgress = false
+                        }
+                    }
+                }
+            }
 
             ModalNavigationDrawer(
                 drawerState = drawerState,
@@ -396,28 +490,34 @@ class OfflineAiChatActivity : ComponentActivity() {
                         Column(
                             Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
                         ) {
-                        Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(40.dp))
+                        // Keep the drawer header close to the status bar with a compact top inset.
+                        Spacer(Modifier.height(12.dp))
+                        Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 0.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AndroidView(factory = { context -> android.widget.ImageView(context).apply { setImageResource(R.mipmap.ic_launcher); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER } }, modifier = Modifier.size(46.dp))
                             Column(Modifier.padding(start = 12.dp)) {
-                                Text("ChatWork", color = foreground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                AndroidView(
+                                    factory = { context -> ChatWorkAnimatedTitleView(context) },
+                                    modifier = Modifier.wrapContentWidth()
+                                )
                             }
                         }
                         HorizontalDivider(color = line)
-                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java)) }
-                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java)) }
-                        ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java)) }
+                        ChatWorkDrawerRow("My Account", ChatWorkIcons.Agent, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, MyAccountActivity::class.java), "My Account") }
+                        ChatWorkDrawerRow("JARVIS Manager", ChatWorkIcons.Settings, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java), "JARVIS Manager") }
+                        ChatWorkDrawerRow("Battery Protection", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, BatteryProtectionActivity::class.java), "Battery Protection") }
+                        ChatWorkDrawerRow("Phone · One UI 8.5", ChatWorkIcons.Phone, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, OpenUiPhoneActivity::class.java), "Phone · One UI 8.5") }
+                        ChatWorkDrawerRow("API Manager", ChatWorkIcons.ApiKey, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisApiManagerActivity::class.java), "API Manager") }
+                        ChatWorkDrawerRow("API Logs", ChatWorkIcons.History, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisApiLogsActivity::class.java), "API Logs") }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java)) }
-                        ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java)) }
-                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java)) }
+                        ChatWorkDrawerRow("System Permissions", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisPermissionSetupActivity::class.java), "System Permissions") }
+                        ChatWorkDrawerRow("Team Meeting", ChatWorkIcons.Agent, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisTeamMeetingActivity::class.java), "Team Meeting") }
+                        ChatWorkDrawerRow("MCP & OAuth", ChatWorkIcons.Shield, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, JarvisMcpSettingsActivity::class.java), "MCP & OAuth") }
                         HorizontalDivider(Modifier.padding(vertical = 7.dp), color = line)
-                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Models, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java)) }
-                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java)) }
-                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { scope.launch { drawerState.close() }; startActivity(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java)) }
-                        ChatWorkDrawerRow("Clear conversation", ChatWorkIcons.Close, dark) { scope.launch { drawerState.close() }; confirmClearConversation() }
+                        ChatWorkDrawerRow("Model Downloads", ChatWorkIcons.Download, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, SpeechDownloadsActivity::class.java), "Model Downloads") }
+                        ChatWorkDrawerRow("Festivals", ChatWorkIcons.Models, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, ChatWorkFestivalsActivity::class.java), "Festivals") }
+                        ChatWorkDrawerRow("Text to Voice", ChatWorkIcons.AudioLines, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, TextToVoiceActivity::class.java), "Text to Voice") }
+                        ChatWorkDrawerRow("Voice to Text", ChatWorkIcons.Voice, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, VoiceToTextActivity::class.java), "Voice to Text") }
+                        ChatWorkDrawerRow("Video To Audio", ChatWorkIcons.AudioLines, dark) { openDrawerDestination(Intent(this@OfflineAiChatActivity, VideoToAudioActivity::class.java), "Video To Audio") }
                         }
                     }
                 },
@@ -432,10 +532,12 @@ class OfflineAiChatActivity : ComponentActivity() {
                     if (!chatHasMessages) {
                         ChatWorkWelcome(
                             dark = dark,
+                            profileName = getSharedPreferences("chatwork_local_profile", MODE_PRIVATE)
+                                .getString("profile_name", "").orEmpty(),
                             onSuggestion = { suggestion ->
-                                composeDraft = suggestion
-                                promptInput.setText(suggestion)
-                                promptInput.setSelection(suggestion.length)
+                                composeDraft = ""
+                                promptInput.setText("")
+                                sendPrompt(suggestion)
                             },
                             modifier = Modifier.align(Alignment.Center).fillMaxWidth()
                                 .padding(horizontal = 10.dp).padding(bottom = 78.dp)
@@ -445,10 +547,15 @@ class OfflineAiChatActivity : ComponentActivity() {
                     // controls. Extra scroll padding keeps the first/last message clear
                     // of the overlaid toolbar and composer while allowing the page
                     // background to remain continuous during scrolling.
-                    AndroidView(
-                        factory = { chatScroll },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    // The full-screen AndroidView must not sit above the welcome
+                    // cards: it intercepts Compose taps even while the transcript is empty.
+                    // Mount it only after the first chat message exists.
+                    if (chatHasMessages) {
+                        AndroidView(
+                            factory = { chatScroll },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                     Row(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -457,10 +564,56 @@ class OfflineAiChatActivity : ComponentActivity() {
                             Icon(ChatWorkIcons.Menu, "Open navigation", tint = foreground)
                         }
                         Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java)) }) {
-                            Icon(ChatWorkIcons.Settings, "JARVIS setup", tint = foreground)
+                        var showChatMoreMenu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { showChatMoreMenu = true }) {
+                                Text("⋮", color = foreground, fontSize = 30.sp, lineHeight = 30.sp)
+                            }
+                            DropdownMenu(
+                                expanded = showChatMoreMenu,
+                                onDismissRequest = { showChatMoreMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Clear conversation") },
+                                    leadingIcon = { Icon(ChatWorkIcons.Close, null) },
+                                    onClick = {
+                                        showChatMoreMenu = false
+                                        confirmClearConversation()
+                                    }
+                                )
+                            }
                         }
                     }
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    ) {
+                        attachedDocumentName?.let { attachment ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = surfaceColor,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, line)
+                            ) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    attachedImagePreview?.let { preview ->
+                                        Image(bitmap = preview.asImageBitmap(), contentDescription = "Selected photo preview", contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
+                                    } ?: Text("▧", color = foreground, fontSize = 19.sp)
+                                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                                        Text(attachment, color = foreground, fontSize = 13.sp, maxLines = 1)
+                                        Text("Selected · ready to ask", color = muted, fontSize = 11.sp)
+                                    }
+                                    IconButton(onClick = {
+                                        attachedDocumentName = null
+                                        attachedImagePreview = null
+                                        attachedImageDataUrl = null
+                                        getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
+                                        composerHint.visibility = View.GONE
+                                    }) {
+                                        Icon(ChatWorkIcons.Close, contentDescription = "Remove attachment", tint = muted)
+                                    }
+                                }
+                            }
+                        }
                     ChatWorkComposer(
                         value = composeDraft,
                         onValueChange = { composeDraft = it; promptInput.setText(it) },
@@ -477,8 +630,48 @@ class OfflineAiChatActivity : ComponentActivity() {
                         isAiRunning = aiReplyRunning,
                         onStopAi = { stopCurrentAiWork() },
                         dark = dark,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
                     )
+                    }
+                    if (showAttachSheet) {
+                        ModalBottomSheet(
+                            onDismissRequest = { showAttachSheet = false },
+                            containerColor = surfaceColor,
+                            contentColor = foreground,
+                            dragHandle = { BottomSheetDefaults.DragHandle(color = muted) }
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    listOf(
+                                        Triple("Camera", ChatWorkIcons.Camera, listOf(Color(0xFFEC4899), Color(0xFFF97316))),
+                                        Triple("Photos", ChatWorkIcons.Photos, listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
+                                        Triple("Files", ChatWorkIcons.Files, listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
+                                    ).forEach { item ->
+                                        Column(
+                                            modifier = Modifier.weight(1f).clickable {
+                                                showAttachSheet = false
+                                                when (item.first) {
+                                                    "Camera" -> cameraPicker.launch(null)
+                                                    "Photos" -> openPhotoPicker()
+                                                    else -> openDocumentPicker()
+                                                }
+                                            },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                Modifier.size(64.dp).background(Brush.linearGradient(item.third), RoundedCornerShape(22.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(item.second, contentDescription = item.first, tint = Color.White, modifier = Modifier.size(30.dp))
+                                            }
+                                            Text(item.first, color = foreground, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -487,19 +680,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
     private fun showComposerAttachmentOptions() {
-        val choices = arrayOf("Photo", "Video", "File", "Audio")
-        AlertDialog.Builder(this@OfflineAiChatActivity)
-            .setTitle("Add to chat")
-            .setItems(choices) { _, which ->
-                when (which) {
-                    0 -> openChatMediaPicker("image/*")
-                    1 -> openChatMediaPicker("video/*")
-                    2 -> openDocumentPicker()
-                    3 -> openChatMediaPicker("audio/*")
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        showAttachSheet = true
     }
 
     private fun openChatMediaPicker(mimeType: String) {
@@ -559,9 +740,6 @@ class OfflineAiChatActivity : ComponentActivity() {
             menu.add("Export conversation").setOnMenuItemClickListener {
                 exportConversation(); true
             }
-            menu.add("Clear conversation").setOnMenuItemClickListener {
-                confirmClearConversation(); true
-            }
             show()
         }
     }
@@ -587,16 +765,25 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Clear conversation?")
-            .setMessage("This clears the messages shown in this chat and its temporary conversation context. Saved memories and imported files are not deleted.")
+            .setMessage("Permanently delete all saved chat messages and conversation context from this device? This cannot be undone.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Clear") { _, _ ->
+            .setPositiveButton("Delete") { _, _ ->
                 conversationHistory.clear()
                 composeDraft = ""
                 chatHasMessages = false
                 JarvisConversationMemory.clear(this@OfflineAiChatActivity)
+                // Remove any interrupted developer-task transcript that could otherwise
+                // be restored into a freshly cleared chat after the next app launch.
+                getSharedPreferences("jarvis_developer_agent_history", MODE_PRIVATE)
+                    .edit().clear().commit()
+                // Reset the saved viewport/draft so no stale chat state is restored.
+                getSharedPreferences("chatwork_chat_ui", MODE_PRIVATE)
+                    .edit().clear().commit()
+                if (::promptInput.isInitialized) promptInput.setText("")
                 chatMessages.removeAllViews()
                 thinkingBubble = null
-                status.text = "Conversation cleared. Local saved memories are unchanged."
+                thinkingAvatar = null
+                status.text = "All chat history deleted from this device."
             }
             .show()
     }
@@ -650,24 +837,51 @@ class OfflineAiChatActivity : ComponentActivity() {
                 } ?: "Selected photo"
                 val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
                     ?: error("Android could not decode this photo.")
-                val extracted = try {
-                    JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
-                } finally {
-                    bitmap.recycle()
-                }
-                check(extracted.isNotBlank()) { "No readable text was found in this photo. Try a clearer image with visible text." }
-                val context = "Attached photo: $name\nText recognized locally from the photo:\n$extracted".take(10000)
-                getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit()
-                    .putString("pending_file_context", context).apply()
-                runOnUiThread {
-                    attachedDocumentName = name
-                    composerHint.text = "📷 Attached: $name  ·  Ready to ask"
-                    composerHint.visibility = View.VISIBLE
-                    status.text = "Photo attached. JARVIS extracted its readable text on this phone. Ask a question about it."
-                }
+                processChatImageNow(bitmap, name)
             } catch (error: Exception) {
                 runOnUiThread { status.text = "Could not read this photo: ${error.message ?: error.javaClass.simpleName}" }
             }
+        }
+    }
+
+    private fun importChatBitmap(bitmap: android.graphics.Bitmap, name: String) {
+        status.text = "Reading the selected photo on this phone…"
+        worker.execute { processChatImageNow(bitmap, name) }
+    }
+
+    private fun processChatImageNow(bitmap: android.graphics.Bitmap, name: String) {
+        try {
+            val extracted = JarvisScreenOcr.recognize(this, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+            val visionScale = minOf(1f, 1400f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
+            val visionBitmap = if (visionScale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                bitmap, (bitmap.width * visionScale).toInt().coerceAtLeast(1), (bitmap.height * visionScale).toInt().coerceAtLeast(1), true
+            ) else bitmap
+            if (visionBitmap !== bitmap) bitmap.recycle()
+            val encodedOutput = java.io.ByteArrayOutputStream()
+            visionBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, encodedOutput)
+            val encodedImage = android.util.Base64.encodeToString(encodedOutput.toByteArray(), android.util.Base64.NO_WRAP)
+            require(encodedImage.length <= 10_000_000) { "Photo is too large for AI vision. Choose a smaller image." }
+            val dataUrl = "data:image/jpeg;base64,$encodedImage"
+            val previewScale = minOf(1f, 512f / maxOf(visionBitmap.width, visionBitmap.height).coerceAtLeast(1))
+            val preview = if (previewScale < 1f) android.graphics.Bitmap.createScaledBitmap(
+                visionBitmap, (visionBitmap.width * previewScale).toInt().coerceAtLeast(1), (visionBitmap.height * previewScale).toInt().coerceAtLeast(1), true
+            ) else visionBitmap
+            if (preview !== visionBitmap) visionBitmap.recycle()
+            val imageContext = if (extracted.isNotBlank()) "Text recognized locally from the selected photo:\n$extracted"
+                else "Photo attached. The original image will be sent to the Workly AI vision endpoint for analysis."
+            val context = "Attached photo: $name\n$imageContext".take(10000)
+            getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().putString("pending_file_context", context).apply()
+            runOnUiThread {
+                attachedImagePreview = preview
+                attachedImageDataUrl = dataUrl
+                attachedDocumentName = name
+                composerHint.text = "📷 Attached: $name  ·  Ready to ask"
+                composerHint.visibility = View.VISIBLE
+                status.text = "Photo attached. It will be sent to Workly AI vision with your next message."
+            }
+        } catch (error: Exception) {
+            bitmap.recycle()
+            runOnUiThread { status.text = "Could not prepare this photo: ${error.message ?: error.javaClass.simpleName}" }
         }
     }
 
@@ -1249,10 +1463,366 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
     }
 
-    private fun sendPrompt() {
-        val prompt = promptInput.text?.toString()?.trim().orEmpty()
+    private fun isImageGenerationRequest(prompt: String): Boolean {
+        val value = prompt.lowercase(Locale.ROOT)
+        val hasImageSubject = listOf("image", "picture", "photo", "wallpaper", "logo", "poster", "banner", "illustration", "artwork", "tasveer", "तस्वीर", "चित्र", "ફોટો", "છબી").any { value.contains(it) }
+        val hasCreateIntent = listOf("generate", "create", "draw", "design", "make", "edit", "bana", "बना", "બનાવ", "દોર").any { value.contains(it) }
+        return hasImageSubject && hasCreateIntent
+    }
+
+    private fun addImageGenerationProgressCard(label: String = "Creating image"): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+            setPadding(dp(2), dp(5), dp(2), dp(5))
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF20242B.toInt() else 0xFFF1F2F4.toInt())
+                cornerRadius = dp(24).toFloat()
+            }
+        }
+        val title = TextView(this).apply {
+            text = label
+            textSize = 15f
+            setTextColor(secondaryText)
+            setPadding(0, 0, 0, dp(10))
+        }
+        val canvas = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFE6E8EC.toInt())
+                cornerRadius = dp(18).toFloat()
+            }
+            addView(android.widget.ProgressBar(this@OfflineAiChatActivity).apply { isIndeterminate = true },
+                android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+        }
+        card.addView(title)
+        card.addView(canvas, LinearLayout.LayoutParams(dp(260), dp(230)))
+        row.addView(card, LinearLayout.LayoutParams(dp(292), -2))
+        chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        return row
+    }
+
+    private fun sendImageGenerationPrompt(prompt: String, referenceImageDataUrl: String? = null) {
+        val attachmentLabel = attachedDocumentName?.let { "\n📎 $it" }.orEmpty()
+        promptInput.setText("")
+        composeDraft = ""
+        chatHasMessages = true
+        addMessage(prompt + attachmentLabel, true)
+        attachedImageDataUrl = null
+        attachedImagePreview = null
+        attachedDocumentName = null
+        getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE).edit().remove("pending_file_context").apply()
+        if (::composerHint.isInitialized) composerHint.visibility = View.GONE
+        conversationHistory.append("User: ").append(prompt).append("\n")
+        val stopSignal = AtomicBoolean(false)
+        activeReplyStopSignal = stopSignal
+        activeCodingStopSignal = null
+        aiReplyRunning = true
+        refreshSendStopButton()
+        status.visibility = View.VISIBLE
+        status.text = "Connecting to Workly image generation…"
+        val progressRow = addImageGenerationProgressCard(if (referenceImageDataUrl != null && !isImageGenerationRequest(prompt)) "Analyzing photo" else "Creating image")
+        worker.execute {
+            var connection: java.net.HttpURLConnection? = null
+            var generatedUrl: String? = null
+            var imageRendered = false
+            val fullText = StringBuilder()
+            var failure: String? = null
+            try {
+                activeReplyThread = Thread.currentThread()
+                val publishableKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp1Ynd6ZWx1cGJudGJldHBhanFiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5MDc3NjIsImV4cCI6MjA3MDQ4Mzc2Mn0.YsA13ya6S-ogDW59wVQ-n1JhVzDSwAuErfG0WZLTqI4"
+                val accessToken = SecureDeviceTokenStore.readAccessToken(this).orEmpty()
+                val bearer = accessToken.ifBlank { publishableKey }
+                val userId = runCatching {
+                    val part = bearer.split(".").getOrNull(1) ?: ""
+                    val decoded = android.util.Base64.decode(part, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+                    org.json.JSONObject(String(decoded, Charsets.UTF_8)).optString("sub")
+                }.getOrDefault("")
+                val userContent: Any = if (referenceImageDataUrl != null) {
+                    org.json.JSONArray()
+                        .put(org.json.JSONObject().put("type", "text").put("text", prompt))
+                        .put(org.json.JSONObject().put("type", "image_url").put("image_url", org.json.JSONObject().put("url", referenceImageDataUrl)))
+                } else prompt
+                val messages = org.json.JSONArray().put(
+                    org.json.JSONObject().put("role", "user").put("content", userContent)
+                )
+                val body = org.json.JSONObject()
+                    .put("messages", messages)
+                    .put("hasImages", referenceImageDataUrl != null)
+                    .put("currentPage", "/ai-assistant")
+                    .put("audience", "job_seeker")
+                    .put("pageContext", org.json.JSONObject().put("path", "/ai-assistant").put("page", "AI Chat").put("audience", "job_seeker"))
+                    .put("localRequestId", java.util.UUID.randomUUID().toString())
+                if (userId.isNotBlank()) body.put("user_id", userId)
+                connection = (java.net.URL("https://jubwzelupbntbetpajqb.supabase.co/functions/v1/ai-career-chat").openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 300000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Accept", "text/event-stream, application/json")
+                    setRequestProperty("Authorization", "Bearer $bearer")
+                    setRequestProperty("apikey", publishableKey)
+                }
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    val errorBody = (connection.errorStream ?: connection.inputStream).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    throw IllegalStateException("Image service HTTP $code: " + errorBody.take(350))
+                }
+                if (connection.contentType.orEmpty().contains("application/json", true)) {
+                    val jsonText = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val json = org.json.JSONObject(jsonText)
+                    generatedUrl = json.optString("imageUrl").takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                    fullText.append(json.optString("response").ifBlank { json.optString("message") })
+                } else {
+                    connection.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.forEach { line ->
+                            if (stopSignal.get()) throw InterruptedException("Image generation stopped.")
+                            if (!line.startsWith("data: ")) return@forEach
+                            val payload = line.removePrefix("data: ").trim()
+                            if (payload.isBlank() || payload == "[DONE]") return@forEach
+                            val event = runCatching { org.json.JSONObject(payload) }.getOrNull() ?: return@forEach
+                            when (event.optString("type")) {
+                                "error" -> throw IllegalStateException(event.optString("message", "Image generation failed."))
+                                "image_start" -> runOnUiThread { if (!isFinishing) status.text = "Creating image…" }
+                                "image" -> {
+                                    val url = event.optString("url")
+                                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                                        generatedUrl = url
+                                        imageRendered = true
+                                        runOnUiThread {
+                                            if (!isFinishing) {
+                                                (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                                                addMessage("![Generated Image]($url)", false, false)
+                                                status.text = "Image created."
+                                            }
+                                        }
+                                    }
+                                }
+                                "status" -> {
+                                    val label = event.optString("text")
+                                    if (label.isNotBlank()) runOnUiThread { if (!isFinishing && generatedUrl == null) status.text = label }
+                                }
+                            }
+                            val delta = event.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")?.optString("content").orEmpty()
+                            if (delta.isNotBlank()) fullText.append(delta)
+                        }
+                    }
+                }
+                if (generatedUrl == null) {
+                    val markdownUrl = Regex("""!\[[^\]]*]\((https?://[^)]+)\)""").find(fullText.toString())?.groupValues?.getOrNull(1)
+                    generatedUrl = markdownUrl
+                    if (generatedUrl != null) {
+                        val url = generatedUrl!!
+                        imageRendered = true
+                        runOnUiThread {
+                            if (!isFinishing) {
+                                (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                                addMessage("![Generated Image]($url)", false, false)
+                            }
+                        }
+                    }
+                }
+                if (generatedUrl != null && !imageRendered) {
+                    val url = generatedUrl!!
+                    imageRendered = true
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                            addMessage("![Generated Image]($url)", false, false)
+                        }
+                    }
+                }
+                val visibleText = fullText.toString().replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
+                if (visibleText.isNotBlank()) {
+                    conversationHistory.append("Assistant: ").append(visibleText).append("\n")
+                    runOnUiThread { if (!isFinishing) addMessage(visibleText, false) }
+                } else if (generatedUrl == null) {
+                    throw IllegalStateException("The image service finished without returning an image URL.")
+                }
+                if (generatedUrl != null) conversationHistory.append("Assistant: [Generated image] ").append(generatedUrl).append("\n")
+            } catch (error: Exception) {
+                failure = error.message ?: error.javaClass.simpleName
+            } finally {
+                connection?.disconnect()
+                runOnUiThread {
+                    if (!isFinishing) {
+                        (progressRow.parent as? android.view.ViewGroup)?.removeView(progressRow)
+                        aiReplyRunning = false
+                        activeReplyStopSignal = null
+                        activeReplyThread = null
+                        refreshSendStopButton()
+                        if (failure != null) {
+                            status.text = "Image generation failed: $failure"
+                            addMessage("Image generation failed: $failure", false, false)
+                        } else {
+                            status.text = "Image generation completed."
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Handle explicit user-directed WhatsApp share and YouTube search/play requests.
+     * WhatsApp opens its recipient picker with the message prefilled; the user chooses
+     * the recipient and taps Send. No message is sent silently.
+     */
+    private fun tryHandleExternalAppAction(rawPrompt: String): Boolean {
+        val prompt = rawPrompt.trim()
+        val normalized = prompt.lowercase(Locale.ROOT)
+
+        // Support both "send hello to Ashvin on WhatsApp" and
+        // "Ashvin bhai ko WhatsApp par hello bhejo". WhatsApp itself asks
+        // the user to choose the recipient and press Send; nothing is sent silently.
+        val englishMessage = Regex(
+            """^(?:please\s+)?(?:send|message|text)\s+(.+?)\s+to\s+(.+?)(?:\s+on\s+whatsapp)?[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val hindiMessage = Regex(
+            """^(.+?)\s+ko\s+whatsapp\s+par\s+(.+?)\s+(?:bhejo|bhej\s+do|send\s+karo)[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val message = englishMessage?.groupValues?.get(1)?.trim()?.trim('"', '\'')
+            ?: hindiMessage?.groupValues?.get(2)?.trim()?.trim('"', '\'')
+        val recipient = englishMessage?.groupValues?.get(2)?.trim()
+            ?: hindiMessage?.groupValues?.get(1)?.trim()
+        if (message != null && recipient != null && normalized.contains("whatsapp") &&
+            message.isNotBlank() && recipient.isNotBlank()) {
+            return try {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    setPackage("com.whatsapp")
+                    putExtra(Intent.EXTRA_TEXT, message)
+                }
+                startActivity(intent)
+                addMessage("WhatsApp opened with your message ready. Select $recipient and tap Send to send it.", false, false)
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                addMessage("WhatsApp is not installed. I couldn't open the message composer.", false, false)
+                true
+            } catch (error: SecurityException) {
+                addMessage("Android couldn't open WhatsApp: " + (error.message ?: "access denied"), false, false)
+                true
+            }
+        }
+
+        // Open the actual YouTube results page for explicit search/play commands.
+        val youtubePrefix = Regex(
+            """^(?:please\s+)?youtube\s+(?:par|pe)\s+(.+)$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val youtubeSuffix = Regex(
+            """^(?:please\s+)?(.+?)\s+(?:on\s+)?youtube\s+(?:search|play)[.! ]*$""",
+            RegexOption.IGNORE_CASE
+        ).find(prompt)
+        val query = when {
+            youtubePrefix != null -> youtubePrefix.groupValues[1]
+                .replace(Regex("""(?i)\s+(?:search(?:\s+karke)?(?:\s+play)?|play|chalao|bajao|sunao)(?:\s+karo)?[.! ]*$"""), "")
+                .trim()
+            youtubeSuffix != null -> youtubeSuffix.groupValues[1].trim()
+            else -> ""
+        }
+        val isYoutubeAction = normalized.contains("youtube") &&
+            listOf("search", "play", "chalao", "bajao", "sunao").any { normalized.contains(it) }
+        if (isYoutubeAction && query.isNotBlank()) {
+            return try {
+                val uri = android.net.Uri.parse(
+                    "https://www.youtube.com/results?search_query=" +
+                        java.net.URLEncoder.encode(query, "UTF-8")
+                )
+                startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.youtube"))
+                addMessage("Searching YouTube for: $query", false, false)
+                true
+            } catch (_: android.content.ActivityNotFoundException) {
+                val uri = android.net.Uri.parse(
+                    "https://www.youtube.com/results?search_query=" +
+                        java.net.URLEncoder.encode(query, "UTF-8")
+                )
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                addMessage("Opening YouTube search for: $query", false, false)
+                true
+            } catch (error: Exception) {
+                addMessage("Couldn't open YouTube search: " + (error.message ?: error.javaClass.simpleName), false, false)
+                true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Open explicitly requested installed apps through Android's normal launcher intent.
+     * This is a foreground user-requested action; it does not use Accessibility or background automation.
+     */
+    private fun tryHandleAppLaunchCommand(rawPrompt: String): Boolean {
+        val prompt = rawPrompt.trim().lowercase(Locale.ROOT)
+        if (prompt.length > 100 || prompt.contains("?") ||
+            listOf("how to", "how do i", "kaise", "kya hota", "what is", "can you explain").any { prompt.contains(it) }) {
+            return false
+        }
+        val apps = listOf(
+            Triple("whatsapp business", "WhatsApp Business", "com.whatsapp.w4b"),
+            Triple("whatsapp", "WhatsApp", "com.whatsapp"),
+            Triple("youtube", "YouTube", "com.google.android.youtube"),
+            Triple("chrome", "Chrome", "com.android.chrome"),
+            Triple("instagram", "Instagram", "com.instagram.android"),
+            Triple("facebook", "Facebook", "com.facebook.katana"),
+            Triple("telegram", "Telegram", "org.telegram.messenger"),
+            Triple("google maps", "Google Maps", "com.google.android.apps.maps"),
+            Triple("maps", "Google Maps", "com.google.android.apps.maps"),
+            Triple("gmail", "Gmail", "com.google.android.gm"),
+            Triple("phone", "Phone", "com.google.android.dialer"),
+            Triple("camera", "Camera", "com.android.camera2"),
+            Triple("settings", "Settings", "android.settings")
+        )
+        val selected = apps.firstOrNull { (phrase, _, _) ->
+            val appName = Regex.escape(phrase).replace("\\\\ ", "\\\\s+")
+            val directCommand = Regex("\\\\b(?:open|launch|start)\\\\s+(?:the\\\\s+)?$appName\\\\b|\\\\b$appName\\\\s+(?:open|kholo|khol(?:\\\\s+do)?|chalao|chalu\\\\s+karo)\\\\b")
+            directCommand.containsMatchIn(prompt)
+        } ?: return false
+        val (_, label, packageName) = selected
+        return try {
+            val intent = if (packageName == "android.settings") {
+                Intent(android.provider.Settings.ACTION_SETTINGS)
+            } else {
+                packageManager.getLaunchIntentForPackage(packageName)
+                    ?: run {
+                        addMessage("$label is not installed on this phone.", false, false)
+                        return true
+                    }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            addMessage("Opening $label.", false, false)
+            true
+        } catch (_: android.content.ActivityNotFoundException) {
+            addMessage("I couldn't find an app launcher for $label on this phone.", false, false)
+            true
+        } catch (error: SecurityException) {
+            addMessage("Android blocked opening $label: " + (error.message ?: "permission denied"), false, false)
+            true
+        }
+    }
+
+    private fun sendPrompt(suggestedPrompt: String? = null) {
+        if (!conversationHistory.contains("INDIAN FESTIVAL CALENDAR")) {
+            conversationHistory.append(ChatWorkFestivalCalendar.aiContext(this))
+        }
+        val prompt = suggestedPrompt?.trim().orEmpty().ifBlank { promptInput.text?.toString()?.trim().orEmpty() }
         if (prompt.isEmpty()) {
             promptInput.error = "Enter a message"
+            return
+        }
+        if (tryHandleExternalAppAction(prompt) || tryHandleAppLaunchCommand(prompt)) return
+        val selectedImageDataUrl = attachedImageDataUrl
+        if (selectedImageDataUrl != null || isImageGenerationRequest(prompt)) {
+            sendImageGenerationPrompt(prompt, selectedImageDataUrl)
             return
         }
         if (!hasChatBackend()) {
@@ -1302,11 +1872,19 @@ class OfflineAiChatActivity : ComponentActivity() {
         val learnedPreferences = JarvisPersonalLearning.context(this)
         val actionQualityFeedback = JarvisSelfImprovement.context(this)
         val roleAndRules = JarvisRoleRules.promptContext(this)
+        // My Account details are read locally and only matching fields are added for relevant questions.
+        val aiProfileContext = MyAccountActivity.aiProfileContext(this, prompt)
         val importedDocs = importedDocumentContext(prompt)
-        val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
-            .getString("pending_file_context", "").orEmpty().trim()
+        val attachmentPrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
+        val legacyFileContext = attachmentPrefs.getString("pending_file_context", "").orEmpty().trim()
         val chosenFile = importedDocs.ifBlank {
             JarvisKnowledgeRetrieval.retrieveFromText(prompt, legacyFileContext)
+        }
+        if (legacyFileContext.isNotBlank()) {
+            attachmentPrefs.edit().remove("pending_file_context").apply()
+            attachedDocumentName = null
+            attachedImagePreview = null
+            if (::composerHint.isInitialized) composerHint.visibility = View.GONE
         }
         val memoryContext = listOf(
             if (memoryItems.isNotBlank()) "Saved local memory (active and recoverable archived items; use only if relevant):\n$memoryItems" else "",
@@ -1314,7 +1892,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             if (datedEpisodeContext.isNotBlank()) datedEpisodeContext else "",
             if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
             if (actionQualityFeedback.isNotBlank()) actionQualityFeedback else "",
-            if (roleAndRules.isNotBlank()) roleAndRules else ""
+            if (roleAndRules.isNotBlank()) roleAndRules else "",
+            if (aiProfileContext.isNotBlank()) aiProfileContext else ""
         ).filter { it.isNotBlank() }.joinToString("\n\n").let { if (it.isBlank()) "" else "$it\n\n" }
         val fileContext = if (chosenFile.isNotBlank()) "User-selected file content:\n$chosenFile\n\n" else ""
         val replyLanguage = selectedLanguage(prompt).label.substringBefore(" ·")
@@ -1326,7 +1905,8 @@ class OfflineAiChatActivity : ComponentActivity() {
             Give a direct, accurate, useful answer; explain steps when needed; ask one short clarification only when essential.
             Think carefully and privately: identify intent, relevant context, constraints, options, likely outcomes and uncertainty before answering. Do not reveal hidden chain-of-thought; provide a concise conclusion and useful reasoning summary.
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
-            Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
+            Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.
+            If the user asks to open or launch an installed Android app, do not claim that security policy prevents app launching; ChatWork handles clear foreground app-launch requests using Android launcher intents. Never claim a launch happened unless ChatWork confirms it.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
             Format longer answers with short headings or numbered steps. Avoid generic filler and answer the exact question.
         """.trimIndent()
@@ -1489,7 +2069,7 @@ class OfflineAiChatActivity : ComponentActivity() {
                     ChatWorkUiSoundPlayer.play(ChatWorkUiSoundPlayer.Sound.ERROR)
                 }
                 status.text = "Reply completed in ${elapsedSeconds}s"
-                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
+                // AI reply audio is opt-in and starts only from its speaker control.
             }
         }
     }
@@ -1771,68 +2351,190 @@ class OfflineAiChatActivity : ComponentActivity() {
         status.text = "Stopping microphone and transcribing…"
     }
 
-    /** Speaks AI replies with the downloaded iTantra VITS Sherpa-ONNX voice. */
-    private fun speakAnswer(value: String) {
-        if (!continuousVoiceMode) return
+    /** Start read-aloud only after an explicit tap on this reply's speaker control. */
+    private fun startChatReply(value: String, actionView: AssistantActionIconView) {
+        stopChatReply()
+        val stopSignal = AtomicBoolean(false)
+        activeChatReplyStopSignal = stopSignal
+        activeReadAloudAction = actionView
+        actionView.setIconKind("stop")
+        actionView.contentDescription = "Stop read aloud"
         val speechText = JarvisSpeechText.cleanForSpeech(value)
-        if (speechText.isBlank()) return
-        val language = selectedLanguage(speechText)
-        val code = when { language.tag.startsWith("hi") -> "hi"; language.tag.startsWith("gu") -> "gu"; else -> "en" }
-        val pack = SpeechModelCatalog.itantraVits(code)
-        if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
-            status.text = "Download iTantra VITS · ${code.uppercase()} from Download Models to hear AI replies."
+        if (speechText.isBlank()) { finishChatReadAloud(actionView, stopSignal); return }
+        val cfg = JarvisSettingsStore.read(this)
+        if (cfg.ttsEngine == "mobile") {
+            val speakNow = {
+                if (!stopSignal.get()) {
+                    replyTts?.let(::configureChatReplyVoice)
+                    replyTts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id: String?) = Unit
+                        override fun onDone(id: String?) { finishChatReadAloud(actionView, stopSignal) }
+                        @Deprecated("Deprecated in Android")
+                        override fun onError(id: String?) { finishChatReadAloud(actionView, stopSignal) }
+                        override fun onError(id: String?, errorCode: Int) { finishChatReadAloud(actionView, stopSignal) }
+                    })
+                    replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply-" + SystemClock.elapsedRealtime())
+                }
+            }
+            if (replyTts == null) {
+                replyTts = TextToSpeech(this) { result ->
+                    if (result == TextToSpeech.SUCCESS && !stopSignal.get()) speakNow()
+                    else finishChatReadAloud(actionView, stopSignal)
+                }
+            } else speakNow()
             return
         }
-        status.text = "Preparing iTantra VITS voice · ${code.uppercase()}…"
+        val language = selectedLanguage(speechText)
+        val code = when { language.tag.startsWith("hi") -> "hi"; language.tag.startsWith("gu") -> "gu"; else -> "en" }
+        val pack = when (cfg.ttsModel) {
+            "indic" -> SpeechModelCatalog.indicTinyTts(code)
+            "itantra" -> SpeechModelCatalog.itantraVits(code)
+            "supertonic" -> SpeechModelCatalog.supertonic3()
+            "mithi" -> SpeechModelCatalog.mithiV1Edge()
+            else -> {
+                status.text = "Unsupported selected JARVIS TTS model: " + cfg.ttsModel
+                finishChatReadAloud(actionView, stopSignal)
+                return
+            }
+        }
+        if (speechPackManager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) {
+            status.text = "Download " + pack.title + " from Model Downloads to hear AI replies."
+            finishChatReadAloud(actionView, stopSignal)
+            return
+        }
+        status.text = "Preparing " + pack.title + " voice · " + code.uppercase() + "…"
         worker.execute {
             val startedAt = SystemClock.elapsedRealtime()
-            val output = java.io.File(cacheDir, "ai_chat_reply_${System.currentTimeMillis()}.wav")
+            val output = java.io.File(cacheDir, "ai_chat_reply_" + System.currentTimeMillis() + ".wav")
             var player: MediaPlayer? = null
+            var streamTrack: android.media.AudioTrack? = null
+            var reserved = false
             try {
-                SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
-                val prepared = MediaPlayer().apply {
-                    setDataSource(output.absolutePath)
-                    prepare()
-                }
-                player = prepared
-                vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
-                vitsPlayer = prepared
-                prepared.start()
-                while (prepared.isPlaying && !isFinishing) Thread.sleep(60L)
-                runCatching { prepared.release() }
-                if (vitsPlayer === prepared) vitsPlayer = null
-                ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
-                runOnUiThread {
-                    if (!isFinishing) {
-                        status.text = "Voice reply finished · ${code.uppercase()}. Microphone is off; tap it when you want to speak again."
+                when (cfg.ttsModel) {
+                    "indic" -> IndicTinyTtsEngine.create(this, code).use {
+                        it.synthesizeToWav(speechText, output, voice = if (cfg.voiceGender == "male") "male" else "female")
+                    }
+                    "itantra" -> {
+                        check(code != "hi" || cfg.voiceGender == "male") {
+                            "iTantra Hindi uses a fixed male speaker. Choose Boy voice or select Indic Tiny TTS / Supertonic V3 / Mithi."
+                        }
+                        SherpaVitsTtsEngine.create(this, pack).use { it.synthesizeToWav(speechText, output) }
+                    }
+                    "supertonic" -> {
+                        check(code in setOf("hi", "en")) { "Supertonic V3 supports Hindi and English. Choose another model for Gujarati." }
+                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Supertonic V3 is paused by the shared RAM/thermal budget." }
+                        reserved = true
+                        val voiceId = if (cfg.voiceGender == "male") "M1" else "F1"
+                        val directory = speechPackManager.modelDirectory(pack)
+                        SupertonicTtsEngine(directory, java.io.File(directory, "voice_styles/" + voiceId + ".json")).use {
+                            it.synthesizeToWav(speechText, code, voiceId, output)
+                        }
+                    }
+                    "mithi" -> {
+                        check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Mithi v1 Edge is paused by the shared RAM/thermal budget." }
+                        reserved = true
+                        val voices = listOf("Satvik","Anirban","Nakul","Vasant","Siddhant","Charvi","Ahana","Vaidehi","Malini","Jahnavi")
+                        val voice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE)
+                            .getString("tts_voice", null)?.takeIf { it in voices }
+                            ?: if (cfg.voiceGender == "male") "Satvik" else "Charvi"
+                        val minBuffer = android.media.AudioTrack.getMinBufferSize(24000,
+                            android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
+                        val track = android.media.AudioTrack.Builder()
+                            .setAudioAttributes(android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                            .setAudioFormat(android.media.AudioFormat.Builder()
+                                .setSampleRate(24000).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).build())
+                            .setBufferSizeInBytes(minBuffer * 2)
+                            .setTransferMode(android.media.AudioTrack.MODE_STREAM).build()
+                        streamTrack = track
+                        activeChatAudioTrack = track
+                        var frames = 0L
+                        MithiTtsEngine.create(this).use { tts ->
+                            tts.synthesizeToWav(speechText, voice, output, onAudioChunk = { samples ->
+                                if (!stopSignal.get()) {
+                                    if (track.playState != android.media.AudioTrack.PLAYSTATE_PLAYING) track.play()
+                                    val pcm = ShortArray(samples.size) { i ->
+                                        (samples[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                    }
+                                    var offset = 0
+                                    while (offset < pcm.size && !stopSignal.get()) {
+                                        val written = track.write(pcm, offset, pcm.size - offset, android.media.AudioTrack.WRITE_BLOCKING)
+                                        if (written < 0) throw IllegalStateException("Read-aloud audio stream stopped.")
+                                        if (written == 0) Thread.sleep(5L) else offset += written
+                                    }
+                                    frames += samples.size
+                                }
+                            })
+                        }
+                        if (!stopSignal.get()) {
+                            while (track.playState == android.media.AudioTrack.PLAYSTATE_PLAYING &&
+                                track.playbackHeadPosition.toLong() < frames && !stopSignal.get()) Thread.sleep(25L)
+                        }
                     }
                 }
+                if (!stopSignal.get() && cfg.ttsModel != "mithi") {
+                    check(output.isFile && output.length() > 44L) { "Selected JARVIS TTS model returned no playable audio." }
+                    val prepared = MediaPlayer().apply { setDataSource(output.absolutePath); prepare() }
+                    player = prepared
+                    vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+                    vitsPlayer = prepared
+                    if (!stopSignal.get()) {
+                        prepared.start()
+                        while (prepared.isPlaying && !isFinishing && !stopSignal.get()) Thread.sleep(60L)
+                    }
+                }
+                if (!stopSignal.get()) {
+                    ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, speechText.length, output.length())
+                    runOnUiThread { if (!isFinishing) status.text = "Voice reply finished · " + code.uppercase() + "." }
+                }
             } catch (error: Exception) {
-                player?.let { runCatching { it.release() } }
-                if (vitsPlayer === player) vitsPlayer = null
-                runOnUiThread { if (!isFinishing) status.text = "iTantra VITS voice error: ${error.message ?: "audio generation failed"}." }
+                if (!stopSignal.get()) runOnUiThread { if (!isFinishing) status.text = "Selected JARVIS TTS failed: " + (error.message ?: error.javaClass.simpleName) }
             } finally {
+                runCatching { player?.release() }
+                if (vitsPlayer === player) vitsPlayer = null
+                streamTrack?.let { track ->
+                    if (activeChatAudioTrack === track) activeChatAudioTrack = null
+                    runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
+                    runCatching { track.release() }
+                }
+                if (reserved) JarvisRuntimeArbiter.releaseSpeech()
                 output.delete()
+                finishChatReadAloud(actionView, stopSignal)
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        chatWorkAppUpdater?.onResume()
-        ensureChatWorkFullScreenAlertAccess()
-        // Returning from Downloads must re-check the selected model and load it immediately.
-        // Previously the chat only loaded once in onCreate, so a model downloaded while
-        // this Activity remained alive never became usable until the app was reopened.
-        val wakeActive = WakeWordAssistantService.isRunning
-        if (!wakeActive) {
-            getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).edit()
-                .putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
+    private fun finishChatReadAloud(actionView: AssistantActionIconView, stopSignal: AtomicBoolean) {
+        runOnUiThread {
+            if (activeReadAloudAction === actionView) {
+                actionView.setIconKind("volume")
+                actionView.contentDescription = "Read aloud"
+                activeReadAloudAction = null
+                activeChatReplyStopSignal = null
+                activeChatAudioTrack = null
+            }
         }
-        if (!wakeActive) prepareChatBackend()
     }
 
-    // Language follows the device locale; recognition is allowed to detect the spoken language.
+    private fun stopChatReply() {
+        activeChatReplyStopSignal?.set(true)
+        runCatching { replyTts?.stop() }
+        activeChatAudioTrack?.let { track ->
+            runCatching { if (track.playState != android.media.AudioTrack.PLAYSTATE_STOPPED) track.stop() }
+        }
+        vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        vitsPlayer = null
+        activeReadAloudAction?.let {
+            it.setIconKind("volume")
+            it.contentDescription = "Read aloud"
+        }
+        activeReadAloudAction = null
+        activeChatReplyStopSignal = null
+        activeChatAudioTrack = null
+    }
+
     private fun selectedLanguage(sample: String? = null): VoiceLanguage {
         val text = sample.orEmpty()
         val detected = when {
@@ -1849,8 +2551,14 @@ class OfflineAiChatActivity : ComponentActivity() {
             gravity = if (fromUser) Gravity.END else Gravity.START
             setPadding(dp(2), dp(3), dp(2), dp(3))
         }
+        val generatedImageUrl = if (!fromUser) {
+            Regex("""!\[[^\]]*]\((https?://[^)]+)\)""").find(value)?.groupValues?.getOrNull(1)
+        } else null
+        val visibleMessage = if (generatedImageUrl != null) {
+            value.replace(Regex("""!\[[^\]]*]\(https?://[^)]+\)"""), "").trim()
+        } else value
         val bubble = TextView(this).apply {
-            text = if (fromUser) value else formatAssistantMarkdown(value)
+            text = if (fromUser) value else formatAssistantMarkdown(visibleMessage)
             val isThinkingLabel = !fromUser && value == "Thinking"
             // Match the live developer-progress text size so Thinking does not dominate the timeline.
             textSize = if (isThinkingLabel) 13f else 15f
@@ -1898,6 +2606,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             row.addView(thinkingLine, LinearLayout.LayoutParams(-2, -2))
         } else {
             row.addView(bubble, params)
+            if (generatedImageUrl != null) addGeneratedImageCard(row, generatedImageUrl)
             if (!fromUser && showAssistantActions) addAssistantActions(row, value)
         }
         chatMessages.addView(row, LinearLayout.LayoutParams(-1, -2))
@@ -1909,10 +2618,127 @@ class OfflineAiChatActivity : ComponentActivity() {
     }
 
 
+    private fun addGeneratedImageCard(row: LinearLayout, imageUrl: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFF5F6F8.toInt())
+                setStroke(dp(1), if (dark) 0xFF343B46.toInt() else 0xFFE4E7EC.toInt())
+                cornerRadius = dp(18).toFloat()
+            }
+        }
+        val preview = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            adjustViewBounds = true
+            maxHeight = dp(340)
+            contentDescription = "Generated image preview"
+            setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> showGeneratedImagePreview(imageUrl, bitmap) } }
+        }
+        val previewFrame = android.widget.FrameLayout(this).apply {
+            clipToOutline = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF171A1F.toInt() else 0xFFE6E8EC.toInt())
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+        previewFrame.addView(preview, android.widget.FrameLayout.LayoutParams(-1, dp(230)))
+        val download = TextView(this).apply {
+            text = "↓"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xE6000000.toInt())
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setStroke(dp(1), 0x55FFFFFF)
+            }
+            contentDescription = "Download generated image"
+            setOnClickListener { loadGeneratedImage(imageUrl) { bitmap -> saveGeneratedImage(bitmap) } }
+        }
+        previewFrame.addView(download, android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.END or Gravity.BOTTOM).apply {
+            rightMargin = dp(12)
+            bottomMargin = dp(12)
+        })
+        card.addView(previewFrame, LinearLayout.LayoutParams(-1, dp(230)))
+        row.addView(card, LinearLayout.LayoutParams(dp(300), -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        loadGeneratedImage(imageUrl) { bitmap ->
+            if (!isFinishing && preview.parent != null) preview.setImageBitmap(bitmap)
+        }
+    }
+
+    private fun loadGeneratedImage(url: String, onReady: (android.graphics.Bitmap) -> Unit) {
+        worker.execute {
+            try {
+                val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 12000
+                connection.readTimeout = 25000
+                connection.instanceFollowRedirects = true
+                val bitmap = connection.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                connection.disconnect()
+                if (bitmap != null) runOnUiThread { if (!isFinishing) onReady(bitmap) }
+                else runOnUiThread { status.text = "Could not load the generated image preview." }
+            } catch (error: Exception) {
+                runOnUiThread { if (!isFinishing) status.text = "Image preview failed: ${error.message ?: "network error"}" }
+            }
+        }
+    }
+
+    private fun showGeneratedImagePreview(url: String, bitmap: android.graphics.Bitmap) {
+        val image = android.widget.ImageView(this).apply {
+            setImageBitmap(bitmap)
+            adjustViewBounds = true
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        val download = Button(this).apply {
+            text = "⬇  Download"
+            isAllCaps = false
+            setOnClickListener { saveGeneratedImage(bitmap) }
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(8))
+            addView(image, LinearLayout.LayoutParams(-1, dp(420)))
+            addView(download, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        AlertDialog.Builder(this)
+            .setView(content)
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun saveGeneratedImage(bitmap: android.graphics.Bitmap) {
+        try {
+            val name = "ChatWork-AI-${System.currentTimeMillis()}.png"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= 29) {
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/ChatWork")
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                }
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Could not create the Gallery image.")
+            contentResolver.openOutputStream(uri)?.use { output ->
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)) { "Image encoding failed." }
+            } ?: throw IllegalStateException("Could not open the Gallery image.")
+            if (Build.VERSION.SDK_INT >= 29) {
+                contentResolver.update(uri, android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                }, null, null)
+            }
+            status.text = "Image saved in Pictures/ChatWork."
+        } catch (error: Exception) {
+            status.text = "Download failed: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
+
     /** Compact website-matched timestamp and working actions below every completed AI reply. */
     /** Draws the same compact 14px Lucide-style outline glyphs used by the website. */
     private inner class AssistantActionIconView(
-        private val kind: String,
+        private var kind: String,
         private var iconTint: Int
     ) : View(this@OfflineAiChatActivity) {
         private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1923,6 +2749,7 @@ class OfflineAiChatActivity : ComponentActivity() {
         }
         private val path = android.graphics.Path()
         fun setIconTint(color: Int) { iconTint = color; invalidate() }
+        fun setIconKind(value: String) { kind = value; invalidate() }
         fun setSelectedBackground(selected: Boolean) {
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(if (selected) 0x223D9BFF else android.graphics.Color.TRANSPARENT)
@@ -1963,6 +2790,11 @@ class OfflineAiChatActivity : ComponentActivity() {
                     canvas.drawPath(path, paint)
                     path.reset(); path.moveTo(16f, 9f); path.quadTo(20f, 12f, 16f, 15f); canvas.drawPath(path, paint)
                     path.reset(); path.moveTo(18f, 5f); path.quadTo(24f, 12f, 18f, 19f); canvas.drawPath(path, paint)
+                }
+                "stop" -> {
+                    paint.style = android.graphics.Paint.Style.FILL
+                    canvas.drawRoundRect(6f, 6f, 18f, 18f, 2f, 2f, paint)
+                    paint.style = android.graphics.Paint.Style.STROKE
                 }
                 "share" -> {
                     path.reset(); path.moveTo(7f, 12f); path.lineTo(17f, 6f); path.moveTo(7f, 12f); path.lineTo(17f, 18f); canvas.drawPath(path, paint)
@@ -2024,22 +2856,29 @@ class OfflineAiChatActivity : ComponentActivity() {
             like.setSelectedBackground(false)
             status.text = if (feedback == "dislike") "Feedback noted." else "Feedback cleared."
         }
-        action("volume", "Read aloud") {
-            replyTts?.stop()
-            if (replyTts == null) {
-                replyTts = TextToSpeech(this) { result ->
-                    if (result == TextToSpeech.SUCCESS) {
-                        val speechText = JarvisSpeechText.cleanForSpeech(answer)
-                        if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
-                    }
-                }
-            } else {
-                val speechText = JarvisSpeechText.cleanForSpeech(answer)
-                if (speechText.isNotBlank()) replyTts?.speak(speechText, TextToSpeech.QUEUE_FLUSH, null, "chatwork-reply")
-            }
+        action("volume", "Read aloud") { button ->
+            if (activeReadAloudAction === button) stopChatReply() else startChatReply(answer, button)
         }
         action("share", "Share reply") { shareAssistantText(answer) }
         row.addView(actions, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(1) })
+    }
+
+    /** Select a matching installed Android voice when available; otherwise apply a conservative pitch profile. */
+    private fun configureChatReplyVoice(engine: TextToSpeech) {
+        val cfg = JarvisSettingsStore.read(this)
+        val wanted = cfg.voiceGender
+        val locale = java.util.Locale.forLanguageTag(cfg.ttsLanguage)
+        val candidates = engine.voices.orEmpty().filter { it.locale.language == locale.language }
+        val matching = candidates.firstOrNull { voice ->
+            val name = voice.name.lowercase(java.util.Locale.ROOT)
+            if (wanted == "female") name.contains("female")
+            else !name.contains("female") && name.contains("male")
+        }
+        if (matching != null) {
+            runCatching { engine.voice = matching }
+        } else {
+            runCatching { engine.setPitch(if (wanted == "male") 0.86f else 1.0f) }
+        }
     }
 
     private fun isNightMode(): Boolean =
@@ -2185,6 +3024,7 @@ class OfflineAiChatActivity : ComponentActivity() {
     override fun onStop() {
         persistChatViewport()
         if (googleVoiceActive) cancelGoogleVoiceInput()
+        stopChatReply()
         if (offlineRecording) {
             discardVoiceCapture = true
             offlineRecording = false
@@ -2224,6 +3064,7 @@ class OfflineAiChatActivity : ComponentActivity() {
             private set
         const val EXTRA_VOICE_TEST_MODE = "com.worklyindia.aivoice.EXTRA_VOICE_TEST_MODE"
         const val EXTRA_INITIAL_PROMPT = "com.worklyindia.aivoice.EXTRA_INITIAL_PROMPT"
+        const val EXTRA_INITIAL_SCREENSHOT_PATH = "com.worklyindia.aivoice.EXTRA_INITIAL_SCREENSHOT_PATH"
         private const val REQUEST_CHARGING_NOTIFICATIONS = 5111
         private const val REQUEST_AUDIO = 5101
         private const val REQUEST_WAKE_ASSISTANT = 5103

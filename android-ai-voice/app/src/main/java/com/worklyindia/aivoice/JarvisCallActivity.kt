@@ -18,6 +18,8 @@ import android.widget.FrameLayout
 import android.graphics.drawable.Drawable
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -27,6 +29,14 @@ import android.widget.TextView
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.ObjectDetector
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
 
 /**
  * Hands-free foreground voice conversation. Uses the exact downloaded STT/TTS
@@ -47,6 +57,11 @@ class JarvisCallActivity : ComponentActivity() {
     private var cameraPreviewFrame: FrameLayout? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var cameraLensFacing = CameraSelector.LENS_FACING_FRONT
+    private val cameraAnalysisBusy = AtomicBoolean(false)
+    @Volatile private var lastCameraAnalysisAt = 0L
+    @Volatile private var liveCameraContext = "No live camera scene has been analyzed yet."
+    private var liveObjectDetector: ObjectDetector? = null
+    private var liveTextRecognizer: TextRecognizer? = null
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
@@ -74,6 +89,11 @@ class JarvisCallActivity : ComponentActivity() {
         applyImmersiveCallUi()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
+        // Reuse the shared AI Chat conversation context in Video Call.
+        JarvisConversationMemory.recentTurns(this, 100).forEach { turn ->
+            history.append("User: ").append(turn.user).append("\n")
+                .append("Assistant: ").append(turn.assistant).append("\n")
+        }
         intent.getStringExtra(EXTRA_VISION_CONTEXT)?.takeIf { it.isNotBlank() }?.let {
             history.append("Visual context from the user's live camera analysis (text only; no image was shared): ")
                 .append(it).append("\n")
@@ -219,7 +239,10 @@ class JarvisCallActivity : ComponentActivity() {
             setBackgroundColor(bg)
         }
         // Full-screen call stage: no chat bubbles, transcript or old avatar preview cards.
-        activeAvatar = when (activeAvatarId) {
+        activeAvatar = if (JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.AVATAR) != null) {
+            "Selected Avatar API" to ""
+        } else when (activeAvatarId) {
+            "hologram" -> "Hologram Face" to ""
             "yiyao" -> "Yi Yao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719194263441/yiyao_20240418.zip"
             "sophie" -> "Sophie" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193425133/sufei_20240409.zip"
             "murongxiao" -> "Mu Rong Xiao" to "https://digital-public.obs.cn-east-3.myhuaweicloud.com/duix/digital/model/1719193516102/murongxiao_20240410.zip"
@@ -470,9 +493,12 @@ class JarvisCallActivity : ComponentActivity() {
                 val provider = future.get()
                 cameraProvider = provider
                 val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build().also { useCase -> useCase.setAnalyzer(executor) { image -> analyzeLiveCameraFrame(image) } }
                 provider.unbindAll()
                 val selector = CameraSelector.Builder().requireLensFacing(cameraLensFacing).build()
-                provider.bindToLifecycle(this, selector, preview)
+                provider.bindToLifecycle(this, selector, preview, analysis)
             }.onFailure {
                 status.text = "Front camera unavailable: ${it.message ?: "camera error"}"
                 cameraPreviewFrame?.visibility = View.GONE
@@ -481,10 +507,77 @@ class JarvisCallActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    /** Analyze a throttled stream of live camera frames on-device. Frames are never saved or uploaded. */
+    private fun analyzeLiveCameraFrame(proxy: ImageProxy) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!cameraEnabled || ended.get() || now - lastCameraAnalysisAt < 2500L ||
+            !cameraAnalysisBusy.compareAndSet(false, true)) {
+            proxy.close()
+            return
+        }
+        lastCameraAnalysisAt = now
+        val mediaImage = proxy.image
+        if (mediaImage == null) {
+            cameraAnalysisBusy.set(false)
+            proxy.close()
+            return
+        }
+        try {
+            val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
+            val objectTask = getLiveObjectDetector().process(input)
+            val textTask = getLiveTextRecognizer().process(input)
+            Tasks.whenAllComplete(objectTask, textTask).addOnCompleteListener(executor) {
+                try {
+                    if (!cameraEnabled || ended.get()) return@addOnCompleteListener
+                    val objects = if (objectTask.isSuccessful) objectTask.result.orEmpty() else emptyList()
+                    val labels = objects.flatMap { it.labels }.map { it.text }.distinct().take(6)
+                    val readableText = if (textTask.isSuccessful) textTask.result?.text.orEmpty()
+                        .replace(Regex("\\s+"), " ").trim().take(420) else ""
+                    val details = buildList {
+                        if (labels.isNotEmpty()) add("Visible objects: " + labels.joinToString(", "))
+                        if (readableText.isNotBlank()) add("Visible text: " + readableText)
+                    }
+                    if (details.isNotEmpty()) {
+                        liveCameraContext = details.joinToString(". ").take(700)
+                    }
+                } catch (_: Exception) {
+                    // A failed frame must not interrupt the active voice conversation.
+                } finally {
+                    cameraAnalysisBusy.set(false)
+                    proxy.close()
+                }
+            }
+        } catch (_: Exception) {
+            cameraAnalysisBusy.set(false)
+            proxy.close()
+        }
+    }
+
+    private fun getLiveObjectDetector(): ObjectDetector {
+        if (liveObjectDetector == null) {
+            liveObjectDetector = ObjectDetection.getClient(
+                ObjectDetectorOptions.Builder()
+                    .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
+                    .enableClassification()
+                    .enableMultipleObjects()
+                    .build()
+            )
+        }
+        return liveObjectDetector!!
+    }
+
+    private fun getLiveTextRecognizer(): TextRecognizer {
+        if (liveTextRecognizer == null) {
+            liveTextRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        }
+        return liveTextRecognizer!!
+    }
+
     private fun stopFrontCamera() {
         cameraEnabled = false
         runCatching { cameraProvider?.unbindAll() }
         cameraProvider = null
+        liveCameraContext = "Camera is off; no current scene is available."
         cameraPreviewFrame?.visibility = View.GONE
         cameraPreview?.visibility = View.GONE
     }
@@ -532,21 +625,20 @@ class JarvisCallActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        val samples = captureUntilSilence()
-                        if (samples.isEmpty()) "" else
+                        captureAndTranscribeLongSpeech { samples ->
                             JarvisCloudSpeechClient.transcribePcm16(this, cloudSttEntry, samples, cfg.sttLanguage)
+                        }
                     }
                 } else if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
-                    val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
-                    try { recognizer.transcribe(queuedBargeIn) } finally { recognizer.close() }
+                    transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else if (cfg.sttEngine == "mobile") {
                     runOnUiThread { status.text = "Mobile Google Mic · Speak now…" }
-                    MobileSpeechBridge.recognize(this, cfg.sttLanguage)
+                    MobileSpeechBridge.recognizeContinuous(this, cfg.sttLanguage)
+                } else if (queuedBargeIn != null) {
+                    transcribeWithSelectedLocalStt(queuedBargeIn, cfg.sttEngine, cfg.sttLanguage)
                 } else {
-                    val samples = queuedBargeIn ?: captureUntilSilence()
-                    if (samples.isEmpty()) "" else {
-                        val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
-                        try { recognizer.transcribe(samples) } finally { recognizer.close() }
+                    captureAndTranscribeLongSpeech { samples ->
+                        transcribeWithSelectedLocalStt(samples, cfg.sttEngine, cfg.sttLanguage)
                     }
                 }
                 if (ended.get()) return@execute
@@ -588,7 +680,9 @@ class JarvisCallActivity : ComponentActivity() {
                     JarvisEmotionEngine.guidance(userEmotion)
                 val conversation = if (memoryContext.isBlank()) history.toString()
                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
-                val guidedConversation = "$conversation\n\n$emotionalContext"
+                val cameraContext = if (cameraEnabled && liveCameraContext != "No live camera scene has been analyzed yet.")
+                    "Current live camera scene, detected on this phone (may be incomplete): $liveCameraContext" else ""
+                val guidedConversation = listOf(conversation, emotionalContext, cameraContext).filter { it.isNotBlank() }.joinToString("\n\n")
                 var rawAnswer = memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
                     this, JarvisSpeechText.conversationPrompt(guidedConversation, responseLanguage), cfg
                 )
@@ -612,6 +706,8 @@ class JarvisCallActivity : ComponentActivity() {
                 ) else rawAnswer
                 val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
                 history.append("Assistant: ").append(cleanAnswer).append("\n")
+                // Save completed Video Call turns into the same local history shown in AI Chat.
+                JarvisConversationMemory.remember(this, spoken, cleanAnswer)
                 if (ended.get()) return@execute
                 runOnUiThread {
                     if (!ended.get()) {
@@ -714,62 +810,146 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun captureUntilSilence(): FloatArray {
+    private fun transcribeWithSelectedLocalStt(samples: FloatArray, engine: String, language: String): String {
+        return if (engine == "shruti") {
+            val pack = SpeechModelCatalog.shruti(language)
+            val manager = SpeechPackDownloadManager(this)
+            check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE &&
+                pack.files.all { File(manager.modelDirectory(pack), it.relativePath).let { file -> file.isFile && file.length() > 0L } }) {
+                "Selected Shruti " + language + " model is not downloaded. Open JARVIS Setup."
+            }
+            check(JarvisRuntimeArbiter.acquireSpeech(this)) { "Shruti is paused by the shared RAM/thermal budget." }
+            try {
+                ShrutiEngine(manager.modelDirectory(pack), 2).use { it.decode(samples) }
+            } finally {
+                JarvisRuntimeArbiter.releaseSpeech()
+            }
+        } else {
+            val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, language)
+            try { recognizer.transcribe(samples) } finally { recognizer.close() }
+        }
+    }
+
+    /**
+     * Disk-backed long-utterance capture for Video Call.
+     * PCM is written continuously to app cache; after trailing silence, bounded
+     * 10-second windows are transcribed one at a time and assembled into one turn.
+     * This avoids retaining a 1–10+ minute FloatArray in the 6 GB device heap.
+     */
+    private fun captureAndTranscribeLongSpeech(transcribe: (FloatArray) -> String): String {
         val sampleRate = OfflineSpeechRecognizer.SAMPLE_RATE
         val minBuffer = AudioRecord.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
         check(minBuffer > 0) { "This phone does not support 16 kHz microphone recording (code $minBuffer)." }
         val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            maxOf(minBuffer, 4096)
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minBuffer, 8192)
         )
         check(recorder.state == AudioRecord.STATE_INITIALIZED) {
             recorder.release()
             "Microphone could not start. Check Android microphone permission."
         }
+        val audioFile = File(cacheDir, "jarvis_call_utterance_${System.currentTimeMillis()}.pcm")
         activeRecorder = recorder
-        val captured = ArrayList<Short>(sampleRate * 8)
-        val buffer = ShortArray(2048)
         var speechStarted = false
-        var silenceSamples = 0
-        val startedAt = android.os.SystemClock.elapsedRealtime()
+        var silenceSamples = 0L
+        val buffer = ShortArray(2048)
         try {
-            recorder.startRecording()
-            while (!ended.get()) {
-                val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
-                if (count <= 0) break
-                var energy = 0.0
-                for (i in 0 until count) energy += buffer[i].toDouble() * buffer[i].toDouble()
-                val rms = kotlin.math.sqrt(energy / count)
-                for (i in 0 until count) captured.add(buffer[i])
-                if (rms >= VOICE_RMS_THRESHOLD) {
-                    speechStarted = true
-                    silenceSamples = 0
-                } else if (speechStarted) {
-                    silenceSamples += count
-                    if (silenceSamples >= sampleRate * SILENCE_SECONDS) break
+            java.io.FileOutputStream(audioFile).use { output ->
+                recorder.startRecording()
+                while (!ended.get()) {
+                    val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                    if (count < 0) throw IllegalStateException("Microphone read failed ($count).")
+                    if (count == 0) continue
+                    var energy = 0.0
+                    for (i in 0 until count) energy += buffer[i].toDouble() * buffer[i].toDouble()
+                    val rms = kotlin.math.sqrt(energy / count)
+                    if (rms >= VOICE_RMS_THRESHOLD) {
+                        speechStarted = true
+                        silenceSamples = 0L
+                    } else if (speechStarted) {
+                        silenceSamples += count
+                    }
+                    // Preserve a short trailing-silence tail for natural word endings.
+                    val bytes = java.nio.ByteBuffer.allocate(count * 2).order(java.nio.ByteOrder.BIG_ENDIAN)
+                    for (i in 0 until count) bytes.putShort(buffer[i])
+                    output.write(bytes.array())
+                    if (speechStarted && silenceSamples >= sampleRate * SILENCE_SECONDS) break
+                    if (!speechStarted && audioFile.length() / 2 >= sampleRate * (NO_SPEECH_TIMEOUT_MS / 1000L)) break
                 }
-                if (captured.size >= sampleRate * MAX_UTTERANCE_SECONDS) break
-                if (!speechStarted &&
-                    android.os.SystemClock.elapsedRealtime() - startedAt >= NO_SPEECH_TIMEOUT_MS) break
+                output.flush()
             }
         } finally {
             activeRecorder = null
             runCatching { recorder.stop() }
             recorder.release()
         }
-        if (!speechStarted || captured.size < sampleRate / 4) return FloatArray(0)
-        return FloatArray(captured.size) { captured[it].toFloat() / Short.MAX_VALUE.toFloat() }
+        if (!speechStarted || !audioFile.isFile || audioFile.length() < sampleRate / 2 * 2L) {
+            audioFile.delete()
+            return ""
+        }
+        val chunkSamples = sampleRate * 10
+        val overlapSamples = sampleRate / 2
+        val assembled = StringBuilder()
+        var previousText = ""
+        try {
+            java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(audioFile))).use { input ->
+                var carry = ShortArray(0)
+                var eof = false
+                while (!eof && !ended.get()) {
+                    val chunk = ShortArray(chunkSamples + carry.size)
+                    carry.copyInto(chunk)
+                    var count = carry.size
+                    while (count < chunkSamples + carry.size) {
+                        val value = try { input.readShort() } catch (_: java.io.EOFException) { eof = true; break }
+                        chunk[count++] = value
+                    }
+                    if (count <= carry.size) break
+                    val samples = FloatArray(count) { chunk[it].toFloat() / Short.MAX_VALUE.toFloat() }
+                    val decoded = try { transcribe(samples).trim() } finally { samples.fill(0f) }
+                    if (decoded.isNotBlank()) {
+                        val delta = removeTranscriptOverlap(previousText, decoded)
+                        if (delta.isNotBlank()) {
+                            if (assembled.isNotEmpty()) assembled.append(" ")
+                            assembled.append(delta)
+                            previousText = decoded
+                            runOnUiThread {
+                                if (!ended.get()) {
+                                    transcript.text = "You: " + assembled.toString().takeLast(1800)
+                                    showLiveCaption(assembled.toString().takeLast(180))
+                                }
+                            }
+                        }
+                    }
+                    val tailCount = minOf(overlapSamples, count)
+                    carry = ShortArray(tailCount) { chunk[count - tailCount + it] }
+                    chunk.fill(0)
+                    if (eof) break
+                }
+            }
+        } finally {
+            audioFile.delete()
+        }
+        return assembled.toString().trim()
+    }
+
+    private fun removeTranscriptOverlap(previous: String, current: String): String {
+        if (previous.isBlank() || current.isBlank()) return current
+        val left = previous.split(Regex("\\s+")).filter(String::isNotBlank)
+        val right = current.split(Regex("\\s+")).filter(String::isNotBlank)
+        for (n in minOf(8, left.size, right.size) downTo 1) {
+            if ((0 until n).all { left[left.size - n + it].equals(right[it], ignoreCase = true) })
+                return right.drop(n).joinToString(" ")
+        }
+        return current
     }
 
     private fun cfgVoiceGender(): String = JarvisSettingsStore.read(this).voiceGender
 
-    /** JARVIS is configured with a female voice and female portrait only. */
-    private fun portraitGenderFor(@Suppress("UNUSED_PARAMETER") cfg: JarvisSettingsStore.Config): String = "female"
+    /** Keep the Video Call portrait aligned with the saved JARVIS Setup voice gender. */
+    private fun portraitGenderFor(cfg: JarvisSettingsStore.Config): String = cfg.voiceGender
 
     private fun synthesizeWithSelectedModel(text: String, model: String, language: String): File {
         check(!(model == "itantra" && language == "hi")) {
@@ -780,6 +960,7 @@ class JarvisCallActivity : ComponentActivity() {
             "indic" -> SpeechModelCatalog.indicTinyTts(language)
             "supertonic" -> SpeechModelCatalog.supertonic3()
             "itantra" -> SpeechModelCatalog.itantraVits(language)
+            "mithi" -> SpeechModelCatalog.mithiV1Edge()
             else -> error("Unsupported selected TTS model: " + model)
         }
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
@@ -806,6 +987,13 @@ class JarvisCallActivity : ComponentActivity() {
                 } finally {
                     JarvisRuntimeArbiter.releaseSpeech()
                 }
+            }
+            "mithi" -> {
+                val voices = listOf("Satvik", "Anirban", "Nakul", "Vasant", "Siddhant", "Charvi", "Ahana", "Vaidehi", "Malini", "Jahnavi")
+                val savedVoice = getSharedPreferences("jarvis_voice_selection", MODE_PRIVATE).getString("tts_voice", null)
+                val voice = savedVoice?.takeIf { it in voices }
+                    ?: if (cfgVoiceGender() == "male") "Satvik" else "Charvi"
+                MithiTtsEngine.create(this).use { engine -> engine.synthesizeToWav(text, voice, output) }
             }
             else -> error("Unsupported selected TTS model: " + model)
         }
@@ -1132,6 +1320,10 @@ class JarvisCallActivity : ComponentActivity() {
         player?.release()
         player = null
         hologram.setMode(JarvisDuixAvatarView.Mode.IDLE)
+        runCatching { liveObjectDetector?.close() }
+        runCatching { liveTextRecognizer?.close() }
+        liveObjectDetector = null
+        liveTextRecognizer = null
         executor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
@@ -1144,8 +1336,7 @@ class JarvisCallActivity : ComponentActivity() {
         private const val REQUEST_MIC = 4401
         private const val REQUEST_CAMERA = 4402
         private const val VOICE_RMS_THRESHOLD = 550.0
-        private const val SILENCE_SECONDS = 1.1
-        private const val MAX_UTTERANCE_SECONDS = 18
+        private const val SILENCE_SECONDS = 3.0
         private const val NO_SPEECH_TIMEOUT_MS = 8_000L
     }
 }

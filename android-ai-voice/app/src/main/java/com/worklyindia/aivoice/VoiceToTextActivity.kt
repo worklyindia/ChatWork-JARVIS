@@ -43,8 +43,11 @@ class VoiceToTextActivity : Activity() {
     private lateinit var audioControls: LinearLayout
     private lateinit var status: TextView
     private lateinit var conversionProgress: ProgressBar
+    private lateinit var progressDetail: TextView
+    private lateinit var progressPercent: TextView
     private lateinit var convertButton: Button
     private lateinit var resultText: android.widget.EditText
+    @Volatile private var conversionInProgress = false
     private lateinit var copyButton: Button
     @Volatile private var recording = false
     @Volatile private var activeRecorder: AudioRecord? = null
@@ -124,13 +127,13 @@ class VoiceToTextActivity : Activity() {
         content.addView(modelSpinner, fieldParams())
         content.addView(label("LANGUAGE SELECT"))
         content.addView(languageSpinner, fieldParams())
-        content.addView(label("AUDIO FILE · UP TO 30 MINUTES"))
-        val audioActionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val chooseButton = Button(this).apply { text = "Choose Audio File"; isAllCaps = false; setOnClickListener { chooseAudio() } }
-        convertButton = Button(this).apply { text = "Converter Text"; isAllCaps = false; setOnClickListener { convertAudio() } }
-        audioActionRow.addView(JarvisUiStyle.styleButton(this, chooseButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(5) })
-        audioActionRow.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(5) })
-        content.addView(audioActionRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        content.addView(label("AUDIO FILE · NO FIXED DURATION"))
+        convertButton = Button(this).apply {
+            text = if (selectedAudio == null) "Choose Audio File" else "Converter Text"
+            isAllCaps = false
+            setOnClickListener { if (selectedAudio == null) chooseAudio() else convertAudio() }
+        }
+        content.addView(JarvisUiStyle.styleButton(this, convertButton), LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(8) })
         audioControls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
         fileName = TextView(this).apply { text = "No audio selected"; textSize = 13f; setTextColor(muted); maxLines = 2 }
         audioControls.addView(fileName, LinearLayout.LayoutParams(0, -2, 1f))
@@ -146,10 +149,58 @@ class VoiceToTextActivity : Activity() {
             progress = 0
             visibility = View.GONE
             isIndeterminate = false
-            progressTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(if (dark) 0xFF29384D.toInt() else 0xFFDCE3EB.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(if (dark) 0xFF354255.toInt() else 0xFFDCE3EB.toInt())
+            }
+            progressDrawable = android.graphics.drawable.ClipDrawable(
+                android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(if (dark) 0xFF8AB4F8.toInt() else 0xFF315F9D.toInt())
+                },
+                Gravity.START,
+                android.graphics.drawable.ClipDrawable.HORIZONTAL
+            )
+            isIndeterminate = false
+            minimumHeight = dp(10)
         }
-        content.addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(5)).apply { bottomMargin = dp(14) })
+        content.addView(LinearLayout(this).apply {
+            // Inline progress uses the page's existing surface and spacing; no extra card.
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            tag = "stt-progress-panel"
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(if (dark) 0xFF171C24.toInt() else 0xFFF8FAFC.toInt())
+                setStroke(dp(1), if (dark) 0xFF39475A.toInt() else 0xFFD6DDE7.toInt())
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(LinearLayout(this@VoiceToTextActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(this@VoiceToTextActivity).apply {
+                    text = "PROCESSING"
+                    textSize = 10f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(muted)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                progressPercent = TextView(this@VoiceToTextActivity).apply {
+                    text = "Working…"
+                    textSize = 12f
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setTextColor(ink)
+                }
+                addView(progressPercent)
+            })
+            progressDetail = TextView(this@VoiceToTextActivity).apply {
+                text = "Preparing audio…"
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(5), 0, dp(7))
+            }
+            addView(progressDetail)
+            addView(conversionProgress, LinearLayout.LayoutParams(-1, dp(10)))
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
         content.addView(label("CONVERTED TEXT"))
         resultText = android.widget.EditText(this).apply {
             minLines = 7; maxLines = 18; gravity = Gravity.TOP; textSize = 16f
@@ -400,6 +451,7 @@ class VoiceToTextActivity : Activity() {
         runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         fileName.text = queryDisplayName(uri) ?: "Selected audio"
         audioControls.visibility = View.VISIBLE
+        convertButton.text = "Converter Text"
         convertButton.isEnabled = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT) != null || (models.isNotEmpty() && selectedLanguage() != null)
         status.text = ""
         resultText.setText(""); copyButton.isEnabled = false
@@ -427,9 +479,12 @@ class VoiceToTextActivity : Activity() {
         selectedAudio = null
         audioControls.visibility = View.GONE
         fileName.text = "No audio selected"
-        convertButton.isEnabled = false
-        resultText.setText(""); copyButton.isEnabled = false
-        status.text = ""
+        convertButton.text = "Choose Audio File"
+        convertButton.isEnabled = true
+        resultText.setText("")
+        copyButton.isEnabled = false
+        status.visibility = View.VISIBLE
+        status.text = "Choose an audio file to convert it to text."
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {
@@ -504,7 +559,7 @@ class VoiceToTextActivity : Activity() {
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
             status.text = "Choose an audio file to convert it to text."
-            convertButton.isEnabled = selectedAudio != null && !recording
+            convertButton.isEnabled = !recording
             JarvisUiStyle.styleButton(this, convertButton)
             return
         }
@@ -532,43 +587,73 @@ class VoiceToTextActivity : Activity() {
         if (state == SpeechPackDownloadManager.State.RUNNING || state == SpeechPackDownloadManager.State.PENDING || state == SpeechPackDownloadManager.State.PAUSED) {
             status.postDelayed({ if (!isFinishing && !recording) refreshModelStatus() }, 1000L)
         }
-        convertButton.isEnabled = ready && selectedAudio != null
+        convertButton.isEnabled = selectedAudio == null || ready
         JarvisUiStyle.styleButton(this, convertButton)
+    }
+
+    private fun showSttProgress(detail: String, percent: Int? = null) {
+        (conversionProgress.parent as? LinearLayout)?.visibility = View.VISIBLE
+        conversionInProgress = true
+        modelSpinner.isEnabled = false
+        languageSpinner.isEnabled = false
+        conversionProgress.visibility = View.VISIBLE
+        progressDetail.text = detail
+        progressPercent.text = percent?.coerceIn(0, 100)?.let { "$it%" } ?: "Working…"
+        conversionProgress.isIndeterminate = false
+        conversionProgress.progress = maxOf(2, percent?.coerceIn(0, 100) ?: 3)
+        // Keep the detail only inside this panel; hide the duplicate status line.
+        status.visibility = View.GONE
+    }
+
+    private fun hideSttProgress() {
+        (conversionProgress.parent as? LinearLayout)?.visibility = View.GONE
+        conversionInProgress = false
+        modelSpinner.isEnabled = true
+        languageSpinner.isEnabled = true
     }
 
     private fun convertAudio() {
         val uri = selectedAudio
-        if (uri == null) { Toast.makeText(this, "Please choose an audio file first.", Toast.LENGTH_LONG).show(); return }
+        if (uri == null) { chooseAudio(); return }
         val cloudEntry = JarvisMediaApiStore.selected(this, JarvisMediaApiStore.Category.STT)
         if (cloudEntry != null) {
             val language = selectedLanguage()?.value ?: JarvisSettingsStore.read(this).sttLanguage
             convertButton.isEnabled = false
-            convertButton.text = "Transcribing…"
-            conversionProgress.visibility = View.VISIBLE
-            conversionProgress.isIndeterminate = true
+            convertButton.text = "Converting…"
+            showSttProgress("Preparing transcription…")
             resultText.setText("")
             copyButton.isEnabled = false
             status.text = "Transcribing audio…"
             worker.execute {
                 try {
-                    val transcript = JarvisCloudSpeechClient.transcribe(this, cloudEntry, uri, language)
+                    val transcript = JarvisCloudSpeechClient.transcribeStreaming(this, cloudEntry, uri, language) { partial ->
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && partial.isNotBlank()) {
+                                resultText.setText(partial)
+                                resultText.setSelection(resultText.text.length)
+                                copyButton.isEnabled = true
+                                showSttProgress("Transcribing · ${partial.length} characters received · text updates as sections finish")
+                            }
+                        }
+                    }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             resultText.setText(transcript)
                             resultText.setSelection(resultText.text.length)
                             copyButton.isEnabled = transcript.isNotBlank()
-                            conversionProgress.visibility = View.GONE
-                            status.text = "Transcription complete · ${transcript.length} characters"
-                            convertButton.text = "Convert Text"
+                            hideSttProgress()
+                            status.visibility = View.GONE
+                            convertButton.text = "Converter Text"
                             convertButton.isEnabled = true
                         }
                     }
                 } catch (error: Throwable) {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            conversionProgress.visibility = View.GONE
+                            hideSttProgress()
+                            status.visibility = View.VISIBLE
                             status.text = "Cloud STT failed · ${error.message ?: error.javaClass.simpleName}"
-                            convertButton.text = "Try Again"
+                            convertButton.text = "Converter Text"
                             convertButton.isEnabled = true
                         }
                     }
@@ -588,101 +673,106 @@ class VoiceToTextActivity : Activity() {
         if (!ready) { status.text = "Download the ${choice.label} offline model first."; convertButton.isEnabled = false; return }
         convertButton.isEnabled = false
         convertButton.text = "Converting…"
-        conversionProgress.visibility = View.VISIBLE
-        conversionProgress.isIndeterminate = true
-        conversionProgress.progress = 0
-        status.text = "Processing audio · preparing offline speech model…"
+        showSttProgress("Preparing offline speech model · decoding audio", 0)
         resultText.setText("")
         copyButton.isEnabled = false
         worker.execute {
             val modelStartedAt = SystemClock.elapsedRealtime()
-            var stage = "audio decoding"
-            var samples: FloatArray? = null
+            var stage = "offline speech model loading"
+            var totalSamples = 0L
+            var recognizer: OfflineSpeechRecognizer? = null
+            var shrutiEngine: ShrutiEngine? = null
+            var speechLease = false
+            val combined = StringBuilder()
+            var previousTail = FloatArray(0)
+            var previousChunkText = ""
+            var section = 0
             try {
-                val decodedSamples = AudioFileDecoder.decode(this, uri) { percent ->
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            conversionProgress.isIndeterminate = false
-                            conversionProgress.progress = (percent * 0.25f).toInt()
-                            status.text = "Decoding audio · $percent%"
-                        }
-                    }
-                }
-                samples = decodedSamples
-                check(decodedSamples.isNotEmpty()) {
-                    "The selected audio could not be decoded. Try an MP3, WAV, M4A or AAC audio file."
-                }
-                check(decodedSamples.any { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
-                    "The selected audio is silent or contains no usable speech signal."
-                }
                 stage = "offline speech model loading"
-                stage = "speech recognition"
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        conversionProgress.isIndeterminate = true
-                        status.text = "Transcribing · preparing offline recognizer…"
-                    }
-                }
-                val transcript = if (isShruti) {
+                if (isShruti) {
                     check(JarvisRuntimeArbiter.acquireSpeech(this)) {
                         "Shruti is waiting for device resources. Close other local AI models and retry when at least 768 MB RAM is available and the phone is cool."
                     }
-                    var engine: ShrutiEngine? = null
-                    val combined = StringBuilder()
-                    try {
-                        engine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
-                        engine.transcribeLong(decodedSamples) { chunk, index, total ->
-                            if (chunk.isNotBlank()) { if (combined.isNotEmpty()) combined.append(" "); combined.append(chunk) }
-                            runOnUiThread { if (!isFinishing && !isDestroyed) { conversionProgress.isIndeterminate = false; val percent = (25 + (index * 75 / total)).coerceIn(25, 100); conversionProgress.progress = percent; resultText.setText(combined.toString()); status.text = "Transcribing · $index/$total sections · $percent%" } }
-                        }
-                    } finally {
-                        runCatching { engine?.close() }
-                        JarvisRuntimeArbiter.releaseSpeech()
-                    }
-                    combined.toString()
+                    speechLease = true
+                    shrutiEngine = ShrutiEngine(speechManager.modelDirectory(pack), threads = 2)
                 } else {
-                    val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
-                    try {
-                        engine.transcribe(decodedSamples) { done, total, partial ->
-                            val percent = (25 + (done * 75 / total)).coerceIn(25, 100)
-                            runOnUiThread {
-                                if (!isFinishing && !isDestroyed) {
-                                    conversionProgress.isIndeterminate = false
-                                    conversionProgress.progress = percent
-                                    if (partial.isNotBlank()) resultText.setText(partial)
-                                    status.text = "Transcribing · $done/$total sections · $percent%"
-                                }
-                            }
-                        }
-                    } finally {
-                        engine.close()
+                    recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, language)
+                }
+                stage = "audio decoding and speech recognition"
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        showSttProgress("Reading audio · 0 characters transcribed", 1)
                     }
                 }
+                totalSamples = AudioFileDecoder.decodeChunks(this, uri, onProgress = { percent ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            showSttProgress("Reading audio · ${combined.length} characters transcribed", percent)
+                        }
+                    }
+                }, onChunk = { chunk ->
+                    if (chunk.none { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
+                        chunk.fill(0f)
+                        return@decodeChunks
+                    }
+                    section++
+                    // 29-second decoder chunks plus a 1-second carry-over keep recognizer input <=30s.
+                    val input = FloatArray(previousTail.size + chunk.size)
+                    previousTail.copyInto(input)
+                    chunk.copyInto(input, previousTail.size)
+                    val textPart = try {
+                        if (isShruti) shrutiEngine!!.decode(input) else recognizer!!.transcribe(input)
+                    } finally { input.fill(0f) }
+                    val cleanPart = if (previousChunkText.isBlank()) textPart else removeTranscriptOverlap(previousChunkText, textPart)
+                    if (cleanPart.isNotBlank()) {
+                        if (combined.isNotEmpty()) combined.append(" ")
+                        combined.append(cleanPart)
+                        previousChunkText = textPart
+                        val liveText = combined.toString()
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                resultText.setText(liveText)
+                                resultText.setSelection(resultText.text.length)
+                                copyButton.isEnabled = true
+                                showSttProgress("Transcribing · $section sections complete · ${liveText.length} characters ready")
+                            }
+                        }
+                    }
+                    previousTail.fill(0f)
+                    previousTail = chunk.takeLast(OfflineSpeechRecognizer.SAMPLE_RATE).toFloatArray()
+                    chunk.fill(0f)
+                })
+                if (totalSamples == 0L) throw IllegalStateException("The selected audio contains no usable speech signal.")
+                val transcript = combined.toString().trim()
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
-                ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
+                ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, transcript.length, transcript.toByteArray().size.toLong())
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     resultText.setText(transcript)
-                    conversionProgress.visibility = View.GONE
+                    resultText.setSelection(resultText.text.length)
+                    hideSttProgress()
                     copyButton.isEnabled = true
-                    status.text = "Offline conversion complete · ${choice.label} · ${if (isShruti) "Shruti" else "AI4Bharat IndicConformer"} · processed on this phone."
+                    status.visibility = View.GONE
                     convertButton.isEnabled = true
                     convertButton.text = "Converter Text"
                 }
             } catch (error: Throwable) {
                 val detail = generateSequence(error) { it.cause }
                     .mapNotNull { it.message?.takeIf(String::isNotBlank) }
-                    .firstOrNull()
-                    ?: error.javaClass.simpleName
+                    .firstOrNull() ?: error.javaClass.simpleName
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    conversionProgress.visibility = View.GONE
+                    hideSttProgress()
+                    status.visibility = View.VISIBLE
                     status.text = "Failed during $stage: $detail"
                     convertButton.isEnabled = runCatching { isSpeechPackReady(pack, isShruti) }.getOrDefault(false) && selectedAudio != null
                     convertButton.text = "Try Convert Again"
                 }
             } finally {
-                samples?.fill(0f)
+                previousTail.fill(0f)
+                runCatching { recognizer?.close() }
+                runCatching { shrutiEngine?.close() }
+                if (speechLease) JarvisRuntimeArbiter.releaseSpeech()
             }
         }
     }

@@ -76,6 +76,26 @@ class SettingsActivity : Activity() {
         content.addView(label("Settings", 30, primary, true))
         content.addView(label("ChatWork connection & diagnostics", 14, secondary, false))
 
+        val fullScreenCard = card()
+        fullScreenCard.addView(label("100% Battery Full-Screen Alert", 19, primary, true))
+        val fullScreenAllowed = Build.VERSION.SDK_INT < 34 ||
+            getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()
+        fullScreenCard.addView(label(
+            if (fullScreenAllowed) "✓ Full-screen alert access is available. ChatWork can request the 100% charging screen."
+            else "⚠ Android is blocking full-screen launches. ChatWork will still show a normal 100% battery notification; tapping it opens the full-screen design.",
+            14, if (fullScreenAllowed) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true
+        ))
+        fullScreenCard.addView(label(
+            "If your phone provides the special access page, enable ChatWork there. Some Android / realme builds hide or restrict this setting; the app cannot bypass that system restriction.",
+            12, secondary, false
+        ))
+        fullScreenCard.addView(Button(this).apply {
+            text = "Open full-screen alert access"
+            isAllCaps = false
+            setOnClickListener { openFullScreenAlertAccess() }
+        })
+        content.addView(fullScreenCard)
+
         val prefs = getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE)
         val tokenReady = !SecureDeviceTokenStore.read(this).isNullOrBlank()
         val relayEnabled = prefs.getBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false)
@@ -168,6 +188,35 @@ class SettingsActivity : Activity() {
             }
         })
         applyReferenceStyle(content)
+    }
+
+
+    private fun openFullScreenAlertAccess() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val fullScreenIntent = Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                data = android.net.Uri.parse("package:$packageName")
+            }
+            try {
+                startActivity(fullScreenIntent)
+                return
+            } catch (_: Exception) {
+                // Some OEM builds do not expose this Android settings screen.
+            }
+        }
+        val notificationIntent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        try {
+            startActivity(notificationIntent)
+            android.widget.Toast.makeText(
+                this,
+                "This phone does not expose the full-screen access page. Check ChatWork notification settings; Android may still limit full-screen alerts.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        } catch (_: Exception) {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:$packageName")))
+        }
     }
 
     private fun applyReferenceStyle(parent: ViewGroup) {

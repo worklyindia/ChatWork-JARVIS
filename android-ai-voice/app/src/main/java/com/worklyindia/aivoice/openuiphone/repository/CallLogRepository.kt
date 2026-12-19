@@ -69,10 +69,12 @@ class CallLogRepositoryImpl : CallLogRepository {
                 while (c.moveToNext() && callList.size < 250) {
                     val id = if (idIdx >= 0) c.getLong(idIdx) else System.currentTimeMillis()
                     val number = if (numIdx >= 0) (c.getString(numIdx) ?: "") else ""
-                    var name = if (nameIdx >= 0) c.getString(nameIdx) else null
+                    // Call-log CACHED_NAME can be stale or belong to a previously matched
+                    // contact. Resolve the current number against the live phone book only.
+                    var name: String? = null
                     var photoUri: String? = null
 
-                    if ((name.isNullOrBlank() || name == number) && number.isNotBlank()) {
+                    if (number.isNotBlank()) {
                         if (nameLookupCache.containsKey(number)) {
                             val cached = nameLookupCache[number]
                             if (cached?.first != null) {

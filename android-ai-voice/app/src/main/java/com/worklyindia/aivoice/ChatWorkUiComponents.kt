@@ -28,7 +28,11 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
+import java.util.Calendar
+import java.util.TimeZone
+import java.text.SimpleDateFormat
+import java.util.Locale
 import android.os.SystemClock
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -53,6 +57,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.airbnb.lottie.LottieAnimationView
 import androidx.compose.ui.layout.Layout
 
 /** Shared, phase-locked ambient motion used by AI Chat, Meeting and both call states.
@@ -63,10 +69,11 @@ import androidx.compose.ui.layout.Layout
 internal fun ChatWorkAmbientBackground(dark: Boolean, modifier: Modifier = Modifier) {
     var frameTimeMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) {
+        // Keep the ambient canvas fluid without invalidating the whole drawing
+        // surface on every 60 Hz display frame.
         while (true) {
-            withFrameNanos {
-                frameTimeMs = SystemClock.elapsedRealtime()
-            }
+            frameTimeMs = SystemClock.elapsedRealtime()
+            delay(32L)
         }
     }
 
@@ -196,9 +203,15 @@ internal object ChatWorkIcons {
     val Sparkles by lazy { line("sparkles", "m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5z", "m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z") }
     val Voice by lazy { line("voice", "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6") }
     val Vision by lazy { line("vision", "M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z", circle(12,12,2)) }
+    val Image by lazy { line("image", "M4 5h16v14H4z", "m4 15 5-5 4 4 3-3 4 4", circle(9,9,1)) }
+    val Camera by lazy { line("camera", "M4 7h3l1.5-2h7L17 7h3v12H4z", circle(12,13,3)) }
+    val Photos by lazy { line("photos", "M4 5h16v14H4z", "m5 16 4-4 3 3 3-4 5 5", circle(9,9,1)) }
+    val Files by lazy { line("files", "M6 3h8l4 4v14H6z", "M14 3v5h4", "M9 12h6M9 16h6") }
     val Phone by lazy { line("phone", "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "M10 18h4") }
+    val Live by lazy { line("live", "M4 8a8 8 0 0 1 16 0", "M7 11a5 5 0 0 1 10 0", "M10 14a2 2 0 0 1 4 0", "M12 16v5") }
     val Tools by lazy { line("tools", "m14 7 3-3 3 3-3 3M4 20l8-8M5 5l5 5M4 4l5 5M14 14l6 6") }
     val Models by lazy { line("models", "M4 5h16v14H4z", "M8 9h8M8 13h5M8 16h3") }
+    val Download by lazy { line("download", "M12 3v12", "m7 10 5 5 5-5", "M4 19v2h16v-2") }
     val Api by lazy { line("api", "M4 7h16M4 12h16M4 17h16", "M8 4v6M16 14v6") }
     val ApiKey by lazy { line("api-key", circle(8,9,4), "M12 9h9v3h-3v3h-3v-3h-3") }
     val Shield by lazy { line("shield", "M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z", "m9 12 2 2 4-4") }
@@ -498,14 +511,26 @@ internal fun ChatWorkDrawerRow(
     onClick: () -> Unit,
 ) {
     val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
-    NavigationDrawerItem(
-        label = { Text(label, color = ink, fontSize = 14.sp) },
-        icon = { Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp)) },
-        selected = false,
-        onClick = onClick,
-        modifier = Modifier.padding(horizontal = 10.dp),
-        colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent),
-    )
+    // Use one full-width touch target instead of NavigationDrawerItem's
+    // internally constrained row so taps on both label and icon always dispatch.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(21.dp))
+        Spacer(Modifier.width(18.dp))
+        Text(
+            label,
+            color = ink,
+            fontSize = 14.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+            maxLines = 1,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -557,54 +582,129 @@ internal fun ChatWorkHistorySheet(
 }
 
 
-/** First-run/empty conversation welcome panel with four one-tap prompt starters. */
+/** First-run/empty conversation welcome panel. */
 @Composable
 internal fun ChatWorkWelcome(
     dark: Boolean,
+    profileName: String,
     onSuggestion: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ink = if (dark) Color(0xFFF3F5FA) else Color(0xFF20232A)
     val muted = if (dark) Color(0xFFADB7C6) else Color(0xFF686D78)
-    val tile = if (dark) Color(0xCC171D29) else Color(0xDFFFFFFF)
-    val outline = if (dark) Color(0xFF354154) else Color(0xFFE1E5EC)
-    val suggestions = listOf(
-        Triple(ChatWorkIcons.Sparkles, "Explore ideas", "Give me fresh ideas"),
-        Triple(ChatWorkIcons.Tools, "Write anything", "Help me write something"),
-        Triple(ChatWorkIcons.Vision, "Understand an image", "Help me understand an image"),
-        Triple(ChatWorkIcons.History, "Plan my day", "Help me plan my day")
-    )
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(66.dp).clip(CircleShape)
-                .background(if (dark) Color(0x332F9BFF) else Color(0x222D8FE8)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(ChatWorkIcons.Sparkles, null, tint = if (dark) Color(0xFF79C8FF) else Color(0xFF287FCB), modifier = Modifier.size(34.dp))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var hour by remember { mutableStateOf(Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata")).get(Calendar.HOUR_OF_DAY)) }
+    var festivalRefresh by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        ChatWorkFestivalCalendar.ensureCurrentYear(context)
+        while (true) {
+            delay(60_000L)
+            val indiaCalendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
+            hour = indiaCalendar.get(Calendar.HOUR_OF_DAY)
+            festivalRefresh++
         }
+    }
+    val indiaToday = remember(festivalRefresh) {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+        }.format(java.util.Date())
+    }
+    val festivalNames = remember(indiaToday, festivalRefresh) {
+        val rows = ChatWorkFestivalCalendar.cached(context)
+        buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                if (row.optString("date") == indiaToday) {
+                    row.optString("name").trim().takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+        }.distinct().joinToString(" · ")
+    }
+    val greeting = when (hour) {
+        in 5..11 -> "Good Morning"
+        in 12..16 -> "Good Afternoon"
+        in 17..20 -> "Good Evening"
+        else -> "Good Night"
+    }
+    val welcomeTitle = if (festivalNames.isNotBlank()) "Happy $festivalNames" else greeting
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        AndroidView(
+            factory = { context ->
+                LottieAnimationView(context).apply {
+                    setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
+                    repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
+                    playAnimation()
+                }
+            },
+            update = { view -> if (!view.isAnimating) view.playAnimation() },
+            modifier = Modifier.size(112.dp)
+        )
         Spacer(Modifier.height(17.dp))
-        Text("Hello, Marry!", color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+        Text(welcomeTitle, color = ink, fontSize = 29.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        if (profileName.isNotBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(profileName.trim(), color = muted, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        }
         Spacer(Modifier.height(7.dp))
         Text("How can I help you today?", color = muted, fontSize = 16.sp)
-        Spacer(Modifier.height(25.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            suggestions.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { item ->
-                        Row(
-                            Modifier.weight(1f).heightIn(min = 66.dp)
-                                .clip(RoundedCornerShape(17.dp))
-                                .background(tile)
-                                .border(1.dp, outline, RoundedCornerShape(17.dp))
-                                .clickable(role = Role.Button) { onSuggestion(item.third) }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(item.first, null, tint = if (dark) Color(0xFF83C8FF) else Color(0xFF367FC1), modifier = Modifier.size(21.dp))
-                            Text(item.second, color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 9.dp))
-                        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatWorkAttachmentSheet(
+    dark: Boolean,
+    onDismiss: () -> Unit,
+    onCamera: () -> Unit,
+    onPhotos: () -> Unit,
+    onFiles: () -> Unit,
+) {
+    val surface = if (dark) Color(0xFF171A1F) else Color(0xFFFFFFFF)
+    val ink = if (dark) Color(0xFFECEEF2) else Color(0xFF171816)
+    val muted = if (dark) Color(0xFF9BA3AF) else Color(0xFF777870)
+    val outline = if (dark) Color(0xFF303640) else Color(0xFFE5E3DE)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = surface,
+        contentColor = ink,
+        dragHandle = {
+            Box(
+                Modifier.padding(vertical = 10.dp).size(36.dp, 4.dp)
+                    .clip(CircleShape).background(outline)
+            )
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 30.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            listOf(
+                Triple(ChatWorkIcons.Camera, "Camera", Color(0xFFF16B8A)) to onCamera,
+                Triple(ChatWorkIcons.Photos, "Photos", Color(0xFF9B6BEE)) to onPhotos,
+                Triple(ChatWorkIcons.Files, "Files", Color(0xFF3999E8)) to onFiles,
+            ).forEach { (option, action) ->
+                val (icon, label, accent) = option
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        .background(if (dark) Color(0xFF20252D) else Color(0xFFF4F5F7))
+                        .border(1.dp, outline, RoundedCornerShape(18.dp))
+                        .clickable(role = Role.Button, onClick = action)
+                        .padding(vertical = 15.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Box(
+                        Modifier.size(54.dp).clip(RoundedCornerShape(17.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(accent.copy(alpha = .95f), accent.copy(alpha = .68f))
+                                )
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(27.dp))
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    Text(label, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
@@ -13,6 +14,9 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
+import android.animation.ValueAnimator
+import android.animation.ArgbEvaluator
 import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -20,6 +24,7 @@ import com.airbnb.lottie.LottieAnimationView
 import com.airbnb.lottie.LottieDrawable
 
 class ChatWorkChargingCompleteActivity : Activity() {
+    private var ambientAnimator: ValueAnimator? = null
     private val unplugReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action == ACTION_CLOSE_ON_UNPLUG) {
@@ -58,12 +63,25 @@ class ChatWorkChargingCompleteActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        ambientAnimator?.cancel()
+        ambientAnimator = null
+        super.onDestroy()
+    }
+
     override fun onStop() {
         runCatching { unregisterReceiver(unplugReceiver) }
         super.onStop()
     }
 
-    private val navy = Color.rgb(7, 17, 38)
+    private val darkMode: Boolean
+        get() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private val pageBackground: Int
+        get() = if (darkMode) Color.rgb(14, 16, 19) else Color.rgb(242, 242, 239)
+    private val pageText: Int
+        get() = if (darkMode) Color.rgb(236, 238, 242) else Color.rgb(28, 31, 29)
+    private val pageSecondary: Int
+        get() = if (darkMode) Color.rgb(169, 178, 190) else Color.rgb(82, 88, 84)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
@@ -83,8 +101,15 @@ class ChatWorkChargingCompleteActivity : Activity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
-        window.statusBarColor = navy
-        window.navigationBarColor = navy
+        window.statusBarColor = pageBackground
+        window.navigationBarColor = pageBackground
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (darkMode) 0 else
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
     }
 
     private fun renderAlert() {
@@ -93,17 +118,26 @@ class ChatWorkChargingCompleteActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(px(26), px(24), px(26), px(28))
+            setPadding(px(22), px(20), px(22), px(24))
+            minimumHeight = px(560)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(navy, Color.rgb(17, 48, 82), Color.rgb(8, 27, 51))
+                if (darkMode) intArrayOf(Color.rgb(14, 16, 19), Color.rgb(24, 34, 39), Color.rgb(14, 16, 19))
+                else intArrayOf(Color.rgb(242, 242, 239), Color.rgb(224, 235, 229), Color.rgb(242, 242, 239))
             )
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(pageBackground)
+            isVerticalScrollBarEnabled = false
+            addView(root, ScrollView.LayoutParams(-1, -2))
         }
 
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, px(42))
+            setPadding(0, 0, 0, px(24))
         }
         val logo = ImageView(this).apply {
             setImageResource(R.mipmap.ic_launcher)
@@ -117,7 +151,7 @@ class ChatWorkChargingCompleteActivity : Activity() {
             letterSpacing = 0.015f
             gravity = Gravity.CENTER
             setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(pageText)
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8) })
         root.addView(brand)
 
@@ -140,11 +174,11 @@ class ChatWorkChargingCompleteActivity : Activity() {
             textSize = 14f
             letterSpacing = 0.22f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(133, 224, 197))
+            setTextColor(if (darkMode) Color.rgb(125, 211, 190) else Color.rgb(20, 125, 94))
         })
         root.addView(TextView(this).apply {
             text = "Your battery is\nfully charged!"
-            textSize = 29f
+            textSize = if (resources.configuration.screenWidthDp < 360) 25f else 29f
             gravity = Gravity.CENTER
             setTypeface(Typeface.SERIF, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -154,9 +188,9 @@ class ChatWorkChargingCompleteActivity : Activity() {
             text = "Your phone has reached 100% charge. You can unplug it now to help avoid leaving it connected longer than needed."
             textSize = 17f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(220, 230, 242))
+            setTextColor(pageSecondary)
             setLineSpacing(px(5).toFloat(), 1f)
-            setPadding(px(3), 0, px(3), px(34))
+            setPadding(px(3), 0, px(3), px(24))
         })
 
         val button = TextView(this).apply {
@@ -171,7 +205,7 @@ class ChatWorkChargingCompleteActivity : Activity() {
                 cornerRadius = px(28).toFloat()
             }
             elevation = px(5).toFloat()
-            setPadding(px(24), px(21), px(24), px(21))
+            setPadding(px(20), px(17), px(20), px(17))
             setOnClickListener {
                 acknowledgeAlarm()
                 finish()
@@ -179,7 +213,21 @@ class ChatWorkChargingCompleteActivity : Activity() {
             }
         }
         root.addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, -2))
-        setContentView(root)
+        setContentView(scroll)
+        // Subtle animated ambient glow, using the same dark/light page palette.
+        val glowStart = if (darkMode) Color.rgb(14, 16, 19) else Color.rgb(242, 242, 239)
+        val glowEnd = if (darkMode) Color.rgb(25, 39, 43) else Color.rgb(218, 234, 225)
+        ambientAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 4200
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            addUpdateListener { animator ->
+                val fraction = animator.animatedValue as Float
+                val tint = ArgbEvaluator().evaluate(fraction, glowStart, glowEnd) as Int
+                root.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(glowStart, tint, glowStart))
+            }
+            start()
+        }
 
         icon.post {
             ObjectAnimator.ofPropertyValuesHolder(

@@ -52,7 +52,7 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.GraphicEq
@@ -86,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import com.worklyindia.aivoice.openuiphone.ui.theme.MyApplicationTheme
 
 private val RoomBlue = Color(0xFF397BFF)
@@ -135,9 +136,35 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
     var showInvite by remember { mutableStateOf(false) }
     var showPeople by remember { mutableStateOf(false) }
     var showChat by remember { mutableStateOf(false) }
+    var showMeetingAttach by remember { mutableStateOf(false) }
+    var meetingAttachmentName by remember { mutableStateOf<String?>(null) }
+    var meetingAttachmentContext by remember { mutableStateOf<String?>(null) }
+    var meetingAttachmentBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    val meetingAttachmentScope = rememberCoroutineScope()
+    val meetingAttachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            meetingAttachmentScope.launch {
+                val prepared = withContext(Dispatchers.IO) { prepareMeetingAttachment(context, uri) }
+                meetingAttachmentName = prepared.name
+                meetingAttachmentContext = prepared.context
+                meetingAttachmentBitmap = prepared.preview
+            }
+        }
+    }
+    val meetingCameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            meetingAttachmentScope.launch {
+                val prepared = withContext(Dispatchers.IO) { prepareMeetingBitmap(context, bitmap, "Camera photo") }
+                meetingAttachmentName = prepared.name
+                meetingAttachmentContext = prepared.context
+                meetingAttachmentBitmap = prepared.preview
+            }
+        }
+    }
     var showMore by remember { mutableStateOf(false) }
+    val meetingSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val meetingNavigationScope = rememberCoroutineScope()
     var profileVersion by remember { mutableStateOf(0) }
-    val meetingSettingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { profileVersion++ }
     var listening by remember { mutableStateOf(false) }
     var userSpeaking by remember { mutableStateOf(false) }
     var assistantAudioActive by remember { mutableStateOf(false) }
@@ -160,10 +187,10 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    val supertonicSpeaker = remember(context, config.primaryLanguage) {
+    val supertonicSpeaker = remember(context, config.ttsLanguage) {
         TeamMeetingSupertonicSpeaker(
             context = context,
-            language = config.primaryLanguage,
+            language = config.ttsLanguage,
             onSpeaking = { name -> main.post { speaking = name } },
             onProgress = { name, percent -> main.post { status = "Supertonic · " + name + " · " + percent + "%" } },
             onQueueDrained = {
@@ -179,8 +206,8 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         )
     }
 
-    val engine = remember(providers) {
-        JarvisTeamMeetingEngine(providers, object : JarvisTeamMeetingEngine.Listener {
+    val engine = remember(providers, config.voiceGender) {
+        JarvisTeamMeetingEngine(context, providers, config.voiceGender, object : JarvisTeamMeetingEngine.Listener {
             override fun onStatus(message: String) {
                 main.post { status = if (meetingStartedAt == null) "READY" else "LIVE"; if (message.contains("stopped", true)) speaking = "" }
             }
@@ -197,11 +224,33 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     meetingRoundFinished = false
                     assistantAudioActive = true
                     pauseMeetingMic?.invoke()
-                    if (agent.id != "host" && supertonicSpeaker.isReady && TeamMeetingProfiles.voiceId(agent.id) != null) {
-                        supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech)
+                    val memberModel = if (agent.id == "host") "mobile" else TeamMeetingProfiles.model(context, agent.id)
+                    val memberLanguage = if (agent.id == "host") config.ttsLanguage else TeamMeetingProfiles.language(context, agent.id)
+                    val memberVoice = if (agent.id == "host") "" else TeamMeetingProfiles.selectedVoice(context, agent.id)
+                    val memberGender = if (agent.id == "host") config.voiceGender else TeamMeetingProfiles.gender(context, agent.id)
+                    val canUseMemberModel = agent.id != "host" && memberModel != "mobile"
+                    if (canUseMemberModel) {
+                        if (supertonicSpeaker.isReadyFor(memberModel, memberLanguage, memberGender)) {
+                            supertonicSpeaker.enqueue(agent.id, displayName, reply, queueMeetingSpeech, memberModel, memberLanguage, memberVoice, memberGender)
+                        } else {
+                            status = "Selected " + memberModel + " TTS model is not ready for " + memberLanguage + ". Download the model or select another voice model."
+                            assistantAudioActive = false
+                            speaking = ""
+                            resumeMeetingMic?.invoke()
+                        }
                     } else if (ttsReady.value) {
                         val utteranceId = "meeting-" + agent.id + "-" + System.currentTimeMillis()
                         utteranceAgents[utteranceId] = displayName
+                        val locale = when (memberLanguage) { "gu" -> java.util.Locale.forLanguageTag("gu-IN"); "en" -> java.util.Locale.forLanguageTag("en-IN"); else -> java.util.Locale.forLanguageTag("hi-IN") }
+                        runCatching { tts.language = locale }
+                        val gender = memberGender
+                        val installedVoice = tts.voices.orEmpty().firstOrNull { voice ->
+                            val name = voice.name.lowercase(java.util.Locale.ROOT)
+                            voice.locale.language == locale.language &&
+                                if (gender == "girl" || gender == "female") name.contains("female") else !name.contains("female") && name.contains("male")
+                        }
+                        if (installedVoice != null) runCatching { tts.voice = installedVoice }
+                        else runCatching { tts.setPitch(if (gender == "boy" || gender == "male") 0.86f else 1.0f) }
                         tts.speak(reply, if (queueMeetingSpeech) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     } else speaking = ""
                 }
@@ -298,14 +347,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             plainMeeting -> clean.substringAfter("meeting", "").trim()
             else -> clean
         }
+        val attachmentContext = meetingAttachmentContext.orEmpty().trim()
+        val attachmentLabel = meetingAttachmentName?.let { " · 📎 $it" }.orEmpty()
+        val requestMessage = if (attachmentContext.isBlank()) clean else "$clean\n\n$attachmentContext"
+        val requestTopic = if (attachmentContext.isBlank()) topic else "$topic\n\n$attachmentContext"
         try {
             if (speaking.isNotBlank() || !supertonicSpeaker.isIdle) { engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; queueMeetingSpeech = false }
             currentSpokenReply = ""
             if (meetingStartedAt == null) meetingStartedAt = SystemClock.elapsedRealtime()
-            transcript = (transcript + "\nYou: " + clean)
-            replies = (replies + "You  ·  " + clean).takeLast(100)
+            transcript = (transcript + "\nYou: " + clean + attachmentLabel)
+            replies = (replies + "You  ·  " + clean + attachmentLabel).takeLast(100)
+            meetingAttachmentName = null
+            meetingAttachmentContext = null
+            meetingAttachmentBitmap = null
             queueMeetingSpeech = meetingMode
-            if (meetingMode) engine.startMeeting(topic, transcript) else engine.startRound(clean, transcript)
+            if (meetingMode) engine.startMeeting(requestTopic, transcript) else engine.startRound(requestMessage, transcript)
         } catch (error: Exception) {
             queueMeetingSpeech = false
             status = "READY"
@@ -313,13 +369,17 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
-    val continuousSpeech = remember(context, config.primaryLanguage) {
+    val selectedMeetingSttApi = remember { JarvisMediaApiStore.selected(context, JarvisMediaApiStore.Category.STT) }
+    val continuousSpeech = remember(context, config.sttLanguage, config.sttEngine, selectedMeetingSttApi?.id) {
         TeamContinuousSpeechController(
             context,
-            when (config.primaryLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
+            when (config.sttLanguage) { "gu" -> "gu-IN"; "en" -> "en-IN"; else -> "hi-IN" },
             onSpeech = { phrase -> main.post { composer = ""; userSpeaking = false; submitToTeam(phrase) } },
             onPartialSpeech = { partial -> main.post { composer = partial; userSpeaking = partial.isNotBlank() } },
-            onStatus = { message -> main.post { status = message; if (message.contains("AI speaking", true)) userSpeaking = false else if (message.contains("Hearing you", ignoreCase = true)) userSpeaking = true } }
+            onStatus = { message -> main.post { status = message; if (message.contains("AI speaking", true)) userSpeaking = false else if (message.contains("Hearing you", ignoreCase = true)) userSpeaking = true } },
+            engine = config.sttEngine,
+            languageCode = config.sttLanguage,
+            cloudEntry = selectedMeetingSttApi
         )
     }
     SideEffect {
@@ -487,7 +547,21 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                 RoomControl(Icons.Default.Group, "People", false) { showPeople = true }
                 RoomControl(Icons.Default.PersonAdd, "Invite", false) { showInvite = true }
                 RoomControl(Icons.Default.ChatBubbleOutline, "Chat", false) { showChat = true }
-                RoomControl(Icons.Default.MoreHoriz, "More", false) { showMore = true }
+                RoomControl(Icons.Default.Settings, "Settings", false) {
+                    runCatching {
+                        val activity = context as? ComponentActivity
+                            ?: error("Meeting screen Activity is unavailable.")
+                        activity.startActivity(
+                            Intent(activity, JarvisTeamMeetingSettingsV2Activity::class.java)
+                        )
+                    }.onFailure { error ->
+                        android.widget.Toast.makeText(
+                            context,
+                            "Could not open Meeting Settings: ${error.message ?: error.javaClass.simpleName}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(48.dp)) {
                     IconButton(
                         onClick = { listening = false; userSpeaking = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; status = "READY"; onBack() },
@@ -600,6 +674,23 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                         style = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp, lineHeight = 22.sp),
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = compactTextWidth)
                     ).lineCount > 1
+                    if (meetingAttachmentName != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface
+                        ) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                meetingAttachmentBitmap?.let { preview ->
+                                    Image(bitmap = preview.asImageBitmap(), contentDescription = "Selected attachment preview",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)))
+                                } ?: Text("▧", color = RoomBlue, fontSize = 18.sp)
+                                Text(meetingAttachmentName.orEmpty(), color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                TextButton(onClick = { meetingAttachmentName = null; meetingAttachmentContext = null; meetingAttachmentBitmap = null }) { Text("Remove") }
+                            }
+                        }
+                    }
                     Layout(
                     modifier = Modifier.fillMaxWidth().navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
@@ -625,7 +716,7 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                             }
                         )
                         IconButton(
-                            onClick = { status = "Meeting attachments are coming soon" },
+                            onClick = { showMeetingAttach = true },
                             modifier = Modifier.size(40.dp),
                             colors = IconButtonDefaults.iconButtonColors(
                                 containerColor = Color.Transparent,
@@ -701,9 +792,50 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
         }
     }
 
+    if (showMeetingAttach) {
+        ModalBottomSheet(
+            onDismissRequest = { showMeetingAttach = false },
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+                Text("Add to chat", color = MaterialTheme.colorScheme.onSurface, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(
+                        Triple("Camera", "◎", listOf(Color(0xFFEC4899), Color(0xFFF97316))),
+                        Triple("Photos", "▧", listOf(Color(0xFF8B5CF6), Color(0xFFD946EF))),
+                        Triple("Files", "▤", listOf(Color(0xFF0EA5E9), Color(0xFF4F46E5)))
+                    ).forEach { item ->
+                        Column(
+                            modifier = Modifier.weight(1f).clickable {
+                                showMeetingAttach = false
+                                when (item.first) {
+                                    "Camera" -> meetingCameraPicker.launch(null)
+                                    "Photos" -> meetingAttachmentPicker.launch("image/*")
+                                    else -> meetingAttachmentPicker.launch("*/*")
+                                }
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier.size(64.dp).background(Brush.linearGradient(item.third), RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(item.second, color = Color.White, fontSize = 30.sp)
+                            }
+                            Text(item.first, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showPeople || showInvite || showMore) {
         ModalBottomSheet(
             onDismissRequest = { showPeople = false; showInvite = false; showMore = false },
+            sheetState = meetingSheetState,
             containerColor = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground
         ) {
@@ -717,7 +849,33 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
                     listOf("Meeting Settings", "Meeting transcript", "AI provider status", "End meeting").forEach { option ->
                         TextButton(onClick = {
                             when (option) {
-                                "Meeting Settings" -> { showMore = false; meetingSettingsLauncher.launch(Intent(context, JarvisTeamMeetingSettingsActivity::class.java)) }
+                                "Meeting Settings" -> {
+                                    // Fully finish the Compose bottom-sheet hide animation before
+                                    // navigating. Starting an Activity while the modal window is
+                                    // still attached can race with dismissal and show a black screen.
+                                    meetingNavigationScope.launch {
+                                        runCatching {
+                                            meetingSheetState.hide()
+                                            showPeople = false
+                                            showInvite = false
+                                            showMore = false
+                                            val activity = context as? ComponentActivity
+                                                ?: error("Meeting screen Activity is unavailable.")
+                                            activity.startActivity(
+                                                Intent(activity, JarvisTeamMeetingSettingsV2Activity::class.java)
+                                            )
+                                        }.onFailure { error ->
+                                            showPeople = false
+                                            showInvite = false
+                                            showMore = false
+                                            android.widget.Toast.makeText(
+                                                context,
+                                                "Could not open Meeting Settings: ${error.message ?: error.javaClass.simpleName}",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
+                                }
                                 "Meeting transcript" -> { showMore = false; showChat = true }
                                 "AI provider status" -> { showMore = false; showPeople = true }
                                 else -> { listening = false; continuousSpeech.stop(); engine.stop(); tts.stop(); supertonicSpeaker.stop(); speaking = ""; currentSpokenReply = ""; meetingStartedAt = null; showMore = false }
@@ -752,6 +910,59 @@ private fun TeamMeetingScreen(onBack: () -> Unit) {
             }
         }
     }
+}
+
+private data class PreparedMeetingAttachment(
+    val name: String,
+    val context: String,
+    val preview: android.graphics.Bitmap? = null
+)
+
+private fun prepareMeetingBitmap(context: android.content.Context, bitmap: android.graphics.Bitmap, name: String): PreparedMeetingAttachment {
+    return try {
+        val extracted = JarvisScreenOcr.recognize(context, bitmap, JarvisScreenOcr.Language.AUTO_MIXED).orEmpty().trim()
+        val scale = minOf(1f, 512f / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
+        val preview = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+            bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1), (bitmap.height * scale).toInt().coerceAtLeast(1), true
+        ) else bitmap
+        if (preview !== bitmap) bitmap.recycle()
+        val detail = if (extracted.isNotBlank()) "Text recognized locally from the photo:\n$extracted"
+            else "No readable text was detected in this photo. Original image pixels are not sent to the meeting AI text request."
+        PreparedMeetingAttachment(name, "Attached photo: $name\n$detail".take(20000), preview)
+    } catch (error: Exception) {
+        bitmap.recycle()
+        throw error
+    }
+}
+
+private fun prepareMeetingAttachment(context: android.content.Context, uri: android.net.Uri): PreparedMeetingAttachment {
+    val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: "Selected attachment"
+    val mime = context.contentResolver.getType(uri).orEmpty()
+    if (mime.startsWith("image/")) {
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            ?: error("Could not read the selected image.")
+        return prepareMeetingBitmap(context, bitmap, name)
+    }
+    val text = when {
+        mime.startsWith("text/") || name.endsWith(".txt", true) || name.endsWith(".md", true) ||
+            name.endsWith(".csv", true) || name.endsWith(".json", true) || name.endsWith(".xml", true) -> {
+            context.contentResolver.openInputStream(uri)?.use { it.bufferedReader(Charsets.UTF_8).readText().take(50000) }.orEmpty()
+        }
+        mime == "application/pdf" || name.endsWith(".pdf", true) -> {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context.applicationContext)
+                val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(input)
+                try { com.tom_roush.pdfbox.text.PDFTextStripper().getText(document).take(50000) }
+                finally { document.close() }
+            }.orEmpty()
+        }
+        else -> ""
+    }
+    val detail = if (text.isNotBlank()) "Extracted attachment content:\n$text"
+        else "This file format is not currently readable by the meeting AI. Image OCR, PDF text and plain text files are supported."
+    return PreparedMeetingAttachment(name, "Attached file: $name\n$detail".take(52000))
 }
 
 private data class RoomPerson(

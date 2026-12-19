@@ -27,6 +27,7 @@ object JarvisMediaApiStore {
   Provider("elevenlabs","ElevenLabs Multilingual · TTS",Category.TTS,"https://api.elevenlabs.io","/v1/user","xi-api-key",""),
   Provider("deepgram-tts","Deepgram Aura · TTS",Category.TTS,"https://api.deepgram.com","/v1/projects","Authorization","Token "),
   Provider("sarvam","Sarvam Bulbul · TTS",Category.TTS,"https://api.sarvam.ai","/text-to-speech","api-subscription-key",""),
+  Provider("maya-clone","Maya 2 Native · Personal Voice Clone",Category.TTS,"https://your-maya-clone-host.example","/health"),
   Provider("tavus","Tavus Conversational Video",Category.AVATAR,"https://tavusapi.com","/v2/replicas","x-api-key",""),
   Provider("heygen","HeyGen LiveAvatar",Category.AVATAR,"https://api.liveavatar.com","/v1/avatars","X-API-KEY",""),
   Provider("simli","Simli Avatar",Category.AVATAR,"https://api.simli.ai","/faces","x-simli-api-key","")

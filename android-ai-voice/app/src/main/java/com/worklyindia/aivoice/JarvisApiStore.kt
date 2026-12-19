@@ -112,6 +112,60 @@ object JarvisApiStore {
  fun setLocalPriority(c:Context, priority:Int) {
   check(prefs(c).edit().putInt("local_fallback_priority",priority.coerceAtLeast(0)).commit()) { "Could not save local fallback priority." }
  }
+ /** Run a specialised request through every saved AI API in API Manager order. */
+ @Synchronized
+ fun generateWithFallback(
+  c:Context,
+  prompt:String,
+  systemDirective:String,
+  temperature:Double,
+  maxOutputTokens:Int,
+  readTimeoutMs:Int
+ ):Pair<Entry,JarvisInferenceResult> {
+  val providers=entries(c)
+  check(providers.isNotEmpty()) { "Add AI APIs in API Manager first." }
+  val failures=mutableListOf<String>()
+  for(entry in providers) {
+   val now=System.currentTimeMillis()
+   val until=prefs(c).getLong("cooldown_"+entry.provider.id,0L)
+   if(until>now) {
+    failures.add(entry.provider.label+": temporarily paused after a previous provider limit/error")
+    continue
+   }
+   val started=android.os.SystemClock.elapsedRealtime()
+   try {
+    val result=inferenceEngine.generate(entry,JarvisInferenceRequest(
+     prompt=prompt,systemDirective=systemDirective,temperature=temperature,
+     maxOutputTokens=maxOutputTokens,readTimeoutMs=readTimeoutMs
+    ))
+    JarvisApiLogStore.record(c,entry,200,android.os.SystemClock.elapsedRealtime()-started,
+     responseSizeBytes=result.text.toByteArray(Charsets.UTF_8).size.toLong())
+    rememberLatency(c,entry.provider.id,result.elapsedMs)
+    rememberLastUsed(c,entry.provider.id,entry.model)
+    return entry to result
+   } catch(error:Exception) {
+    val detail=error.message.orEmpty()
+    val lower=detail.lowercase(java.util.Locale.ROOT)
+    val status=(error as? JarvisProviderHttpException)?.statusCode
+     ?: if(lower.contains("no usable") || lower.contains("returned") || lower.contains("refused")) 200 else -1
+    JarvisApiLogStore.record(c,entry,status,android.os.SystemClock.elapsedRealtime()-started,errorMessage=detail)
+    val cooldown=when {
+     "http 429" in lower || "quota" in lower || "rate_limit" in lower || "rate limit" in lower || "resource_exhausted" in lower -> 60_000L
+     "http 503" in lower || "http 502" in lower || "http 504" in lower || "service unavailable" in lower -> 2_000L
+     "timeout" in lower || "timed out" in lower -> 20_000L
+     else -> 0L
+    }
+    if(cooldown>0L) {
+     val retry=(error as? JarvisProviderHttpException)?.retryAfterSeconds?.times(1000L) ?: cooldown
+     val daily=("daily" in lower || "per day" in lower || "quota exceeded" in lower)
+     prefs(c).edit().putLong("cooldown_"+entry.provider.id,System.currentTimeMillis()+retry)
+      .putBoolean("cooldown_daily_"+entry.provider.id,daily).apply()
+    }
+    failures.add(entry.provider.label+": "+detail.take(180))
+   }
+  }
+  throw IllegalStateException("All saved AI APIs failed in API Manager order. Attempts:\\n"+failures.joinToString("\\n"))
+ }
  @Synchronized
  fun generateReply(c:Context,prompt:String,localModelId:String?=null,forceLocalOnly:Boolean=false,compactCodingPrompt:Boolean=false):String {
   val savedProviders=entries(c)
@@ -191,7 +245,7 @@ object JarvisApiStore {
    networkAvailable = online,
    localModelReady = localModelId != null,
    offlineOnly = !online,
-   severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+   severeThermalPressure = false // Thermal telemetry is intentionally not part of the current runtime profile.
   )
   val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
   if (!route.fallbackAllowed) {

@@ -11,9 +11,33 @@ import kotlin.math.roundToInt
 /** Decodes a selected audio document to mono Float32 PCM at 16 kHz without network access. */
 object AudioFileDecoder {
     private const val TARGET_RATE = OfflineSpeechRecognizer.SAMPLE_RATE
-    private const val MAX_DURATION_US = 30L * 60L * 1_000_000L
-
+    /**
+     * Compatibility collector. Prefer decodeChunks() for long recordings so the
+     * app never retains the complete PCM recording in memory.
+     */
     fun decode(context: Context, uri: Uri, onProgress: (Int) -> Unit = {}): FloatArray {
+        val collected = ArrayList<FloatArray>()
+        var count = 0
+        decodeChunks(context, uri, onProgress) { chunk ->
+            collected.add(chunk)
+            count += chunk.size
+        }
+        val result = FloatArray(count)
+        var offset = 0
+        collected.forEach { it.copyInto(result, offset); offset += it.size; it.fill(0f) }
+        return result
+    }
+
+    /**
+     * Decode to bounded 29-second mono/16k chunks and deliver each immediately.
+     * Duration is not capped here; memory use is bounded by decoder buffers plus one chunk.
+     */
+    fun decodeChunks(
+        context: Context,
+        uri: Uri,
+        onProgress: (Int) -> Unit = {},
+        onChunk: (FloatArray) -> Unit
+    ): Long {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -28,24 +52,14 @@ object AudioFileDecoder {
             check(track >= 0 && format != null) { "This file does not contain a supported audio track." }
             val sourceFormat = format!!
             val durationUs = if (sourceFormat.containsKey(MediaFormat.KEY_DURATION)) sourceFormat.getLong(MediaFormat.KEY_DURATION) else 0L
-            require(durationUs <= MAX_DURATION_US) { "For reliable on-device processing, choose audio up to 30 minutes." }
             extractor.selectTrack(track)
             val mime = sourceFormat.getString(MediaFormat.KEY_MIME)!!
             codec = MediaCodec.createDecoderByType(mime)
             codec.configure(sourceFormat, null, null, 0)
             codec.start()
 
-            val estimatedSeconds = (durationUs / 1_000_000L).coerceAtLeast(0L)
-            if (estimatedSeconds > 0L) {
-                val estimatedBytes = estimatedSeconds * TARGET_RATE * 4L
-                val runtime = Runtime.getRuntime()
-                val freeHeap = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
-                require(estimatedBytes <= (freeHeap * 0.40).toLong()) {
-                    "This recording is too large for the phone's available memory. Choose a shorter audio file and try again."
-                }
-            }
             var lastPercent = -1
-            val output = FloatSamples()
+            val output = FloatSamples(onChunk)
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
@@ -95,7 +109,7 @@ object AudioFileDecoder {
                 }
             }
             onProgress(100)
-            return output.toArray()
+            return output.finish()
         } finally {
             runCatching { codec?.stop() }
             runCatching { codec?.release() }
@@ -127,9 +141,10 @@ object AudioFileDecoder {
      * resampling each buffer from sample zero resets the phase and corrupts
      * continuity at every codec-buffer boundary.
      */
-    private class FloatSamples {
+    private class FloatSamples(private val onChunk: (FloatArray) -> Unit) {
         private var data = FloatArray(16_384)
         private var size = 0
+        private var emittedSamples = 0L
         private var inputFrames = 0L
         private var nextSourcePosition = 0.0
         private var previousSample: Float? = null
@@ -156,9 +171,7 @@ object AudioFileDecoder {
             }
             inputFrames = chunkEnd
             previousSample = input.last()
-            require(size <= TARGET_RATE * 60 * 30) {
-                "Audio exceeds the 30-minute offline limit."
-            }
+            if (size >= CHUNK_SAMPLES) emitChunk()
         }
 
         private fun sampleAt(input: FloatArray, chunkStart: Long, absoluteIndex: Long): Float {
@@ -181,11 +194,25 @@ object AudioFileDecoder {
             if (required > data.size) data = data.copyOf(maxOf(required, data.size + data.size / 4))
         }
 
-        fun toArray(): FloatArray {
+        private fun emitChunk() {
+            if (size == 0) return
+            val chunk = data.copyOf(size)
+            emittedSamples += size
+            size = 0
+            onChunk(chunk)
+            chunk.fill(0f)
+        }
+
+        fun finish(): Long {
             val last = previousSample
             if (last != null && nextSourcePosition < inputFrames.toDouble()) append(last)
-            if (size != data.size) data = data.copyOf(size)
-            return data
+            emitChunk()
+            return emittedSamples
+        }
+
+        companion object {
+            private const val CHUNK_SECONDS = 3
+            private const val CHUNK_SAMPLES = TARGET_RATE * CHUNK_SECONDS
         }
     }
 }

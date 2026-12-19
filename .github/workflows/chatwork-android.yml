@@ -9,6 +9,7 @@ on:
       - feat/voice-settings-connection-call-history
       - feat/jarvis-completion-code-pass
       - feat/openphoneuse-ui-port
+      - feat/mithi-edge-plus-local-voice-clone
     paths:
       - "android-ai-voice/**"
       - ".github/workflows/chatwork-android.yml"
@@ -37,6 +38,25 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
+
+      - name: Install requested ChatWork launcher logo
+        id: install-chatwork-logo
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGET="android-ai-voice/app/src/main/res/drawable-nodpi/chatwork_logo_remote.png"
+          mkdir -p "$(dirname "$TARGET")"
+          curl --retry 5 --retry-all-errors --retry-delay 3 -fsSL "https://jubwzelupbntbetpajqb.supabase.co/storage/v1/object/public/chatwork/file_0000000049308211a3eef338cd02aaae.png" -o "$TARGET"
+          python - "$TARGET" <<'PY'
+          import struct, sys
+          data = open(sys.argv[1], 'rb').read()
+          if len(data) < 24 or data[:8] != b'\x89PNG\r\n\x1a\n':
+              raise SystemExit('ChatWork launcher image is not a valid PNG')
+          width, height = struct.unpack('>II', data[16:24])
+          if width < 256 or height < 256:
+              raise SystemExit(f'ChatWork launcher image is too small: {width}x{height}')
+          print(f'Validated ChatWork launcher image: {width}x{height}, {len(data)} bytes')
+          PY
 
       - name: Set up Java 17
         id: setup-java

@@ -43,7 +43,7 @@ internal object JarvisMediaResourceCatalog {
     fun supportsAutomatic(providerId:String):Boolean = providerId in setOf(
         "elevenlabs", "groq-whisper", "tavus", "heygen", "simli",
         "groq-tts", "elevenlabs-stt", "sarvam-stt", "sarvam",
-        "deepgram-stt", "deepgram-tts"
+        "deepgram-stt", "deepgram-tts", "maya-clone"
     )
 
     fun modeLabel(providerId:String):String = when(providerId) {
@@ -53,6 +53,7 @@ internal object JarvisMediaResourceCatalog {
         "sarvam-stt" -> "Verified built-in Saaras model catalogue"
         "sarvam" -> "Verified built-in Bulbul v4 speaker catalogue"
         "deepgram-stt", "deepgram-tts" -> "Provider model catalogue · Automatic Fetch"
+        "maya-clone" -> "Saved personal voice profiles · Automatic Fetch"
         else -> "Automatic resource discovery unavailable"
     }
 
@@ -143,6 +144,17 @@ internal object JarvisMediaResourceCatalog {
                     fallback.map{Resource(it,it,"Provider-supported model catalogue")}
                 }
             }
+            "maya-clone" -> {
+                val root=getJson("$base/v1/voices",entry.apiKey,"Authorization","Bearer ")
+                val array=root.optJSONArray("voices") ?: JSONArray()
+                (0 until array.length()).mapNotNull { index ->
+                    val item=array.optJSONObject(index) ?: return@mapNotNull null
+                    val voiceId=item.optString("id").trim()
+                    val mode=item.optString("mode")
+                    if(voiceId.isBlank() || mode !in setOf("spk","icl","icl_spk")) null
+                    else Resource(voiceId,voiceId,"Personal clone · "+item.optString("ref_lang").ifBlank{"Multilingual"})
+                }
+            }
             "elevenlabs-stt" -> listOf(
                 Resource("scribe_v2","Scribe v2","Speech recognition"),
                 Resource("scribe_v2_realtime","Scribe v2 Realtime","Live speech recognition")
@@ -177,6 +189,23 @@ internal object JarvisMediaResourceCatalog {
 
     fun selected(c:Context,providerId:String,category:JarvisMediaApiStore.Category):List<Resource> =
         decodeResources(prefs(c).getString(key(providerId,category),"[]"))
+
+    /**
+     * Migrate the single-resource fields stored on older API entries into the
+     * current provider resource catalogue. The Manager can display that legacy
+     * default while Text To Voice reads the catalogue; without this migration the
+     * Manager shows a voice name but the TTS voice spinner is empty.
+     */
+    fun ensureLegacyEntryResource(c:Context,entry:JarvisMediaApiStore.Entry) {
+        if (entry.resourceId.isBlank()) return
+        val category=entry.provider.category
+        if (selected(c,entry.provider.id,category).isEmpty()) {
+            addManual(c,entry.provider.id,category,entry.resourceId,entry.resourceName.ifBlank{entry.resourceId})
+        }
+        if (default(c,entry.provider.id,category)==null) {
+            selectDefault(c,entry.provider.id,category,entry.resourceId)
+        }
+    }
 
     fun addManual(c:Context,providerId:String,category:JarvisMediaApiStore.Category,id:String,name:String) {
         val cleanId=id.trim()
